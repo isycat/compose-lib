@@ -7,13 +7,13 @@ plugins {
 }
 
 group = "com.isycat.compose"
-version = "1.0.0"
+version = "v1.02"
 
 repositories {
     maven("https://maven.pkg.jetbrains.space/public/p/compose/dev")
     mavenCentral()
     google()
-    maven("https://maven.datlag.dev")
+    // maven("https://maven.datlag.dev")
     maven("https://jogamp.org/deployment/maven/")
 }
 
@@ -57,7 +57,7 @@ publishing {
         create<MavenPublication>("maven") {
             groupId = "com.github.isycat"
             artifactId = "compose-lib"
-            version = "1.0.0"
+            version = "v1.02"
             
             from(components["java"])
             
