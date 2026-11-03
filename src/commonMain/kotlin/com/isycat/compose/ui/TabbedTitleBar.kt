@@ -77,6 +77,14 @@ import com.isycat.compose.components.HoverTooltip
 import com.isycat.compose.resources.Res
 import com.isycat.compose.resources.roboto_regular
 import org.jetbrains.compose.resources.Font
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.graphics.graphicsLayer
 
 /**
  * One document's tab in a [TabbedTitleBar]: its [title], an [icon] before it (drawn about 14dp, in the tab's icon
@@ -135,8 +143,24 @@ interface TitleBarWindow {
     /** What the window's own close button would do: usually ask the app, which may ask to save first. */
     fun close()
 
-    /** Moves the window from the pointer, as a press on a system title bar does, snapping to the screen's edges. */
-    fun startMove()
+    /**
+     * Moves the window from the pointer, as a press on a system title bar does, snapping to the screen's edges. Only
+     * called when the window doesn't [handlesCaption].
+     */
+    fun startMove() = Unit
+
+    /**
+     * True when the system moves the window from the bar, maximises it on a double-click and shows its menu, as for its
+     * own caption. The bar then reports where it is ([captionAt]) and where its tabs and buttons are ([clickableAt]), and
+     * doesn't move the window itself.
+     */
+    val handlesCaption: Boolean get() = false
+
+    /** Where the bar is, in the window's pixels; null when it's gone. */
+    fun captionAt(area: Rect?) = Unit
+
+    /** Where one of the bar's tabs or buttons, [key], is in the window's pixels; null when it's gone. */
+    fun clickableAt(key: Any, area: Rect?) = Unit
 
     /**
      * Drawn over the bar's top, where the window's own frame has no edge left to resize it from: a strip that resizes
@@ -294,6 +318,11 @@ object TitleBarDefaults {
  *
  * [menu] draws the menu itself, anchored to the hamburger, given whether it's open and how to close it, so a
  * `DropdownMenu(expanded, onDismissRequest) { … }` fits it as it is.
+ *
+ * [onNewTab] puts a + after the tabs, as browsers have, named by [newTabDescription]. With [onMoveTab], a tab can be dragged
+ * along the row: it follows the pointer, and each time it passes half of a neighbour, [onMoveTab] is called with its index
+ * and the neighbour's, for the caller to swap them. A tab's title is at most
+ * [tabTitleMaxWidth] wide, ending in an ellipsis past that; its tooltip can give the whole of it.
  */
 @Composable
 fun TabbedTitleBar(
@@ -310,18 +339,28 @@ fun TabbedTitleBar(
     menuDescription: String = "Menu",
     search: TitleBarSearch? = null,
     undoRedo: TitleBarUndoRedo? = null,
+    onNewTab: (() -> Unit)? = null,
+    onMoveTab: ((from: Int, to: Int) -> Unit)? = null,
+    newTabDescription: String = "New tab",
+    tabTitleMaxWidth: Dp = Dp.Infinity,
     actions: @Composable RowScope.() -> Unit = {},
     colors: TitleBarColors = TitleBarDefaults.colors(),
     typography: TitleBarTypography = TitleBarDefaults.typography(),
     tooltip: @Composable (String) -> Unit = { TitleBarDefaults.Tooltip(it, colors, typography) },
 ) {
-    val bar = Bar(colors, typography, tooltip)
+    val bar = Bar(colors, typography, tooltip, tabTitleMaxWidth, window)
     Box(
         modifier
             .fillMaxWidth()
             .height(TitleBarDefaults.Height)
             .background(colors.bar)
-            .then(if (window != null) Modifier.movesWindow(window) else Modifier),
+            .then(
+                when {
+                    window == null -> Modifier
+                    window.handlesCaption -> Modifier.reportsCaption(window)
+                    else -> Modifier.movesWindow(window)
+                },
+            ),
     ) {
         Row(
             Modifier.fillMaxSize().padding(start = 4.dp, end = if (window != null) 0.dp else 8.dp),
@@ -347,12 +386,20 @@ fun TabbedTitleBar(
                 Modifier.weight(1f).fillMaxHeight().horizontalScroll(rememberScrollState()),
                 verticalAlignment = Alignment.Bottom,
             ) {
+                val drag = rememberTabDrag(tabs, onMoveTab, onTabSelected)
                 tabs.forEachIndexed { index, tab ->
-                    key(tab.key) { bar.DocumentTab(tab, index == selectedTabIndex) { onTabSelected(index) } }
+                    key(tab.key) {
+                        bar.DocumentTab(tab, index == selectedTabIndex, drag?.modifier(tab.key) ?: Modifier) { onTabSelected(index) }
+                    }
+                }
+                if (onNewTab != null) {
+                    Box(Modifier.fillMaxHeight().padding(start = 4.dp), contentAlignment = Alignment.Center) {
+                        bar.Button(TitleBarIcons.Plus, newTabDescription, Modifier.testTag(TitleBarTags.NEW_TAB), onClick = onNewTab)
+                    }
                 }
             }
             Spacer(Modifier.width(8.dp))
-            actions()
+            Row(bar.takesClicks(), verticalAlignment = Alignment.CenterVertically, content = actions)
             if (search != null) {
                 bar.SearchBox(search)
                 Spacer(Modifier.width(6.dp))
@@ -376,6 +423,7 @@ object TitleBarTags {
     const val TITLE = "title-bar-title"
     const val MENU = "title-bar-menu"
     const val SEARCH = "title-bar-search"
+    const val NEW_TAB = "title-bar-new-tab"
 }
 
 /**
@@ -407,6 +455,90 @@ private fun Modifier.movesWindow(window: TitleBarWindow): Modifier =
         }
     }
 
+/**
+ * Dragging tabs along the row: the tab being dragged ([dragged]) is drawn [offset] pixels from its place, above the
+ * others. Each time it passes half of a neighbour, [onMoveTab] swaps them and the offset is taken back by that width.
+ */
+private class TabDrag(
+    private val tabs: () -> List<TitleBarTab>,
+    private val onMoveTab: () -> ((Int, Int) -> Unit)?,
+    private val onSelect: () -> (Int) -> Unit,
+) {
+    var dragged by mutableStateOf<Any?>(null)
+    var offset by mutableStateOf(0f)
+    private val widths = mutableMapOf<Any, Int>()
+
+    fun modifier(key: Any): Modifier =
+        Modifier
+            .onSizeChanged { widths[key] = it.width }
+            .zIndex(if (dragged == key) 1f else 0f)
+            .graphicsLayer { translationX = if (dragged == key) offset else 0f }
+            .pointerInput(key) {
+                detectHorizontalDragGestures(
+                    onDragStart = {
+                        dragged = key
+                        offset = 0f
+                        tabs().indexOfFirst { it.key == key }.takeIf { it >= 0 }?.let { onSelect()(it) }
+                    },
+                    onDragEnd = { stop() },
+                    onDragCancel = { stop() },
+                ) { change, amount ->
+                    change.consume()
+                    offset += amount
+                    step(key)
+                }
+            }
+
+    private fun stop() {
+        dragged = null
+        offset = 0f
+    }
+
+    // Swaps the dragged tab with the neighbour it has passed half of, if any.
+    private fun step(key: Any) {
+        val list = tabs()
+        val at = list.indexOfFirst { it.key == key }
+        if (at < 0) return
+        val next = list.getOrNull(at + 1)?.let { widths[it.key] }
+        val previous = list.getOrNull(at - 1)?.let { widths[it.key] }
+        when {
+            next != null && offset > next / 2f -> {
+                onMoveTab()?.invoke(at, at + 1)
+                offset -= next
+            }
+            previous != null && offset < -previous / 2f -> {
+                onMoveTab()?.invoke(at, at - 1)
+                offset += previous
+            }
+        }
+    }
+}
+
+/** Dragging [tabs] along the row, when there's an [onMoveTab] to move them; null otherwise. */
+@Composable
+private fun rememberTabDrag(tabs: List<TitleBarTab>, onMoveTab: ((Int, Int) -> Unit)?, onSelect: (Int) -> Unit): TabDrag? {
+    val currentTabs by rememberUpdatedState(tabs)
+    val move by rememberUpdatedState(onMoveTab)
+    val select by rememberUpdatedState(onSelect)
+    val drag = remember { TabDrag({ currentTabs }, { move }, { select }) }
+    return drag.takeIf { onMoveTab != null }
+}
+
+/** Reports the bar's area to [window], which moves the window from it. */
+private fun Modifier.reportsCaption(window: TitleBarWindow): Modifier =
+    composed {
+        DisposableEffect(window) { onDispose { window.captionAt(null) } }
+        onGloballyPositioned { window.captionAt(it.boundsInWindow()) }
+    }
+
+/** Reports this part's area to [window] as one that takes its own clicks, so the window isn't moved from it. */
+private fun Modifier.reportsClickable(window: TitleBarWindow): Modifier =
+    composed {
+        val key = remember { Any() }
+        DisposableEffect(window) { onDispose { window.clickableAt(key, null) } }
+        onGloballyPositioned { window.clickableAt(key, it.boundsInWindow()) }
+    }
+
 /** A middle-click closes the tab, as browsers' and editors' tabs do: on the button's release, while still over it. */
 private fun Modifier.closesOnMiddleClick(onClose: () -> Unit): Modifier =
     composed {
@@ -433,7 +565,12 @@ private class Bar(
     val colors: TitleBarColors,
     val typography: TitleBarTypography,
     val tooltip: @Composable (String) -> Unit,
+    val tabTitleMaxWidth: Dp,
+    val window: TitleBarWindow?,
 ) {
+    /** Marks a part that takes its own clicks, for a window that moves from the rest of the bar. */
+    fun takesClicks(): Modifier = window?.takeIf { it.handlesCaption }?.let { Modifier.reportsClickable(it) } ?: Modifier
+
     /** [content], with [text] shown while it's hovered, or just [content] when there's none. */
     @Composable
     fun Tip(text: String?, content: @Composable () -> Unit) {
@@ -470,6 +607,7 @@ private class Bar(
         Tip(description) {
             Box(
                 modifier
+                    .then(takesClicks())
                     .size(size)
                     .clip(RoundedCornerShape(4.dp))
                     .background(background)
@@ -500,12 +638,13 @@ private class Bar(
      * either way, as every tab keeps the mark's, so tabs never shift as the pointer moves over them or one is picked.
      */
     @Composable
-    fun DocumentTab(tab: TitleBarTab, selected: Boolean, onSelect: () -> Unit) {
+    fun DocumentTab(tab: TitleBarTab, selected: Boolean, modifier: Modifier = Modifier, onSelect: () -> Unit) {
         val interaction = remember { MutableInteractionSource() }
         val hovered by interaction.collectIsHoveredAsState()
         Tip(tab.tooltip) {
             Row(
-                Modifier
+                modifier
+                    .then(takesClicks())
                     .height(TitleBarDefaults.Height - 6.dp)
                     .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))
                     .background(if (selected) colors.selectedTab else if (hovered) colors.hover else Color.Transparent)
@@ -524,7 +663,7 @@ private class Bar(
                     }
                     Spacer(Modifier.width(7.dp))
                 }
-                Label(tab.title, typography.tab, if (selected) colors.selectedTabContent else colors.tab)
+                Label(tab.title, typography.tab, if (selected) colors.selectedTabContent else colors.tab, Modifier.widthIn(max = tabTitleMaxWidth))
                 Spacer(Modifier.width(4.dp))
                 Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) {
                     val close = tab.onClose
@@ -555,6 +694,7 @@ private class Bar(
         Tip(search.tooltip) {
             Row(
                 Modifier
+                    .then(takesClicks())
                     .width(search.width)
                     .height(SEARCH_HEIGHT)
                     .clip(shape)
@@ -603,6 +743,7 @@ private class Bar(
         Tip(description) {
             Box(
                 Modifier
+                    .then(takesClicks())
                     .width(style.width)
                     .fillMaxHeight()
                     .background(if (hovered) hoverColor else Color.Transparent)
@@ -646,6 +787,7 @@ private object TitleBarIcons {
     val Redo = icon("M15 14.5l5-5-5-5", "M20 9.5H9a5 5 0 0 0 0 10h3")
     val Search = icon("M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13", "M20.5 20.5l-5.4-5.4")
     val Close = icon("M6.5 6.5l11 11M17.5 6.5l-11 11")
+    val Plus = icon("M12 5.5v13", "M5.5 12h13")
     val Minimize = icon("M6 12.5h12")
     val Maximize = icon("M6.5 6.5h11v11h-11z")
     val Restore = icon("M6.5 9.5h8v8h-8z", "M9.5 9.5V6.5h8v8h-3")
