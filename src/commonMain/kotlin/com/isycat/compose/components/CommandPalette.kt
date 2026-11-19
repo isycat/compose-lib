@@ -227,6 +227,7 @@ fun CommandPalette(
         properties = PopupProperties(focusable = true, dismissOnBackPress = true, dismissOnClickOutside = true),
     ) {
         val colors = MaterialTheme.colorScheme
+        val outerShadows = LocalOuterShadows.current
         Surface(
             modifier = Modifier.width(width).onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
@@ -237,11 +238,11 @@ fun CommandPalette(
                     Key.Enter, Key.NumPadEnter -> true.also { state.choice?.let(::run) }
                     else -> false
                 }
-            },
+            }.then(if (outerShadows) Modifier.outerShadow(12.dp, MaterialTheme.shapes.medium) else Modifier),
             shape = MaterialTheme.shapes.medium,
             color = colors.surfaceContainerHigh,
+            shadowElevation = if (outerShadows) 0.dp else 12.dp,
             border = BorderStroke(1.dp, colors.outlineVariant),
-            shadowElevation = 12.dp,
         ) {
             Column {
                 SearchField(

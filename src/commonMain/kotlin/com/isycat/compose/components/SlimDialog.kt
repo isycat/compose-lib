@@ -79,6 +79,7 @@ fun SlimDialog(
     surface: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
 ) {
     val colors = MaterialTheme.colorScheme
+    val outerShadows = LocalOuterShadows.current
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     Box(
@@ -103,8 +104,9 @@ fun SlimDialog(
         Surface(
             shape = MaterialTheme.shapes.medium,
             color = surface,
-            shadowElevation = 8.dp,
-            modifier = modifier.widthIn(max = WIDTH).pointerInput(Unit) { detectTapGestures { } },
+            modifier = modifier.widthIn(max = WIDTH).pointerInput(Unit) { detectTapGestures { } }
+                .then(if (outerShadows) Modifier.outerShadow(8.dp, MaterialTheme.shapes.medium) else Modifier),
+            shadowElevation = if (outerShadows) 0.dp else 8.dp,
         ) {
             Column {
                 Row(Modifier.fillMaxWidth().height(TITLE_HEIGHT).padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
