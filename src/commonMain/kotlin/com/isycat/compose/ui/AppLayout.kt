@@ -33,6 +33,8 @@ import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.isycat.compose.components.HoverTooltip
 
@@ -84,6 +86,8 @@ fun AppLayout(
     tabPlacement: TabPlacement = TabPlacement.Top,
     /** Buttons that look like tabs but aren't tied to one, placed before the tabs. */
     buttons: List<AppTabButton> = emptyList(),
+    /** How a side rail's titles are set: on one line, or whole on up to two in a slightly larger entry. */
+    railTitles: RailTitles = RailTitles.OneLine,
     content: @Composable (Int) -> Unit
 ) {
     if (tabPlacement == TabPlacement.Side) {
@@ -93,7 +97,7 @@ fun AppLayout(
             bottomBar = { bottomBar?.invoke() }
         ) { innerPadding ->
             Row(Modifier.fillMaxSize().padding(innerPadding)) {
-                TabRail(tabs, buttons, selectedTabIndex, onTabSelected, accentColor, tabContainerColor)
+                TabRail(tabs, buttons, selectedTabIndex, onTabSelected, accentColor, tabContainerColor, railTitles)
                 VerticalDivider()
                 Column(Modifier.fillMaxSize()) { content(selectedTabIndex) }
             }
@@ -156,8 +160,16 @@ fun AppLayout(
     }
 }
 
-private val RailWidth = 72.dp
-private val RailItemHeight = 64.dp
+/**
+ * How a side rail sets its entries' titles, on up to [lines] lines: the rail's [width], the [itemHeight] every entry has,
+ * so they are evenly spaced, and the [inset] each side of a title, which keeps it off the rail's edges.
+ */
+enum class RailTitles(internal val lines: Int, internal val width: Dp, internal val itemHeight: Dp, internal val inset: Dp) {
+    OneLine(1, 72.dp, 64.dp, 0.dp),
+
+    /** A title too wide for one line wraps onto a second, centred. */
+    TwoLines(2, 80.dp, 72.dp, 6.dp)
+}
 
 /**
  * The tabs as a vertical rail, after any [buttons]: each one an icon over its title, the selected one in [accentColor]
@@ -171,12 +183,13 @@ private fun TabRail(
     selectedTabIndex: Int,
     onTabSelected: (Int) -> Unit,
     accentColor: Color?,
-    containerColor: Color?
+    containerColor: Color?,
+    titles: RailTitles
 ) {
     val accent = accentColor ?: MaterialTheme.colorScheme.primary
     Column(
         Modifier
-            .width(RailWidth)
+            .width(titles.width)
             .fillMaxHeight()
             .background(containerColor ?: MaterialTheme.colorScheme.surface)
             .padding(vertical = 8.dp)
@@ -188,6 +201,7 @@ private fun TabRail(
                 AppTabItem(button.title, button.icon),
                 Modifier.clickable(role = Role.Button, onClick = button.onClick),
                 selected = false,
+                titles = titles,
                 accent = accent,
                 glow = false
             ) { button.anchored?.invoke() }
@@ -200,6 +214,7 @@ private fun TabRail(
                     item,
                     Modifier.selectable(selected = selected, role = Role.Tab, onClick = { onTabSelected(index) }),
                     selected = selected,
+                    titles = titles,
                     accent = accent,
                     glow = accentColor != null
                 )
@@ -226,6 +241,7 @@ private fun RailItem(
     item: AppTabItem,
     interaction: Modifier,
     selected: Boolean,
+    titles: RailTitles,
     accent: Color,
     glow: Boolean,
     anchored: @Composable () -> Unit = {}
@@ -234,17 +250,31 @@ private fun RailItem(
     Box(
         Modifier
             .fillMaxWidth()
-            .height(RailItemHeight)
+            .height(titles.itemHeight)
             .then(interaction),
         contentAlignment = Alignment.Center
     ) {
         if (selected) RailIndicator(accent, glow = glow, Modifier.align(Alignment.CenterEnd))
         CompositionLocalProvider(LocalContentColor provides color) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(
+                Modifier.padding(horizontal = titles.inset),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 val glowing = selected && glow
                 item.icon?.let { icon -> if (glowing) GlowWhenSelected(true) { icon() } else icon() }
                 item.title?.let { title ->
-                    val text = @Composable { Text(title, style = MaterialTheme.typography.labelMedium, maxLines = 1) }
+                    // A title that may wrap is as wide as the entry, so it is centred in it on one line or two.
+                    val wraps = titles.lines > 1
+                    val text = @Composable {
+                        Text(
+                            title,
+                            if (wraps) Modifier.fillMaxWidth() else Modifier,
+                            style = MaterialTheme.typography.labelMedium,
+                            textAlign = if (wraps) TextAlign.Center else null,
+                            maxLines = titles.lines
+                        )
+                    }
                     if (glowing) GlowWhenSelected(true, text) else text()
                 }
             }
