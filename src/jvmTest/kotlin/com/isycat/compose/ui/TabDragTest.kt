@@ -13,7 +13,7 @@ import androidx.compose.ui.test.runComposeUiTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** "I can't drag to re-order tabs". */
+/** Regression test: tabs can be re-ordered by dragging. */
 @OptIn(ExperimentalTestApi::class)
 class TabDragTest {
     @Test

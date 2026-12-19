@@ -70,7 +70,7 @@ class TabbedTitleBarTest {
         assertEquals(0, selected)
     }
 
-    /** "the tabs change size when clicked so they all shift". */
+    /** Regression test: selecting a tab must not change tab widths or shift neighbors. */
     @Test
     fun aTabKeepsItsPlaceAndWidthWhetherOrNotItsInFront() = runComposeUiTest {
         var selected by mutableStateOf(0)
@@ -82,7 +82,7 @@ class TabbedTitleBarTest {
         assertEquals(behind, onNodeWithText("Bush.msplant").getUnclippedBoundsInRoot(), "neither tab changed width")
     }
 
-    /** "middle click still doesnt close tabs???". */
+    /** Regression test: middle-clicking a tab closes it without selecting it. */
     @Test
     fun aMiddleClickClosesATabWithoutSelectingIt() = runComposeUiTest {
         var selected by mutableStateOf(0)

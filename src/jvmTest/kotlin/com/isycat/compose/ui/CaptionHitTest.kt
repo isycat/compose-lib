@@ -6,7 +6,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 /**
- * "double clicking title does not count if mouse has not moved a single pixel". On Windows the
+ * Double clicking the title bar must still hit-test as caption without pointer movement. On Windows the
  * system handles the bar as the caption; this is what the window's hit test answers for each point.
  */
 class CaptionHitTest {

@@ -7,7 +7,7 @@ plugins {
 }
 
 group = "com.isycat.compose"
-version = "v1.02"
+version = findProperty("version")?.toString()?.takeIf { it.isNotBlank() && it != "unspecified" } ?: "1.0.2-SNAPSHOT"
 
 repositories {
     maven("https://maven.pkg.jetbrains.space/public/p/compose/dev")
@@ -81,6 +81,19 @@ tasks.named<Test>("jvmTest") {
 // Kotlin Multiplatform makes a publication per target (compose-lib, compose-lib-jvm, compose-lib-wasm-js); a desktop
 // app asking for com.github.isycat:compose-lib gets the jvm one through Gradle's module metadata.
 publishing {
+    repositories {
+        fun isycat(id: String, address: String) = maven {
+            name = id
+            url = uri(address)
+            credentials(HttpHeaderCredentials::class) {
+                name = "Authorization"
+                value = "Bearer " + (System.getenv("ISYCAT_REPO_MASTER_TOKEN") ?: "")
+            }
+            authentication { create<HttpHeaderAuthentication>("header") }
+        }
+        isycat("Isycat", "https://repo.isycat.com")
+        isycat("IsycatPrivate", "https://repo.isycat.com/private")
+    }
     publications.withType<MavenPublication>().configureEach {
         groupId = "com.github.isycat"
         pom {
