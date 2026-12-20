@@ -10,7 +10,6 @@ group = "com.isycat.compose"
 version = findProperty("version")?.toString()?.takeIf { it.isNotBlank() && it != "unspecified" } ?: "1.0.2-SNAPSHOT"
 
 repositories {
-    maven("https://maven.pkg.jetbrains.space/public/p/compose/dev")
     mavenCentral()
     google()
     // maven("https://maven.datlag.dev")
@@ -78,8 +77,13 @@ tasks.named<Test>("jvmTest") {
     useJUnitPlatform()
 }
 
+// Wasm browser tests are intentionally disabled above; skip Compose's wasm test-bundle preflight check.
+tasks.matching { it.name == "checkComposeUiTestConfigurationForWasmJs" }.configureEach {
+    enabled = false
+}
+
 // Kotlin Multiplatform makes a publication per target (compose-lib, compose-lib-jvm, compose-lib-wasm-js); a desktop
-// app asking for com.github.isycat:compose-lib gets the jvm one through Gradle's module metadata.
+// app asking for com.isycat.compose:compose-lib gets the jvm one through Gradle's module metadata.
 publishing {
     repositories {
         fun isycat(id: String, address: String) = maven {
@@ -95,7 +99,6 @@ publishing {
         isycat("IsycatPrivate", "https://repo.isycat.com/private")
     }
     publications.withType<MavenPublication>().configureEach {
-        groupId = "com.github.isycat"
         pom {
             name.set("Compose Lib")
             description.set("Reusable Compose components and utilities, for the desktop and the browser")

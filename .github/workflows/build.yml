@@ -31,5 +31,8 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      - name: Install headless display libs
+        run: sudo apt-get update && sudo apt-get install -y xvfb libgl1 libfontconfig1
+
       - name: Build and test
-        run: ./gradlew build --parallel
+        run: xvfb-run -a ./gradlew build --parallel
