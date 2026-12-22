@@ -143,7 +143,8 @@ Window(onCloseRequest = ::exitApplication, state = windowState, title = "My app"
 
 ## License
 
-MIT License - see LICENSE file for details
+MIT License - see LICENSE file for details. The bundled Roboto font (`src/commonMain/composeResources/font`) is
+Google's, under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0).
 
 ## Contributing
 
