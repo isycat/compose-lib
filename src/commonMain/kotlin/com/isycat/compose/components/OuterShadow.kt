@@ -1,6 +1,7 @@
 package com.isycat.compose.components
 
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawWithCache
@@ -16,10 +17,15 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 
 /**
+ * Whether compose-lib's own raised surfaces ([CommandPalette], [SlimDialog]) take their shadow from [outerShadow], for an
+ * app whose surfaces are partly see-through. Off, they keep Material's shadow.
+ */
+val LocalOuterShadows = staticCompositionLocalOf { false }
+
+/**
  * The shadow of something raised [elevation] above what is behind it, in [shape], drawn only outside that shape: never
  * under it, so a surface that is partly see-through shows what is behind it evenly to its very edge, with no shadow
- * showing through it as a lighter rim and a darker middle (owner, 2026-11-19, "the difference between edge and BG is not
- * right ... all over the UI"). Every raised surface takes its shadow from here, see-through or not, so all have one edge.
+ * showing through it as a lighter rim and a darker middle.
  */
 fun Modifier.outerShadow(elevation: Dp, shape: Shape): Modifier = composed {
     val painter = remember(elevation, shape) {

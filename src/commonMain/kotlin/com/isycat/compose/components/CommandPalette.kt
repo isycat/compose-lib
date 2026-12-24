@@ -238,6 +238,7 @@ fun CommandPalette(
         properties = PopupProperties(focusable = true, dismissOnBackPress = true, dismissOnClickOutside = true),
     ) {
         val colors = MaterialTheme.colorScheme
+        val outerShadows = LocalOuterShadows.current
         Surface(
             modifier = Modifier.width(width).onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
@@ -249,9 +250,10 @@ fun CommandPalette(
                     // While nothing is typed, a number runs the quick item it numbers, as JetBrains' Actions do.
                     else -> digitOf(event.key)?.let(state::quickAt)?.let { true.also { _ -> run(it) } } ?: false
                 }
-            }.outerShadow(12.dp, MaterialTheme.shapes.medium),
+            }.then(if (outerShadows) Modifier.outerShadow(12.dp, MaterialTheme.shapes.medium) else Modifier),
             shape = MaterialTheme.shapes.medium,
             color = colors.surfaceContainerHigh,
+            shadowElevation = if (outerShadows) 0.dp else 12.dp,
             border = BorderStroke(1.dp, colors.outlineVariant),
         ) {
             Column {
@@ -279,7 +281,7 @@ fun CommandPalette(
                                 // The quick items are set off from the rest by a line under the last of them.
                                 val last = state.query.isBlank() && index == state.quick.lastIndex && index < results.lastIndex
                                 Column {
-                                    PaletteRow(item, state.query, index == state.chosen, state.numberOf(index), onPoint = { state.choose(index) }) {
+                                    PaletteRow(item, state.query, index == state.chosen, state.numberOf(index), numbered = state.quick.isNotEmpty(), onPoint = { state.choose(index) }) {
                                         run(item)
                                     }
                                     if (last) HorizontalDivider(Modifier.padding(horizontal = 12.dp, vertical = 2.dp), color = colors.outlineVariant)
@@ -324,7 +326,15 @@ private const val UP_ARROW = "up"
 private const val DOWN_ARROW = "down"
 
 @Composable
-private fun PaletteRow(item: PaletteItem, query: String, chosen: Boolean, number: Int?, onPoint: () -> Unit, onClick: () -> Unit) {
+private fun PaletteRow(
+    item: PaletteItem,
+    query: String,
+    chosen: Boolean,
+    number: Int?,
+    numbered: Boolean,
+    onPoint: () -> Unit,
+    onClick: () -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
     val hover = remember { MutableInteractionSource() }
     val hovered by hover.collectIsHoveredAsState()
@@ -337,8 +347,8 @@ private fun PaletteRow(item: PaletteItem, query: String, chosen: Boolean, number
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // A quick item's number, underlined, as the key that runs it.
-        Box(Modifier.width(20.dp)) {
+        // A quick item's number, underlined, as the key that runs it; a palette without quick items has no column for it.
+        if (numbered) Box(Modifier.width(20.dp)) {
             if (number != null) {
                 Text(
                     "$number",
