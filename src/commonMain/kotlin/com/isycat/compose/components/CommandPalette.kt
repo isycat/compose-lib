@@ -198,7 +198,8 @@ const val COMMAND_PALETTE_FIELD = "command-palette-field"
  * A command palette over the top of the window, as VS Code's and moonshine's quick search: a field that has the focus
  * the moment it opens, what it finds as the person types (the matched letters in the accent, each row's icon, title,
  * where it lives, its keys and what it is), and what the keys do. Up and Down choose, Enter runs the choice, Escape or
- * a click anywhere else closes it. [hint] is said under the results while nothing is typed.
+ * a click anywhere else closes it. [hint] is said under the results while nothing is typed. [numberColumn] keeps the
+ * column of the [quick] items' numbers, so an app whose palette has them only at times keeps its rows in one place.
  */
 @Composable
 fun CommandPalette(
@@ -210,6 +211,7 @@ fun CommandPalette(
     top: Dp = 80.dp,
     mostRows: Int = 14,
     quick: List<PaletteItem> = emptyList(),
+    numberColumn: Boolean = quick.isNotEmpty(),
 ) {
     val state = remember(items, quick) { CommandPaletteState(items, quick = quick) }
     val dismiss by rememberUpdatedState(onDismiss)
@@ -281,7 +283,7 @@ fun CommandPalette(
                                 // The quick items are set off from the rest by a line under the last of them.
                                 val last = state.query.isBlank() && index == state.quick.lastIndex && index < results.lastIndex
                                 Column {
-                                    PaletteRow(item, state.query, index == state.chosen, state.numberOf(index), numbered = state.quick.isNotEmpty(), onPoint = { state.choose(index) }) {
+                                    PaletteRow(item, state.query, index == state.chosen, state.numberOf(index), numbered = numberColumn, onPoint = { state.choose(index) }) {
                                         run(item)
                                     }
                                     if (last) HorizontalDivider(Modifier.padding(horizontal = 12.dp, vertical = 2.dp), color = colors.outlineVariant)
@@ -347,7 +349,7 @@ private fun PaletteRow(
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // A quick item's number, underlined, as the key that runs it; a palette without quick items has no column for it.
+        // A quick item's number, underlined, as the key that runs it.
         if (numbered) Box(Modifier.width(20.dp)) {
             if (number != null) {
                 Text(
