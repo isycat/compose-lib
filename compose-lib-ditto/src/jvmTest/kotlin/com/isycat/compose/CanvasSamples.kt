@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -20,7 +21,18 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import com.isycat.compose.fields.Measure
+import com.isycat.compose.fields.NumberField
 import com.isycat.compose.fields.OnModelField
+import com.isycat.compose.graph.GraphActions
+import com.isycat.compose.graph.GraphLook
+import com.isycat.compose.graph.GraphNode
+import com.isycat.compose.graph.NodeGraph
+import com.isycat.compose.graph.NodeRow
+import com.isycat.compose.graph.NodeWork
+import com.isycat.compose.graph.Socket
+import com.isycat.compose.graph.SocketKind
+import com.isycat.compose.graph.SocketShape
+import com.isycat.compose.graph.Wire
 import com.isycat.compose.theme.Ditto
 import com.isycat.compose.theme.DittoIcons
 import com.isycat.compose.theme.HandleAxes
@@ -92,6 +104,29 @@ private fun Stands(vararg rows: @Composable () -> Unit) = Column(verticalArrange
     rows.forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { row() } }
 }
 
+private object NoGraph : GraphActions {
+    override fun onChoose(nodes: Set<Any>) = Unit
+    override fun onMove(nodes: Set<Any>, by: Offset) = Unit
+    override fun onWire(wire: Wire, instead: Wire?) = Unit
+    override fun onCut(wires: List<Wire>) = Unit
+}
+
+private val Sound = SocketKind("Sound", Color(0xFF6FCF97))
+private val Value = SocketKind("Value", Color(0xFFF2C14E), SocketShape.Diamond)
+
+private val NODES = listOf(
+    GraphNode("noise", "Noise", Offset(0f, 0f), NodeWork.Makes, listOf(NodeRow.Output("sound", "Sound", Sound), NodeRow.Output("loud", "Loudness", Value)), DittoIcons.Notifications, width = 160.dp),
+    GraphNode(
+        "filter", "Filter", Offset(290f, 0f), NodeWork.Changes,
+        listOf(
+            NodeRow.Input("in", "In", Sound),
+            NodeRow.Input("cutoff", "Cutoff", Value) { NumberField(800.0, {}, "Cutoff", unit = Measure.Hertz) },
+            NodeRow.Output("out", "Sound", Sound),
+        ),
+        DittoIcons.Tune, trouble = "Nothing reads this sound",
+    ),
+)
+
 internal val CANVAS: Map<String, Sample> = mapOf(
     "MoveHandle" to Sample(570) {
         val (whole, at) = MoveHandle(0, Vec3.Zero) to Offset(75f, 120f)
@@ -133,6 +168,13 @@ internal val CANVAS: Map<String, Sample> = mapOf(
     "ViewCube" to Sample(130) {
         Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             for (turn in listOf(turned(135.0, 35.26), turned(160.0, 20.0), turned(-30.0, -30.0), turned(180.0, 0.0))) ViewCube({ turn }, {}, {})
+        }
+    },
+    "NodeCard" to Sample(420) {
+        val wires = listOf(Wire(Socket("noise", "sound"), Socket("filter", "in")))
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.size(680.dp, 200.dp)) { NodeGraph(NODES, wires, setOf("filter"), NoGraph, look = remember { GraphLook(Offset(20f, 20f)) }) }
+            Box(Modifier.size(680.dp, 160.dp)) { NodeGraph(NODES, wires + Wire(Socket("noise", "loud"), Socket("filter", "cutoff")), emptySet(), NoGraph, look = remember { GraphLook(Offset(20f, 20f), 0.55f) }) }
         }
     },
     "DimensionText" to Sample(110) {

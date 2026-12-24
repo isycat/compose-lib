@@ -3,6 +3,7 @@ package com.isycat.compose.theme
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 
 @Immutable
 public class DittoColors(
@@ -354,3 +355,7 @@ public val ContrastColors: DittoColors = DittoColors(
 
 /** X, Y and Z of the handles on a model and of the view cube, the same in every scheme as they lie on the model: dittoCAD's own. */
 internal val HandleAxes = listOf(Color(0xFFE5534B), Color(0xFF57AB5A), Color(0xFF539BF5))
+
+/** What a node's title stands on: [of] the kind of work it does, deeper and greyer than any socket so the two are never read as each other. */
+internal fun nodeGround(of: Color): Color = lerp(Color(0xFF15151D), of, 0.62f)
+internal val NodeGrounds = listOf(0xFF1F8A70, 0xFF8A8433, 0xFF5F6885, 0xFFA8681E, 0xFFB0486B, 0xFF9E3FA8, 0xFF2E8B57).map(::Color)

@@ -119,6 +119,7 @@ public open class DittoWords {
     public open fun close(what: String): String = "Close $what"
     public open fun jobs(count: Int): String = "$count jobs"
     public open fun inApp(app: String): String = "in $app"
+    public open fun unlink(what: String): String = "Unlink from $what"
     public open fun remove(what: String): String = "Remove $what"
     public open fun fold(what: String): String = "Fold $what"
     public open fun unfold(what: String): String = "Unfold $what"

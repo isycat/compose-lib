@@ -150,7 +150,7 @@ public fun ContextMenu(entries: () -> List<MenuEntry>, modifier: Modifier = Modi
 }
 
 /** At the pointer, turned away from the window's edges. */
-private class AtPoint(private val point: IntOffset) : PopupPositionProvider {
+internal class AtPoint(private val point: IntOffset) : PopupPositionProvider {
     override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
         val at = anchorBounds.topLeft + point
         fun turned(from: Int, length: Int, room: Int) = within(if (from + length <= room) from else from - length, length, room)
@@ -174,7 +174,7 @@ internal class BesideRow(private val lift: Int) : PopupPositionProvider {
 }
 
 @Composable
-private fun MenuPopup(place: PopupPositionProvider, onClose: () -> Unit, entries: () -> List<MenuEntry>, least: Dp, most: Int, through: Boolean = false, onDone: () -> Unit) {
+internal fun MenuPopup(place: PopupPositionProvider, onClose: () -> Unit, entries: () -> List<MenuEntry>, least: Dp, most: Int, through: Boolean = false, onDone: () -> Unit) {
     Popup(place, onClose, PopupProperties(focusable = true, clippingEnabled = false)) {
         val keys = remember { FocusRequester() }
         LaunchedEffect(Unit) { keys.requestFocus() }
