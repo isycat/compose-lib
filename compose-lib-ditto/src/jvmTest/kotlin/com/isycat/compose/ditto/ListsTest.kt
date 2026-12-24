@@ -151,6 +151,10 @@ class ListsTest {
             onNodeWithText("Row 9").performClick()
             waitForIdle()
             assertEquals(0 to 9, list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset)
+            // By the keys the next is 28 and a gap further down, and clear of a fade of 40.
+            onNodeWithText("Row 9").performKeyInput { pressKey(Key.DirectionDown) }
+            waitForIdle()
+            assertEquals(9 + 29 + 40, list.firstVisibleItemIndex * 29 + list.firstVisibleItemScrollOffset)
         }
     }
 

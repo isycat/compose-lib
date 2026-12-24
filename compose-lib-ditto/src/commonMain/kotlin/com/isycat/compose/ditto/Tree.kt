@@ -2,7 +2,6 @@ package com.isycat.compose.ditto
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -55,6 +54,7 @@ import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -141,6 +141,8 @@ public fun <K : Any> Tree(
     val byKey = remember(items) { items.associateBy { it.key } }
     val order = remember(items) { items.map { it.key } }
     val places = remember(order) { order.withIndex().associate { it.value to it.index } }
+    // Whether the pointer chose last: what it is on moves no further than it must, or a second press falls beside it.
+    var pointed by remember { mutableStateOf(false) }
     // Eyes the pointer goes down over with its button held all become as the first did.
     var sweeping by remember { mutableStateOf<Boolean?>(null) }
     val jump = remember { Jump() }
@@ -158,6 +160,7 @@ public fun <K : Any> Tree(
     }
     fun step(to: Int, extends: Boolean) {
         val key = order.getOrNull(to.coerceIn(0, order.lastIndex.coerceAtLeast(0))) ?: return
+        pointed = false
         press(key, adds = false, runs = extends)
     }
     fun parent(key: K): Int {
@@ -192,9 +195,10 @@ public fun <K : Any> Tree(
         return true
     }
     if (lazy != null) {
+        val density = LocalDensity.current
         // What is chosen elsewhere scrolls into view here, and so does the row whose name is asked for.
-        LaunchedEffect(chosen) { lazy.reveal(place(chosen.lastOrNull())) }
-        LaunchedEffect(renamed, place(renamed)) { lazy.reveal(place(renamed)) }
+        LaunchedEffect(chosen) { lazy.reveal(place(chosen.lastOrNull()), density, clear = !pointed) }
+        LaunchedEffect(renamed, place(renamed)) { lazy.reveal(place(renamed), density) }
     }
     Box(
         modifier.focusRequester(keys).onKeyEvent(::hears).focusable().pointerInput(Unit) {
@@ -234,6 +238,7 @@ public fun <K : Any> Tree(
                 onLight = { on -> onLight(if (on) key else null) },
                 onPress = { adds, runs ->
                     keys.requestFocus()
+                    pointed = true
                     press(key, adds, runs)
                     if (!adds && !runs) onPress?.invoke(key)
                 },
@@ -247,15 +252,6 @@ public fun <K : Any> Tree(
             )
         }
     }
-}
-
-/** Scrolls until the row at [index] shows whole: one cut off at an edge by what is missing of it, one further away to the middle. */
-private suspend fun LazyListState.reveal(index: Int) {
-    val seen = layoutInfo.visibleItemsInfo
-    if (index < 0 || seen.isEmpty()) return
-    val row = seen.firstOrNull { it.index == index } ?: return animateScrollToItem((index - seen.size / 2).coerceAtLeast(0))
-    val missing = if (row.offset < 0) row.offset else (row.offset + row.size - layoutInfo.viewportEndOffset).coerceAtLeast(0)
-    if (missing != 0) animateScrollBy(missing.toFloat())
 }
 
 /** Letters typed soon after one another, which go to the next name that starts so. */
