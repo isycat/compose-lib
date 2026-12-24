@@ -87,6 +87,8 @@ public open class DittoWords {
     public open val saveFeedback: String get() = "Save feedback"
     public open val submitFeedback: String get() = "Submit feedback"
     public open val goTo: String get() = "Go to"
+    public open val fileOrder: String get() = "In its own order"
+    public open val allColumns: String get() = "All columns"
     public open fun jobs(count: Int): String = "$count jobs"
     public open fun inApp(app: String): String = "in $app"
     public open fun remove(what: String): String = "Remove $what"

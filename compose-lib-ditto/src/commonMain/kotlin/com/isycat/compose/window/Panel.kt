@@ -18,17 +18,20 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusTarget
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -60,8 +63,9 @@ public enum class Edge { Left, Right, Bottom }
  * folded; whatever else its heading can do is in its [menu], on a right press. With [onFold] it folds to its heading
  * by the arrow or a double press.
  *
- * What it holds scrolls under a fade where it is too tall; a list that scrolls by itself takes [scrolls] false. Give
- * the panel its width: 288, from 220 to 560. In a [PanelArea] it is moved, docked and sized by hand.
+ * What it holds scrolls under a fade where it is too tall; a list or table that scrolls
+ * by itself takes [scrolls] false, and then has the panel's whole width, so that its bar runs along the edge. Give the
+ * panel its width: 288, from 220 to 560. In a [PanelArea] it is moved, docked and sized by hand.
  */
 @Composable
 public fun Panel(
@@ -123,7 +127,7 @@ internal fun PanelFrame(
                 }
                 Unfolding(!folded) {
                     val inside = Modifier.fillMaxWidth()
-                    if (scrolls) ScrollColumn(inside) { PanelBody(content) } else Column(inside) { PanelBody(content) }
+                    if (scrolls) ScrollColumn(inside) { PanelBody(content) } else Column(inside.clip(if (docked == null) RoundedCornerShape(bottomStart = Floating.Panel.radius, bottomEnd = Floating.Panel.radius) else RectangleShape), content = content)
                 }
             }
             // The one line a docked panel has, on the edge that faces the work.

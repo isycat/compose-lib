@@ -34,6 +34,8 @@ import com.isycat.compose.theme.insideLine
 public fun InlineEdit(
     name: String, onName: (String) -> Unit, onEnd: (next: Boolean) -> Unit, modifier: Modifier = Modifier, file: Boolean = false, style: TextStyle = Ditto.type.body, height: Dp = Ditto.sizes.row - 4.dp,
     check: (String) -> Refusal? = { null },
+    /** What was typed to begin it, in place of the old text, as a table's cell takes it. */
+    begun: String? = null,
 ) {
     val typing = rememberTyping()
     var had by remember { mutableStateOf(false) }
@@ -41,6 +43,7 @@ public fun InlineEdit(
     LaunchedEffect(Unit) {
         typing.requester.requestFocus()
         typing.select(if (file) Chosen.NameWithoutEnding else Chosen.All)
+        if (begun != null) typing.type(begun)
     }
     LaunchedEffect(typing.focused) { if (typing.focused) had = true else if (had) onEnd(next) }
     val shape = RoundedCornerShape(6.dp)

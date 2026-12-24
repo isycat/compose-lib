@@ -15,8 +15,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -76,5 +78,8 @@ public fun ScrollHints(state: ScrollableState, modifier: Modifier = Modifier, co
 /** A column that scrolls with its [ScrollHints]. */
 @Composable
 public fun ScrollColumn(modifier: Modifier = Modifier, state: ScrollState = rememberScrollState(), content: @Composable ColumnScope.() -> Unit) {
-    ScrollHints(state, modifier) { Column(Modifier.verticalScroll(state), content = content) }
+    CompositionLocalProvider(LocalScroll provides state) { ScrollHints(state, modifier) { Column(Modifier.verticalScroll(state), content = content) } }
 }
+
+/** What a list in a panel lies in and may scroll, as while something is dragged to its edge. */
+internal val LocalScroll = staticCompositionLocalOf<ScrollableState?> { null }
