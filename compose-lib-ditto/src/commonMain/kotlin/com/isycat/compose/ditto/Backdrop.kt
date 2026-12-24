@@ -13,12 +13,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.dp
@@ -26,6 +28,10 @@ import androidx.compose.ui.unit.dp
 /** What lies behind a window's dialogs, kept as drawn so that a dialog can blur it. */
 internal class Backdrop(val layer: GraphicsLayer) {
     var at by mutableStateOf(Offset.Zero)
+    var place: LayoutCoordinates? = null
+
+    /** Whether [coordinates] are in what is kept: a dialog there cannot blur it, being part of it. */
+    fun holds(coordinates: LayoutCoordinates): Boolean = generateSequence(coordinates) { it.parentCoordinates }.any { it === place }
 }
 
 internal val LocalBackdrop = compositionLocalOf<Backdrop?> { null }
@@ -46,7 +52,7 @@ public fun DialogLayer(modifier: Modifier = Modifier, dialogs: @Composable BoxSc
 
 /**
  * Holds a window's [content] where its dialogs are popups that the same surface draws, as all are but on Android: opened from
- * anywhere in it, they blur it as those of a [DialogLayer] do. A dialog that is no popup has no place in it, since it would lie behind itself.
+ * anywhere in it, they blur it as those of a [DialogLayer] do. A dialog that is no popup would lie behind itself, and blurs nothing.
  */
 @Composable
 public fun BehindPopups(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
@@ -60,16 +66,27 @@ private fun rememberBackdrop(): Backdrop {
     return remember(layer) { Backdrop(layer) }
 }
 
-private fun Modifier.keptIn(backdrop: Backdrop) = onGloballyPositioned { backdrop.at = it.positionInRoot() }.drawWithContent {
+private fun Modifier.keptIn(backdrop: Backdrop) = onGloballyPositioned {
+    backdrop.place = it
+    backdrop.at = it.positionInRoot()
+}.drawWithContent {
     backdrop.layer.record { this@drawWithContent.drawContent() }
     drawLayer(backdrop.layer)
 }
 
-/** Draws what lies behind this, blurred. */
-internal fun Modifier.blurredBehind(backdrop: Backdrop): Modifier = composed {
+/** Draws what lies behind this, blurred; [ground] alone where this is itself part of that. */
+internal fun Modifier.blurredBehind(backdrop: Backdrop, ground: Color): Modifier = composed {
     var at by remember { mutableStateOf(Offset.Zero) }
+    var within by remember { mutableStateOf(true) }
     val blurred = rememberGraphicsLayer()
-    onGloballyPositioned { at = it.positionInRoot() }.drawWithContent {
+    onGloballyPositioned {
+        at = it.positionInRoot()
+        within = backdrop.holds(it)
+    }.drawWithContent {
+        if (within) {
+            drawRect(ground)
+            return@drawWithContent drawContent()
+        }
         val from = backdrop.at - at
         blurred.renderEffect = BlurEffect(BLUR.toPx(), BLUR.toPx(), TileMode.Clamp)
         blurred.record { translate(from.x, from.y) { drawLayer(backdrop.layer) } }
