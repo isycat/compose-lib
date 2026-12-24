@@ -123,7 +123,10 @@ internal val LocalColors = staticCompositionLocalOf { DarkColors }
 internal val LocalType = staticCompositionLocalOf { DittoType(carriedFonts() ?: DittoFonts.System, touch = false) }
 internal val LocalSizes = staticCompositionLocalOf { DittoSizes.Desktop }
 internal val LocalMotion = staticCompositionLocalOf { DittoMotion(reduced = false) }
-internal val LocalWords = staticCompositionLocalOf { DittoWords() }
+internal val LocalWords = staticCompositionLocalOf { OwnWords }
+
+/** The parts' own words, one object: another each time a theme is composed would compose all in it anew. */
+private val OwnWords = DittoWords()
 internal val LocalGround = compositionLocalOf { Ground.Window }
 internal val LocalBlurDialogs = staticCompositionLocalOf { true }
 
@@ -174,7 +177,7 @@ public fun DittoTheme(
     fonts: DittoFonts = carriedFonts() ?: DittoFonts.System,
     reduceMotion: Boolean = false,
     blurDialogs: Boolean = true,
-    words: DittoWords = DittoWords(),
+    words: DittoWords = OwnWords,
     colors: DittoColors = scheme.colors,
     content: @Composable () -> Unit,
 ) {
