@@ -78,6 +78,21 @@ public fun Panel(
     )
 }
 
+/** The heading of a [Panel] alone, for a place whose program lays out what is under it: a pane, a window of a panel's own. */
+@Composable
+public fun PanelHeading(title: String, modifier: Modifier = Modifier, icon: ImageVector? = null, menu: () -> List<MenuEntry> = { emptyList() }, actions: @Composable RowScope.() -> Unit = {}) {
+    ContextMenu(menu, modifier) {
+        Row(
+            Modifier.fillMaxWidth().height(if (Ditto.touch) 48.dp else 36.dp).padding(start = Ditto.sizes.padding, end = 4.dp),
+            Arrangement.spacedBy(2.dp), Alignment.CenterVertically,
+        ) {
+            if (icon != null) Icon(icon, null, Modifier.padding(end = 6.dp), Ditto.sizes.smallIcon)
+            PanelTitle(title, Modifier.weight(1f))
+            actions()
+        }
+    }
+}
+
 @Composable
 internal fun PanelTitle(title: String, modifier: Modifier = Modifier, quiet: Boolean = false) =
     Text(title, modifier, Ditto.type.panelTitle, if (quiet) Ditto.colors.onSurfaceVariant else Ditto.colors.primary)

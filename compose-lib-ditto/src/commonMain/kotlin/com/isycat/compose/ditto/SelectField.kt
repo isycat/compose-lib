@@ -40,8 +40,6 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 
 /** One of a [SelectField]'s options. [group] heads those that share it, in the order they come. */
 public class Option<T>(
@@ -78,10 +76,12 @@ public fun <T> SelectField(
     onPreview: ((T?) -> Unit)? = null,
     search: String = Ditto.words.search,
     actions: List<MenuItem> = emptyList(),
+    /** Stands before what is chosen, whichever it is, to say what it is a choice of. */
+    icon: ImageVector? = null,
 ) {
     val now = options.firstOrNull { it.value == chosen }
     PressedField(
-        name, now?.name.orEmpty(), modifier, enabled, error, now?.icon,
+        name, now?.name.orEmpty(), modifier, enabled, error, icon ?: now?.icon,
         picture = now?.picture, font = now?.font, placeholder = placeholder,
         onKey = { key, letter ->
             val at = options.indexOf(now)
@@ -194,7 +194,7 @@ internal fun PressedField(
             }
             if (open) {
                 val away = with(density) { gap.dp.roundToPx() }
-                Popup(remember(side, away) { Beside(side, Along.Start, away) }, { open = false }, PopupProperties(focusable = true, clippingEnabled = false)) {
+                Layer(remember(side, away) { Beside(side, Along.Start, away) }, { open = false }, focusable = true) {
                     opened(with(density) { width.toDp() }) { open = false }
                 }
             }

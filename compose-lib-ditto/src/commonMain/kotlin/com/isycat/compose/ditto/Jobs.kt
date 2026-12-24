@@ -20,8 +20,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import kotlin.math.roundToInt
 
 /** Something the program is busy with, or was: anything over a second that stops no other work. */
@@ -64,7 +62,7 @@ public fun JobsSign(jobs: List<Job>, modifier: Modifier = Modifier) {
         }
         if (open) {
             val gap = with(LocalDensity.current) { 4.dp.roundToPx() }
-            Popup(remember(gap) { Beside(Side.Above, Along.End, gap) }, { open = false }, PopupProperties(focusable = true, clippingEnabled = false)) { JobsList(jobs) }
+            Layer(remember(gap) { Beside(Side.Above, Along.End, gap) }, { open = false }, focusable = true) { JobsList(jobs) }
         }
     }
 }

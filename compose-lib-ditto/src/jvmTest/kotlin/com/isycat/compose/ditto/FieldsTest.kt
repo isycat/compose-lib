@@ -13,6 +13,7 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -37,7 +38,8 @@ class FieldsTest {
         test()
     }
 
-    private fun ComposeUiTest.box(): SemanticsNodeInteraction = onNode(hasSetTextAction())
+    /** The field, a number's before it is typed in too, when it is only drawn. */
+    private fun ComposeUiTest.box(): SemanticsNodeInteraction = onNode(hasSetTextAction() or hasContentDescription("Width"))
 
     @Test
     fun aSumIsWorkedOutAndKeptOnce() {
