@@ -5,9 +5,6 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.hoverable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,7 +28,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -138,16 +135,17 @@ public fun <K : Any> Tree(
     var begun by remember { mutableStateOf<K?>(null) }
     val renamed = if (onNaming != null) naming else begun
     fun name(key: K?) = if (onNaming != null) onNaming(key) else begun = key
-    val byKey = remember(items) { items.associateBy { it.key } }
     val order = remember(items) { items.map { it.key } }
-    val places = remember(order) { order.withIndex().associate { it.value to it.index } }
+    // Made only as something is chosen or done: drawing a long list's rows needs none.
+    val places by remember(items) { lazy(LazyThreadSafetyMode.NONE) { HashMap<K, Int>(items.size * 2).also { map -> items.forEachIndexed { at, item -> map[item.key] = at } } } }
     // Whether the pointer chose last: what it is on moves no further than it must, or a second press falls beside it.
     var pointed by remember { mutableStateOf(false) }
     // Eyes the pointer goes down over with its button held all become as the first did.
     var sweeping by remember { mutableStateOf<Boolean?>(null) }
     val jump = remember { Jump() }
 
-    fun place(key: K?) = places[key] ?: -1
+    fun place(key: K?) = if (key == null) -1 else places[key] ?: -1
+    fun item(key: K?) = items.getOrNull(place(key))
     fun run(to: K): Set<K> {
         val a = place(from ?: to).coerceAtLeast(0)
         val b = place(to)
@@ -165,14 +163,14 @@ public fun <K : Any> Tree(
     }
     fun parent(key: K): Int {
         val at = place(key)
-        val level = byKey[key]?.level ?: return -1
+        val level = item(key)?.level ?: return -1
         return (at - 1 downTo 0).firstOrNull { now[it].level < level } ?: -1
     }
     fun hears(event: KeyEvent): Boolean {
         if (event.type != KeyEventType.KeyDown || renamed != null || order.isEmpty()) return false
-        val key = cursor?.takeIf { it in byKey } ?: chosen.firstOrNull { it in byKey }
+        val key = cursor?.takeIf { it in places } ?: chosen.firstOrNull { it in places }
         val at = place(key)
-        val item = byKey[key]
+        val item = item(key)
         when {
             event.key == Key.DirectionDown -> step(at + 1, event.isShiftPressed)
             event.key == Key.DirectionUp -> step(if (at < 0) 0 else at - 1, event.isShiftPressed)
@@ -200,6 +198,34 @@ public fun <K : Any> Tree(
         LaunchedEffect(chosen) { lazy.reveal(place(chosen.lastOrNull()), density, clear = !pointed) }
         LaunchedEffect(renamed, place(renamed)) { lazy.reveal(place(renamed), density) }
     }
+    // The same for as long as the tree stands, so that a row is drawn again only where it itself changes.
+    val acts = remember { TreeActs<K>() }
+    acts.onName = { key, name -> onRename?.invoke(key, name) }
+    acts.onRenamed = { item, next ->
+        val then = if (next && item.asks.isEmpty()) order.getOrNull(place(item.key) + 1)?.also { press(it, adds = false, runs = false) } else null
+        name(then)
+        if (then == null) keys.requestFocus()
+    }
+    acts.onOpen = { key, open -> onOpen(key, open) }
+    acts.onHide = { item ->
+        val hidden = item.hidden != true
+        sweeping = hidden
+        hide(if (item.key in chosen) chosen else setOf(item.key), hidden)
+    }
+    acts.onEye = { item -> sweeping?.let { to -> if (item.hidden != to) hide(setOf(item.key), to) } }
+    acts.onLight = onLight
+    acts.onPress = { key, adds, runs ->
+        keys.requestFocus()
+        pointed = true
+        press(key, adds, runs)
+        if (!adds && !runs) onPress?.invoke(key)
+    }
+    acts.onTwice = onEnter
+    acts.menu = { key ->
+        // The menu speaks of what is chosen, so a right press outside it chooses first.
+        if (key !in chosen) press(key, adds = false, runs = false)
+        menu(key)
+    }
     Box(
         modifier.focusRequester(keys).onKeyEvent(::hears).focusable().pointerInput(Unit) {
             detectTapGestures {
@@ -209,47 +235,16 @@ public fun <K : Any> Tree(
         }.pointerInput(Unit) { awaitPointerEventScope { while (true) if (awaitPointerEvent().type == PointerEventType.Release) sweeping = null } },
     ) {
         val step = Ditto.sizes.indent
-        ReorderList(
-            order, onMove, Modifier.fillMaxWidth(), chosen, indent = { key -> step * (byKey[key]?.level ?: 0) + 20.dp }, intoRows = intoRows,
+        OrderedRows(
+            order, onMove, Modifier.fillMaxWidth(), chosen, indent = { key -> step * (item(key)?.level ?: 0) + 20.dp }, intoRows = intoRows,
             refuses = { moved, drop ->
                 val inside = moved.any { key -> key == drop.at || generateSequence(parent(drop.at)) { parent(order[it]) }.takeWhile { it >= 0 }.any { order[it] == key } }
                 if (inside) "" else refuses(moved, drop)
             },
-            onRest = { if (byKey[it]?.open == false) onOpen(it, true) }, lazy = lazy,
-        ) { key ->
-            val item = byKey[key] ?: return@ReorderList
-            val at = place(key)
-            TreeRow(
-                item, key in chosen, order.getOrNull(at - 1) in chosen, order.getOrNull(at + 1) in chosen, key == lit, files,
-                renaming = key == renamed,
-                onName = { onRename?.invoke(key, it) },
-                onRenamed = { next ->
-                    val then = if (next && item.asks.isEmpty()) order.getOrNull(at + 1)?.also { press(it, adds = false, runs = false) } else null
-                    name(then)
-                    if (then == null) keys.requestFocus()
-                },
-                onOpen = { onOpen(key, it) },
-                onHide = {
-                    val hidden = item.hidden != true
-                    sweeping = hidden
-                    hide(if (key in chosen) chosen else setOf(key), hidden)
-                },
-                onEye = { sweeping?.let { to -> if (item.hidden != to) hide(setOf(key), to) } },
-                onLight = { on -> onLight(if (on) key else null) },
-                onPress = { adds, runs ->
-                    keys.requestFocus()
-                    pointed = true
-                    press(key, adds, runs)
-                    if (!adds && !runs) onPress?.invoke(key)
-                },
-                carried = onMove != null,
-                onTwice = { onEnter(key) },
-                menu = {
-                    // The menu speaks of what is chosen, so a right press outside it chooses first.
-                    if (key !in chosen) press(key, adds = false, runs = false)
-                    menu(key)
-                },
-            )
+            onRest = { if (item(it)?.open == false) onOpen(it, true) }, lazy = lazy,
+        ) { at, key ->
+            val item = items.getOrNull(at) ?: return@OrderedRows
+            TreeRow(item, key in chosen, order.getOrNull(at - 1) in chosen, order.getOrNull(at + 1) in chosen, key == lit, files, renaming = key == renamed, carried = onMove != null, acts)
         }
     }
 }
@@ -271,34 +266,37 @@ internal class Jump {
     }
 }
 
+/** What the rows of a [Tree] do, as the tree last had it: read only as something is done, never as a row is drawn. */
+@Stable
+private class TreeActs<K> {
+    lateinit var onName: (K, String) -> Unit
+    lateinit var onRenamed: (TreeItem<K>, next: Boolean) -> Unit
+    lateinit var onOpen: (K, Boolean) -> Unit
+    lateinit var onHide: (TreeItem<K>) -> Unit
+    lateinit var onEye: (TreeItem<K>) -> Unit
+    lateinit var onLight: (K?) -> Unit
+    lateinit var onPress: (K, adds: Boolean, runs: Boolean) -> Unit
+    lateinit var onTwice: (K) -> Unit
+    lateinit var menu: (K) -> List<MenuEntry>
+}
+
 @Composable
-private fun <K> TreeRow(
-    item: TreeItem<K>, chosen: Boolean, above: Boolean, below: Boolean, lit: Boolean, files: Boolean, renaming: Boolean, onName: (String) -> Unit, onRenamed: (Boolean) -> Unit, onOpen: (Boolean) -> Unit,
-    onHide: () -> Unit, onEye: () -> Unit, onLight: (Boolean) -> Unit, onPress: (adds: Boolean, runs: Boolean) -> Unit, onTwice: () -> Unit,
-    carried: Boolean, menu: () -> List<MenuEntry>,
-) {
+private fun <K> TreeRow(item: TreeItem<K>, chosen: Boolean, above: Boolean, below: Boolean, lit: Boolean, files: Boolean, renaming: Boolean, carried: Boolean, acts: TreeActs<K>) {
     val colors = Ditto.colors
-    val source = remember { MutableInteractionSource() }
-    val hovered by source.collectIsHoveredAsState()
-    var told by remember { mutableStateOf(false) }
-    LaunchedEffect(hovered) {
-        if (hovered || told) onLight(hovered)
-        told = hovered
-    }
+    var hovered by remember { mutableStateOf(false) }
     val round = Ditto.sizes.fieldRadius
     // Chosen rows one under another are one block.
     val shape = if (!chosen) RoundedCornerShape(round) else RoundedCornerShape(if (above) 2.dp else round, if (above) 2.dp else round, if (below) 2.dp else round, if (below) 2.dp else round)
     val dim = item.hidden == true || item.suppressed
     val ink = if (chosen) colors.onSecondaryContainer else if (dim) colors.onSurfaceVariant else colors.onSurface
     val style = if (item.suppressed) Ditto.type.body.copy(fontStyle = FontStyle.Italic) else Ditto.type.body
-    val pressed by rememberUpdatedState(onPress)
-    val twice by rememberUpdatedState(onTwice)
-    ContextMenu(menu) {
+    val key by rememberUpdatedState(item.key)
+    ContextMenu({ acts.menu(key) }) {
         Column(
             Modifier.fillMaxWidth().semantics {
                 role = Role.Button
                 selected = chosen
-            }.hoverable(source).clip(shape).background(if (chosen) colors.secondaryContainer else if (hovered || lit) colors.stateHover else Color.Transparent).pointerInput(carried) {
+            }.then(if (chosen || hovered || lit) Modifier.background(if (chosen) colors.secondaryContainer else colors.stateHover, shape) else Modifier).pointerInput(carried) {
                 awaitEachGesture {
                     val down = awaitFirstDown()
                     val mouse = down.type == PointerType.Mouse
@@ -312,46 +310,50 @@ private fun <K> TreeRow(
                         if (up.isConsumed) return@awaitEachGesture
                     }
                     up.consume()
-                    pressed(held.isCtrlPressed || held.isMetaPressed, held.isShiftPressed)
+                    acts.onPress(key, held.isCtrlPressed || held.isMetaPressed, held.isShiftPressed)
                 }
             }.pointerInput(Unit) {
-                // Two presses soon after one another; the first has chosen already.
+                // Whether the pointer is on it, and two presses soon after one another; the first has chosen already.
                 var last = 0L
                 awaitPointerEventScope {
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
+                        if (event.type == PointerEventType.Enter || event.type == PointerEventType.Exit) {
+                            hovered = event.type == PointerEventType.Enter
+                            acts.onLight(if (hovered) key else null)
+                        }
                         val press = event.changes.first()
                         if (event.type != PointerEventType.Press || press.type == PointerType.Mouse && !event.buttons.isPrimaryPressed) continue
                         val time = press.uptimeMillis
                         if (last != 0L && time - last < viewConfiguration.doubleTapTimeoutMillis) {
                             last = 0L
-                            twice()
+                            acts.onTwice(key)
                         } else last = time
                     }
                 }
             },
         ) {
             Row(Modifier.fillMaxWidth().height(Ditto.sizes.row).padding(start = 6.dp + Ditto.sizes.indent * item.level, end = 4.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-                if (item.open != null) Box(Modifier.size(14.dp).pressable(CircleShape) { onOpen(!item.open) }, Alignment.Center) {
+                if (item.open != null) Box(Modifier.size(14.dp).pressable(CircleShape) { acts.onOpen(item.key, !item.open) }, Alignment.Center) {
                     Icon(if (item.open) DittoIcons.KeyboardArrowDown else DittoIcons.KeyboardArrowRight, if (item.open) Ditto.words.fold(item.name) else Ditto.words.unfold(item.name), size = 14.dp)
                 } else Spacer(Modifier.size(14.dp))
                 val size = if (Ditto.touch) 24.dp else 16.dp
                 if (item.icon != null) Icon(item.icon, null, Modifier.alpha(if (dim) 0.5f else 1f), size, if (item.color != Color.Unspecified) item.color else if (chosen) ink else colors.onSurfaceVariant)
                 Row(Modifier.weight(1f), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
-                    if (renaming) InlineEdit(item.name, onName, onRenamed, Modifier.weight(1f), file = files && item.open == null, placeholder = item.asks)
+                    if (renaming) InlineEdit(item.name, { acts.onName(item.key, it) }, { acts.onRenamed(item, it) }, Modifier.weight(1f), file = files && item.open == null, placeholder = item.asks)
                     else {
                         // The name takes what it needs before the detail gets any.
                         Text(item.name, style = style, color = ink)
                         item.marks.forEach { Icon(it, null, size = 12.dp) }
                         if (item.troubled) Dot(Tone.Failed)
-                        Box(Modifier.weight(1f), Alignment.CenterEnd) { if (item.detail.isNotEmpty()) Text(item.detail, style = Ditto.type.caption, color = if (chosen) ink else colors.onSurfaceVariant) }
+                        if (item.detail.isNotEmpty()) Box(Modifier.weight(1f), Alignment.CenterEnd) { Text(item.detail, style = Ditto.type.caption, color = if (chosen) ink else colors.onSurfaceVariant) }
                     }
                 }
                 if (item.wrong.isNotEmpty()) Icon(DittoIcons.Error, null, size = Ditto.sizes.smallIcon, tint = colors.error)
                 if (item.hidden != null) {
-                    val eye by rememberUpdatedState(onEye)
-                    Box(Modifier.size(if (Ditto.touch) 40.dp else 24.dp).pointerInput(Unit) { awaitPointerEventScope { while (true) if (awaitPointerEvent().type == PointerEventType.Enter) eye() } }) {
-                        if (hovered || item.hidden || Ditto.touch) IconButton(if (item.hidden) DittoIcons.VisibilityOff else DittoIcons.Visibility, if (item.hidden) Ditto.words.show(item.name) else Ditto.words.hide(item.name), onHide, size = IconSize.Small)
+                    val seen by rememberUpdatedState(item)
+                    Box(Modifier.size(if (Ditto.touch) 40.dp else 24.dp).pointerInput(Unit) { awaitPointerEventScope { while (true) if (awaitPointerEvent().type == PointerEventType.Enter) acts.onEye(seen) } }) {
+                        if (hovered || item.hidden || Ditto.touch) IconButton(if (item.hidden) DittoIcons.VisibilityOff else DittoIcons.Visibility, if (item.hidden) Ditto.words.show(item.name) else Ditto.words.hide(item.name), { acts.onHide(item) }, size = IconSize.Small)
                     }
                 }
             }

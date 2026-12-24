@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -84,6 +84,24 @@ public fun <K : Any> ReorderList(
     onRest: (K) -> Unit = {},
     lazy: LazyListState? = null,
     row: @Composable (K) -> Unit,
+) {
+    OrderedRows(rows, onMove, modifier, chosen, gap, indent, intoRows, refuses, onRest, lazy) { _, key -> row(key) }
+}
+
+/** [ReorderList], whose [row] is told its place besides, so that a long list's need not be looked for. */
+@Composable
+internal fun <K : Any> OrderedRows(
+    rows: List<K>,
+    onMove: ((moved: List<K>, to: Drop<K>) -> Unit)?,
+    modifier: Modifier,
+    chosen: Set<K>,
+    gap: Dp = 1.dp,
+    indent: (K) -> Dp,
+    intoRows: Boolean,
+    refuses: (moved: List<K>, to: Drop<K>) -> String?,
+    onRest: (K) -> Unit,
+    lazy: LazyListState?,
+    row: @Composable (Int, K) -> Unit,
 ) {
     val placed = remember { mutableMapOf<K, LayoutCoordinates>() }
     var list by remember { mutableStateOf<LayoutCoordinates?>(null) }
@@ -176,9 +194,9 @@ public fun <K : Any> ReorderList(
     }
     val line = Ditto.colors.primary
     val density = LocalDensity.current
-    val face: @Composable (K) -> Unit = { key ->
+    val face: @Composable (Int, K) -> Unit = { at, key ->
         DisposableEffect(key) { onDispose { placed.remove(key) } }
-        Box(Modifier.fillMaxWidth().onGloballyPositioned { placed[key] = it }.alpha(if (lifted?.keys?.contains(key) == true) 0.38f else 1f)) { row(key) }
+        Box(Modifier.fillMaxWidth().onGloballyPositioned { placed[key] = it }.alpha(if (lifted?.keys?.contains(key) == true) 0.38f else 1f)) { row(at, key) }
     }
     Box(
         modifier.onGloballyPositioned { list = it }.then(takes).drawWithContent {
@@ -194,15 +212,15 @@ public fun <K : Any> ReorderList(
             }
         },
     ) {
-        if (lazy != null) LazyColumn(Modifier.fillMaxWidth(), lazy, verticalArrangement = Arrangement.spacedBy(gap)) { items(rows, { it.toString() }) { face(it) } }
-        else Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(gap)) { rows.forEach { key(it) { face(it) } } }
+        if (lazy != null) LazyColumn(Modifier.fillMaxWidth(), lazy, verticalArrangement = Arrangement.spacedBy(gap)) { itemsIndexed(rows, { _, key -> key.toString() }) { at, key -> face(at, key) } }
+        else Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(gap)) { rows.forEachIndexed { at, it -> key(it) { face(at, it) } } }
         // Above everything, so no panel cuts it.
         lifted?.let { up ->
             Popup(Alignment.TopStart, IntOffset(up.at.x.roundToInt(), up.at.y.roundToInt()), properties = PopupProperties(focusable = false, clippingEnabled = false)) {
                 Column(Modifier.clearAndSetSemantics {}, Arrangement.spacedBy(4.dp)) {
                     Box {
                         val shape = RoundedCornerShape(8.dp)
-                        Box(Modifier.width(with(density) { up.stood.width.toDp() }).outerShadow(Elevation.Popup, shape).clip(shape).background(Ditto.colors.surfaceBright)) { row(up.by) }
+                        Box(Modifier.width(with(density) { up.stood.width.toDp() }).outerShadow(Elevation.Popup, shape).clip(shape).background(Ditto.colors.surfaceBright)) { row(rows.indexOf(up.by), up.by) }
                         if (up.keys.size > 1) CountBadge(up.keys.size, Modifier.align(Alignment.TopEnd).offset(6.dp, (-6).dp))
                     }
                     if (!up.refused.isNullOrEmpty()) Box(Modifier.padding(start = 12.dp)) { TooltipBody(up.refused, emptyList()) }
