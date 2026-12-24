@@ -5,8 +5,9 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 
+/** Every colour the parts are drawn in. A program that has not moved to a [Scheme] yet gives its own, as a copy of one with what differs. */
 @Immutable
-public class DittoColors(
+public data class DittoColors(
     /** The one main action, the chosen option, focus rings, links and panel headings. Text or icons on any surface token. */
     public val primary: Color,
     /** Text and icons on primary. */
