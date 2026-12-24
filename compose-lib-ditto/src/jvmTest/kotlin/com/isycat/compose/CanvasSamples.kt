@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -16,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -38,15 +40,21 @@ import com.isycat.compose.theme.DittoIcons
 import com.isycat.compose.theme.HandleAxes
 import com.isycat.compose.view.DimensionText
 import com.isycat.compose.view.FaceArrow
+import com.isycat.compose.view.Guide
 import com.isycat.compose.view.Handle
 import com.isycat.compose.view.HandleActions
 import com.isycat.compose.view.HandleDrag
 import com.isycat.compose.view.HandleInks
 import com.isycat.compose.view.HandlePart
+import com.isycat.compose.view.Moment
 import com.isycat.compose.view.MoveHandle
 import com.isycat.compose.view.ParallelSight
 import com.isycat.compose.view.RotateRings
+import com.isycat.compose.view.Rulers
 import com.isycat.compose.view.ScaleHandle
+import com.isycat.compose.view.Timeline
+import com.isycat.compose.view.TimelineActions
+import com.isycat.compose.view.Track
 import com.isycat.compose.view.Turn
 import com.isycat.compose.view.Vec3
 import com.isycat.compose.view.ViewCube
@@ -175,6 +183,29 @@ internal val CANVAS: Map<String, Sample> = mapOf(
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.size(680.dp, 200.dp)) { NodeGraph(NODES, wires, setOf("filter"), NoGraph, look = remember { GraphLook(Offset(20f, 20f)) }) }
             Box(Modifier.size(680.dp, 160.dp)) { NodeGraph(NODES, wires + Wire(Socket("noise", "loud"), Socket("filter", "cutoff")), emptySet(), NoGraph, look = remember { GraphLook(Offset(20f, 20f), 0.55f) }) }
+        }
+    },
+    "Rulers" to Sample(340) {
+        Box(Modifier.size(680.dp, 300.dp)) {
+            Rulers(Offset(60f, 60f), 5.2f, Measure.Millimetres, chosen = Rect(20f, 5f, 60f, 30f), pointer = { Offset(480f, 250f) }, guides = listOf(Guide(0, true, 75.0), Guide(1, false, 40.0)))
+        }
+    },
+    "Timeline" to Sample(280) {
+        val still = object : TimelineActions {
+            override fun onScrub(to: Double) = Unit
+            override fun onPlay() = Unit
+            override fun onStart() = Unit
+            override fun onChoose(moments: Set<Any>) = Unit
+            override fun onMove(moments: Set<Any>, by: Double) = Unit
+            override fun onStretch(moments: Set<Any>, from: Double, by: Double) = Unit
+        }
+        fun keys(track: String, vararg at: Int) = at.map { Moment("$track$it", it.toDouble()) }
+        Column(Modifier.width(560.dp), Arrangement.spacedBy(20.dp)) {
+            Timeline(listOf(Track(0, "Ear, left", keys("e", 0, 8, 16)), Track(1, "Head", keys("h", 0, 20))), { 8.0 }, 32.0, setOf("e8"), still)
+            Timeline(
+                listOf(Track(0, "Ear, left", keys("e", 0, 8, 16)), Track(1, "Head", keys("h", 0, 20)), Track(2, "Sound", listOf(Moment("s", 4.0, 14.0, "Footsteps"), Moment("t", 18.0, 27.0, "Wind")))),
+                { 11.0 }, 32.0, setOf("e8", "h20", "s"), still,
+            )
         }
     },
     "DimensionText" to Sample(110) {

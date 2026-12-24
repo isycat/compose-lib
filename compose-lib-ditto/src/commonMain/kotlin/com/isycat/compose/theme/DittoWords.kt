@@ -112,6 +112,7 @@ public open class DittoWords {
     public open val slickOrClicky: String get() = "Slick keeps the action bar to its tools. Clicky adds buttons for hide, isolate and delete."
     public open val slick: String get() = "Slick"
     public open val clicky: String get() = "Clicky"
+    public open val guide: String get() = "Guide"
     public open val viewCube: String get() = "View cube"
     /** The faces of the view cube: front, back, right, left, top, bottom. */
     public open val cubeFaces: List<String> get() = listOf("Front", "Back", "Right", "Left", "Top", "Bottom")
