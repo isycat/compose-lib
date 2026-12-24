@@ -61,4 +61,4 @@ fun Rows(gap: Int = 12, content: @Composable () -> Unit) = Column(verticalArrang
 @Composable
 fun Line(gap: Int = 12, content: @Composable () -> Unit) = Row(horizontalArrangement = Arrangement.spacedBy(gap.dp), verticalAlignment = Alignment.CenterVertically) { content() }
 
-val SAMPLES: Map<String, Sample> = ACTIONS + FIELDS
+val SAMPLES: Map<String, Sample> = ACTIONS + FIELDS + WINDOWS
