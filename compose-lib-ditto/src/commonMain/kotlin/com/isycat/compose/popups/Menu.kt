@@ -114,10 +114,12 @@ public fun Menu(
     gap: Dp = 4.dp,
     least: Dp = 200.dp,
     most: Int = Int.MAX_VALUE,
+    /** Lights every entry down to the one the pointer is on, where running one runs them all, as steps to undo. */
+    through: Boolean = false,
     entries: () -> List<MenuEntry>,
 ) {
     val away = with(LocalDensity.current) { gap.roundToPx() }
-    MenuPopup(remember(side, along, away) { Beside(side, along, away) }, onClose, entries, least, most, onClose)
+    MenuPopup(remember(side, along, away) { Beside(side, along, away) }, onClose, entries, least, most, through, onClose)
 }
 
 /**
@@ -172,11 +174,11 @@ internal class BesideRow(private val lift: Int) : PopupPositionProvider {
 }
 
 @Composable
-private fun MenuPopup(place: PopupPositionProvider, onClose: () -> Unit, entries: () -> List<MenuEntry>, least: Dp, most: Int, onDone: () -> Unit) {
+private fun MenuPopup(place: PopupPositionProvider, onClose: () -> Unit, entries: () -> List<MenuEntry>, least: Dp, most: Int, through: Boolean = false, onDone: () -> Unit) {
     Popup(place, onClose, PopupProperties(focusable = true, clippingEnabled = false)) {
         val keys = remember { FocusRequester() }
         LaunchedEffect(Unit) { keys.requestFocus() }
-        MenuBody(entries(), onDone, Modifier.focusRequester(keys), least, most, onLeave = onClose)
+        MenuBody(entries(), onDone, Modifier.focusRequester(keys), least, most, through = through, onLeave = onClose)
     }
 }
 
@@ -195,6 +197,7 @@ internal fun MenuBody(
     least: Dp = 200.dp,
     most: Int = Int.MAX_VALUE,
     lit: Int = -1,
+    through: Boolean = false,
     onLeave: () -> Unit = onDone,
     /** What stands over the entries and has the keys, as a search does: it hands on those it has no use for. */
     head: (@Composable (keys: (KeyEvent) -> Boolean) -> Unit)? = null,
@@ -276,7 +279,7 @@ internal fun MenuBody(
                 Column(Modifier.heightIn(max = height).fillMaxWidth().verticalScroll(scroll)) {
                     entries.forEachIndexed { index, entry ->
                         when (entry) {
-                            is MenuItem -> MenuRow(entry, index == at || index == open, index == open, { light(index) }, { open = -1 }, onDone) { run(entry, index) }
+                            is MenuItem -> MenuRow(entry, index == at || index == open || through && index < at, index == open, { light(index) }, { open = -1 }, onDone) { run(entry, index) }
                             is MenuHeading -> Text(entry.text, Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 4.dp), Ditto.type.caption.copy(fontWeight = FontWeight.SemiBold), Ditto.colors.onSurfaceVariant)
                             MenuLine -> Spacer(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 3.dp).height(1.dp).background(Ditto.colors.outlineVariant))
                         }
