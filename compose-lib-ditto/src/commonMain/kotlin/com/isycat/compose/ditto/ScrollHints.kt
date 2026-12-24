@@ -5,20 +5,27 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -32,8 +39,12 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+
+/** How far the content fades out at an edge with more past it, which a lit row is kept clear of. */
+internal val FADE = 40.dp
 
 /**
  * Says there is more above or below what [state] scrolls: the content itself fades out there into whatever lies behind
@@ -41,15 +52,18 @@ import kotlinx.coroutines.launch
  */
 @Composable
 public fun ScrollHints(state: ScrollableState, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
-    val above by animateFloatAsState(if (state.canScrollBackward) 1f else 0f, tween(Ditto.motion.fast))
-    val below by animateFloatAsState(if (state.canScrollForward) 1f else 0f, tween(Ditto.motion.fast))
+    // Nothing is measured before the first frame, and a state then says there is more to come: no hint flashes up for it.
+    var measured by remember { mutableStateOf(false) }
+    LaunchedEffect(state) { withFrameNanos { measured = true } }
+    val above by animateFloatAsState(if (measured && state.canScrollBackward) 1f else 0f, tween(Ditto.motion.fast))
+    val below by animateFloatAsState(if (measured && state.canScrollForward) 1f else 0f, tween(Ditto.motion.fast))
     val scope = rememberCoroutineScope()
     val step = with(LocalDensity.current) { 240.dp.toPx() }
     Box(modifier) {
         Box(
             Modifier.graphicsLayer { compositingStrategy = if (above > 0f || below > 0f) CompositingStrategy.Offscreen else CompositingStrategy.Auto }.drawWithContent {
                 drawContent()
-                val fade = 40.dp.toPx().coerceAtMost(size.height / 2)
+                val fade = FADE.toPx().coerceAtMost(size.height / 2)
                 fun strip(top: Float, bottom: Float, share: Float, up: Boolean) {
                     if (share == 0f) return
                     val stops = listOf(0f to Color.Black, 0.5f to Color.Black.copy(alpha = 1 - 0.85f * share), 1f to Color.Black.copy(alpha = 1 - share))
@@ -75,6 +89,26 @@ public fun ScrollHints(state: ScrollableState, modifier: Modifier = Modifier, co
 @Composable
 public fun ScrollColumn(modifier: Modifier = Modifier, state: ScrollState = rememberScrollState(), content: @Composable ColumnScope.() -> Unit) {
     CompositionLocalProvider(LocalScroll provides state) { ScrollHints(state, modifier) { Column(Modifier.verticalScroll(state), content = content) } }
+}
+
+/**
+ * Scrolls until the row at [index] shows whole: one near an edge by what is missing of it, one further away to the
+ * middle. With [clear] it also comes out from under the fade there, as a row the keys go to does.
+ */
+public suspend fun LazyListState.reveal(index: Int, density: Density, clear: Boolean = true) {
+    val info = layoutInfo
+    val seen = info.visibleItemsInfo
+    if (index < 0 || seen.isEmpty()) return
+    val row = seen.firstOrNull { it.index == index } ?: when (index) {
+        // The next one past an edge, as the arrows step to it.
+        seen.first().index - 1, seen.last().index + 1 -> null
+        else -> return animateScrollToItem((index - seen.size / 2).coerceAtLeast(0))
+    }
+    val size = row?.size ?: seen.last().size
+    val top = row?.offset ?: if (index < seen.first().index) seen.first().offset - info.mainAxisItemSpacing - size else seen.last().let { it.offset + it.size + info.mainAxisItemSpacing }
+    val fade = if (clear) with(density) { FADE.roundToPx() }.coerceAtMost((info.viewportEndOffset - size).coerceAtLeast(0) / 2) else 0
+    val by = if (top < fade) top - fade else (top + size - info.viewportEndOffset + fade).coerceAtLeast(0)
+    if (by != 0) scrollBy(by.toFloat())
 }
 
 /** What a list in a panel lies in and may scroll, as while something is dragged to its edge. */

@@ -111,7 +111,7 @@ public class DittoMotion(public val reduced: Boolean) {
     }
 }
 
-public enum class Scheme { Dark, Light, Contrast }
+public enum class Scheme(public val colors: DittoColors) { Dark(DarkColors), Light(LightColors), Contrast(ContrastColors) }
 
 /**
  * What a part lies on. The same fill reads as a grey slab on see-through glass and as nothing on the window, so
@@ -164,7 +164,8 @@ public object Ditto {
 /**
  * The look every ditto part is drawn in. A window's content goes inside one.
  *
- * [blurDialogs] is Preferences' "Blur dialog backgrounds": off, dialogs take the panels' ground.
+ * [colors] are the [scheme]'s, but in a program that still has some of its own. [blurDialogs] is Preferences' "Blur
+ * dialog backgrounds": off, dialogs take the panels' ground.
  */
 @Composable
 public fun DittoTheme(
@@ -174,13 +175,9 @@ public fun DittoTheme(
     reduceMotion: Boolean = false,
     blurDialogs: Boolean = true,
     words: DittoWords = DittoWords(),
+    colors: DittoColors = scheme.colors,
     content: @Composable () -> Unit,
 ) {
-    val colors = when (scheme) {
-        Scheme.Dark -> DarkColors
-        Scheme.Light -> LightColors
-        Scheme.Contrast -> ContrastColors
-    }
     val escapes = remember { Escapes() }
     CompositionLocalProvider(
         LocalColors provides colors,
@@ -194,6 +191,7 @@ public fun DittoTheme(
         LocalIndication provides StateLayer(colors),
         LocalTextSelectionColors provides TextSelectionColors(colors.primary, colors.primary.copy(alpha = 0.4f)),
         LocalEscapes provides escapes,
+        LocalLines provides rememberLines(),
     ) {
         Box(
             Modifier.onPreviewKeyEvent { it.type == KeyEventType.KeyDown && it.key == Key.Escape && escapes.escape() },

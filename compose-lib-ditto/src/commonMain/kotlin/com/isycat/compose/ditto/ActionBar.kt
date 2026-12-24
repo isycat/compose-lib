@@ -53,8 +53,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import kotlin.math.roundToInt
 
 /** A tool of an [ActionBar]: [on] while it is the one in hand. */
@@ -290,7 +288,7 @@ public fun ToolButton(tool: Tool, modifier: Modifier = Modifier, side: Side = Si
         )
         if (open) {
             val gap = with(LocalDensity.current) { 10.dp.roundToPx() }
-            Popup(remember(side, gap) { Beside(side, Along.Start, gap) }, { open = false }, PopupProperties(focusable = true, clippingEnabled = false)) {
+            Layer(remember(side, gap) { Beside(side, Along.Start, gap) }, { open = false }, focusable = true) {
                 HoldMenu(tool, Modifier.onGloballyPositioned { menu = it }, under) { open = false }
             }
         }

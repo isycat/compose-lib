@@ -20,7 +20,7 @@ internal val POPUPS: Map<String, Sample> = mapOf(
             SearchItem("Element fillet", icon = DittoIcons.JoinInner, keys = "F") {}, SearchItem("Extrude", icon = DittoIcons.ViewInAr, keys = "E") {}, SearchItem("Export", icon = DittoIcons.UploadFile, keys = "Ctrl E") {},
             SearchItem("Find in file", icon = DittoIcons.Search, keys = "Ctrl F") {}, SearchItem("Files and saving", "Preferences", DittoIcons.Settings) {}, SearchItem("Fit to window", icon = DittoIcons.OpenInFull, keys = "Shift 1") {},
         )
-        QuickSearchBox(items.drop(2), {}, Modifier, items.take(2), null, "Search commands and files")
+        QuickSearchBox({ items.drop(2) }, {}, Modifier, items.take(2), null, "Search commands and files")
     },
     "DatePicker" to Sample(440) {
         val today = Day(2026, 12, 23)

@@ -89,14 +89,17 @@ public interface GraphActions {
     public fun fits(node: Any, wire: Wire): Boolean = false
 }
 
-/** What the pointer has hold of on a canvas. */
+/**
+ * What the pointer has hold of on a canvas. Values alone: the pointer resting where it was, which Compose tells again
+ * after each layout, then draws nothing anew.
+ */
 private sealed interface Held {
     /** A wire's loose end, [at] a place of the view: its other end is in [fixed], which is an [output] or an input. */
-    class Pulled(val fixed: Socket, val output: Boolean, val off: Wire?, val at: Offset, val over: Socket?, val why: String?) : Held
+    data class Pulled(val fixed: Socket, val output: Boolean, val off: Wire?, val at: Offset, val over: Socket?, val why: String?) : Held
 
-    class Moved(val nodes: Set<Any>, val by: Offset, val out: Boolean, val into: Wire?) : Held
-    class Boxed(val from: Offset, val to: Offset) : Held
-    class Cutting(val from: Offset, val to: Offset) : Held
+    data class Moved(val nodes: Set<Any>, val by: Offset, val out: Boolean, val into: Wire?) : Held
+    data class Boxed(val from: Offset, val to: Offset) : Held
+    data class Cutting(val from: Offset, val to: Offset) : Held
 }
 
 @Stable

@@ -45,11 +45,11 @@ import kotlinx.coroutines.delay
 
 /**
  * The edge between two docked places: 2 of ground, 8 that take the pointer, lit once the pointer rests on it and while it
- * is dragged. [onDrag] hears how far it went, from where it was taken hold of; a double press is [onReset]; the arrows
- * move it 8. A [Split] keeps the sizes too, and is what most places want.
+ * is dragged. [onDrag] hears how far it went, from where it was taken hold of, and [onEnd] that it was let go; a double
+ * press is [onReset]; the arrows move it 8. A [Split] keeps the sizes too, and is what most places want.
  */
 @Composable
-public fun Splitter(vertical: Boolean, onDrag: (first: Boolean, by: Dp) -> Unit, onReset: () -> Unit, modifier: Modifier = Modifier) {
+public fun Splitter(vertical: Boolean, onDrag: (first: Boolean, by: Dp) -> Unit, onReset: () -> Unit, modifier: Modifier = Modifier, onEnd: () -> Unit = {}) {
     val source = remember { MutableInteractionSource() }
     val hovered by source.collectIsHoveredAsState()
     val focused by source.collectIsFocusedAsState()
@@ -57,6 +57,7 @@ public fun Splitter(vertical: Boolean, onDrag: (first: Boolean, by: Dp) -> Unit,
     var rested by remember { mutableStateOf(false) }
     val drags by rememberUpdatedState(onDrag)
     val resets by rememberUpdatedState(onReset)
+    val ends by rememberUpdatedState(onEnd)
     LaunchedEffect(hovered) {
         if (hovered) delay(RESTS)
         rested = hovered
@@ -79,6 +80,7 @@ public fun Splitter(vertical: Boolean, onDrag: (first: Boolean, by: Dp) -> Unit,
                     if (it.type == KeyEventType.KeyDown) {
                         drags(true, 0.dp)
                         drags(false, by)
+                        ends()
                     }
                     true
                 }
@@ -97,13 +99,17 @@ public fun Splitter(vertical: Boolean, onDrag: (first: Boolean, by: Dp) -> Unit,
                         held = true
                         drags(true, 0.dp)
                         var by = 0f
-                        drag(down.id) {
-                            by += if (vertical) it.positionChange().x else it.positionChange().y
-                            it.consume()
-                            last = 0L
-                            drags(false, by.toDp())
+                        try {
+                            drag(down.id) {
+                                by += if (vertical) it.positionChange().x else it.positionChange().y
+                                it.consume()
+                                last = 0L
+                                drags(false, by.toDp())
+                            }
+                        } finally {
+                            held = false
+                            ends()
                         }
-                        held = false
                     }
                 },
         )

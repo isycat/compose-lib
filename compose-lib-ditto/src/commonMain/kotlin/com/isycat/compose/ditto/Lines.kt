@@ -1,0 +1,47 @@
+package com.isycat.compose.ditto
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ProvidableCompositionLocal
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
+
+/**
+ * Single lines of text, each laid out once for all that show the same: a panel of numbers that change as time goes on
+ * shows few that were not there a moment ago. The colour is given as they are drawn, except for a part with its own.
+ */
+internal class Lines(private val measurer: TextMeasurer) {
+    private data class Asked(val text: AnnotatedString, val style: TextStyle, val room: Int, val density: Float, val fonts: Float)
+
+    private val made = LinkedHashMap<Asked, TextLayoutResult>()
+
+    /** [text] on one line, ended by an ellipsis where it is wider than [room]. */
+    fun of(text: AnnotatedString, style: TextStyle, density: Density, room: Int = Constraints.Infinity): TextLayoutResult {
+        val asked = Asked(text, style, room, density.density, density.fontScale)
+        // Taken out and put back last, so the ones long unused are the first to go.
+        val laid = made.remove(asked) ?: measurer.measure(
+            text, style, TextOverflow.Ellipsis, softWrap = false, maxLines = 1, constraints = Constraints(maxWidth = room), density = density, skipCache = true,
+        )
+        made[asked] = laid
+        if (made.size > MOST) made.remove(made.keys.first())
+        return laid
+    }
+}
+
+private const val MOST = 1024
+
+/** The lines a [DittoTheme] keeps, for the fonts it draws with. */
+internal val LocalLines: ProvidableCompositionLocal<Lines?> = staticCompositionLocalOf { null }
+
+@Composable
+internal fun rememberLines(): Lines {
+    val measurer = rememberTextMeasurer(0)
+    return remember(measurer) { Lines(measurer) }
+}

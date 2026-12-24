@@ -19,8 +19,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -49,7 +47,7 @@ public fun StatusBubble(status: Status, modifier: Modifier = Modifier, content: 
         val word = status.word
         if (word != null) {
             val gap = with(LocalDensity.current) { 8.dp.roundToPx() }
-            Popup(remember(gap) { Beside(Side.Above, Along.Middle, gap) }, properties = PopupProperties(focusable = false, clippingEnabled = false)) {
+            Layer(remember(gap) { Beside(Side.Above, Along.Middle, gap) }) {
                 val shown = remember(word) { Animatable(0f) }
                 val scale = remember(word) { Animatable(0.85f) }
                 val still = Ditto.motion.reduced

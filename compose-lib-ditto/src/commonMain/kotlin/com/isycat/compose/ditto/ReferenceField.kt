@@ -1,0 +1,62 @@
+package com.isycat.compose.ditto
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+
+/**
+ * What a value points at, such as another thing of the document or a file of the project, by its [icon] and name: [value],
+ * or [placeholder] where it points at nothing. A press opens the program's own list of what it can point at ([onOpen],
+ * [open] while that shows). [onGo] goes to it, [goes] saying where that leads, and [onClear] takes it away. [warns] where
+ * it has to point at something and does not.
+ */
+@Composable
+public fun ReferenceField(
+    value: String?,
+    onOpen: () -> Unit,
+    name: String,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    placeholder: String = Ditto.words.none,
+    open: Boolean = false,
+    warns: Boolean = false,
+    enabled: Boolean = true,
+    onGo: (() -> Unit)? = null,
+    goes: String = Ditto.words.goTo,
+    onClear: (() -> Unit)? = null,
+) {
+    val source = remember { MutableInteractionSource() }
+    val pointed by source.collectIsHoveredAsState()
+    val focused by source.collectIsFocusedAsState()
+    val byKeys = LocalInputModeManager.current.inputMode == InputMode.Keyboard
+    val quiet = Ditto.colors.onSurfaceVariant
+    FieldFrame(
+        if (open || focused && byKeys) Ring.Focused else if (warns) Ring.Warned else if (pointed) Ring.Pointed else Ring.Rest,
+        modifier.fillMaxWidth().semantics {
+            contentDescription = name
+            stateDescription = value ?: placeholder
+        }.then(if (enabled) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier).clickable(source, null, enabled, role = Role.DropdownList, onClick = onOpen),
+        enabled,
+        lead = { if (icon != null) Icon(icon, null, size = Ditto.sizes.smallIcon, tint = quiet) },
+        trail = {
+            if (onGo != null) FieldButton(DittoIcons.ArrowForward, goes, onClick = onGo)
+            if (onClear != null && value != null) FieldButton(DittoIcons.Close, Ditto.words.clear, onClick = onClear)
+            Icon(DittoIcons.KeyboardArrowDown, null, size = Ditto.sizes.smallIcon, tint = quiet)
+        },
+    ) { Text(value ?: placeholder, Modifier.weight(1f), color = if (value == null) quiet else Ditto.colors.onSurface) }
+}
