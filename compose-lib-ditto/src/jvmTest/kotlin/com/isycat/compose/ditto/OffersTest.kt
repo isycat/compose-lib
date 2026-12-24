@@ -1,0 +1,135 @@
+package com.isycat.compose.ditto
+
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.unit.dp
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** Lists a program keeps the keys of ([SuggestionList], [MenuChoices]), and a menu in a popup of its own ([MenuContent]). */
+@OptIn(ExperimentalTestApi::class)
+class OffersTest {
+    private fun shown(content: @Composable () -> Unit, test: ComposeUiTest.() -> Unit) = runComposeUiTest {
+        setContent { DittoTheme(Scheme.Dark, touch = false, reduceMotion = true) { Box(Modifier.size(900.dp, 700.dp)) { content() } } }
+        test()
+    }
+
+    private val said = mutableListOf<String>()
+
+    /** How many rows are made, in sight or not. */
+    private fun ComposeUiTest.rows() = onAllNodes(hasText("offer", substring = true)).fetchSemanticsNodes().size
+
+    @Test
+    fun onlyTheRowsInSightAreMadeAndTheLitOneIsWhole() {
+        var lit by mutableIntStateOf(0)
+        val offers = List(5000) { Suggestion("offer$it.", "Int") }
+        shown({ SuggestionList(offers, lit, {}, most = 12) }) {
+            assertTrue(rows() <= 14, "${rows()} rows made")
+            for (at in listOf(11, 40, 4999, 2500, 0)) {
+                lit = at
+                onNodeWithText("offer$at.").assertIsDisplayed()
+                assertEquals(32.dp, with(density) { onNodeWithText("offer$at.").fetchSemanticsNode().boundsInRoot.height.toDp() }, "offer $at whole")
+            }
+        }
+    }
+
+    @Test
+    fun newOffersShowFromTheirFirst() {
+        var offers by mutableStateOf(List(100) { Suggestion("offer$it.") })
+        var lit by mutableIntStateOf(80)
+        shown({ SuggestionList(offers, lit, {}) }) {
+            onNodeWithText("offer80.").assertIsDisplayed()
+            mainClock.autoAdvance = false
+            offers = List(100) { Suggestion("offer new$it.") }
+            lit = 0
+            mainClock.advanceTimeByFrame()
+            onNodeWithText("offer new0.").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun aPressTakesAnOfferAndLeavesTheKeyboard() {
+        var focused = false
+        shown({
+            val keys = remember { FocusRequester() }
+            LaunchedEffect(Unit) { keys.requestFocus() }
+            Column {
+                Box(Modifier.size(10.dp).focusRequester(keys).onFocusChanged { focused = it.isFocused }.focusable())
+                SuggestionList(listOf(Suggestion("one"), Suggestion("two")), 0, { said += "$it" })
+                MenuChoices(listOf(MenuHeading("Expressions"), MenuItem("a") { said += "a" }, MenuItem("b") { said += "b" }), 0, onLit = { said += "lit $it" })
+            }
+        }) {
+            onNodeWithText("two").performMouseInput { click() }
+            onNodeWithText("b").performMouseInput {
+                moveTo(center)
+                moveBy(Offset(2f, 0f))
+                click()
+            }
+            assertEquals("1", said.first())
+            assertEquals("b", said.last())
+            assertTrue("lit 1" in said, "$said")
+            assertTrue(focused, "the keyboard stays where it was")
+        }
+    }
+
+    @Test
+    fun theKeysGoIntoASubmenuAndOutAgain() {
+        val entries = listOf(MenuItem("Cut") { said += "Cut" }, MenuItem("Case", submenu = { listOf(MenuItem("Upper") { said += "Upper" }, MenuItem("Lower") { said += "Lower" }) }))
+        shown({ MenuContent(entries, { said += "closed" }) }) {
+            val menu = onNode(isRoot() and androidx.compose.ui.test.hasAnyDescendant(hasText("Cut")))
+            fun press(keys: List<Key>) = keys.forEach {
+                menu.performKeyInput { pressKey(it) }
+                waitForIdle()
+            }
+            press(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionRight))
+            onNodeWithText("Upper").assertIsDisplayed()
+            press(listOf(Key.DirectionLeft))
+            onNodeWithText("Upper").assertDoesNotExist()
+            assertEquals(emptyList(), said, "Left leaves the submenu alone")
+            press(listOf(Key.DirectionRight, Key.DirectionDown, Key.Enter))
+            assertEquals(listOf("closed", "Lower"), said)
+        }
+    }
+
+    @Test
+    fun aLongListOfChoicesKeepsTheLitOneInSight() {
+        var lit by mutableIntStateOf(0)
+        val entries = List(60) { MenuItem("choice $it.") }
+        shown({ MenuChoices(entries, lit) }) {
+            for (at in listOf(59, 30, 0)) {
+                lit = at
+                waitForIdle()
+                onNodeWithText("choice $at.").assertIsDisplayed()
+            }
+            onNodeWithText("choice 0.").performClick()
+        }
+    }
+}

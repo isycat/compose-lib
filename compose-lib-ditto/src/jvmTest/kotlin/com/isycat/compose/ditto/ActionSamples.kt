@@ -1,5 +1,8 @@
 package com.isycat.compose.ditto
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 internal val ACTIONS: Map<String, Sample> = mapOf(
@@ -122,5 +125,16 @@ internal val ACTIONS: Map<String, Sample> = mapOf(
             ),
             {}, least = 240.dp, lit = 0,
         )
+    },
+    "MenuChoices" to Sample(210) {
+        Line {
+            MenuChoices(listOf(MenuHeading("Multiple occurrences found"), MenuItem("Replace this occurrence only"), MenuItem("Replace all 3 occurrences")), 1)
+            MenuChoices(listOf(MenuHeading("Problems found"), MenuNote("Following declarations are used outside of selected code fragment: draft"), MenuItem("Extract anyway"), MenuItem("Cancel")), 1, Modifier.width(320.dp))
+        }
+    },
+    "SuggestionList" to Sample(460) {
+        fun offer(name: String, detail: String = "Color") = Suggestion(name, detail, iconColor = Color(0xFFE8C46A), mark = "p")
+        val offers = listOf(offer("onSurface"), offer("onSurfaceVariant"), offer("onPrimary"), offer("onPrimaryContainer"), offer("onError", "a detail far longer than the room that is left beside its name"))
+        SuggestionList(offers + List(20) { offer("onMore$it") }, 1, {}, width = 460.dp, most = 12, typed = "on", code = true, foot = "2 of 25")
     },
 )
