@@ -1,0 +1,206 @@
+package com.isycat.compose.ditto
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.test.withKeyDown
+import androidx.compose.ui.unit.dp
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** What the fields do when they are typed in, dragged and pressed. */
+@OptIn(ExperimentalTestApi::class)
+class FieldsTest {
+    private fun shown(content: @Composable () -> Unit, test: ComposeUiTest.() -> Unit) = runComposeUiTest {
+        setContent { DittoTheme(Scheme.Dark, touch = false, reduceMotion = true) { Column { content() } } }
+        test()
+    }
+
+    private fun ComposeUiTest.box(): SemanticsNodeInteraction = onNode(hasSetTextAction())
+
+    @Test
+    fun aSumIsWorkedOutAndKeptOnce() {
+        var value by mutableStateOf(12.5)
+        val kept = mutableListOf<Double>()
+        shown({ NumberField(value, { value = it; kept += it }, "Width", Modifier.width(150.dp), unit = Measure.Millimetres) }) {
+            box().performClick()
+            box().performTextReplacement("2 cm + 5")
+            box().performKeyInput { pressKey(Key.Enter) }
+            waitForIdle()
+            assertEquals(listOf(25.0), kept)
+        }
+    }
+
+    @Test
+    fun escapeBringsTheOldNumberBack() {
+        val kept = mutableListOf<Double>()
+        shown({ NumberField(12.5, { kept += it }, "Width", Modifier.width(150.dp)) }) {
+            box().performClick()
+            box().performTextReplacement("99")
+            box().performKeyInput { pressKey(Key.Escape) }
+            waitForIdle()
+            assertEquals(emptyList(), kept)
+        }
+    }
+
+    @Test
+    fun aNumberIsHeldToItsLimits() {
+        var value by mutableStateOf(5.0)
+        shown({ NumberField(value, { value = it }, "Width", Modifier.width(150.dp), limits = Limits(0.0, 30.0)) }) {
+            box().performClick()
+            box().performTextReplacement("400")
+            box().performKeyInput { pressKey(Key.Enter) }
+            waitForIdle()
+            assertEquals(30.0, value)
+        }
+    }
+
+    @Test
+    fun draggingANumberIsOneStep() {
+        var value by mutableStateOf(10.0)
+        val kept = mutableListOf<Double>()
+        val live = mutableListOf<Double>()
+        shown({ NumberField(value, { value = it; kept += it }, "Width", Modifier.width(150.dp), onLive = { live += it }) }) {
+            onNodeWithContentDescription("Width").performMouseInput {
+                moveTo(center)
+                press()
+                repeat(10) { moveBy(Offset(4f, 0f)) }
+                release()
+            }
+            waitForIdle()
+            assertTrue(live.size > 1, "$live")
+            assertEquals(1, kept.size)
+            assertTrue(value > 10.0)
+        }
+    }
+
+    @Test
+    fun aRefusedNameIsNotKept() {
+        val kept = mutableListOf<String>()
+        shown({ Field("Bore", { kept += it }, "Name", Modifier.width(150.dp), check = { if ('/' in it) Refusal("A name cannot hold a slash.") else null }) }) {
+            box().performClick()
+            box().performTextReplacement("Bore/2")
+            box().performKeyInput { pressKey(Key.Enter) }
+            onNodeWithText("A name cannot hold a slash.").assertExists()
+            assertEquals(emptyList(), kept)
+        }
+    }
+
+    @Test
+    fun aSelectOpensAndIsChosenFromByKeys() {
+        var chosen by mutableStateOf(0)
+        shown({ SelectField(listOf(Option(0, "Smooth"), Option(1, "Linear"), Option(2, "Sharp")), chosen, { chosen = it }, "Falloff", Modifier.width(150.dp)) }) {
+            onNodeWithContentDescription("Falloff").performClick()
+            onNodeWithText("Linear").performClick()
+            waitForIdle()
+            assertEquals(1, chosen)
+            onNodeWithText("Sharp").assertDoesNotExist()
+            onNodeWithContentDescription("Falloff").performKeyInput { pressKey(Key.DirectionDown) }
+            waitForIdle()
+            assertEquals(2, chosen)
+        }
+    }
+
+    @Test
+    fun aTagIsAddedByACommaAndTakenOutByBackspace() {
+        var tags by mutableStateOf(listOf("panels"))
+        shown({ TagField(tags, { tags = it }, "Tags", Modifier.width(300.dp)) }) {
+            box().performClick()
+            box().performTextInput("ux,")
+            waitForIdle()
+            assertEquals(listOf("panels", "ux"), tags)
+            box().performKeyInput {
+                pressKey(Key.Backspace)
+                pressKey(Key.Backspace)
+            }
+            waitForIdle()
+            assertEquals(listOf("panels"), tags)
+        }
+    }
+
+    @Test
+    fun aKeyFieldTakesAChord() {
+        var keys by mutableStateOf<Shortcut>(emptyList())
+        shown({ KeyField(keys, { keys = it }, "Extrude", sequences = false) }) {
+            onNodeWithContentDescription("Extrude").performClick()
+            onNodeWithContentDescription("Extrude").performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.E) } }
+            waitForIdle()
+            assertEquals(listOf("Shift", "E"), keys.single())
+        }
+    }
+
+    @Test
+    fun anInlineEditKeepsItsNameOnEnterAndDropsItOnEscape() {
+        for ((key, expected) in listOf(Key.Enter to listOf("Rib"), Key.Escape to emptyList())) {
+            val names = mutableListOf<String>()
+            var ended = 0
+            shown({ InlineEdit("Seat", { names += it }, { ended++ }, Modifier.width(200.dp)) }) {
+                waitForIdle()
+                box().performTextReplacement("Rib")
+                box().performKeyInput { pressKey(key) }
+                waitForIdle()
+                assertEquals(expected, names)
+                assertEquals(1, ended)
+            }
+        }
+    }
+
+    @Test
+    fun aPickIsFoundByNameAndTakenWithEnter() {
+        var picked = -1
+        shown({ PickerGrid(listOf("Soft", "Hard", "Horn").mapIndexed { at, name -> Pick(at, name) {} }, 0, { picked = it }, "Search", Modifier.width(280.dp)) }) {
+            waitForIdle()
+            box().performTextInput("hor")
+            box().performKeyInput { pressKey(Key.Enter) }
+            waitForIdle()
+            assertEquals(2, picked)
+        }
+    }
+
+    @Test
+    fun anAnchorIsMovedByTheArrows() {
+        var at by mutableStateOf(Anchor.Centre)
+        shown({ AnchorPicker(at, { at = it }, "Held by") }) {
+            onNodeWithContentDescription("Bottom").performClick()
+            waitForIdle()
+            assertEquals(Anchor.Bottom, at)
+        }
+    }
+
+    @Test
+    fun aDialHoldsAtFifteenAndCountsOnPastATurn() {
+        assertEquals(45.0, heldAt(43.2))
+        assertEquals(40.0, heldAt(40.4))
+        assertEquals(370.0, turnedTo(355.0, 10.0))
+        assertEquals(-5.0, turnedTo(3.0, 355.0))
+        assertEquals(90.0, pointedAt(Offset(0f, -10f), Zero.Right, clockwise = false))
+        assertEquals(90.0, pointedAt(Offset(10f, 0f), Zero.Up, clockwise = true))
+        var angle by mutableStateOf(0.0)
+        shown({ Dial(angle, { angle = it }, "Angle") }) {
+            onNodeWithContentDescription("Angle").performMouseInput { click(topCenter + Offset(0f, 2f)) }
+            waitForIdle()
+            assertEquals(90.0, angle)
+        }
+    }
+}

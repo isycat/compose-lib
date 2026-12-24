@@ -1,0 +1,203 @@
+package com.isycat.compose.ditto
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.utf16CodePoint
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
+
+/** One of a [SelectField]'s options. [group] heads those that share it, in the order they come. */
+public class Option<T>(
+    public val value: T,
+    public val name: String,
+    public val icon: ImageVector? = null,
+    public val detail: String = "",
+    public val group: String = "",
+    /** What it looks like, where that says more than an icon: a line's style, a swatch. */
+    public val picture: (@Composable () -> Unit)? = null,
+    /** Its name in its own face, for a font. */
+    public val font: FontFamily? = null,
+    public val enabled: Boolean = true,
+)
+
+/**
+ * One choice from a list, for three or more that don't fit side by side. [chosen] is null where nothing is, or the things
+ * chosen disagree, and [placeholder] shows. Up and Down change it without opening, letters jump to a match, and past
+ * twelve options a search stands over them.
+ *
+ * [onPreview] hears the option lit while the list is open, to show it before it is chosen, and null as it closes
+ * without a choice. [actions] (“New”, “Load from file…”) stand last, after a line.
+ */
+@Composable
+public fun <T> SelectField(
+    options: List<Option<T>>,
+    chosen: T?,
+    onChoose: (T) -> Unit,
+    name: String,
+    modifier: Modifier = Modifier,
+    placeholder: String = "",
+    enabled: Boolean = true,
+    error: String? = null,
+    onPreview: ((T?) -> Unit)? = null,
+    search: String = Ditto.words.search,
+    actions: List<MenuItem> = emptyList(),
+) {
+    val now = options.firstOrNull { it.value == chosen }
+    PressedField(
+        name, now?.name.orEmpty(), modifier, enabled, error, now?.icon,
+        picture = now?.picture, font = now?.font, placeholder = placeholder,
+        onKey = { key, letter ->
+            val at = options.indexOf(now)
+            val order = when {
+                key == Key.DirectionDown -> (at + 1..options.lastIndex).toList()
+                key == Key.DirectionUp -> (at - 1 downTo 0).toList()
+                letter != null -> options.indices.map { (at + 1 + it).mod(options.size) }.filter { options[it].name.startsWith(letter, ignoreCase = true) }
+                else -> return@PressedField false
+            }
+            order.firstOrNull { options[it].enabled }?.let { onChoose(options[it].value) }
+            true
+        },
+    ) { width, close ->
+        var query by remember { mutableStateOf("") }
+        val shown = if (query.isBlank()) options else options.mapNotNull { option -> matchScore(option.name, query)?.let { option to it } }.sortedByDescending { it.second }.map { it.first }
+        val entries = buildList<MenuEntry> {
+            var group = ""
+            shown.forEach { option ->
+                if (option.group != group && query.isBlank()) {
+                    group = option.group
+                    if (group.isNotEmpty()) add(MenuHeading(group))
+                }
+                add(
+                    MenuItem(
+                        option.name, option.icon, option.detail, checked = option.value == chosen, enabled = option.enabled, picture = option.picture, font = option.font,
+                        onLit = onPreview?.let { show -> { show(option.value) } }, onClick = { onChoose(option.value) },
+                    ),
+                )
+            }
+            if (shown.isEmpty()) add(MenuHeading(Ditto.words.nothingByThatName))
+            if (actions.isNotEmpty()) {
+                add(MenuLine)
+                addAll(actions)
+            }
+        }
+        val at = entries.indexOfFirst { it is MenuItem && it.checked }
+        val keys = remember { FocusRequester() }
+        val searched = options.size > MOST_UNSEARCHED
+        if (!searched) LaunchedEffect(Unit) { keys.requestFocus() }
+        MenuBody(
+            entries, close, Modifier.focusRequester(keys), least = width, most = 12, lit = if (query.isBlank()) at else 0,
+            onLeave = {
+                onPreview?.invoke(null)
+                close()
+            },
+            head = if (!searched) null else { taken ->
+                SearchField(query, { query = it }, search, Modifier.fillMaxWidth().padding(bottom = 4.dp), onKey = taken, focused = true)
+            },
+        )
+    }
+}
+
+private const val MOST_UNSEARCHED = 12
+
+/** A field that is pressed rather than typed in, with what it opens under it: it has the arrow, and the ring while that is open. */
+@Composable
+internal fun PressedField(
+    name: String,
+    value: String,
+    modifier: Modifier,
+    enabled: Boolean,
+    error: String?,
+    icon: ImageVector? = null,
+    picture: (@Composable () -> Unit)? = null,
+    font: FontFamily? = null,
+    placeholder: String = "",
+    arrow: Boolean = true,
+    onKey: (Key, String?) -> Boolean = { _, _ -> false },
+    trail: @Composable RowScope.() -> Unit = {},
+    /** Fills the whole field, its text then black or white on it, whichever reads. */
+    ground: Color? = null,
+    side: Side = Side.Below,
+    gap: Int = 4,
+    opened: @Composable (width: Dp, close: () -> Unit) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    var width by remember { mutableIntStateOf(0) }
+    val source = remember { MutableInteractionSource() }
+    val pointed by source.collectIsHoveredAsState()
+    val focused by source.collectIsFocusedAsState()
+    val byKeys = LocalInputModeManager.current.inputMode == InputMode.Keyboard
+    val density = LocalDensity.current
+    val ink = ground?.let { if (it.luminance() > 0.35f) Color.Black else Color.White }
+    WithReason(error, room = false, modifier) {
+        Box {
+            FieldFrame(
+                ringOf(error != null, open || focused && byKeys, pointed),
+                Modifier.fillMaxWidth().onSizeChanged { width = it.width }.semantics {
+                    contentDescription = name
+                    stateDescription = value
+                }.onKeyEvent {
+                    if (it.type != KeyEventType.KeyDown || open) return@onKeyEvent false
+                    onKey(it.key, it.utf16CodePoint.takeIf { code -> code > ' '.code && code < 0xE000 }?.toChar()?.toString())
+                }.then(if (enabled) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier).clickable(source, null, enabled, role = Role.DropdownList) { open = !open },
+                enabled,
+                ground = ground ?: Ditto.colors.well,
+                lead = {
+                    if (picture != null) picture()
+                    if (icon != null) Icon(icon, null, size = Ditto.sizes.smallIcon, tint = Ditto.colors.onSurfaceVariant)
+                },
+                trail = {
+                    trail()
+                    if (arrow) Icon(DittoIcons.KeyboardArrowDown, null, size = if (Ditto.touch) 20.dp else 14.dp, tint = ink ?: Ditto.colors.onSurfaceVariant)
+                },
+            ) {
+                Text(
+                    value.ifEmpty { placeholder.ifEmpty { Ditto.words.mixed } }, Modifier.weight(1f), if (font == null) Ditto.type.body else Ditto.type.body.copy(fontFamily = font),
+                    ink ?: if (value.isEmpty()) Ditto.colors.onSurfaceVariant else Ditto.colors.onSurface,
+                )
+            }
+            if (open) {
+                val away = with(density) { gap.dp.roundToPx() }
+                Popup(remember(side, away) { Beside(side, Along.Start, away) }, { open = false }, PopupProperties(focusable = true, clippingEnabled = false)) {
+                    opened(with(density) { width.toDp() }) { open = false }
+                }
+            }
+        }
+    }
+}

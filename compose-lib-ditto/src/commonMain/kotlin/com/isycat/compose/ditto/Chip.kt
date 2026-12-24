@@ -1,0 +1,61 @@
+package com.isycat.compose.ditto
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+
+/**
+ * A small toggle, filter or tag, of which several can be on. It keeps an outline while off, as nothing lies behind it.
+ * [dot] is a colour of its own, [opensMenu] gives it an arrow, and [onRemove] a cross at its end.
+ */
+@Composable
+public fun Chip(
+    text: String,
+    on: Boolean,
+    onChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    dot: Color = Color.Unspecified,
+    opensMenu: Boolean = false,
+    enabled: Boolean = true,
+    onRemove: (() -> Unit)? = null,
+) {
+    val height = if (Ditto.touch) 40.dp else Ditto.sizes.control
+    ChipFace(text, on, height, modifier, icon, dot, opensMenu, onRemove, Modifier.switchable(CHIP, on, enabled, ground = if (on) Ditto.colors.secondaryContainer else Color.Transparent, onChange = onChange))
+}
+
+private val CHIP = RoundedCornerShape(8.dp)
+
+@Composable
+internal fun ChipFace(text: String, on: Boolean, height: Dp, modifier: Modifier, icon: ImageVector?, dot: Color, opensMenu: Boolean, onRemove: (() -> Unit)?, pressed: Modifier, side: Dp = if (Ditto.touch) 16.dp else 10.dp) {
+    val ink = if (on) Ditto.colors.onSecondaryContainer else Ditto.ink
+    Row(
+        modifier.height(height).then(pressed).insideLine(1.dp, if (on) Color.Transparent else Ditto.colors.outlineVariant, CHIP)
+            .padding(start = side, end = if (onRemove != null) 4.dp else side),
+        Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
+    ) {
+        when {
+            dot != Color.Unspecified -> Box(Modifier.size(8.dp).background(dot, CircleShape))
+            icon != null -> Icon(icon, null, size = Ditto.sizes.smallIcon, tint = ink)
+            on -> Icon(DittoIcons.Check, null, size = 14.dp, tint = ink)
+        }
+        Text(text, style = Ditto.type.label, color = ink)
+        if (opensMenu) Icon(DittoIcons.KeyboardArrowDown, null, size = 14.dp, tint = ink)
+        if (onRemove != null) Box(Modifier.size(20.dp).pressable(RoundedCornerShape(6.dp), onClick = onRemove), Alignment.Center) {
+            Icon(DittoIcons.Close, Ditto.words.remove(text), size = 14.dp, tint = ink)
+        }
+    }
+}
