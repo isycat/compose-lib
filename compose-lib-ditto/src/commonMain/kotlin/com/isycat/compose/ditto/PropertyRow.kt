@@ -142,7 +142,8 @@ internal fun RowName(name: String, changed: Boolean = false, tip: String = "", m
     var cut by remember { mutableStateOf(false) }
     Tooltip(if (!cut) tip else if (tip.isEmpty()) name else "$name: $tip", modifier) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (changed) ChangedDot()
+            // On a page the button back after its value says so alone.
+            if (changed && !onPage) ChangedDot()
             Text(name, color = if (onPage) Ditto.colors.onSurface else Ditto.colors.onSurfaceVariant, lines = if (onPage) 2 else 1, onLayout = { it: TextLayoutResult -> cut = it.hasVisualOverflow })
         }
     }
