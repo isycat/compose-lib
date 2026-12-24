@@ -38,8 +38,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
-/** How far the content fades out at an edge with more past it. */
-private val FADE = 40.dp
+/** How far the content fades out at an edge with more past it, which a lit row is kept clear of. */
+internal val FADE = 40.dp
 
 /**
  * Says there is more above or below what [state] scrolls: the content itself fades out there into whatever lies behind

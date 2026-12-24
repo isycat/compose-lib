@@ -99,6 +99,10 @@ are all in the one package `com.isycat.compose.ditto`, apart from the library's 
 Each takes values and hands changes back; none holds an app's state. `./gradlew :compose-lib-ditto:jvmTest
 -Pditto.pictures=<dir>` draws every one of them to a picture.
 
+The desktop finds the fonts by itself. A native program and a web page have to bring them: ship
+`compose-lib-ditto/src/commonMain/resources/ditto-fonts`, read its files before the window opens, and give
+`DittoTheme(fonts = DittoFonts.of { file -> bytesOf(file) })`. Without them the parts are in the system's fonts.
+
 What an app still has of Material goes in `DittoMaterial { }` inside it, which gives Material's own components the same
 colours, type and corners.
 

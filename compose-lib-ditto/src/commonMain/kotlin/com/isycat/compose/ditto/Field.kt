@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -242,10 +243,10 @@ public fun SearchField(
     }
 }
 
-/** [text] with the letters of [query] found in it bold and in the accent. */
+/** [text] with the letters of [query] found in it bold and in the accent, or in [color]. */
 @Composable
-internal fun found(text: String, query: String): AnnotatedString {
-    val style = SpanStyle(color = Ditto.colors.primary, fontWeight = FontWeight.Bold)
+internal fun found(text: String, query: String, color: Color = Ditto.colors.primary): AnnotatedString {
+    val style = SpanStyle(color = color, fontWeight = FontWeight.Bold)
     val hits = remember(text, query) { matched(text, query).orEmpty() }
     return buildAnnotatedString {
         append(text)
