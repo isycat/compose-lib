@@ -33,6 +33,10 @@ internal class Lines(private val measurer: TextMeasurer) {
         if (made.size > MOST) made.remove(made.keys.first())
         return laid
     }
+
+    /** [text] as wide as it is, or cut to [room]: asked for by itself first, so that another room is seldom another line. */
+    fun within(room: Int, text: AnnotatedString, style: TextStyle, density: Density): TextLayoutResult =
+        of(text, style, density).let { if (it.size.width <= room) it else of(text, style, density, room.coerceAtLeast(0)) }
 }
 
 private const val MOST = 1024

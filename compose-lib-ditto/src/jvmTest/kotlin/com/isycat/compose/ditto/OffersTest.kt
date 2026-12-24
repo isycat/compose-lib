@@ -75,6 +75,21 @@ class OffersTest {
         }
     }
 
+    /** Rows are used again for the next offers, so one may lie under a pointer already down. */
+    @Test
+    fun aPressBegunOnAnOfferTakesNoOther() {
+        var offers by mutableStateOf(listOf(Suggestion("one"), Suggestion("two")))
+        shown({ SuggestionList(offers, 0, { said += offers[it].text }) }) {
+            onNodeWithText("two").performMouseInput { press() }
+            offers = listOf(Suggestion("one"), Suggestion("three"))
+            waitForIdle()
+            onNodeWithText("three").performMouseInput { release() }
+            assertEquals(emptyList(), said)
+            onNodeWithText("three").performMouseInput { click() }
+            assertEquals(listOf("three"), said)
+        }
+    }
+
     @Test
     fun aPressTakesAnOfferAndLeavesTheKeyboard() {
         var focused = false
