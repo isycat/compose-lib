@@ -31,7 +31,7 @@ class GalleryTest {
             if (only != null && name !in only) continue
             val look = sample.look
             for (scheme in Scheme.entries) for (touch in listOf(false, true)) {
-                val scene = ImageComposeScene(720, sample.height, Density(1f)) {
+                val scene = ImageComposeScene(sample.width, sample.height, Density(1f)) {
                     DittoTheme(scheme, touch, reduceMotion = false) {
                         Box(Modifier.fillMaxSize().background(Ditto.colors.surface)) { Box(Modifier.padding(20.dp)) { look() } }
                     }
@@ -51,8 +51,8 @@ class GalleryTest {
     }
 }
 
-/** What the gallery draws of one part, on 720 by [height]. */
-class Sample(val height: Int, val look: @Composable () -> Unit)
+/** What the gallery draws of one part, on [width] by [height]. */
+class Sample(val height: Int, val width: Int = 720, val look: @Composable () -> Unit)
 
 /** Rows of a sample, [gap] apart. */
 @Composable
@@ -61,4 +61,4 @@ fun Rows(gap: Int = 12, content: @Composable () -> Unit) = Column(verticalArrang
 @Composable
 fun Line(gap: Int = 12, content: @Composable () -> Unit) = Row(horizontalArrangement = Arrangement.spacedBy(gap.dp), verticalAlignment = Alignment.CenterVertically) { content() }
 
-val SAMPLES: Map<String, Sample> = ACTIONS + FIELDS + WINDOWS + POPUPS + LISTS + FRAME + CANVAS
+val SAMPLES: Map<String, Sample> = ACTIONS + FIELDS + WINDOWS + POPUPS + LISTS + FRAME + CANVAS + FILES

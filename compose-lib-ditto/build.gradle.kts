@@ -33,6 +33,8 @@ kotlin {
         commonMain.dependencies {
             api("org.jetbrains.compose.foundation:foundation:$compose")
         }
+        // compose-kmp's own API for files carried over a window, which only these two have.
+        for (target in listOf("linuxX64Main", "mingwX64Main")) named(target) { kotlin.srcDir("src/desktopNativeMain/kotlin") }
         jvmTest.dependencies {
             implementation(kotlin("test"))
             implementation("org.jetbrains.compose.ui:ui-test-junit4-desktop:$compose")

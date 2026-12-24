@@ -28,8 +28,8 @@ import com.isycat.compose.theme.Icon
 import com.isycat.compose.theme.Text
 import com.isycat.compose.theme.floating
 
-/** What a [NoticeBar] offers: the fix, named as what it does. */
-public class NoticeAction(public val text: String, public val onClick: () -> Unit)
+/** What a [NoticeBar] offers: the fix, named as what it does. Where the notice asks, the answers are buttons with a ground. */
+public class NoticeAction(public val text: String, public val kind: ButtonKind = ButtonKind.Text, public val onClick: () -> Unit)
 
 /** How far along what a [NoticeBar] tells of is: [share] of it, 0 to 1, or null where that is not known. */
 public class Progress(public val share: Float? = null)
@@ -55,6 +55,8 @@ public fun NoticeBar(
     inPanel: Boolean = false,
     /** In place of its tone's own mark. */
     icon: ImageVector? = null,
+    /** Stands before the [actions]: a box to tick. */
+    aside: @Composable () -> Unit = {},
 ) {
     val spoken = Modifier.semantics { liveRegion = if (tone == Tone.Failed) LiveRegionMode.Assertive else LiveRegionMode.Polite }
     val body: @Composable () -> Unit = {
@@ -76,7 +78,8 @@ public fun NoticeBar(
                 if (count > 1) Badge(count.toString())
             }
             Row(Modifier.padding(start = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                if (actions.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { actions.forEach { Button(it.text, it.onClick, kind = ButtonKind.Text) } }
+                aside()
+                if (actions.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { actions.forEach { Button(it.text, it.onClick, kind = it.kind) } }
                 if (onClose != null) IconButton(DittoIcons.Close, Ditto.words.close, onClose)
             }
         }

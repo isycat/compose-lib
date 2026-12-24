@@ -28,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -147,7 +148,10 @@ public fun DialogFrame(
                     else -> return@onKeyEvent false
                 }
                 true
-            }.focusProperties { onExit = { cancelFocusChange() } }.focusGroup().focusRequester(keys).focusTarget()
+            }.focusProperties {
+                // Tab goes round in it, and a field that lets go of the keyboard leaves it to the dialog.
+                onExit = { if (requestedFocusDirection == FocusDirection.Exit) keys.requestFocus() else cancelFocusChange() }
+            }.focusGroup().focusRequester(keys).focusTarget()
                 .floating(Floating.Dialog, if (touch) RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp) else RoundedCornerShape(18.dp))
                 .then(if (touch) Modifier.fillMaxWidth() else modifier.widthIn(max = 1400.dp)),
         ) {
