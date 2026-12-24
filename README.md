@@ -99,6 +99,9 @@ in packages by what they are for: `actions`, `fields`, `popups`, `feedback`, `wi
 Each takes values and hands changes back; none holds an app's state. `./gradlew :compose-lib-ditto:jvmTest
 -Pditto.pictures=<dir>` draws every one of them to a picture.
 
+What an app still has of Material goes in `DittoMaterial { }` inside it, which gives Material's own components the same
+colours, type and corners.
+
 ### Tabbed title bar
 
 `TabbedTitleBar` is a window's title bar with its documents as tabs: the app's icon and title, an optional menu behind
