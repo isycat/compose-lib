@@ -53,7 +53,11 @@ public fun Text(
     lines: Int = 1,
     align: TextAlign = TextAlign.Unspecified,
     onLayout: ((TextLayoutResult) -> Unit)? = null,
-): Unit = Text(AnnotatedString(text), modifier, style, color, lines, align, onLayout)
+) {
+    // Plain text is laid out for less than text with parts.
+    if (LocalSigns.current != null) Text(AnnotatedString(text), modifier, style, color, lines, align, onLayout)
+    else BasicText(text, modifier, style.merge(color = color, textAlign = align), onLayout, TextOverflow.Ellipsis, softWrap = lines > 1, maxLines = lines)
+}
 
 /** [Text] with parts of it in styles of their own. */
 @Composable

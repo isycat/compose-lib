@@ -19,6 +19,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,19 +30,21 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 /** How far the content fades out at an edge with more past it, which a lit row is kept clear of. */
@@ -55,28 +59,41 @@ public fun ScrollHints(state: ScrollableState, modifier: Modifier = Modifier, co
     // Nothing is measured before the first frame, and a state then says there is more to come: no hint flashes up for it.
     var measured by remember { mutableStateOf(false) }
     LaunchedEffect(state) { withFrameNanos { measured = true } }
-    val above by animateFloatAsState(if (measured && state.canScrollBackward) 1f else 0f, tween(Ditto.motion.fast))
-    val below by animateFloatAsState(if (measured && state.canScrollForward) 1f else 0f, tween(Ditto.motion.fast))
+    // Read as the hints are drawn, not as they are composed: fading in or out composes nothing again.
+    val above = animateFloatAsState(if (measured && state.canScrollBackward) 1f else 0f, tween(Ditto.motion.fast))
+    val below = animateFloatAsState(if (measured && state.canScrollForward) 1f else 0f, tween(Ditto.motion.fast))
     val scope = rememberCoroutineScope()
     val step = with(LocalDensity.current) { 240.dp.toPx() }
     Box(modifier) {
         Box(
-            Modifier.graphicsLayer { compositingStrategy = if (above > 0f || below > 0f) CompositingStrategy.Offscreen else CompositingStrategy.Auto }.drawWithContent {
-                drawContent()
-                val fade = FADE.toPx().coerceAtMost(size.height / 2)
+            Modifier.drawWithContent {
+                val up = above.value
+                val down = below.value
+                if (up == 0f && down == 0f) return@drawWithContent drawContent()
+                // Only what fades is drawn apart, to whole pixels: the rest, most of a long list, as it is.
+                val fade = FADE.toPx().coerceAtMost(size.height / 2).roundToInt().toFloat()
+                val top = if (up > 0f) fade else 0f
+                val bottom = if (down > 0f) size.height - fade else size.height
+                clipRect(0f, top, size.width, bottom) { this@drawWithContent.drawContent() }
                 fun strip(top: Float, bottom: Float, share: Float, up: Boolean) {
                     if (share == 0f) return
                     val stops = listOf(0f to Color.Black, 0.5f to Color.Black.copy(alpha = 1 - 0.85f * share), 1f to Color.Black.copy(alpha = 1 - share))
                     val brush = Brush.verticalGradient(*stops.toTypedArray(), startY = if (up) bottom else top, endY = if (up) top else bottom)
-                    drawRect(brush, Offset(0f, top), Size(size.width, bottom - top), blendMode = BlendMode.DstIn)
+                    clipRect(0f, top, size.width, bottom) {
+                        drawContext.canvas.saveLayer(Rect(0f, top, size.width, bottom), Paint())
+                        this@drawWithContent.drawContent()
+                        drawRect(brush, Offset(0f, top), Size(size.width, bottom - top), blendMode = BlendMode.DstIn)
+                        drawContext.canvas.restore()
+                    }
                 }
-                strip(0f, fade, above, up = true)
-                strip(size.height - fade, size.height, below, up = false)
+                strip(0f, top, up, up = true)
+                strip(bottom, size.height, down, up = false)
             },
             content = content,
         )
-        @Composable fun arrow(icon: ImageVector, share: Float, where: Alignment, by: Float) {
-            if (share > 0f) Box(Modifier.align(where).alpha(share).padding(2.dp).size(24.dp).pressable(CircleShape) { scope.launch { state.animateScrollBy(by) } }, Alignment.Center) {
+        @Composable fun arrow(icon: ImageVector, share: State<Float>, where: Alignment, by: Float) {
+            val shown by remember(share) { derivedStateOf { share.value > 0f } }
+            if (shown) Box(Modifier.align(where).graphicsLayer { alpha = share.value }.padding(2.dp).size(24.dp).pressable(CircleShape) { scope.launch { state.animateScrollBy(by) } }, Alignment.Center) {
                 Icon(icon, null, size = 24.dp, tint = Ditto.colors.onSurfaceVariant)
             }
         }
