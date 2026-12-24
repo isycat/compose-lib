@@ -88,7 +88,9 @@ public class FileBrowser(
         private set
     internal var entries by mutableStateOf<List<FileEntry>>(emptyList())
         private set
-    internal var reading by mutableStateOf(false)
+
+    /** Whether the directory is being read. */
+    public var reading: Boolean by mutableStateOf(false)
         private set
 
     /** Why something could not be read, made, named or found. */

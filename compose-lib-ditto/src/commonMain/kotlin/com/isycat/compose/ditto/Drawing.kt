@@ -177,7 +177,7 @@ public fun Modifier.floating(kind: Floating, shape: Shape = RoundedCornerShape(k
                 .then(if (oneOff) Modifier.glow(colors.primary, shape) else Modifier)
                 .drawOutsideLine(shape, if (oneOff) 2.dp else 1.dp, if (oneOff) colors.lineTool else colors.line)
                 .clip(shape)
-                .then(if (backdrop != null) Modifier.blurredBehind(backdrop) else Modifier)
+                .then(if (backdrop != null) Modifier.blurredBehind(backdrop, colors.glass) else Modifier)
                 .background(if (backdrop != null) colors.dialog else colors.glass)
         },
     )

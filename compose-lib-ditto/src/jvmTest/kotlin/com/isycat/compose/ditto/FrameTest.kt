@@ -333,6 +333,25 @@ class FrameTest {
     }
 
     @Test
+    fun aStartPageOfDirectoriesSaysWhereEachLiesAndSearchesOnceTyped() {
+        val recent = listOf("compose-lib", "dittocad").map { name -> RecentDocument(name, "~/w/$name", onOpen = { said += name }) }
+        shown({
+            StartPage(
+                "ditto", "", rememberVectorPainter(DittoIcons.Home), emptyList(), recent, emptyList(), Modifier.testTag("page"),
+                recentName = "Opened lately", search = null, side = { Text("Version 1") }, below = { Text("New here?") },
+            )
+        }) {
+            for (text in listOf("Opened lately", "~/w/dittocad", "Version 1", "New here?")) onNodeWithText(text).assertExists()
+            onNodeWithTag("page").performKeyInput { pressKey(Key.C); pressKey(Key.O) }
+            waitForIdle()
+            onNodeWithText("co").assertExists()
+            onNodeWithText("~/w/dittocad").assertDoesNotExist()
+            onNodeWithText("compose-lib").performClick()
+            assertEquals(listOf("compose-lib"), said)
+        }
+    }
+
+    @Test
     fun theFirstRunIsAnsweredByAPressOnEitherPicture() {
         shown({ FirstRun({ said += it.name }, slick = {}, clicky = { ActionBar(listOf(listOf(Tool("Hide", DittoIcons.VisibilityOff) { said += "hide" })), remember { BarPlace() }) }) }) {
             onNodeWithText("Clicky").performMouseInput { click(Offset(195f, 115f)) }

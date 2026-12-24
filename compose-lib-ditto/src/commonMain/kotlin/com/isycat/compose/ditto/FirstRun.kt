@@ -62,7 +62,7 @@ private fun RowScope.Way(name: String, on: Boolean, onChoose: () -> Unit, bar: @
                 }
             }.clearAndSetSemantics {},
         ) {
-            Box(Modifier.align(Alignment.BottomStart).padding(14.dp)) { bar() }
+            Box(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, bottom = 14.dp)) { bar() }
             // Lies over the bar and hears nothing itself, so that a press goes to the card.
             Box(Modifier.matchParentSize().pointerInput(Unit) {})
         }

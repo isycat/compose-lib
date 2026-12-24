@@ -20,6 +20,8 @@ public class Layers(
     public val onKey: (KeyEvent) -> Boolean = { false },
     /** Shows a popup's content, as a program does that has to know where its popups stand. */
     public val frame: @Composable (content: @Composable () -> Unit) -> Unit = { it() },
+    /** [onKey] as it is where a popup opens, for a program whose own differs from one part of its window to another. */
+    public val keysThere: @Composable () -> (KeyEvent) -> Boolean = { onKey },
 )
 
 public val LocalLayers: ProvidableCompositionLocal<Layers> = staticCompositionLocalOf { Layers() }
@@ -29,8 +31,9 @@ public val LocalLayers: ProvidableCompositionLocal<Layers> = staticCompositionLo
 @Composable
 internal fun Layer(place: PopupPositionProvider, onClose: (() -> Unit)? = null, focusable: Boolean = false, content: @Composable () -> Unit) {
     val layers = LocalLayers.current
+    val keys = if (focusable) layers.keysThere() else null
     Popup(
         place, onClose, PopupProperties(focusable = focusable, clippingEnabled = false),
-        onPreviewKeyEvent = if (focusable) layers.onKey else null,
+        onPreviewKeyEvent = keys,
     ) { layers.frame(content) }
 }
