@@ -1,0 +1,302 @@
+package com.isycat.compose.popups
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.utf16CodePoint
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.round
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
+import com.isycat.compose.behaviour.Along
+import com.isycat.compose.behaviour.Beside
+import com.isycat.compose.behaviour.OFF
+import com.isycat.compose.behaviour.Side
+import com.isycat.compose.behaviour.pressable
+import com.isycat.compose.behaviour.within
+import com.isycat.compose.lists.ScrollHints
+import com.isycat.compose.theme.Ditto
+import com.isycat.compose.theme.DittoIcons
+import com.isycat.compose.theme.Floating
+import com.isycat.compose.theme.FloatingContent
+import com.isycat.compose.theme.Icon
+import com.isycat.compose.theme.Text
+import com.isycat.compose.theme.floating
+import kotlinx.coroutines.delay
+
+/** What a menu lists. */
+public sealed interface MenuEntry
+
+/**
+ * One thing to do, by [text]. [keys] are written at the right as the program binds them, or left out; [why] says why it
+ * cannot run now. What [deletes] is red and stands last. One with a [submenu] opens it beside its row.
+ */
+public class MenuItem(
+    public val text: String,
+    public val icon: ImageVector? = null,
+    public val keys: String = "",
+    public val checked: Boolean = false,
+    public val enabled: Boolean = true,
+    public val why: String = "",
+    public val deletes: Boolean = false,
+    public val submenu: (() -> List<MenuEntry>)? = null,
+    /** A colour the icon has of its own, as an operation's. */
+    public val iconColor: Color = Color.Unspecified,
+    /** Heard as the row lights, so a list can show the choice on the model before it is made. */
+    public val onLit: (() -> Unit)? = null,
+    public val onClick: () -> Unit = {},
+) : MenuEntry
+
+/** Parts one group from the next. Never two in a row, and none at either end: the menu sees to it. */
+public object MenuLine : MenuEntry
+
+/** Names a group of a long menu, such as kinds of node. A menu has no title of its own. */
+public class MenuHeading(public val text: String) : MenuEntry
+
+/** A menu under the place it is called from, [gap] clear of it. */
+@Composable
+public fun Menu(
+    onClose: () -> Unit,
+    side: Side = Side.Below,
+    along: Along = Along.Start,
+    gap: Dp = 4.dp,
+    least: Dp = 200.dp,
+    most: Int = Int.MAX_VALUE,
+    entries: () -> List<MenuEntry>,
+) {
+    val away = with(LocalDensity.current) { gap.roundToPx() }
+    MenuPopup(remember(side, along, away) { Beside(side, along, away) }, onClose, entries, least, most, onClose)
+}
+
+/**
+ * [content] with a menu at the pointer on a right press. [entries] are asked for as it opens; none opens nothing. A
+ * right press never cancels anything.
+ */
+@Composable
+public fun ContextMenu(entries: () -> List<MenuEntry>, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    var at by remember { mutableStateOf<IntOffset?>(null) }
+    Box(
+        modifier.pointerInput(Unit) {
+            awaitEachGesture {
+                val event = awaitPointerEvent()
+                if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed && event.changes.none { it.isConsumed }) {
+                    event.changes.forEach { it.consume() }
+                    at = event.changes.first().position.round()
+                }
+            }
+        },
+        propagateMinConstraints = true,
+    ) {
+        content()
+        at?.let { point ->
+            val shown = remember(point) { entries() }
+            if (shown.isEmpty()) at = null else MenuPopup(remember(point) { AtPoint(point) }, { at = null }, { shown }, 200.dp, Int.MAX_VALUE) { at = null }
+        }
+    }
+}
+
+/** At the pointer, turned away from the window's edges. */
+private class AtPoint(private val point: IntOffset) : PopupPositionProvider {
+    override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
+        val at = anchorBounds.topLeft + point
+        fun turned(from: Int, length: Int, room: Int) = within(if (from + length <= room) from else from - length, length, room)
+        return IntOffset(turned(at.x, popupContentSize.width, windowSize.width), turned(at.y, popupContentSize.height, windowSize.height))
+    }
+}
+
+/**
+ * Where a submenu opens: its edge on the edge of the row that opened it, its first row level with that row, so [lift] (the
+ * menu's own padding) higher; to the right, or to the left where the window has no room there; and up only as far as
+ * the window's end asks for. As ditto-editor-module-host's submenuPosition has it.
+ */
+internal class BesideRow(private val lift: Int) : PopupPositionProvider {
+    override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
+        val right = anchorBounds.right + popupContentSize.width <= windowSize.width || anchorBounds.left < popupContentSize.width
+        return IntOffset(
+            within(if (right) anchorBounds.right else anchorBounds.left - popupContentSize.width, popupContentSize.width, windowSize.width),
+            within(anchorBounds.top - lift, popupContentSize.height, windowSize.height),
+        )
+    }
+}
+
+@Composable
+private fun MenuPopup(place: PopupPositionProvider, onClose: () -> Unit, entries: () -> List<MenuEntry>, least: Dp, most: Int, onDone: () -> Unit) {
+    Popup(place, onClose, PopupProperties(focusable = true, clippingEnabled = false)) {
+        val keys = remember { FocusRequester() }
+        LaunchedEffect(Unit) { keys.requestFocus() }
+        MenuBody(entries(), onDone, Modifier.focusRequester(keys), least, most, onLeave = onClose)
+    }
+}
+
+private val PADDING = 4.dp
+private val ROW = RoundedCornerShape(12.dp)
+
+/** The rest a pointer takes on a row before its submenu opens, or another's closes, so it can cross rows on its way there. */
+private const val SUBMENU_WAIT = 150L
+
+/** What a menu draws, and its keys: Up, Down, Home, End, Enter, first letters, Right into a submenu, Left or Escape out. */
+@Composable
+internal fun MenuBody(
+    given: List<MenuEntry>,
+    onDone: () -> Unit,
+    modifier: Modifier = Modifier,
+    least: Dp = 200.dp,
+    most: Int = Int.MAX_VALUE,
+    lit: Int = -1,
+    onLeave: () -> Unit = onDone,
+    head: (@Composable () -> Unit)? = null,
+) {
+    val entries = remember(given) { given.grouped() }
+    var at by remember(entries.size) { mutableIntStateOf(if (lit >= 0) lit else entries.indexOfFirst { it is MenuItem && it.checked && most != Int.MAX_VALUE }) }
+    var open by remember { mutableIntStateOf(-1) }
+    fun light(to: Int) {
+        at = to
+        (entries.getOrNull(to) as? MenuItem)?.onLit?.invoke()
+    }
+    fun step(from: Int, by: Int) {
+        var to = from
+        repeat(entries.size) {
+            to = (to + by).mod(entries.size)
+            if ((entries[to] as? MenuItem)?.enabled == true) return light(to)
+        }
+    }
+    fun run(item: MenuItem, index: Int) {
+        if (!item.enabled) return
+        if (item.submenu != null) open = index else {
+            onDone()
+            item.onClick()
+        }
+    }
+    // Resting on a row opens its submenu, and closes another's.
+    LaunchedEffect(at) {
+        if (at < 0 || at == open) return@LaunchedEffect
+        delay(SUBMENU_WAIT)
+        val item = entries.getOrNull(at) as? MenuItem
+        open = if (item?.submenu != null && item.enabled) at else -1
+    }
+    FloatingContent {
+        Column(
+            modifier.floating(Floating.Menu).widthIn(min = least).width(IntrinsicSize.Max).padding(PADDING)
+                .onKeyEvent { event ->
+                    if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
+                    val item = entries.getOrNull(at) as? MenuItem
+                    when (event.key) {
+                        Key.DirectionDown -> step(at, 1)
+                        Key.DirectionUp -> step(if (at < 0) 0 else at, -1)
+                        Key.MoveHome -> step(-1, 1)
+                        Key.MoveEnd -> step(0, -1)
+                        Key.Enter, Key.NumPadEnter, Key.Spacebar -> item?.let { run(it, at) }
+                        Key.DirectionRight -> if (item?.submenu != null && item.enabled) open = at else return@onKeyEvent false
+                        Key.DirectionLeft, Key.Escape -> onLeave()
+                        else -> {
+                            val letter = event.utf16CodePoint.takeIf { it > ' '.code }?.toChar() ?: return@onKeyEvent false
+                            val order = entries.indices.map { (at + 1 + it).mod(entries.size) }
+                            val next = order.firstOrNull { (entries[it] as? MenuItem)?.let { i -> i.enabled && i.text.startsWith(letter, ignoreCase = true) } == true } ?: return@onKeyEvent false
+                            light(next)
+                        }
+                    }
+                    true
+                }
+                .focusable(),
+        ) {
+            head?.invoke()
+            val scroll = rememberScrollState()
+            val height = if (most == Int.MAX_VALUE) Dp.Unspecified else Ditto.sizes.menuRow * most
+            ScrollHints(scroll) {
+                Column(Modifier.heightIn(max = height).fillMaxWidth().verticalScroll(scroll)) {
+                    entries.forEachIndexed { index, entry ->
+                        when (entry) {
+                            is MenuItem -> MenuRow(entry, index == at || index == open, index == open, { light(index) }, { open = -1 }, onDone) { run(entry, index) }
+                            is MenuHeading -> Text(entry.text, Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 4.dp), Ditto.type.caption.copy(fontWeight = FontWeight.SemiBold), Ditto.colors.onSurfaceVariant)
+                            MenuLine -> Spacer(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 3.dp).height(1.dp).background(Ditto.colors.outlineVariant))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Without lines at the ends or two together, as an entry left out between them would leave. */
+private fun List<MenuEntry>.grouped(): List<MenuEntry> = filterIndexed { at, entry ->
+    entry !is MenuLine || at > 0 && this[at - 1] !is MenuLine && drop(at + 1).any { it !is MenuLine } && take(at).any { it !is MenuLine }
+}
+
+@Composable
+private fun MenuRow(item: MenuItem, lit: Boolean, open: Boolean, onLight: () -> Unit, onFold: () -> Unit, onDone: () -> Unit, onRun: () -> Unit) {
+    val colors = Ditto.colors
+    val ink = if (item.deletes) colors.error else if (lit || item.checked) colors.onPrimaryContainer else colors.onSurface
+    val quiet = if (lit) ink else colors.onSurfaceVariant
+    Tooltip(if (item.enabled) "" else item.why, side = Side.Right) {
+        Box {
+            Row(
+                Modifier.fillMaxWidth().height(Ditto.sizes.menuRow).alpha(if (item.enabled) 1f else OFF)
+                    .background(if (lit && item.enabled || item.checked) colors.primaryContainer else Color.Transparent, ROW)
+                    .pointerInput(item) {
+                        // As the pointer moves over it, not as it lies under a menu that has just opened or scrolled.
+                        awaitPointerEventScope { while (true) if (awaitPointerEvent().type == PointerEventType.Move) onLight() }
+                    }
+                    .then(if (item.enabled) Modifier.pressable(ROW, onClick = onRun) else Modifier)
+                    .padding(horizontal = 12.dp),
+                Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+            ) {
+                val icon = item.icon ?: DittoIcons.Check.takeIf { item.checked }
+                if (icon != null) Icon(icon, null, size = Ditto.sizes.smallIcon, tint = if (item.iconColor != Color.Unspecified) item.iconColor else if (item.deletes) ink else if (lit || item.checked) ink else colors.onSurfaceVariant)
+                Text(item.text, Modifier.weight(1f), color = ink)
+                if (item.keys.isNotEmpty()) Text(item.keys, Modifier.padding(start = 12.dp), Ditto.type.small, quiet)
+                if (item.submenu != null) Icon(DittoIcons.ArrowRight, null, size = 18.dp, tint = quiet)
+            }
+            if (open && item.submenu != null) {
+                val lift = with(LocalDensity.current) { PADDING.roundToPx() }
+                Popup(remember(lift) { BesideRow(lift) }, onFold, PopupProperties(focusable = false, clippingEnabled = false)) {
+                    MenuBody(item.submenu.invoke(), onDone, onLeave = onFold)
+                }
+            }
+        }
+    }
+}
