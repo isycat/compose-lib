@@ -226,7 +226,7 @@ public fun SearchField(
         trail = {
             trail()
             if (working) LoadingMark(size = 14.dp, atOnce = true)
-            if (text.isNotEmpty()) FieldButton(DittoIcons.Close, Ditto.words.clear) { onText("") }
+            if (text.isNotEmpty()) FieldButton(DittoIcons.Close, Ditto.words.clear) { typing.replace("") }
         },
     ) {
         TypedText(
@@ -235,7 +235,7 @@ public fun SearchField(
                 if (onKey(event)) true else when (event.key) {
                     Key.DirectionDown -> true.also { onDown() }
                     Key.Enter, Key.NumPadEnter -> true.also { onEnter() }
-                    Key.Escape -> if (text.isEmpty()) false else true.also { onText("") }
+                    Key.Escape -> if (text.isEmpty()) false else true.also { typing.replace("") }
                     else -> false
                 }
             },
