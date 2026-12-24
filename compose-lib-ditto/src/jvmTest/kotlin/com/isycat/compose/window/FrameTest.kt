@@ -1,0 +1,247 @@
+package com.isycat.compose.window
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.MouseButton
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.test.rightClick
+import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.test.withKeyDown
+import androidx.compose.ui.unit.dp
+import com.isycat.compose.theme.DittoIcons
+import com.isycat.compose.theme.DittoTheme
+import com.isycat.compose.theme.Scheme
+import com.isycat.compose.theme.Text
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** What a window is framed with: its tabs, title bar, splits, places, preferences and start page. */
+@OptIn(ExperimentalTestApi::class)
+class FrameTest {
+    private val said = mutableListOf<String>()
+
+    private fun shown(content: @Composable () -> Unit, test: ComposeUiTest.() -> Unit) = runComposeUiTest {
+        setContent { DittoTheme(Scheme.Dark, touch = false, reduceMotion = true) { Box(Modifier.size(1000.dp, 700.dp).testTag("room")) { content() } } }
+        test()
+    }
+
+    private fun ComposeUiTest.drag(from: Offset, to: Offset) {
+        onNodeWithTag("room").performMouseInput {
+            moveTo(from)
+            press()
+            moveTo((from + to) / 2f)
+            moveTo(to)
+            release()
+        }
+        waitForIdle()
+    }
+
+    private fun tabs(passing: Boolean = false) = TabSet(
+        listOf("Alpha", "Beta", "Gamma").map { name -> DocumentTab(name, name, DittoIcons.ViewInAr, path = "/work/$name", passing = passing && name == "Beta") { said += "close $name" } },
+        "Alpha", { said += "front $it" }, { key, to -> said += "$key to $to" }, { key, _ -> said += "$key off" }, { said += "keep $it" },
+    )
+
+    // Three names this short make tabs of the least width, 96.
+    @Test
+    fun aTabIsDraggedAlongTheBarOrOffIt() {
+        shown({ Tabs(tabs()) }) {
+            drag(Offset(30f, 20f), Offset(230f, 20f))
+            drag(Offset(30f, 20f), Offset(60f, 20f))
+            drag(Offset(130f, 20f), Offset(130f, 60f))
+            drag(Offset(130f, 20f), Offset(130f, 90f))
+            assertEquals(listOf("Alpha to 1", "Beta off"), said)
+        }
+    }
+
+    @Test
+    fun aTabClosesByItsCrossTheMiddleButtonAndItsMenu() {
+        shown({ Tabs(tabs()) }) {
+            onNodeWithContentDescription("Close Alpha").performClick()
+            onNodeWithTag("room").performMouseInput { click(Offset(120f, 20f), MouseButton.Tertiary) }
+            onNodeWithText("Beta").performMouseInput { rightClick() }
+            onNodeWithText("Close to the right").performClick()
+            assertEquals(listOf("close Alpha", "close Beta", "close Gamma"), said)
+        }
+    }
+
+    @Test
+    fun aDoublePressKeepsAPassingTab() {
+        shown({ Tabs(tabs(passing = true)) }) {
+            onNodeWithText("Beta").performMouseInput { doubleClick() }
+            assertTrue("keep Beta" in said && "front Beta" in said, "$said")
+        }
+    }
+
+    @Test
+    fun tabsShareTheirRoomTheWidestGivingFirst() {
+        val natural = listOf(38.dp, 100.dp, 220.dp, 160.dp)
+        val fixed = listOf(true, false, false, false)
+        assertEquals(natural, shared(fixed, natural, 600.dp))
+        assertEquals(listOf(38.dp, 100.dp, 150.dp, 150.dp), shared(fixed, natural, 438.dp))
+        assertEquals(listOf(38.dp, 96.dp, 96.dp, 96.dp), shared(fixed, natural, 200.dp))
+    }
+
+    @Test
+    fun ctrlTabGoesBackByLastUse() {
+        val turns = TabTurns()
+        val open = listOf<Any>("a", "b", "c")
+        open.forEach(turns::front)
+        assertEquals("b", turns.step(open, back = false))
+        assertEquals("a", turns.step(open, back = false))
+        turns.settle()
+        assertEquals("c", turns.step(open, back = false))
+        turns.settle()
+        assertEquals("a", turns.step(open - "b", back = false))
+    }
+
+    private inner class Window : TitleWindow {
+        override val maximised = false
+        override fun minimise() = Unit
+        override fun toggleMaximised() { said += "large" }
+        override fun close() { said += "close" }
+        override fun startMove() { said += "move" }
+    }
+
+    @Test
+    fun theTitleBarMovesTheWindowAndGivesUpItsNameThenItsSearch() {
+        var wide by mutableStateOf(1000.dp)
+        shown({ Box(Modifier.width(wide)) { TitleBar("ditto", mark = rememberVectorPainter(DittoIcons.Home), window = remember { Window() }, tabs = tabs(), onSearch = { said += "search" }) } }) {
+            onNodeWithText("ditto").assertIsDisplayed()
+            drag(Offset(450f, 20f), Offset(480f, 30f))
+            onNodeWithTag("room").performMouseInput { doubleClick(Offset(450f, 20f)) }
+            onNodeWithContentDescription("Close").performClick()
+            assertEquals(listOf("move", "large", "close"), said)
+            wide = 830.dp
+            waitForIdle()
+            onNodeWithText("ditto").assertDoesNotExist()
+            onNodeWithText("Search").assertIsDisplayed()
+            wide = 600.dp
+            waitForIdle()
+            onNodeWithText("Search").assertDoesNotExist()
+            onNodeWithContentDescription("Search").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun aHistoryRunsEveryStepDownToTheOnePressed() {
+        shown({ TitleBar("ditto", history = History(listOf("Fillet", "Extrude", "Sketch"), emptyList(), onUndo = { said += "undo $it" }, onRedo = {})) }) {
+            onNodeWithContentDescription("Undo history").performClick()
+            onNodeWithText("Extrude").performClick()
+            assertEquals(listOf("undo 2"), said)
+        }
+    }
+
+    @Test
+    fun aSplitIsDraggedFoldsAndGoesBack() {
+        val place = SplitPlace(300f)
+        shown({ Split(place, first = { Text("one") }, second = { Text("two") }) }) {
+            drag(Offset(303f, 100f), Offset(403f, 100f))
+            assertEquals(400f, place.size, 0.5f)
+            drag(Offset(401f, 100f), Offset(180f, 100f))
+            assertEquals(220f, place.size, 0.5f)
+            drag(Offset(221f, 100f), Offset(50f, 100f))
+            assertTrue(place.folded)
+            onNodeWithText("one").assertDoesNotExist()
+            assertEquals(true, SplitPlace(300f, saved = place.saved).folded)
+            drag(Offset(1f, 100f), Offset(251f, 100f))
+            assertEquals(250f, place.size, 0.5f)
+            mainClock.advanceTimeBy(1000)
+            onNodeWithTag("room").performMouseInput { doubleClick(Offset(251f, 100f)) }
+            waitForIdle()
+            assertEquals(300f, place.size, 0.5f)
+        }
+    }
+
+    @Test
+    fun placesAreReachedByTheirNumbers() {
+        val places = listOf(NavPlace("a", "Keymap", DittoIcons.Keyboard), NavPlace("b", "Lighting", DittoIcons.Tune))
+        var at by mutableStateOf<Any>("a")
+        shown({ NavPages(places, at, { at = it }) { key -> Text("page $key", Modifier.fillMaxSize()) } }) {
+            onNodeWithText("Keymap").requestFocus()
+            onNodeWithText("Keymap").performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.Two) } }
+            onNodeWithText("page b").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun theMiddleOfALongPathBecomesAMenu() {
+        val path = listOf("Assembly", "Bearing block", "Base plate", "Outline").map { Crumb(it) { said += it } }
+        shown({ Breadcrumbs(path, Modifier.width(190.dp)) }) {
+            onNodeWithText("Base plate").assertDoesNotExist()
+            onNodeWithText("…").performClick()
+            onNodeWithText("Base plate").performClick()
+            assertEquals(listOf("Base plate"), said)
+        }
+    }
+
+    @Test
+    fun theSearchOfPreferencesFindsRowsOfEveryPage() {
+        fun page(key: String, vararg settings: Setting) = SettingsPage(key, key, DittoIcons.Tune, listOf(SettingsSection("Section of $key", settings.toList())))
+        val pages = listOf(page("General", Setting("Language") {}), page("View", Setting("Fog", others = listOf("mist")) {}))
+        shown({ Preferences(pages, "General", { said += it }) }) {
+            onNodeWithText("Language").assertIsDisplayed()
+            onNode(hasSetTextAction()).performTextInput("mist")
+            waitForIdle()
+            onNodeWithText("Fog").assertIsDisplayed()
+            onNodeWithText("Language").assertDoesNotExist()
+            onNodeWithText("General").performClick()
+            assertEquals(listOf("General"), said)
+        }
+    }
+
+    @Test
+    fun typingOnTheStartPageFiltersAndEnterOpens() {
+        val recent = listOf("Flange", "Hinge pin").map { name -> RecentDocument(name, "/work/$name", onOpen = { said += name }) {} }
+        shown({ StartPage("ditto", "", rememberVectorPainter(DittoIcons.Home), emptyList(), recent, emptyList(), Modifier.testTag("page")) }) {
+            onNodeWithTag("page").performKeyInput {
+                pressKey(Key.H)
+                pressKey(Key.I)
+            }
+            waitForIdle()
+            onNodeWithText("Flange").assertDoesNotExist()
+            onNodeWithTag("page").performKeyInput { pressKey(Key.Enter) }
+            assertEquals(listOf("Hinge pin"), said)
+        }
+    }
+
+    @Test
+    fun theFirstRunIsAnsweredByAPressOnEitherPicture() {
+        shown({ FirstRun({ said += it.name }, slick = {}, clicky = { ActionBar(listOf(listOf(Tool("Hide", DittoIcons.VisibilityOff) { said += "hide" })), remember { BarPlace() }) }) }) {
+            onNodeWithText("Clicky").performMouseInput { click(Offset(195f, 115f)) }
+            assertEquals(listOf("Clicky"), said)
+        }
+    }
+
+    @Test
+    fun everyDiagramIsDrawn() {
+        val all = Diagrams::class.java.methods.filter { it.returnType == Diagram::class.java }
+        assertEquals(53, all.map { it.invoke(Diagrams) }.size)
+    }
+}
