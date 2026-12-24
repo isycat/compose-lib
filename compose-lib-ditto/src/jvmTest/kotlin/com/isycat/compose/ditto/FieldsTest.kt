@@ -65,6 +65,23 @@ class FieldsTest {
     }
 
     @Test
+    fun aSearchIsEmptiedByItsCrossAndByEscapeWhileItIsTypedIn() {
+        var text by mutableStateOf("")
+        shown({ SearchField(text, { text = it }, "Find", Modifier.width(200.dp), focused = true) }) {
+            box().performTextInput("oak")
+            onNodeWithContentDescription("Clear").performClick()
+            waitForIdle()
+            assertEquals("", text)
+            box().performTextInput("ash")
+            assertEquals("ash", text)
+            box().performKeyInput { pressKey(Key.Escape) }
+            waitForIdle()
+            box().performTextInput("elm")
+            assertEquals("elm", text)
+        }
+    }
+
+    @Test
     fun aNumberIsHeldToItsLimits() {
         var value by mutableStateOf(5.0)
         shown({ NumberField(value, { value = it }, "Width", Modifier.width(150.dp), limits = Limits(0.0, 30.0)) }) {
