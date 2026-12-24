@@ -101,6 +101,9 @@ internal val FRAME: Map<String, Sample> = mapOf(
             }
         }
     },
+    "About" to Sample(400) {
+        About("dittoCAD", "Precise parts, from sketch to solid", "0.9.4", rememberVectorPainter(DittoIcons.Home), {}, onCopy = {})
+    },
     "FirstRun" to Sample(400) {
         val tools = listOf(Tool("Sketch", DittoIcons.Edit) {}, Tool("Measure", DittoIcons.Straighten) {})
         val more = listOf(Tool("Hide", DittoIcons.VisibilityOff) {}, Tool("Delete", DittoIcons.Delete) {})

@@ -23,10 +23,11 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 /**
  * What the program is: its [mark], its name, a [line] on what it is for and its [version], which [onCopy] puts on the clipboard
- * with the name. The mark lies behind it once more, large and faint, as on the [StartPage].
+ * with the name. The mark lies behind it once more, large and faint, running off the corner.
  */
 @Composable
 public fun About(
@@ -40,18 +41,18 @@ public fun About(
     /** The name as the program writes it, in place of plain text. */
     wordmark: (@Composable () -> Unit)? = null,
 ) {
-    DialogFrame("", onClose, modifier.width(DialogWidth.Question), closes = true, onEnter = onClose) {
+    DialogFrame("", onClose, modifier.width(480.dp), closes = true, onEnter = onClose) {
         Box(Modifier.fillMaxWidth()) {
             Box(Modifier.matchParentSize().clipToBounds()) {
-                Image(mark, null, Modifier.align(Alignment.CenterEnd).offset(90.dp, 10.dp).requiredSize(340.dp).rotate(-14f).alpha(0.05f))
+                Image(mark, null, Modifier.align(Alignment.TopEnd).offset(96.dp, (-30).dp).requiredSize(340.dp).rotate(-14f).alpha(0.07f))
             }
-            Column(Modifier.fillMaxWidth().padding(start = 32.dp, end = 24.dp, top = 32.dp, bottom = 24.dp), Arrangement.spacedBy(8.dp)) {
-                Image(mark, null, Modifier.offset((-4).dp).size(104.dp))
-                Spacer(Modifier.height(8.dp))
-                if (wordmark != null) wordmark() else Text(name, Modifier.semantics { heading() }, Ditto.type.headline, Ditto.colors.onSurface)
-                Text(line, color = Ditto.colors.onSurfaceVariant, lines = 4)
-                Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(Ditto.words.version, Modifier.width(66.dp), Ditto.type.caption, Ditto.colors.onSurfaceVariant)
+            Column(Modifier.fillMaxWidth().padding(start = 36.dp, end = 24.dp, top = 36.dp, bottom = 24.dp), Arrangement.spacedBy(4.dp)) {
+                Image(mark, null, Modifier.offset((-6).dp).size(120.dp))
+                Spacer(Modifier.height(14.dp))
+                if (wordmark != null) wordmark() else Text(name, Modifier.semantics { heading() }, Ditto.type.headline.copy(fontSize = 40.sp, lineHeight = 48.sp), Ditto.colors.onSurface)
+                Text(line, style = Ditto.type.page, color = Ditto.colors.onSurfaceVariant, lines = 4)
+                Row(Modifier.fillMaxWidth().padding(top = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(Ditto.words.version, Modifier.width(72.dp), Ditto.type.caption, Ditto.colors.onSurfaceVariant)
                     Text(version, Modifier.weight(1f), Ditto.type.caption, Ditto.colors.onSurface)
                     if (onCopy != null) IconButton(DittoIcons.ContentCopy, Ditto.words.copyAbout, onCopy)
                 }
