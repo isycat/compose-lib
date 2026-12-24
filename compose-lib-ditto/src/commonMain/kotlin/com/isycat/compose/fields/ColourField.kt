@@ -1,0 +1,307 @@
+package com.isycat.compose.fields
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.isycat.compose.actions.Choice
+import com.isycat.compose.actions.IconButton
+import com.isycat.compose.actions.SegmentedChoice
+import com.isycat.compose.behaviour.Side
+import com.isycat.compose.behaviour.focusRing
+import com.isycat.compose.behaviour.pressable
+import com.isycat.compose.popups.Tooltip
+import com.isycat.compose.theme.Ditto
+import com.isycat.compose.theme.DittoIcons
+import com.isycat.compose.theme.Floating
+import com.isycat.compose.theme.FloatingContent
+import com.isycat.compose.theme.floating
+import com.isycat.compose.theme.insideLine
+import kotlin.math.roundToInt
+
+/** What a [ColourField] holds. */
+public sealed interface Paint {
+    public class Solid(public val color: Color) : Paint
+    /** No colour at all, where there may be none. */
+    public data object None : Paint
+    /** The things chosen disagree. */
+    public data object Mixed : Paint
+}
+
+/**
+ * A colour, as a swatch and its value. A press opens the [ColourPicker] beside it, clear of the panel; what changes there
+ * shows at once ([onLive]) and is one undo step for each time it is open ([onSet]). [swatches] are the document's own
+ * colours. [filled] fills the whole field with the colour, its value on it in black or white, as ditto3D has it.
+ */
+@Composable
+public fun ColourField(
+    paint: Paint,
+    onSet: (Color) -> Unit,
+    name: String,
+    modifier: Modifier = Modifier,
+    onLive: (Color) -> Unit = {},
+    swatches: List<Color> = emptyList(),
+    opacity: Boolean = false,
+    filled: Boolean = false,
+    enabled: Boolean = true,
+    /** Picks a colour from the screen, where the program can; its button is left out where it is null. */
+    onPipette: (() -> Unit)? = null,
+    /** Takes the colour away, where there may be none. */
+    onNone: (() -> Unit)? = null,
+) {
+    val color = (paint as? Paint.Solid)?.color
+    val text = when (paint) {
+        is Paint.Solid -> hexOf(paint.color, opacity)
+        Paint.None -> Ditto.words.none
+        Paint.Mixed -> ""
+    }
+    PressedField(
+        name, text, modifier, enabled, null,
+        picture = if (paint == Paint.Mixed || filled) null else ({ Swatch(color, 16.dp) }),
+        ground = if (filled) color else null,
+        side = Side.Left, gap = 10, arrow = color != null,
+    ) { _, _ ->
+        var last by remember { mutableStateOf<Color?>(null) }
+        DisposableEffect(Unit) { onDispose { last?.let(onSet) } }
+        FloatingContent {
+            ColourPicker(
+                last ?: color ?: Color.White,
+                {
+                    last = it
+                    onLive(it)
+                },
+                Modifier.floating(Floating.Panel).padding(12.dp), swatches, opacity, onPipette, onNone,
+            )
+        }
+    }
+}
+
+/** [color] on a small square, over a checker where it lets light through; null is no colour, a line across. */
+@Composable
+internal fun Swatch(color: Color?, size: Dp, modifier: Modifier = Modifier) {
+    val line = Ditto.colors.outline
+    val shape = RoundedCornerShape(4.dp)
+    Spacer(
+        modifier.size(size).clip(shape).drawBehind {
+            if (color == null) return@drawBehind drawLine(line, Offset(this.size.width, 0f), Offset(0f, this.size.height), 1.5.dp.toPx())
+            if (color.alpha < 1f) checker(4.dp.toPx())
+            drawRect(color)
+        }.insideLine(1.dp, if (color == null) line else Ditto.colors.edge, shape),
+    )
+}
+
+private fun DrawScope.checker(cell: Float) {
+    drawRect(Color.White)
+    var y = 0
+    while (y * cell < size.height) {
+        var x = y % 2
+        while (x * cell < size.width) {
+            drawRect(Color(0xFFBDBDBD), Offset(x * cell, y * cell), Size(cell, cell))
+            x += 2
+        }
+        y++
+    }
+}
+
+/**
+ * The square of strength and light, the bar of hues, and the value to type: the one colour picker, laid open only in
+ * what a [ColourField] opens or a panel of its own. [onLive] hears every change.
+ */
+@Composable
+public fun ColourPicker(
+    color: Color, onLive: (Color) -> Unit, modifier: Modifier = Modifier, swatches: List<Color> = emptyList(), opacity: Boolean = false, onPipette: (() -> Unit)? = null, onNone: (() -> Unit)? = null,
+) {
+    // Held as hue, strength and light, so a grey keeps the hue it was made from.
+    var held by remember { mutableStateOf(Hsv.of(color)) }
+    if (held.color(color.alpha).toArgb() != color.toArgb()) held = Hsv.of(color, held)
+    fun change(to: Hsv, alpha: Float = color.alpha) {
+        held = to
+        onLive(to.color(alpha))
+    }
+    var way by remember { mutableStateOf(0) }
+    Column(modifier.width(216.dp), Arrangement.spacedBy(6.dp)) {
+        Pad(Ditto.words.brightness, Modifier.fillMaxWidth().height(96.dp), RoundedCornerShape(4.dp), { x, y -> change(held.copy(strength = x, light = 1 - y)) }, {
+            change(held.copy(strength = (held.strength + it.x * 0.01f).coerceIn(0f, 1f), light = (held.light - it.y * 0.01f).coerceIn(0f, 1f)))
+        }) {
+            drawRect(Brush.horizontalGradient(listOf(Color.White, Color.hsv(held.hue, 1f, 1f))))
+            drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black)))
+            val at = Offset(size.width * held.strength, size.height * (1 - held.light))
+            drawCircle(Color.Black, 8.5.dp.toPx(), at, style = Stroke(1.dp.toPx()))
+            drawCircle(held.color(1f), 7.dp.toPx(), at)
+            drawCircle(Color.White, 7.dp.toPx(), at, style = Stroke(2.dp.toPx()))
+        }
+        Pad(Ditto.words.hue, Modifier.fillMaxWidth().height(12.dp), CircleShape, { x, _ -> change(held.copy(hue = x * 360)) }, { change(held.copy(hue = (held.hue + it.x * 3.6f).coerceIn(0f, 360f))) }) {
+            drawRect(Brush.horizontalGradient((0..6).map { Color.hsv(it * 60f % 360, 1f, 1f) }))
+            mark(held.hue / 360)
+        }
+        if (opacity) Pad(Ditto.words.opacity, Modifier.fillMaxWidth().height(12.dp), CircleShape, { x, _ -> change(held, x) }, { change(held, (color.alpha + it.x * 0.01f).coerceIn(0f, 1f)) }) {
+            checker(4.dp.toPx())
+            drawRect(Brush.horizontalGradient(listOf(held.color(0f), held.color(1f))))
+            mark(color.alpha)
+        }
+        SegmentedChoice(listOf(Choice(0, "Hex"), Choice(1, "RGB"), Choice(2, "HSV")), way, { way = it })
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+            if (way == 0) {
+                val no = Ditto.words.notAColour
+                Field(hexOf(color, opacity), { colourOf(it)?.let { to -> change(Hsv.of(to, held), to.alpha) } }, "Hex", Modifier.weight(1f), check = { if (colourOf(it) == null) Refusal(no, it.length < 7) else null })
+            } else {
+                val argb = color.toArgb()
+                val parts = if (way == 1) listOf("R" to (argb shr 16 and 255), "G" to (argb shr 8 and 255), "B" to (argb and 255))
+                else listOf("H" to held.hue.roundToInt(), "S" to (held.strength * 100).roundToInt(), "V" to (held.light * 100).roundToInt())
+                parts.forEachIndexed { at, (letter, value) ->
+                    val most = if (way == 1) 255.0 else if (at == 0) 360.0 else 100.0
+                    val set = { to: Double ->
+                        val now = parts.map { it.second }.toMutableList().also { it[at] = to.roundToInt() }
+                        if (way == 1) change(Hsv.of(Color(now[0], now[1], now[2]), held)) else change(Hsv(now[0].toFloat(), now[1] / 100f, now[2] / 100f))
+                    }
+                    NumberField(value.toDouble(), set, letter, Modifier.weight(1f), onLive = set, limits = Limits(0.0, most), decimals = 0)
+                }
+            }
+            if (onPipette != null) IconButton(DittoIcons.Colorize, Ditto.words.pickFromScreen, onPipette)
+        }
+        if (swatches.isNotEmpty() || onNone != null) FlowRow(Modifier.padding(top = 2.dp), Arrangement.spacedBy(6.dp), Arrangement.spacedBy(6.dp)) {
+            if (onNone != null) Tooltip(Ditto.words.none) { Swatch(null, 20.dp, Modifier.pressable(RoundedCornerShape(4.dp), onClick = onNone)) }
+            swatches.forEach { swatch -> Tooltip(hexOf(swatch, swatch.alpha < 1f)) { Swatch(swatch, 20.dp, Modifier.pressable(RoundedCornerShape(4.dp)) { change(Hsv.of(swatch, held), swatch.alpha) }) } }
+        }
+    }
+}
+
+private fun DrawScope.mark(share: Float) {
+    val x = (size.width * share).coerceIn(4.dp.toPx(), size.width - 4.dp.toPx())
+    drawCircle(Color.White, 5.dp.toPx(), Offset(x, size.height / 2), style = Stroke(2.dp.toPx()))
+}
+
+/** Something dragged about in: [onMove] hears where the pointer is, 0 to 1 each way, and [onStep] the arrows, ten at a time with Shift. */
+@Composable
+private fun Pad(name: String, modifier: Modifier, shape: Shape, onMove: (Float, Float) -> Unit, onStep: (Offset) -> Unit, draw: DrawScope.() -> Unit) {
+    val move by rememberUpdatedState(onMove)
+    val source = remember { MutableInteractionSource() }
+    Canvas(
+        modifier.focusRing(shape, source).semantics { contentDescription = name }.onKeyEvent {
+            val by = when (it.key) {
+                Key.DirectionLeft -> Offset(-1f, 0f)
+                Key.DirectionRight -> Offset(1f, 0f)
+                Key.DirectionUp -> Offset(0f, -1f)
+                Key.DirectionDown -> Offset(0f, 1f)
+                else -> return@onKeyEvent false
+            }
+            if (it.type == KeyEventType.KeyDown) onStep(if (it.isShiftPressed) by * 10f else by)
+            true
+        }.focusable(true, source).pointerInput(Unit) {
+            awaitEachGesture {
+                val down = awaitFirstDown()
+                fun at(place: Offset) = move((place.x / size.width).coerceIn(0f, 1f), (place.y / size.height).coerceIn(0f, 1f))
+                down.consume()
+                at(down.position)
+                drag(down.id) {
+                    it.consume()
+                    at(it.position)
+                }
+            }
+        },
+    ) {
+        val clip = Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@Canvas)) }
+        // The ground is cut to its shape, the mark on it is not.
+        clipPath(clip) { draw() }
+    }
+}
+
+/** Hue 0 to 360, strength and light 0 to 1. */
+internal data class Hsv(val hue: Float, val strength: Float, val light: Float) {
+    fun color(alpha: Float): Color = Color.hsv(hue.coerceIn(0f, 360f), strength, light, alpha)
+
+    companion object {
+        /** [color], with the hue and strength of [before] where it has none of its own to tell. */
+        fun of(color: Color, before: Hsv? = null): Hsv {
+            val most = maxOf(color.red, color.green, color.blue)
+            val spread = most - minOf(color.red, color.green, color.blue)
+            val hue = when {
+                spread < 0.002f -> before?.hue ?: 0f
+                most == color.red -> ((color.green - color.blue) / spread * 60 + 360) % 360
+                most == color.green -> (color.blue - color.red) / spread * 60 + 120
+                else -> (color.red - color.green) / spread * 60 + 240
+            }
+            return Hsv(hue, if (most == 0f) before?.strength ?: 0f else spread / most, most)
+        }
+    }
+}
+
+/** `#RRGGBB`, with the opacity last where it is asked for: `#RRGGBBAA`. */
+internal fun hexOf(color: Color, opacity: Boolean = false): String {
+    val argb = color.toArgb()
+    fun two(part: Int) = (part and 255).toString(16).padStart(2, '0').uppercase()
+    return "#" + two(argb shr 16) + two(argb shr 8) + two(argb) + if (opacity) two(argb ushr 24) else ""
+}
+
+/** A colour as typed: `#RGB`, `#RRGGBB`, `#RRGGBBAA` with or without the sign, `rgb(217, 122, 53)`, or one of the plain names. */
+internal fun colourOf(typed: String): Color? {
+    val text = typed.trim().lowercase()
+    NAMED[text]?.let { return Color(0xFF000000 or it) }
+    Regex("rgba?\\(([^)]*)\\)").matchEntire(text)?.let { found ->
+        val parts = found.groupValues[1].split(',', ' ', '/').filter { it.isNotBlank() }.map { it.toFloatOrNull() ?: return null }
+        if (parts.size !in 3..4 || parts.take(3).any { it !in 0f..255f }) return null
+        return Color(parts[0] / 255, parts[1] / 255, parts[2] / 255, parts.getOrElse(3) { 1f }.coerceIn(0f, 1f))
+    }
+    val hex = text.removePrefix("#")
+    if (hex.any { it !in "0123456789abcdef" }) return null
+    val full = if (hex.length in 3..4) hex.map { "$it$it" }.joinToString("") else hex
+    val number = full.toLongOrNull(16) ?: return null
+    return when (full.length) {
+        6 -> Color(0xFF000000 or number)
+        8 -> Color((number and 255 shl 24) or (number ushr 8))
+        else -> null
+    }
+}
+
+private val NAMED: Map<String, Long> = mapOf(
+    "black" to 0x000000, "white" to 0xFFFFFF, "red" to 0xFF0000, "green" to 0x008000, "blue" to 0x0000FF, "yellow" to 0xFFFF00, "cyan" to 0x00FFFF, "magenta" to 0xFF00FF,
+    "orange" to 0xFFA500, "purple" to 0x800080, "pink" to 0xFFC0CB, "brown" to 0xA52A2A, "grey" to 0x808080, "gray" to 0x808080, "silver" to 0xC0C0C0, "gold" to 0xFFD700,
+    "navy" to 0x000080, "teal" to 0x008080, "olive" to 0x808000, "maroon" to 0x800000, "lime" to 0x00FF00,
+)

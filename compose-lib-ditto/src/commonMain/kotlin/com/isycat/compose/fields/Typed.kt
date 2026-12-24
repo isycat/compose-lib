@@ -1,0 +1,401 @@
+package com.isycat.compose.fields
+
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.isCtrlPressed
+import androidx.compose.ui.input.pointer.isMetaPressed
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
+import com.isycat.compose.behaviour.Along
+import com.isycat.compose.behaviour.Beside
+import com.isycat.compose.behaviour.Side
+import com.isycat.compose.behaviour.pressable
+import com.isycat.compose.popups.Suggestion
+import com.isycat.compose.popups.Suggestions
+import com.isycat.compose.theme.Ditto
+import com.isycat.compose.theme.Floating
+import com.isycat.compose.theme.FloatingContent
+import com.isycat.compose.theme.Text
+import com.isycat.compose.theme.floating
+import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+
+/** Why text typed in a field cannot be kept; [unfinished] where more typing could put it right. */
+public class Refusal(public val why: String, public val unfinished: Boolean = false)
+
+/** What part of a field's text is chosen as it is entered. */
+internal enum class Chosen { All, NameWithoutEnding, None }
+
+/**
+ * One value being typed: its text, and what every kind of field does alike with it. Enter keeps it and stays, Tab and
+ * leaving keep it, Escape puts the old one back and, pressed again, leaves. A value set from outside waits while typing.
+ */
+@Stable
+internal class Typing(private val focus: FocusManager) {
+    var field by mutableStateOf(TextFieldValue(""))
+    var focused by mutableStateOf(false)
+        internal set
+
+    /** Whether something was typed since it was entered or last kept. */
+    var typed by mutableStateOf(false)
+        internal set
+
+    /** Why it cannot be kept as it stands, said once Enter was pressed on it or it can no longer come right. */
+    var wrong by mutableStateOf<String?>(null)
+        internal set
+    internal var given = ""
+    internal var check: (String) -> Refusal? = { null }
+    internal var keep: (String) -> Unit = {}
+    internal var back: () -> Unit = {}
+    internal var heard: (String) -> Unit = {}
+    val requester = FocusRequester()
+
+    /** Keeps what is typed, if it can be: then true. */
+    fun commit(): Boolean {
+        if (!typed) return true
+        val refused = check(field.text)
+        if (refused != null) {
+            wrong = refused.why
+            return false
+        }
+        typed = false
+        wrong = null
+        keep(field.text)
+        return true
+    }
+
+    fun revert() {
+        typed = false
+        wrong = null
+        field = TextFieldValue(given, TextRange(given.length))
+        back()
+    }
+
+    fun leave() = focus.clearFocus()
+
+    fun select(chosen: Chosen) {
+        val end = when (chosen) {
+            Chosen.All -> field.text.length
+            Chosen.NameWithoutEnding -> field.text.lastIndexOf('.').takeIf { it > 0 } ?: field.text.length
+            Chosen.None -> return
+        }
+        field = field.copy(selection = TextRange(0, end))
+    }
+
+    /** Has [text] whole in place of what is there, the caret at its end, as if it had been typed. */
+    fun replace(text: String) {
+        field = TextFieldValue(text, TextRange(text.length))
+        typed = true
+        wrong = null
+        heard(text)
+    }
+
+    /** Empties it, with nothing to keep: what was typed has gone elsewhere. */
+    fun clear() {
+        field = TextFieldValue("")
+        typed = false
+        wrong = null
+    }
+
+    /** Types [text] in place of what is chosen, as a key pressed elsewhere that belongs here. */
+    fun type(text: String) {
+        val (from, to) = field.selection.min to field.selection.max
+        field = TextFieldValue(field.text.replaceRange(from, to, text), TextRange(from + text.length))
+        typed = true
+        heard(field.text)
+    }
+}
+
+@Composable
+internal fun rememberTyping(): Typing {
+    val focus = LocalFocusManager.current
+    return remember(focus) { Typing(focus) }
+}
+
+/**
+ * The text of a field, typed in as [Typing] says. [check] refuses what cannot be kept, [keep] takes the rest, and
+ * [onDraft] hears each letter, or null as the old value comes back. [suffix] stands right behind the text and cannot be
+ * reached; [draw] styles it.
+ */
+@Composable
+internal fun TypedText(
+    typing: Typing,
+    value: String,
+    name: String,
+    keep: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    check: (String) -> Refusal? = { null },
+    onDraft: (String?) -> Unit = {},
+    placeholder: String = "",
+    enabled: Boolean = true,
+    style: TextStyle = Ditto.type.body,
+    chosen: Chosen = Chosen.All,
+    /** Everything is chosen by a press too, as a number's is; a second press puts the caret down. */
+    chosenByPress: Boolean = false,
+    singleLine: Boolean = true,
+    draw: VisualTransformation = VisualTransformation.None,
+    keyboard: KeyboardOptions = KeyboardOptions.Default,
+    /** Enter in one line, once kept: true where it was used, so nothing outside hears it. */
+    onEnter: () -> Boolean = { false },
+    onKey: (KeyEvent) -> Boolean = { false },
+    source: MutableInteractionSource = remember { MutableInteractionSource() },
+    onLayout: (TextLayoutResult) -> Unit = {},
+) {
+    val draft by rememberUpdatedState(onDraft)
+    typing.check = check
+    typing.keep = keep
+    typing.back = { draft(null) }
+    typing.heard = { draft(it) }
+    if (!(typing.focused && typing.typed) && typing.given != value) {
+        typing.given = value
+        typing.field = TextFieldValue(value, if (typing.focused) TextRange(value.length) else TextRange.Zero)
+    }
+    val byKeys = LocalInputModeManager.current
+    val parameters = LocalParameters.current
+    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    var lit by remember { mutableStateOf<IntRange?>(null) }
+    val ink = Ditto.ink
+    val links = if (parameters == null) draw else Links(parameters.names, Ditto.colors.primary, lit, draw)
+    // The press that enters it chooses all as it ends: the text's own caret comes down before that.
+    var entering by remember { mutableStateOf(false) }
+    fun nameAt(at: Offset): IntRange? {
+        val drawn = layout ?: return null
+        if (parameters == null || at.x > drawn.getLineRight(0) && drawn.lineCount == 1) return null
+        val letter = drawn.getOffsetForPosition(at)
+        return namesIn(typing.field.text, parameters.names).firstOrNull { letter in it.first..it.last + 1 }
+    }
+    BasicTextField(
+        typing.field,
+        {
+            val changed = it.text != typing.field.text
+            typing.field = it
+            if (changed) {
+                typing.typed = true
+                // Nothing is judged while a letter is still being put together from its parts.
+                if (it.composition == null) {
+                    typing.wrong = typing.check(it.text)?.takeIf { refused -> !refused.unfinished }?.why
+                    draft(it.text)
+                }
+            }
+        },
+        modifier.focusRequester(typing.requester).semantics { contentDescription = name }.onFocusChanged {
+            if (it.isFocused == typing.focused) return@onFocusChanged
+            typing.focused = it.isFocused
+            if (it.isFocused) {
+                if (byKeys.inputMode == InputMode.Keyboard) typing.select(chosen) else entering = chosenByPress
+            } else {
+                if (!typing.commit()) typing.revert()
+                typing.field = typing.field.copy(selection = TextRange.Zero)
+            }
+        }.onPreviewKeyEvent { event ->
+            if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+            if (typing.field.composition == null && onKey(event)) return@onPreviewKeyEvent true
+            when (event.key) {
+                Key.Enter, Key.NumPadEnter -> {
+                    if (parameters != null && event.isCtrlPressed) {
+                        val here = namesIn(typing.field.text, parameters.names).firstOrNull { typing.field.selection.min in it.first..it.last + 1 }
+                        if (here != null) {
+                            parameters.goTo(typing.field.text.substring(here))
+                            return@onPreviewKeyEvent true
+                        }
+                    }
+                    if (typing.field.composition != null || !singleLine && !(event.isCtrlPressed || event.isMetaPressed)) return@onPreviewKeyEvent false
+                    // With nothing to keep, Enter is the dialog's or the tool's.
+                    val had = typing.typed
+                    if (typing.commit()) onEnter() || had else true
+                }
+                Key.Escape -> {
+                    if (typing.typed && singleLine) typing.revert() else typing.leave()
+                    true
+                }
+                else -> false
+            }
+        }.pointerInput(parameters) {
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    val held = event.keyboardModifiers.isCtrlPressed || event.keyboardModifiers.isMetaPressed
+                    lit = if (held && event.type != PointerEventType.Exit) nameAt(event.changes.first().position) else null
+                    val under = lit
+                    if (event.type == PointerEventType.Press && under != null) {
+                        event.changes.forEach { it.consume() }
+                        parameters?.goTo(typing.field.text.substring(under))
+                    }
+                    if (event.type == PointerEventType.Release && entering) {
+                        entering = false
+                        // After the text has put its caret down.
+                        awaitPointerEvent(PointerEventPass.Final).let { }
+                        typing.select(chosen)
+                    }
+                }
+            }
+        }.then(if (lit != null) Modifier.pointerHoverIcon(PointerIcon.Hand, overrideDescendants = true) else Modifier),
+        enabled = enabled,
+        textStyle = style.copy(color = ink),
+        keyboardOptions = keyboard,
+        singleLine = singleLine,
+        visualTransformation = links,
+        interactionSource = source,
+        cursorBrush = SolidColor(Ditto.colors.primary),
+        onTextLayout = {
+            layout = it
+            onLayout(it)
+        },
+        decorationBox = { inner ->
+            Box(contentAlignment = Alignment.TopStart) {
+                if (typing.field.text.isEmpty() && placeholder.isNotEmpty()) Text(placeholder, style = style, color = Ditto.colors.onSurfaceVariant)
+                inner()
+                if (parameters != null && typing.focused) GoTo(typing, layout, parameters)
+            }
+        },
+    )
+    LaunchedEffect(typing.focused) {
+        if (!typing.focused) lit = null
+    }
+}
+
+/** The small pill right above a parameter's name that is chosen: goes to where it is set. */
+@Composable
+private fun GoTo(typing: Typing, layout: TextLayoutResult?, parameters: Parameters) {
+    val chosen = typing.field.selection
+    if (layout == null || chosen.collapsed || chosen.max > layout.layoutInput.text.length) return
+    val name = typing.field.text.substring(chosen.min, chosen.max)
+    if (name !in parameters.names) return
+    val box = layout.getBoundingBox(chosen.min)
+    val end = layout.getBoundingBox(chosen.max - 1)
+    val gap = with(LocalDensity.current) { 10.dp.roundToPx() }
+    val at = IntRect(box.left.roundToInt(), box.top.roundToInt(), end.right.roundToInt(), box.bottom.roundToInt())
+    val place = remember(at, gap) {
+        val beside = Beside(Side.Above, Along.Middle, gap)
+        object : PopupPositionProvider {
+            override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize) =
+                beside.calculatePosition(at.translate(anchorBounds.topLeft), windowSize, layoutDirection, popupContentSize)
+        }
+    }
+    Popup(place, properties = PopupProperties(focusable = false, clippingEnabled = false)) {
+        FloatingContent {
+            Text(
+                Ditto.words.goTo, Modifier.floating(Floating.Tooltip, CircleShape).pressable(CircleShape) { parameters.goTo(name) }.padding(horizontal = 10.dp, vertical = 4.dp),
+                Ditto.type.small,
+            )
+        }
+    }
+}
+
+/** Draws [names] as links over what [under] draws, the [lit] one brighter. */
+private data class Links(val names: Set<String>, val color: Color, val lit: IntRange?, val under: VisualTransformation) : VisualTransformation {
+    override fun filter(text: AnnotatedString): TransformedText {
+        val drawn = under.filter(text)
+        val linked = AnnotatedString.Builder(drawn.text).apply {
+            for (range in namesIn(text.text, names)) {
+                val from = drawn.offsetMapping.originalToTransformed(range.first)
+                val to = drawn.offsetMapping.originalToTransformed(range.last + 1)
+                addStyle(SpanStyle(color = color, textDecoration = TextDecoration.Underline, background = if (range == lit) color.copy(alpha = 0.18f) else Color.Unspecified), from, to)
+            }
+        }.toAnnotatedString()
+        return TransformedText(linked, drawn.offsetMapping)
+    }
+}
+
+/** A value with its unit right behind it, dimmed and a touch smaller: [suffix] cannot be reached; one written in the text is dimmed there. */
+internal data class UnitDrawn(val suffix: String, val quiet: Color, val size: TextUnit, val written: Boolean) : VisualTransformation {
+    override fun filter(text: AnnotatedString): TransformedText {
+        val out = AnnotatedString.Builder(text)
+        if (written) for (found in WRITTEN.findAll(text.text)) {
+            val unit = found.groups[2]!!.range
+            out.addStyle(SpanStyle(color = quiet, fontSize = if (found.groups[2]!!.value.first().isLetter()) size else TextUnit.Unspecified), unit.first, unit.last + 1)
+        }
+        if (suffix.isEmpty() || text.isEmpty()) return TransformedText(out.toAnnotatedString(), OffsetMapping.Identity)
+        val worded = suffix.first().isLetter()
+        // A narrow gap before a word; °, % and × stand against the number.
+        if (worded) out.addStyle(SpanStyle(letterSpacing = size * 0.13f), text.length - 1, text.length)
+        out.append(suffix)
+        out.addStyle(SpanStyle(color = quiet, fontSize = if (worded) size else TextUnit.Unspecified), text.length, text.length + suffix.length)
+        return TransformedText(out.toAnnotatedString(), object : OffsetMapping {
+            override fun originalToTransformed(offset: Int) = offset
+            override fun transformedToOriginal(offset: Int) = offset.coerceAtMost(text.length)
+        })
+    }
+
+    private companion object {
+        val WRITTEN = Regex("([0-9.,]) ?(mm|cm|m|km|µm|in|ft|pt|deg|rad|s|ms|Hz|kHz|kg|g|dB|px|°|%|×)(?![\\p{L}\\p{N}²³/])")
+    }
+}
+
+/** Calls [then] once [value] has stood still for [wait] ms: what follows typing does so a little behind it. */
+@Composable
+internal fun AfterRest(value: String?, wait: Long = 300, then: (String) -> Unit) {
+    val now by rememberUpdatedState(then)
+    LaunchedEffect(value) {
+        if (value == null) return@LaunchedEffect
+        delay(wait)
+        now(value)
+    }
+}
+
+/** What [suggest] offers for the text as it is typed, from its first letter; nothing while it stands as it was. */
+@Composable
+internal fun rememberSuggestions(typing: Typing, suggest: ((String) -> List<Suggestion>)?, firstLit: Boolean = false, onTake: (Suggestion) -> Unit): Suggestions {
+    val take by rememberUpdatedState(onTake)
+    val offered = remember(typing) { Suggestions(firstLit) { take(it) } }
+    val text = typing.field.text
+    val open = typing.focused && typing.typed && text.isNotEmpty()
+    LaunchedEffect(open, text) { if (open && suggest != null) offered.offer(text, suggest(text)) else offered.close() }
+    return offered
+}
