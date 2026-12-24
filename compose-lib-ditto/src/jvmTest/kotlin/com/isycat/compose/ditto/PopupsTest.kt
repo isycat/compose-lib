@@ -1,0 +1,149 @@
+package com.isycat.compose.ditto
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.unit.dp
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+
+/** What dialogs, quick search and the date picker do with the keys and presses they get. */
+@OptIn(ExperimentalTestApi::class)
+class PopupsTest {
+    private fun shown(content: @Composable () -> Unit, test: ComposeUiTest.() -> Unit) = runComposeUiTest {
+        setContent { DittoTheme(Scheme.Dark, touch = false, reduceMotion = true) { Box(Modifier.size(900.dp, 700.dp)) { content() } } }
+        test()
+    }
+
+    private val said = mutableListOf<String>()
+
+    private fun items(vararg names: String) = names.map { name -> SearchItem(name) { said += name } }
+
+    @Test
+    fun aDialogsKeysRunItsButtonsAlsoFromItsField() {
+        shown({ Dialog("Rename branch", "Rename", { said += "main" }, { said += "cancel" }) { Field("main", {}, "Name") } }) {
+            onNode(hasSetTextAction()).performClick()
+            onNode(hasSetTextAction()).performKeyInput { pressKey(Key.Enter) }
+            // Escape in a field takes back what was typed first, and only then leaves the dialog.
+            onNodeWithText("Cancel").performClick()
+            assertEquals("cancel", said.last())
+        }
+    }
+
+    @Test
+    fun aDialogHearsEnterAndEscapeAtOnce() {
+        shown({ Dialog("Save changes to Example?", "Save", { said += "main" }, { said += "cancel" }) }) {
+            onNodeWithText("Save changes to Example?").performKeyInput { pressKey(Key.Enter) }
+            onNodeWithText("Save changes to Example?").performKeyInput { pressKey(Key.Escape) }
+            assertEquals(listOf("main", "cancel"), said)
+        }
+    }
+
+    @Test
+    fun quickSearchRunsWhatIsTypedAndCounts() {
+        val use = SearchUse()
+        shown({ QuickSearch(items("Extrude", "Export", "Fit to window"), { said += "closed" }, use = use) }) {
+            onNode(hasSetTextAction()).performTextInput("exp")
+            onNode(hasSetTextAction()).performKeyInput { pressKey(Key.Enter) }
+            assertEquals(listOf("closed", "Export"), said)
+            assertEquals("1|Export", use.saved)
+        }
+    }
+
+    @Test
+    fun quickItemsRunByNumberOnlyWhileNothingIsTyped() {
+        shown({ QuickSearch(items("Extrude"), {}, quick = items("Hide", "Show")) }) {
+            onNode(hasSetTextAction()).performKeyInput { pressKey(Key.Two) }
+            assertEquals(listOf("Show"), said)
+        }
+    }
+
+    @Test
+    fun escapeClearsQuickSearchThenCloses() {
+        shown({ QuickSearch(items("Extrude"), { said += "closed" }) }) {
+            onNode(hasSetTextAction()).performTextInput("zzz")
+            onNodeWithText("Nothing by that name.").assertIsDisplayed()
+            onNode(hasSetTextAction()).performKeyInput { pressKey(Key.Escape) }
+            assertEquals(emptyList(), said)
+            onNode(hasSetTextAction()).performKeyInput { pressKey(Key.Escape) }
+            assertEquals(listOf("closed"), said)
+        }
+    }
+
+    @Test
+    fun aWholeRunComesBeforeLettersApartAndUseSettlesATie() {
+        val use = SearchUse().apply { note("Fit b") }
+        val found = ranked(items("Face fillet", "Unfit", "Fit a", "Fit b", "Refit it"), "fit", use).map { it.name }
+        assertEquals(listOf("Fit b", "Fit a", "Unfit", "Refit it", "Face fillet"), found)
+        assertEquals(listOf("Push"), ranked(listOf(SearchItem("Move face") {}, SearchItem("Push", others = listOf("extrude face")) {}), "extrude", null).map { it.name })
+    }
+
+    @Test
+    fun daysAreCountedAsTheCalendarDoes() {
+        assertEquals(0, Day(1970, 1, 1).number)
+        assertEquals(3, Day(2026, 12, 24).weekday)
+        assertEquals(Day(2028, 2, 29), Day(2028, 1, 31).plusMonths(1))
+        assertEquals(Day(2027, 1, 1), Day(2026, 12, 31) + 1)
+        for (n in -800_000L..800_000L step 97) assertEquals(n, Day.of(n).number)
+        assertNull(Day.read("2027-02-29"))
+        assertEquals(Day(2027, 1, 9), Day.read("2027-1-9"))
+    }
+
+    @Test
+    fun aDateIsTypedOrPicked() {
+        val kept = mutableListOf<Day?>()
+        shown({ DateField(Day(2026, 12, 24), { kept += it }, "Deadline", Day(2026, 12, 24)) }) {
+            onNode(hasSetTextAction()).performClick()
+            onNode(hasSetTextAction()).performTextReplacement("2027-01-09")
+            onNode(hasSetTextAction()).performKeyInput { pressKey(Key.Enter) }
+            assertEquals(listOf<Day?>(Day(2027, 1, 9)), kept)
+            onNode(androidx.compose.ui.test.hasContentDescription("Deadline") and hasClickAction() and !hasSetTextAction()).performClick()
+            onNodeWithContentDescription("2026-12-30").performClick()
+            onNodeWithText("OK").performClick()
+            assertEquals(Day(2026, 12, 30), kept.last())
+        }
+    }
+
+    @Test
+    fun aRangeMayBePickedFromItsEnd() {
+        val kept = mutableListOf<Days>()
+        shown({ DateRangePicker(null, Day(2026, 12, 24), { kept += it }, {}) }) {
+            onNodeWithContentDescription("2026-12-20").performClick()
+            onNode(hasText("Apply") and hasClickAction()).assertIsNotEnabled()
+            onNodeWithContentDescription("2026-12-14").performClick()
+            onNodeWithText("Apply").performClick()
+            assertEquals(listOf(Days(Day(2026, 12, 14), Day(2026, 12, 20))), kept)
+        }
+    }
+
+    @Test
+    fun aStatusGoesByItself() {
+        val status = Status()
+        shown({ StatusBubble(status) { Text("Copy link") } }) {
+            mainClock.autoAdvance = false
+            status.say("Copied")
+            mainClock.advanceTimeBy(300)
+            onNodeWithText("Copied").assertIsDisplayed()
+            mainClock.advanceTimeBy(2000)
+            onNodeWithText("Copied").assertDoesNotExist()
+        }
+    }
+}

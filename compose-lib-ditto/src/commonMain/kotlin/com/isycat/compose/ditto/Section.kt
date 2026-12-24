@@ -1,0 +1,118 @@
+package com.isycat.compose.ditto
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.ProvidableCompositionLocal
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.isAltPressed
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.dp
+
+/**
+ * Which sections of a kind of panel are folded, by their names. A program keeps [folded] for each kind of panel, and
+ * hands it to the sections through [LocalFolds]; without one, each section only remembers while it shows.
+ */
+@Stable
+public class Folds(folded: Set<String> = emptySet()) {
+    public var folded: Set<String> by mutableStateOf(folded)
+        private set
+    private val shown = mutableListOf<String>()
+
+    internal fun fold(name: String, fold: Boolean) {
+        folded = if (fold) folded + name else folded - name
+    }
+
+    /** Every section that shows now. */
+    internal fun foldAll(fold: Boolean) {
+        folded = if (fold) folded + shown else folded - shown.toSet()
+    }
+
+    internal fun enter(name: String) {
+        shown += name
+    }
+
+    internal fun leave(name: String) {
+        shown -= name
+    }
+}
+
+public val LocalFolds: ProvidableCompositionLocal<Folds?> = staticCompositionLocalOf { null }
+
+/**
+ * A part of a docked panel, a dialog or a page that folds: no line and no band, only its [name]. Pressing the heading
+ * folds it, with Alt all of them. [actions] are up to two small buttons at the right, a plus among them where the
+ * program can add to it; [summary] says at the right what it holds while it is folded. Where panels float, each group
+ * is a [Panel] of its own instead.
+ */
+@Composable
+public fun Section(name: String, modifier: Modifier = Modifier, actions: @Composable RowScope.() -> Unit = {}, summary: String = "", content: @Composable ColumnScope.() -> Unit): Unit =
+    Foldable(name, modifier, actions, summary, null, content)
+
+/** A folding part within a [Section], smaller than it, with an [icon] of its own: Dynamics in every brush panel. */
+@Composable
+public fun SubSection(name: String, icon: ImageVector, modifier: Modifier = Modifier, summary: String = "", content: @Composable ColumnScope.() -> Unit): Unit =
+    Foldable(name, modifier, {}, summary, icon, content)
+
+@Composable
+private fun Foldable(name: String, modifier: Modifier, actions: @Composable RowScope.() -> Unit, summary: String, icon: ImageVector?, content: @Composable ColumnScope.() -> Unit) {
+    val given = LocalFolds.current
+    val folds = given ?: remember { Folds() }
+    DisposableEffect(folds, name) {
+        folds.enter(name)
+        onDispose { folds.leave(name) }
+    }
+    val open = name !in folds.folded
+    val source = remember { MutableInteractionSource() }
+    val over = remember { MutableInteractionSource() }
+    val pointed by over.collectIsHoveredAsState()
+    val focused by source.collectIsFocusedAsState()
+    val window = LocalWindowInfo.current
+    val sub = icon != null
+    // A sub-section's arrow stands before its name and always shows.
+    val arrow by animateFloatAsState(if (sub || !open || pointed || focused || Ditto.touch) 1f else 0f, tween(Ditto.motion.fast))
+    val said = if (open) Ditto.words.fold(name) else Ditto.words.unfold(name)
+    Column(modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().padding(top = if (sub) 0.dp else 8.dp).hoverable(over).heightIn(min = if (Ditto.touch) 48.dp else 24.dp)
+                .pressable(RoundedCornerShape(6.dp), source = source) { if (window.keyboardModifiers.isAltPressed) folds.foldAll(open) else folds.fold(name, open) }
+                .semantics { stateDescription = said },
+            Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
+        ) {
+            if (icon != null) {
+                FoldArrow(open)
+                Icon(icon, null, size = 14.dp, tint = Ditto.colors.onSurfaceVariant)
+            }
+            Text(name, Modifier.weight(1f), if (sub) Ditto.type.caption else Ditto.type.heading, if (sub) Ditto.colors.onSurfaceVariant else Ditto.colors.onSurface)
+            if (!open && summary.isNotEmpty()) Text(summary, style = Ditto.type.caption, color = Ditto.colors.onSurfaceVariant)
+            if (!sub) FoldArrow(open, Modifier.alpha(arrow))
+            actions()
+        }
+        Unfolding(open) { Column(Modifier.fillMaxWidth().padding(top = Ditto.sizes.gap), Arrangement.spacedBy(Ditto.sizes.gap), content = content) }
+    }
+}

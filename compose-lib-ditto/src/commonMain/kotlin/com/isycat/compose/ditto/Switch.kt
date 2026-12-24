@@ -1,0 +1,91 @@
+package com.isycat.compose.ditto
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+
+/**
+ * Turns one thing on or off, at once: slim on a desktop, larger by touch. [on] is null where the things chosen
+ * disagree; the first press then turns them all on. [tick] draws a tick in the knob while on.
+ */
+@Composable
+public fun Switch(on: Boolean?, onChange: (Boolean) -> Unit, name: String, modifier: Modifier = Modifier, enabled: Boolean = true, tick: Boolean = false) {
+    val touch = Ditto.touch
+    val colors = Ditto.colors
+    val track by animateColorAsState(if (on == true) colors.primary else colors.secondaryContainer, tween(Ditto.motion.fast))
+    val knob by animateColorAsState(if (on == null) colors.outline else if (on) colors.surfaceHigh else colors.onSurface, tween(Ditto.motion.fast))
+    val at by animateDpAsState(if (on == true) 22.dp else if (on == null) 12.dp else 2.dp, settle())
+    Box(
+        modifier.size(if (touch) 52.dp else 44.dp, if (touch) 32.dp else 24.dp)
+            .semantics { contentDescription = name }
+            .switchable(CircleShape, on == true, enabled, Role.Switch, track, onChange)
+            .onKeyEvent {
+                val to = when (it.key) {
+                    Key.DirectionLeft -> false
+                    Key.DirectionRight -> true
+                    else -> return@onKeyEvent false
+                }
+                if (it.type == KeyEventType.KeyDown && to != on) onChange(to)
+                true
+            },
+    ) {
+        Box(Modifier.offset(at, 2.dp).size(if (touch) 28.dp else 20.dp).background(knob, CircleShape), Alignment.Center) {
+            if (on == null) Icon(DittoIcons.Remove, null, size = 16.dp, tint = colors.surfaceHighest)
+            else if (tick && on) Icon(DittoIcons.Check, null, size = 14.dp, tint = colors.primary)
+        }
+    }
+}
+
+/** Marks some of many. [on] is null for some of them. One thing that applies at once is a [Switch]. */
+@Composable
+public fun Checkbox(on: Boolean?, onChange: (Boolean) -> Unit, name: String, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    Box(modifier.semantics { contentDescription = name }.switchable(TICK_BOX, on == true, enabled, onChange = onChange)) { TickBox(on) }
+}
+
+/** A [Checkbox] with its name beside it, all of which presses. */
+@Composable
+public fun CheckRow(text: String, on: Boolean?, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    Row(
+        modifier.heightIn(min = Ditto.sizes.row).switchable(RoundedCornerShape(4.dp), on == true, enabled, onChange = onChange).padding(end = 4.dp),
+        Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
+    ) {
+        TickBox(on)
+        Text(text)
+    }
+}
+
+@Composable
+private fun TickBox(on: Boolean?) {
+    val colors = Ditto.colors
+    val marked = on != false
+    Box(
+        Modifier.size(if (Ditto.touch) 20.dp else 16.dp)
+            .then(if (marked) Modifier.background(colors.primary, TICK_BOX) else Modifier.insideLine(2.dp, colors.outline, TICK_BOX)),
+        Alignment.Center,
+    ) { if (marked) Icon(if (on == null) DittoIcons.Remove else DittoIcons.Check, null, size = 14.dp, tint = colors.onPrimary) }
+}
+
+private val TICK_BOX = RoundedCornerShape(4.dp)

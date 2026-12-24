@@ -85,17 +85,17 @@ foundation alone, not Material, so native programs (Linux, Windows, macOS) take 
 browser. `compose-lib` brings it along; a native program depends on `com.isycat.compose:compose-lib-ditto` itself.
 
 ```kotlin
-import com.isycat.compose.actions.Button
-import com.isycat.compose.actions.ButtonKind
-import com.isycat.compose.theme.DittoTheme
+import com.isycat.compose.ditto.Button
+import com.isycat.compose.ditto.ButtonKind
+import com.isycat.compose.ditto.DittoTheme
 
 DittoTheme {
     Button("Apply", onClick = ::apply, kind = ButtonKind.Main)
 }
 ```
 
-`DittoTheme` sets the colours, type, sizes (`touch = true` for a phone) and movement; `Ditto` reads them. The parts are
-in packages by what they are for: `actions`, `fields`, `popups`, `feedback`, `window`, `lists`, `view`, `graph` and `files`.
+`DittoTheme` sets the colours, type, sizes (`touch = true` for a phone) and movement; `Ditto` reads them. The parts
+are all in the one package `com.isycat.compose.ditto`, apart from the library's older ones, some of which share a name.
 Each takes values and hands changes back; none holds an app's state. `./gradlew :compose-lib-ditto:jvmTest
 -Pditto.pictures=<dir>` draws every one of them to a picture.
 

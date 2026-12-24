@@ -1,0 +1,421 @@
+package com.isycat.compose.ditto
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layoutId
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
+
+/** One of the panels a [PanelArea] places: a [Panel] by its [key], under which its place is kept. */
+public class PanelSpec(
+    public val key: String,
+    public val title: String,
+    public val icon: ImageVector? = null,
+    public val actions: @Composable RowScope.() -> Unit = {},
+    /** The program's own entries, over what every panel's heading can do. */
+    public val menu: () -> List<MenuEntry> = { emptyList() },
+    /** It shows one named thing: [menu] is that thing's own, and stands alone. */
+    public val named: Boolean = false,
+    public val scrolls: Boolean = true,
+    public val content: @Composable ColumnScope.() -> Unit,
+)
+
+/** Panels that share one place, as tabs in one heading: [front] shows. */
+internal data class Slot(
+    val keys: List<String>,
+    val side: Edge,
+    val at: DpOffset? = null,
+    val folded: Boolean = false,
+    val height: Dp? = null,
+    val front: String = keys.first(),
+)
+
+/** Where a panel carried by its heading would come to if it were let go. */
+internal sealed interface Landing {
+    /** In the column at [side], before the slot of [before], or last. */
+    data class Beside(val side: Edge, val before: String?) : Landing
+    data class Onto(val key: String) : Landing
+    data class Free(val at: DpOffset) : Landing
+}
+
+/**
+ * Where a program's panels stand: [left] and [right] at first, from the top. A program keeps [saved] and hands it back
+ * at the next start, which changes nothing about panels it doesn't name.
+ */
+@Stable
+public class PanelPlaces(private val left: List<String>, private val right: List<String>, saved: String? = null) {
+    private fun first() = left.map { Slot(listOf(it), Edge.Left) } + right.map { Slot(listOf(it), Edge.Right) }
+
+    internal var slots: List<Slot> by mutableStateOf(first())
+    internal var widths: Map<Edge, Dp> by mutableStateOf(emptyMap())
+
+    /** Hides them all while the view needs the room: Tab, in programs built round a view. */
+    public var hidden: Boolean by mutableStateOf(false)
+
+    init {
+        if (saved != null) read(saved)
+    }
+
+    /** Everything about their places, as text to keep. */
+    public val saved: String
+        get() = (widths.map { (side, width) -> "width|$side|${width.value}" } + slots.map { slot ->
+            listOf(slot.side, slot.at?.x?.value ?: "", slot.at?.y?.value ?: "", slot.folded, slot.height?.value ?: "", slot.front, slot.keys.joinToString(",")).joinToString("|")
+        }).joinToString("\n")
+
+    private fun read(text: String) {
+        val known = (left + right).toSet()
+        val read = mutableListOf<Slot>()
+        val wide = mutableMapOf<Edge, Dp>()
+        for (line in text.lines()) {
+            val parts = line.split('|')
+            val side = Edge.entries.firstOrNull { it.name == parts.getOrNull(if (parts[0] == "width") 1 else 0) } ?: continue
+            if (parts[0] == "width") {
+                parts.getOrNull(2)?.toFloatOrNull()?.let { wide[side] = it.dp.coerceIn(LEAST, MOST) }
+                continue
+            }
+            if (parts.size != 7) continue
+            val keys = parts[6].split(',').filter { it in known && read.none { slot -> it in slot.keys } }
+            if (keys.isEmpty()) continue
+            val x = parts[1].toFloatOrNull()
+            val y = parts[2].toFloatOrNull()
+            read += Slot(keys, side, if (x != null && y != null) DpOffset(x.dp, y.dp) else null, parts[3] == "true", parts[4].toFloatOrNull()?.dp, parts[5].takeIf { it in keys } ?: keys.first())
+        }
+        widths = wide
+        slots = read + first().filter { slot -> read.none { slot.keys.single() in it.keys } }
+    }
+
+    /** Puts every panel back where it was at first. */
+    public fun putBack() {
+        slots = first()
+        widths = emptyMap()
+    }
+
+    /** Opens the panel of [key] and brings it to the front of those it shares its place with. */
+    public fun show(key: String) {
+        hidden = false
+        change(key) { it.copy(front = key, folded = false) }
+    }
+
+    /** How wide the column at [side] stands. */
+    public fun width(side: Edge): Dp = widths[side] ?: STANDARD
+
+    internal fun change(key: String, to: (Slot) -> Slot) {
+        slots = slots.map { if (key in it.keys) to(it) else it }
+    }
+
+    /** Puts the panels of [keys], all of one slot, where [landing] says. */
+    internal fun land(keys: List<String>, landing: Landing) {
+        val from = slots.firstOrNull { keys.first() in it.keys } ?: return
+        if (landing is Landing.Onto && landing.key in from.keys) return
+        val left = slots.mapNotNull { slot -> if (slot !== from) slot else slot.keys.minus(keys.toSet()).takeIf { it.isNotEmpty() }?.let { slot.copy(keys = it, front = if (slot.front in it) slot.front else it.first()) } }
+        val front = if (from.front in keys) from.front else keys.first()
+        val moved = Slot(keys, from.side, null, from.folded, from.height, front)
+        slots = when (landing) {
+            is Landing.Onto -> left.map { if (landing.key in it.keys) it.copy(keys = it.keys + keys, front = front) else it }
+            is Landing.Free -> left + moved.copy(at = landing.at)
+            is Landing.Beside -> {
+                val at = left.indexOfFirst { landing.before != null && landing.before in it.keys }
+                if (at < 0) left + moved.copy(side = landing.side) else left.take(at) + moved.copy(side = landing.side) + left.drop(at)
+            }
+        }
+    }
+
+    internal companion object {
+        val STANDARD = 288.dp
+        val LEAST = 220.dp
+        val MOST = 560.dp
+    }
+}
+
+/** What is carried now: the panels [keys], [by] so far, to come to [landing]. */
+private class Carried(val keys: List<String>, val whole: Boolean, val by: Offset, val pointer: Offset, val landing: Landing)
+
+/** Where the panels are drawn, for a drag to find what it is over. */
+private class Bounds {
+    val slots = mutableMapOf<String, Rect>()
+    var room = Rect.Zero
+}
+
+/**
+ * The panels over a view, which fills it: in a column at each side, 16 from the window's edge and 8 apart, or floating
+ * where they were let go. A column too tall for the window lets its last panel scroll. Dragging a heading moves the panel, its
+ * edge sizes it, and what it can do is on a right press; [places] keeps it all. Only [panels] that are given show, and
+ * the others keep their places.
+ *
+ * [oneOff] is the [OneOffPanel] open now, on top of the right-hand column. [margins] keep clear what lies along the
+ * window's edges: the status text below, a bar above.
+ */
+@Composable
+public fun PanelArea(
+    places: PanelPlaces,
+    panels: List<PanelSpec>,
+    modifier: Modifier = Modifier,
+    margins: PaddingValues = PaddingValues(EDGE),
+    oneOff: (@Composable () -> Unit)? = null,
+) {
+    val bounds = remember { Bounds() }
+    var carried by remember { mutableStateOf<Carried?>(null) }
+    val byKey = panels.associateBy { it.key }
+    val shown = if (places.hidden) emptyList() else places.slots.mapNotNull { slot -> slot.keys.filter { it in byKey }.takeIf { it.isNotEmpty() }?.let { slot.copy(keys = it, front = if (slot.front in it) slot.front else it.first()) } }
+    val gap = carried?.landing as? Landing.Beside
+    Layout(
+        {
+            shown.forEach { slot ->
+                key(slot.keys.first()) {
+                    val specs = slot.keys.map { byKey.getValue(it) }
+                    Box(Modifier.layoutId(slot.keys.first())) {
+                        PlacedPanel(slot, specs, places, bounds) { carried = it }
+                    }
+                }
+            }
+            if (oneOff != null) Box(Modifier.layoutId(ONE_OFF)) { oneOff() }
+            if (gap != null) Box(Modifier.layoutId(GAP).background(Ditto.colors.primary.copy(alpha = 0.14f), RoundedCornerShape(12.dp)))
+            carried?.takeIf { !it.whole }?.let { tab -> Box(Modifier.layoutId(TAB)) { Popover { PanelTitle(byKey[tab.keys.single()]?.title.orEmpty()) } } }
+        },
+        modifier,
+    ) { measurables, constraints ->
+        val byId = measurables.associateBy { it.layoutId as String }
+        val width = constraints.maxWidth
+        val height = constraints.maxHeight
+        val start = margins.calculateLeftPadding(LayoutDirection.Ltr).roundToPx()
+        val top = margins.calculateTopPadding().roundToPx()
+        val end = width - margins.calculateRightPadding(LayoutDirection.Ltr).roundToPx()
+        val foot = height - margins.calculateBottomPadding().roundToPx()
+        val between = BETWEEN.roundToPx()
+        bounds.room = Rect(0f, 0f, width.toFloat(), height.toFloat())
+        fun wide(side: Edge) = places.width(side).roundToPx().coerceAtMost((width - start - (width - end)).coerceAtLeast(0))
+        layout(width, height) {
+            fun column(side: Edge) {
+                val slots = shown.filter { it.side == side && it.at == null }
+                val lane = wide(side)
+                val x = if (side == Edge.Left) start else end - lane
+                var y = top
+                if (side == Edge.Right) byId[ONE_OFF]?.measure(Constraints(minWidth = lane, maxWidth = lane, maxHeight = (foot - y).coerceAtLeast(0)))?.let {
+                    it.place(x, y, 3f)
+                    y += it.height + between
+                }
+                val least = LEAST_HEIGHT.roundToPx()
+                fun gapAt() {
+                    byId[GAP]?.measure(Constraints.fixed(lane, HEADING.roundToPx()))?.place(x, y)
+                    y += HEADING.roundToPx() + between
+                }
+                slots.forEachIndexed { at, slot ->
+                    val id = slot.keys.first()
+                    val lifted = carried?.whole == true && carried?.keys?.first() in slot.keys
+                    if (gap?.side == side && gap.before in slot.keys) gapAt()
+                    // Each takes what it asks for as long as those after it keep enough to be read; so the last one scrolls.
+                    val after = slots.drop(at + 1).sumOf { (if (it.folded) HEADING.roundToPx() else least) + between }
+                    val room = (foot - y - after).coerceAtLeast(HEADING.roundToPx())
+                    val asked = slot.height?.takeIf { !slot.folded }?.roundToPx()?.coerceAtMost(room)
+                    val panel = byId.getValue(id).measure(Constraints(minWidth = lane, maxWidth = lane, minHeight = asked ?: 0, maxHeight = asked ?: room))
+                    val shift = if (lifted) carried!!.by else Offset.Zero
+                    if (!lifted) bounds.slots[id] = Rect(x.toFloat(), y.toFloat(), (x + lane).toFloat(), (y + panel.height).toFloat())
+                    panel.place(x + shift.x.roundToInt(), y + shift.y.roundToInt(), if (lifted) 5f else 1f)
+                    if (!lifted) y += panel.height + between
+                }
+                if (gap?.side == side && slots.none { gap.before in it.keys }) gapAt()
+            }
+            column(Edge.Left)
+            column(Edge.Right)
+            shown.forEach { slot ->
+                val at = slot.at ?: return@forEach
+                val id = slot.keys.first()
+                val lifted = carried?.whole == true && carried?.keys?.first() in slot.keys
+                val lane = wide(slot.side)
+                // Kept where its heading can be reached, however small the window has become.
+                val x = at.x.roundToPx().coerceIn(0, (width - lane).coerceAtLeast(0))
+                val y = at.y.roundToPx().coerceIn(0, (height - HEADING.roundToPx()).coerceAtLeast(0))
+                val room = (height - y).coerceAtLeast(HEADING.roundToPx())
+                val asked = slot.height?.takeIf { !slot.folded }?.roundToPx()?.coerceAtMost(room)
+                val panel = byId.getValue(id).measure(Constraints(minWidth = lane, maxWidth = lane, minHeight = asked ?: 0, maxHeight = asked ?: room))
+                val shift = if (lifted) carried!!.by else Offset.Zero
+                if (!lifted) bounds.slots[id] = Rect(x.toFloat(), y.toFloat(), (x + lane).toFloat(), (y + panel.height).toFloat())
+                panel.place(x + shift.x.roundToInt(), y + shift.y.roundToInt(), if (lifted) 5f else 2f)
+            }
+            byId[TAB]?.measure(Constraints())?.place(carried!!.pointer.x.roundToInt() + 8.dp.roundToPx(), carried!!.pointer.y.roundToInt() + 8.dp.roundToPx(), 6f)
+            bounds.slots.keys.retainAll(shown.map { it.keys.first() }.toSet())
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.PlacedPanel(slot: Slot, specs: List<PanelSpec>, places: PanelPlaces, bounds: Bounds, onCarry: (Carried?) -> Unit) {
+    val front = specs.first { it.key == slot.front }
+    val id = slot.keys.first()
+    val escapes = LocalEscapes.current
+    val words = Ditto.words
+    val density = LocalDensity.current
+    val now by rememberUpdatedState(slot)
+    // Kept here as well as told: letting go may come before the last move has been drawn.
+    var held by remember { mutableStateOf<Carried?>(null) }
+    fun carry(keys: List<String>, whole: Boolean, by: Offset, pointer: Offset) {
+        val from = bounds.slots[id] ?: return
+        held = Carried(keys, whole, by, pointer, landingOf(keys, whole, from.translate(by), pointer, places.slots, bounds.slots, bounds.room, density))
+        onCarry(held)
+    }
+    fun handles(keys: List<String>, whole: Boolean, origin: () -> Offset) = Modifier.pointerInput(keys, whole) {
+        carries(escapes, !whole, { by, press -> carry(keys, whole, by, (bounds.slots[id]?.topLeft ?: Offset.Zero) + origin() + press + by) }) { kept ->
+            val at = held
+            held = null
+            if (kept && at != null) places.land(at.keys, at.landing)
+            onCarry(null)
+        }
+    }
+    val lone = specs.size == 1
+    PanelFrame(
+        Modifier.fillMaxWidth(), docked = null, slot.folded, { fold -> places.change(front.key) { it.copy(folded = fold) } }, handles(slot.keys, true) { Offset.Zero }, front.actions,
+        menu = {
+            val every = listOf(
+                MenuItem(if (now.folded) words.open else words.fold) { places.change(front.key) { it.copy(folded = !it.folded) } },
+            ) + listOfNotNull(
+                MenuItem(words.dockLeft) { places.land(listOf(front.key), Landing.Beside(Edge.Left, null)) }.takeIf { now.at != null || now.side != Edge.Left },
+                MenuItem(words.dockRight) { places.land(listOf(front.key), Landing.Beside(Edge.Right, null)) }.takeIf { now.at != null || now.side != Edge.Right },
+                MenuItem(words.float) {
+                    val from = bounds.slots[id] ?: Rect.Zero
+                    val away = if (now.side == Edge.Left) 24.dp else (-24).dp
+                    places.land(listOf(front.key), Landing.Free(with(density) { DpOffset(from.left.toDp() + away, from.top.toDp() + 24.dp) }))
+                }.takeIf { now.at == null },
+            )
+            val own = front.menu()
+            if (front.named && own.isNotEmpty()) own else if (own.isEmpty()) every else own + MenuLine + every
+        },
+        scrolls = front.scrolls,
+        heading = {
+            if (lone && front.icon != null) Icon(front.icon, null, Modifier.padding(end = 6.dp), Ditto.sizes.smallIcon)
+            if (lone) PanelTitle(front.title, Modifier.weight(1f)) else Row(Modifier.weight(1f), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                specs.forEach { spec ->
+                    key(spec.key) {
+                        var x by remember { mutableFloatStateOf(0f) }
+                        PanelTitle(
+                            spec.title,
+                            Modifier.weight(1f, fill = false).onPlaced { x = it.positionInParent().x }.then(handles(listOf(spec.key), false) { Offset(x, 0f) })
+                                .pressable(RoundedCornerShape(4.dp)) { places.change(spec.key) { it.copy(front = spec.key) } },
+                            quiet = spec !== front,
+                        )
+                    }
+                }
+            }
+        },
+        content = front.content,
+    )
+    if (!slot.folded) Sizers(slot, places, bounds)
+}
+
+/** The free edge, which makes its column wider, and the bottom, which gives the panel a height of its own until a double press. */
+@Composable
+private fun BoxScope.Sizers(slot: Slot, places: PanelPlaces, bounds: Bounds) {
+    val key = slot.keys.first()
+    val inner = if (slot.side == Edge.Right && slot.at == null) Alignment.CenterStart else Alignment.CenterEnd
+    val sign = if (inner == Alignment.CenterStart) -1 else 1
+    Box(Modifier.matchParentSize()) {
+        Box(
+            Modifier.align(inner).width(6.dp).fillMaxHeight().acrossPointer().pointerInput(slot.side, sign) {
+                detectTapGestures(onDoubleTap = { places.widths -= slot.side })
+            }.pointerInput(slot.side, sign) {
+                var from = 0.dp
+                dragged { first, by ->
+                    if (first) from = places.width(slot.side)
+                    places.widths += slot.side to (from + by.x.toDp() * sign).coerceIn(PanelPlaces.LEAST, PanelPlaces.MOST)
+                }
+            },
+        )
+        Box(
+            Modifier.align(Alignment.BottomCenter).height(6.dp).fillMaxWidth().upDownPointer().pointerInput(key) {
+                detectTapGestures(onDoubleTap = { places.change(key) { it.copy(height = null) } })
+            }.pointerInput(key) {
+                var from = 0.dp
+                dragged { first, by ->
+                    if (first) from = (bounds.slots[key]?.height ?: 0f).toDp()
+                    places.change(key) { it.copy(height = (from + by.y.toDp()).coerceAtLeast(HEADING * 2)) }
+                }
+            },
+        )
+    }
+}
+
+/** Hears how far a drag has gone since it began. */
+private suspend fun PointerInputScope.dragged(onDrag: PointerInputScope.(first: Boolean, by: Offset) -> Unit) = awaitEachGesture {
+    val down = awaitFirstDown(requireUnconsumed = false)
+    var by = Offset.Zero
+    drag(down.id) {
+        val first = by == Offset.Zero
+        by += it.positionChange()
+        it.consume()
+        this@dragged.onDrag(first, by)
+    }
+}
+
+/**
+ * Where what is carried would come to: a tab of the panel whose heading [pointer] is over; a place in the column whose
+ * edge of the [room] the [panel] is within 48 of, or whose panels the pointer is among; or right there, floating.
+ */
+internal fun landingOf(keys: List<String>, whole: Boolean, panel: Rect, pointer: Offset, slots: List<Slot>, drawn: Map<String, Rect>, room: Rect, density: Density): Landing {
+    val near = with(density) { NEAR.toPx() }
+    val heading = with(density) { HEADING.toPx() }
+    val others = slots.filter { !whole || it.keys != keys }.mapNotNull { slot -> slot.keys.firstNotNullOfOrNull { drawn[it] }?.let { slot to it } }
+    others.filter { (slot, _) -> keys.none { it in slot.keys } }.firstOrNull { (_, at) -> pointer.x in at.left..at.right && pointer.y in at.top..at.top + heading }?.let { return Landing.Onto(it.first.keys.first()) }
+    fun column(side: Edge) = others.filter { it.first.side == side && it.first.at == null }.map { it.second }
+    fun among(side: Edge) = column(side).any { pointer.x in it.left..it.right }
+    val side = when {
+        if (whole) panel.left <= near else pointer.x <= near -> Edge.Left
+        if (whole) panel.right >= room.right - near else pointer.x >= room.right - near -> Edge.Right
+        among(Edge.Left) -> Edge.Left
+        among(Edge.Right) -> Edge.Right
+        else -> return Landing.Free((if (whole) panel.topLeft else pointer).let { with(density) { DpOffset(it.x.toDp(), it.y.toDp()) } })
+    }
+    val before = others.filter { it.first.side == side && it.first.at == null }.firstOrNull { it.second.center.y > pointer.y }
+    return Landing.Beside(side, before?.first?.keys?.first())
+}
+
+/** How near a side a heading dragged there docks. */
+internal val NEAR = 48.dp
+
+private val EDGE = 16.dp
+private val BETWEEN = 8.dp
+private val HEADING = 36.dp
+private val LEAST_HEIGHT = 120.dp
+private const val ONE_OFF = "\u0000one-off"
+private const val GAP = "\u0000gap"
+private const val TAB = "\u0000tab"

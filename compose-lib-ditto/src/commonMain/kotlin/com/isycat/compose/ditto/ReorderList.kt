@@ -1,0 +1,219 @@
+package com.isycat.compose.ditto
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.ScrollableState
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
+import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/** Where what is dragged in a list is let go: beside the row [at], or into it. */
+public data class Drop<K>(val at: K, val where: Where) {
+    public enum class Where { Before, Into, After }
+}
+
+/** What is carried: [keys] taken hold of by [by], drawn as [face] from where it [stood]. */
+private class Lifted<K>(val keys: List<K>, val by: K, val stood: Rect, val at: Offset, val pointer: Offset, val drop: Drop<K>?, val refused: String?)
+
+/**
+ * [rows], put in another order by dragging, and only so: there is no handle, and no moving up or down. The whole row carries
+ * once it has gone 8, by touch once it was held 280 ms, all the [chosen] ones with it; Escape puts it back. A line shows where
+ * it will land, moved in as deep as [indent] says of the row there. [onMove] hears it once, as it is let go: one step to undo.
+ *
+ * [intoRows] lets the middle third of a row take it in. [refuses] says why it cannot go somewhere, or null where it can, and
+ * empty where there is nothing to say. [onRest] is told of a row it rests over, for a folded one to open.
+ *
+ * With [lazy], the list scrolls itself, for long ones; otherwise it lies in what scrolls, as a panel does.
+ */
+@Composable
+public fun <K : Any> ReorderList(
+    rows: List<K>,
+    /** Null where the order is fixed. */
+    onMove: ((moved: List<K>, to: Drop<K>) -> Unit)?,
+    modifier: Modifier = Modifier,
+    chosen: Set<K> = emptySet(),
+    gap: Dp = 1.dp,
+    indent: (K) -> Dp = { 0.dp },
+    intoRows: Boolean = false,
+    refuses: (moved: List<K>, to: Drop<K>) -> String? = { _, _ -> null },
+    onRest: (K) -> Unit = {},
+    lazy: LazyListState? = null,
+    row: @Composable (K) -> Unit,
+) {
+    val placed = remember { mutableMapOf<K, LayoutCoordinates>() }
+    var list by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var lifted by remember { mutableStateOf<Lifted<K>?>(null) }
+    // Read by the drag, which may be let go before its last move was drawn.
+    var held by remember { mutableStateOf<Lifted<K>?>(null) }
+    val now by rememberUpdatedState(rows)
+    val picked by rememberUpdatedState(chosen)
+    val may by rememberUpdatedState(refuses)
+    val move by rememberUpdatedState(onMove)
+    val deep by rememberUpdatedState(indent)
+    val escapes = LocalEscapes.current
+    val scroll: ScrollableState? = lazy ?: LocalScroll.current
+    val scope = rememberCoroutineScope()
+    val settling = Ditto.motion.standard
+    val touch = Ditto.touch
+    fun rectOf(key: K): Rect? {
+        val from = list?.takeIf { it.isAttached } ?: return null
+        return placed[key]?.takeIf { it.isAttached }?.let { from.localBoundingBoxOf(it, clipBounds = false) }
+    }
+    fun dropAt(y: Float, moved: List<K>): Drop<K>? {
+        val near = now.mapNotNull { key -> rectOf(key)?.let { key to it } }.minByOrNull { (_, at) -> if (y < at.top) at.top - y else if (y > at.bottom) y - at.bottom else 0f } ?: return null
+        val (key, at) = near
+        val share = (y - at.top) / at.height
+        val drop = when {
+            intoRows && share in 1 / 3f..2 / 3f -> Drop(key, Drop.Where.Into)
+            share < 0.5f -> Drop(key, Drop.Where.Before)
+            else -> {
+                // After a row with others in it is before the first of those, one level in.
+                val next = now.getOrNull(now.indexOf(key) + 1)
+                if (next != null && deep(next) > deep(key)) Drop(next, Drop.Where.Before) else Drop(key, Drop.Where.After)
+            }
+        }
+        // Where it already stands nothing would change.
+        val stays = moved.size == 1 && (drop.at == moved[0] || drop.where == Drop.Where.After && now.getOrNull(now.indexOf(drop.at) + 1) == moved[0] && deep(drop.at) == deep(moved[0]))
+        return if (stays) null else drop
+    }
+    val takes = if (onMove == null) Modifier else Modifier.pointerInput(touch) {
+        var from: K? = null
+        carries(escapes, within = true, { by, press ->
+            if (from == null) from = now.firstOrNull { rectOf(it)?.contains(press) == true }
+            val key = from ?: return@carries
+            val stood = held?.stood ?: rectOf(key) ?: return@carries
+            val keys = if (key in picked) now.filter { it in picked } else listOf(key)
+            val drop = dropAt(press.y + by.y, keys)
+            val refused = drop?.let { may(keys, it) }
+            held = Lifted(keys, key, stood, stood.topLeft + by, press + by, drop, refused)
+            lifted = held
+        }, byTouch = touch) { kept ->
+            val end = held
+            from = null
+            held = null
+            val drop = end?.drop
+            if (!kept || end == null || drop == null || end.refused != null) lifted = null
+            else scope.launch {
+                // Settles where it goes, and only then is there.
+                val target = rectOf(drop.at)?.let { Offset(end.stood.left, if (drop.where == Drop.Where.After) it.bottom else it.top) }
+                if (target != null && settling > 0) {
+                    val at = Animatable(end.at, Offset.VectorConverter)
+                    at.animateTo(target, tween(settling)) { lifted = Lifted(end.keys, end.by, end.stood, value, end.pointer, drop, null) }
+                }
+                lifted = null
+                move?.invoke(end.keys, drop)
+            }
+        }
+    }
+    val resting = lifted?.drop?.takeIf { it.where == Drop.Where.Into && lifted?.refused == null }?.at
+    LaunchedEffect(resting) {
+        if (resting == null) return@LaunchedEffect
+        delay(REST)
+        onRest(resting)
+    }
+    if (scroll != null && lifted != null) {
+        val near = with(LocalDensity.current) { 28.dp.toPx() }
+        LaunchedEffect(scroll) {
+            var last = withFrameNanos { it }
+            while (true) {
+                val time = withFrameNanos { it }
+                val seconds = ((time - last) / 1e9f).coerceAtMost(0.05f)
+                last = time
+                val at = held ?: continue
+                val from = list?.takeIf { it.isAttached } ?: continue
+                // The part of the list that can be seen, in the window, where the pointer is.
+                val seen = from.parentLayoutCoordinates?.boundsInWindow() ?: from.boundsInWindow()
+                val y = from.localToWindow(at.pointer).y
+                val past = if (y < seen.top + near) y - seen.top - near else if (y > seen.bottom - near) y - seen.bottom + near else 0f
+                if (past != 0f) scroll.scrollBy(past * FASTER * seconds)
+            }
+        }
+    }
+    val line = Ditto.colors.primary
+    val density = LocalDensity.current
+    val face: @Composable (K) -> Unit = { key ->
+        DisposableEffect(key) { onDispose { placed.remove(key) } }
+        Box(Modifier.fillMaxWidth().onGloballyPositioned { placed[key] = it }.alpha(if (lifted?.keys?.contains(key) == true) 0.38f else 1f)) { row(key) }
+    }
+    Box(
+        modifier.onGloballyPositioned { list = it }.then(takes).drawWithContent {
+            drawContent()
+            val at = lifted ?: return@drawWithContent
+            val drop = at.drop?.takeIf { at.refused == null } ?: return@drawWithContent
+            val rect = rectOf(drop.at) ?: return@drawWithContent
+            val left = rect.left + deep(drop.at).toPx()
+            if (drop.where == Drop.Where.Into) drawRoundRect(line, Offset(rect.left, rect.top), rect.size, CornerRadius(8.dp.toPx()), alpha = 0.16f)
+            else {
+                val y = if (drop.where == Drop.Where.Before) rect.top - gap.toPx() / 2 else rect.bottom + gap.toPx() / 2
+                drawRoundRect(line, Offset(left, y - 1.dp.toPx()), Size(rect.right - left, 2.dp.toPx()), CornerRadius(1.dp.toPx()))
+            }
+        },
+    ) {
+        if (lazy != null) LazyColumn(Modifier.fillMaxWidth(), lazy, verticalArrangement = Arrangement.spacedBy(gap)) { items(rows, { it.toString() }) { face(it) } }
+        else Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(gap)) { rows.forEach { key(it) { face(it) } } }
+        // Above everything, so no panel cuts it.
+        lifted?.let { up ->
+            Popup(Alignment.TopStart, IntOffset(up.at.x.roundToInt(), up.at.y.roundToInt()), properties = PopupProperties(focusable = false, clippingEnabled = false)) {
+                Column(Modifier.clearAndSetSemantics {}, Arrangement.spacedBy(4.dp)) {
+                    Box {
+                        val shape = RoundedCornerShape(8.dp)
+                        Box(Modifier.width(with(density) { up.stood.width.toDp() }).outerShadow(Elevation.Popup, shape).clip(shape).background(Ditto.colors.surfaceBright)) { row(up.by) }
+                        if (up.keys.size > 1) CountBadge(up.keys.size, Modifier.align(Alignment.TopEnd).offset(6.dp, (-6).dp))
+                    }
+                    if (!up.refused.isNullOrEmpty()) Box(Modifier.padding(start = 12.dp)) { TooltipBody(up.refused, emptyList()) }
+                }
+            }
+        }
+    }
+}
+
+/** How long something rests over a folded row before that opens. */
+private const val REST = 600L
+
+/** How much faster a list scrolls for each pixel nearer its edge. */
+private const val FASTER = 24f
