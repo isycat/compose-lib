@@ -37,18 +37,32 @@ internal val LocalBackdrop = compositionLocalOf<Backdrop?> { null }
  */
 @Composable
 public fun DialogLayer(modifier: Modifier = Modifier, dialogs: @Composable BoxScope.() -> Unit, content: @Composable BoxScope.() -> Unit) {
-    val layer = rememberGraphicsLayer()
-    val backdrop = remember(layer) { Backdrop(layer) }
+    val backdrop = rememberBackdrop()
     Box(modifier) {
-        Box(
-            Modifier.matchParentSize().onGloballyPositioned { backdrop.at = it.positionInRoot() }.drawWithContent {
-                layer.record { this@drawWithContent.drawContent() }
-                drawLayer(layer)
-            },
-            content = content,
-        )
+        Box(Modifier.matchParentSize().keptIn(backdrop), content = content)
         CompositionLocalProvider(LocalBackdrop provides backdrop) { dialogs() }
     }
+}
+
+/**
+ * Holds a window's [content] where its dialogs are popups that the same surface draws, as all are but on Android: opened from
+ * anywhere in it, they blur it as those of a [DialogLayer] do. A dialog that is no popup has no place in it, since it would lie behind itself.
+ */
+@Composable
+public fun BehindPopups(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val backdrop = rememberBackdrop()
+    Box(modifier.keptIn(backdrop), propagateMinConstraints = true) { CompositionLocalProvider(LocalBackdrop provides backdrop, content) }
+}
+
+@Composable
+private fun rememberBackdrop(): Backdrop {
+    val layer = rememberGraphicsLayer()
+    return remember(layer) { Backdrop(layer) }
+}
+
+private fun Modifier.keptIn(backdrop: Backdrop) = onGloballyPositioned { backdrop.at = it.positionInRoot() }.drawWithContent {
+    backdrop.layer.record { this@drawWithContent.drawContent() }
+    drawLayer(backdrop.layer)
 }
 
 /** Draws what lies behind this, blurred. */

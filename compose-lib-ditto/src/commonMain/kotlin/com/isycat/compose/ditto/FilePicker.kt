@@ -358,7 +358,7 @@ private fun Tools(picking: Picking, browser: FileBrowser, disk: Disk) {
         Box(Modifier.width(200.dp).focusRequester(search).focusGroup().part(picking, PickerPart.Search, search)) {
             SearchField(browser.query, browser::search, words.searchDirectory, Modifier.fillMaxWidth())
         }
-        if (picking.work != FileWork.Open) IconButton(DittoIcons.CreateNewFolder, words.newDirectory, picking::make, keys = listOf(if (onMac) "Cmd" else "Ctrl", "Shift", "N"), enabled = browser.directory != null)
+        IconButton(DittoIcons.CreateNewFolder, words.newDirectory, picking::make, keys = listOf(if (onMac) "Cmd" else "Ctrl", "Shift", "N"), enabled = browser.directory != null)
         IconButton(
             if (browser.showHidden) DittoIcons.Visibility else DittoIcons.VisibilityOff, if (browser.showHidden) words.hideHiddenFiles else words.showHiddenFiles, { browser.showHidden = !browser.showHidden },
             keys = if (onMac) listOf("Cmd", "Shift", ".") else listOf("Ctrl", "H"), on = browser.showHidden,
@@ -396,7 +396,7 @@ private fun PathLine(picking: Picking, browser: FileBrowser, disk: Disk, modifie
                     if (steps.isEmpty()) Text(Ditto.words.thisComputer, style = Ditto.type.body.copy(fontWeight = FontWeight.SemiBold))
                     steps.forEachIndexed { at, step ->
                         val last = at == steps.lastIndex
-                        if (at > 0) Text("/", Modifier.padding(horizontal = 2.dp), color = Ditto.colors.onSurfaceVariant)
+                        if (at > 0 && !disk.name(steps[at - 1]).endsWith('/')) Text("/", Modifier.padding(horizontal = 2.dp), color = Ditto.colors.onSurfaceVariant)
                         Text(
                             disk.name(step), (if (last) Modifier else Modifier.pressable(RoundedCornerShape(4.dp)) { browser.go(step) }).padding(horizontal = 2.dp),
                             if (last) Ditto.type.body.copy(fontWeight = FontWeight.SemiBold) else Ditto.type.body, if (last) Ditto.ink else Ditto.colors.onSurfaceVariant,
@@ -559,7 +559,7 @@ private fun FileRow(picking: Picking, browser: FileBrowser, disk: Disk, entry: F
             }, Modifier.weight(1f), file = !entry.directory, check = { name -> disk.refuses(name.trim())?.let { Refusal(it) } })
         } else Text(entry.name, Modifier.weight(1f), color = ink)
         Text(entry.modified?.let(disk::written).orEmpty(), Modifier.width(DATE), quiet, colors.onSurfaceVariant)
-        Text(if (entry.directory) "" else entry.size?.let(::sizeOf).orEmpty(), Modifier.width(SIZE), quiet, colors.onSurfaceVariant, align = TextAlign.End)
+        Text(if (entry.directory) "" else entry.size?.let(::fileSize).orEmpty(), Modifier.width(SIZE), quiet, colors.onSurfaceVariant, align = TextAlign.End)
     }
 }
 
@@ -598,7 +598,8 @@ private fun RowScope.Said(picking: Picking, disk: Disk) {
 /** [name] without the ending its kind puts back. */
 private fun bareName(name: String, browser: FileBrowser) = browser.kind?.endings?.firstOrNull { name.endsWith(it, ignoreCase = true) }?.let { name.dropLast(it.length) } ?: name
 
-internal fun sizeOf(bytes: Long): String = when {
+/** How large a file is, as a person reads it: “14 kB”. */
+public fun fileSize(bytes: Long): String = when {
     bytes < 1000 -> "$bytes B"
     bytes < 1_000_000 -> "${(bytes + 999) / 1000} kB"
     bytes < 1_000_000_000 -> "${writtenNumber(bytes / 1e6, 1)} MB"

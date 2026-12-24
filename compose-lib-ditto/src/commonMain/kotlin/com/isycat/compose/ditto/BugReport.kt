@@ -1,5 +1,7 @@
 package com.isycat.compose.ditto
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,13 +18,19 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -48,18 +56,30 @@ public class Feedback {
     public var document: Boolean by mutableStateOf(false)
 
     public val ready: Boolean get() = kind != null && words.isNotBlank()
+
+    /** How often it was to be sent with no [kind] chosen. */
+    internal var asked: Int by mutableIntStateOf(0)
+        private set
+
+    /** Has [then] send it, once it is [ready]; with only its kind missing, that is asked for. */
+    public fun send(then: () -> Unit) {
+        if (words.isBlank()) return
+        if (kind == null) asked++ else then()
+    }
 }
 
 /**
  * The one dialog for a bug, a wish, a question or anything else. The editor host gives it the [picture] of the window
  * with its marking tools, taken before this opened, and the [files], its own log among them, and stores or sends what comes of it. How
- * large a file may be, and how often one may be sent, is the server's to enforce.
+ * large a file may be, and how often one may be sent, is the server's to enforce. Sent with no kind chosen, it asks for that
+ * first.
  */
 @Composable
 public fun BugReport(
     feedback: Feedback,
     app: String,
-    onSubmit: () -> Unit,
+    /** Null where the app can only keep it. */
+    onSubmit: (() -> Unit)?,
     onSave: () -> Unit,
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
@@ -70,18 +90,33 @@ public fun BugReport(
     busy: Boolean = false,
     /** The keys that work in it, named at the left of its foot. */
     keys: @Composable RowScope.() -> Unit = {},
+    /** Where it goes, beside the title. */
+    where: String = Ditto.words.inApp(app),
+    /** What the person should know of the [files]. */
+    aboutFiles: String = "",
+    /** The faces, where the app has its own. */
+    vibes: (@Composable () -> Unit)? = null,
+    /** The field the words are written in, where the app has its own, as one that checks spelling. */
+    field: (@Composable () -> Unit)? = null,
     picture: (@Composable () -> Unit)? = null,
 ) {
     val words = Ditto.words
+    val kinds = remember { FocusRequester() }
+    val quiet = Ditto.colors.onSurfaceVariant
+    // Asked again, the keys go there again.
+    LaunchedEffect(feedback.asked) { if (feedback.asked > 0) kinds.requestFocus() }
     DialogFrame(
-        words.feedback, onCancel, modifier.width(960.dp), under = words.inApp(app), closes = true, onEnter = { if (feedback.ready && !busy) onSubmit() },
+        words.feedback, onCancel, modifier.width(960.dp), closes = true, onEnter = { if (!busy) feedback.send(onSubmit ?: onSave) },
+        mark = { Icon(DittoIcons.Feedback, null, size = 22.dp, tint = Ditto.colors.primary) },
+        heading = { Text(where, Modifier.padding(end = 8.dp), color = quiet) },
         foot = {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                keys()
-                Spacer(Modifier.weight(1f))
+                // In a narrow window the keys give way, never the buttons.
+                Row(Modifier.weight(1f).clipToBounds(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically, keys)
+                val written = feedback.words.isNotBlank()
                 Button(words.cancel, onCancel)
-                Button(words.saveFeedback, onSave, enabled = feedback.ready)
-                Button(words.submitFeedback, onSubmit, kind = ButtonKind.Main, enabled = feedback.ready, busy = busy)
+                Button(words.saveFeedback, { feedback.send(onSave) }, kind = if (onSubmit == null) ButtonKind.Main else ButtonKind.Plain, enabled = written)
+                if (onSubmit != null) Button(words.submitFeedback, { feedback.send(onSubmit) }, kind = ButtonKind.Main, enabled = written, busy = busy)
             }
         },
     ) {
@@ -90,31 +125,38 @@ public fun BugReport(
             // On one line, or on two where the window is narrow.
             FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.heightIn(min = 32.dp).padding(end = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                    Text(words.feedbackKind, color = Ditto.colors.onSurfaceVariant)
-                    ButtonGroup(words.feedbackKinds.mapIndexed { at, name -> Choice(at, name) }, feedback.kind ?: -1, { feedback.kind = it })
+                    val missing = feedback.asked > 0 && feedback.kind == null
+                    Text(if (missing) words.chooseKind else words.feedbackKind, color = if (missing) Ditto.colors.warning else quiet)
+                    ButtonGroup(words.feedbackKinds.mapIndexed { at, name -> Choice(at, name) }, feedback.kind ?: -1, { feedback.kind = it }, Modifier.focusRequester(kinds).focusGroup())
                 }
                 Row(Modifier.heightIn(min = 32.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                    Text(words.vibe, color = Ditto.colors.onSurfaceVariant)
-                    Vibes(feedback)
+                    Text(words.vibe, color = quiet)
+                    if (vibes != null) vibes() else Vibes(feedback)
                 }
             }
-            TextArea(feedback.words, { feedback.words = it }, words.feedback, Modifier.fillMaxWidth(), words.feedbackAsks[feedback.kind ?: words.feedbackAsks.lastIndex], onDraft = { if (it != null) feedback.words = it })
-            files.forEach { file ->
-                Row(Modifier.fillMaxWidth().heightIn(min = Ditto.sizes.row), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                    val ink = if (file.tooBig) Ditto.colors.error else Ditto.colors.onSurface
-                    Icon(DittoIcons.AttachFile, null, size = Ditto.sizes.smallIcon, tint = if (file.tooBig) ink else Ditto.colors.onSurfaceVariant)
-                    Row(Modifier.weight(1f), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                        Text(file.name, Modifier.weight(1f, fill = false), color = ink)
-                        Text(if (file.tooBig) "${file.size}, ${words.tooBigToSend}" else file.size, style = Ditto.type.caption, color = if (file.tooBig) ink else Ditto.colors.onSurfaceVariant)
-                    }
-                    if (file.onRemove != null) IconButton(DittoIcons.Close, words.remove(file.name), file.onRemove, size = IconSize.Small)
-                }
+            if (field != null) field()
+            else TextArea(feedback.words, { feedback.words = it }, words.feedback, Modifier.fillMaxWidth(), words.feedbackAsks[feedback.kind ?: words.feedbackAsks.lastIndex], onDraft = { if (it != null) feedback.words = it })
+            if (files.isNotEmpty() || onAttach != null) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                Text(words.files, color = quiet)
+                Text(aboutFiles, Modifier.weight(1f), Ditto.type.caption, quiet, lines = 2)
+                if (onAttach != null) Button(words.attachFiles, onAttach, kind = ButtonKind.Text, icon = DittoIcons.AttachFile)
             }
-            if (onAttach != null || offersDocument) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-                if (onAttach != null) Button(words.attachFiles, onAttach, icon = DittoIcons.AttachFile)
-                if (offersDocument) CheckRow(words.attachDocument, feedback.document, { feedback.document = it })
+            if (files.isNotEmpty()) ScrollColumn(Modifier.fillMaxWidth().heightIn(max = 160.dp).clip(RoundedCornerShape(12.dp))) {
+                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) { files.forEach { AttachedRow(it) } }
             }
+            if (offersDocument) CheckRow(words.attachDocument, feedback.document, { feedback.document = it })
         }
+    }
+}
+
+@Composable
+private fun AttachedRow(file: Attached) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 32.dp).background(Ditto.colors.surface).padding(start = 12.dp, end = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        val ink = if (file.tooBig) Ditto.colors.error else Ditto.colors.onSurface
+        Icon(if (file.tooBig) DittoIcons.Error else DittoIcons.AttachFile, null, size = Ditto.sizes.smallIcon, tint = if (file.tooBig) ink else Ditto.colors.onSurfaceVariant)
+        Text(file.name, Modifier.weight(1f), color = ink)
+        Text(if (file.tooBig) Ditto.words.tooBigToSend else file.size, style = Ditto.type.caption, color = if (file.tooBig) ink else Ditto.colors.onSurfaceVariant)
+        if (file.onRemove != null) IconButton(DittoIcons.Close, Ditto.words.remove(file.name), file.onRemove, size = IconSize.Small)
     }
 }
 

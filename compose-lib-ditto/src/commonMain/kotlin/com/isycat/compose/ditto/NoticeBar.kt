@@ -51,7 +51,8 @@ public fun NoticeBar(
     val body: @Composable () -> Unit = {
         Row(Modifier.heightIn(min = 48.dp).padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             Row(Modifier.weight(1f, fill = progress != null), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                Icon(
+                if (progress != null && icon == null) LoadingMark(size = 16.dp, atOnce = true)
+                else Icon(
                     icon ?: when (tone) {
                         Tone.Warning -> DittoIcons.Warning
                         Tone.Failed -> DittoIcons.Error
