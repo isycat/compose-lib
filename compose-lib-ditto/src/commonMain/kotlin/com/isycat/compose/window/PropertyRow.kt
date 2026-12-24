@@ -61,7 +61,7 @@ public class LabelColumn(internal val standard: Dp) {
 
 public val LocalLabelColumn: ProvidableCompositionLocal<LabelColumn?> = staticCompositionLocalOf { null }
 
-/** Rows one under another, 8 apart, with their names in one column. */
+/** Rows one under another, 6 apart and 12 by touch, with their names in one column. */
 @Composable
 public fun PropertyRows(modifier: Modifier = Modifier, column: LabelColumn = Ditto.sizes.label.let { remember(it) { LabelColumn(it) } }, content: @Composable ColumnScope.() -> Unit) {
     CompositionLocalProvider(LocalLabelColumn provides column) { Column(modifier, Arrangement.spacedBy(Ditto.sizes.gap), content = content) }
