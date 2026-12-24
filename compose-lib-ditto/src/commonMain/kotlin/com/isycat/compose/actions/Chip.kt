@@ -47,11 +47,11 @@ public fun Chip(
 private val CHIP = RoundedCornerShape(8.dp)
 
 @Composable
-internal fun ChipFace(text: String, on: Boolean, height: Dp, modifier: Modifier, icon: ImageVector?, dot: Color, opensMenu: Boolean, onRemove: (() -> Unit)?, pressed: Modifier) {
+internal fun ChipFace(text: String, on: Boolean, height: Dp, modifier: Modifier, icon: ImageVector?, dot: Color, opensMenu: Boolean, onRemove: (() -> Unit)?, pressed: Modifier, side: Dp = if (Ditto.touch) 16.dp else 10.dp) {
     val ink = if (on) Ditto.colors.onSecondaryContainer else Ditto.ink
     Row(
         modifier.height(height).then(pressed).insideLine(1.dp, if (on) Color.Transparent else Ditto.colors.outlineVariant, CHIP)
-            .padding(start = if (Ditto.touch) 16.dp else 10.dp, end = if (onRemove != null) 4.dp else if (Ditto.touch) 16.dp else 10.dp),
+            .padding(start = side, end = if (onRemove != null) 4.dp else side),
         Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
     ) {
         when {

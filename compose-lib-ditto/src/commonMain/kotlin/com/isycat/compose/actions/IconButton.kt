@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
@@ -70,7 +71,7 @@ internal fun IconButtonFace(icon: ImageVector, name: String, size: IconSize, on:
 }
 
 /** The mark of a button that holds more under it: a triangle in its bottom right corner. */
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCorner(color: Color) {
+private fun DrawScope.drawCorner(color: Color) {
     val right = size.width - 3.dp.toPx()
     val foot = size.height - 3.dp.toPx()
     val side = 6.dp.toPx()

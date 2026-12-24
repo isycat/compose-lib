@@ -1,27 +1,38 @@
 package com.isycat.compose.theme
 
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.isycat.compose.behaviour.Escapes
+import com.isycat.compose.behaviour.LocalEscapes
 
 /** The text styles, by what they are for. */
 @Immutable
 public class DittoType internal constructor(public val fonts: DittoFonts, private val touch: Boolean) {
-    private fun style(size: Int, line: Int, weight: FontWeight = FontWeight.Normal, family: androidx.compose.ui.text.font.FontFamily = fonts.sans) = TextStyle(
+    private fun style(size: Int, line: Int, weight: FontWeight = FontWeight.Normal, family: FontFamily = fonts.sans) = TextStyle(
         fontFamily = family, fontSize = size.sp, lineHeight = line.sp, fontWeight = weight,
         lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
     )
@@ -119,7 +130,7 @@ internal val LocalGround = compositionLocalOf { Ground.Window }
 internal val LocalBlurDialogs = staticCompositionLocalOf { true }
 
 /** The colour text and icons are drawn in where nothing says otherwise: a button, a chosen row and the like set it. */
-public val LocalInk: androidx.compose.runtime.ProvidableCompositionLocal<Color> = compositionLocalOf { Color.Unspecified }
+public val LocalInk: ProvidableCompositionLocal<Color> = compositionLocalOf { Color.Unspecified }
 
 /** The theme, read where a part is drawn. */
 public object Ditto {
@@ -172,6 +183,7 @@ public fun DittoTheme(
         Scheme.Light -> LightColors
         Scheme.Contrast -> ContrastColors
     }
+    val escapes = remember { Escapes() }
     CompositionLocalProvider(
         LocalColors provides colors,
         LocalType provides remember(fonts, touch) { DittoType(fonts, touch) },
@@ -183,6 +195,11 @@ public fun DittoTheme(
         LocalBlurDialogs provides blurDialogs,
         LocalIndication provides StateLayer(colors),
         LocalTextSelectionColors provides TextSelectionColors(colors.primary, colors.primary.copy(alpha = 0.4f)),
-        content = content,
-    )
+        LocalEscapes provides escapes,
+    ) {
+        Box(
+            Modifier.onPreviewKeyEvent { it.type == KeyEventType.KeyDown && it.key == Key.Escape && escapes.escape() },
+            propagateMinConstraints = true,
+        ) { content() }
+    }
 }

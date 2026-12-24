@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.shadow.DropShadowPainter
 import androidx.compose.ui.graphics.shadow.Shadow
@@ -183,7 +184,7 @@ public fun CardContent(content: @Composable () -> Unit) {
 internal fun Modifier.drawOutsideLine(shape: Shape, width: Dp, color: Color): Modifier = drawWithCache {
     val line = width.toPx()
     val inner = Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache)) }
-    val stroke = androidx.compose.ui.graphics.drawscope.Stroke(line * 2)
+    val stroke = Stroke(line * 2)
     onDrawBehind { clipPath(inner, ClipOp.Difference) { drawPath(inner, color, style = stroke) } }
 }
 

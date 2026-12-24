@@ -21,6 +21,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -54,7 +56,7 @@ public fun ScrollHints(state: ScrollableState, modifier: Modifier = Modifier, co
                     if (share == 0f) return
                     val stops = listOf(0f to Color.Black, 0.5f to Color.Black.copy(alpha = 1 - 0.85f * share), 1f to Color.Black.copy(alpha = 1 - share))
                     val brush = Brush.verticalGradient(*stops.toTypedArray(), startY = if (up) bottom else top, endY = if (up) top else bottom)
-                    drawRect(brush, androidx.compose.ui.geometry.Offset(0f, top), androidx.compose.ui.geometry.Size(size.width, bottom - top), blendMode = BlendMode.DstIn)
+                    drawRect(brush, Offset(0f, top), Size(size.width, bottom - top), blendMode = BlendMode.DstIn)
                 }
                 strip(0f, fade, above, up = true)
                 strip(size.height - fade, size.height, below, up = false)

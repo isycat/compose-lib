@@ -25,6 +25,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -33,6 +34,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
@@ -42,6 +44,7 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -89,6 +92,10 @@ public class MenuItem(
     public val iconColor: Color = Color.Unspecified,
     /** Heard as the row lights, so a list can show the choice on the model before it is made. */
     public val onLit: (() -> Unit)? = null,
+    /** What it looks like, in place of an icon: a swatch, a line's own style, a small picture. */
+    public val picture: (@Composable () -> Unit)? = null,
+    /** Its text in a face of its own, as a list of fonts shows them. */
+    public val font: FontFamily? = null,
     public val onClick: () -> Unit = {},
 ) : MenuEntry
 
@@ -189,11 +196,13 @@ internal fun MenuBody(
     most: Int = Int.MAX_VALUE,
     lit: Int = -1,
     onLeave: () -> Unit = onDone,
-    head: (@Composable () -> Unit)? = null,
+    /** What stands over the entries and has the keys, as a search does: it hands on those it has no use for. */
+    head: (@Composable (keys: (KeyEvent) -> Boolean) -> Unit)? = null,
 ) {
     val entries = remember(given) { given.grouped() }
     var at by remember(entries.size) { mutableIntStateOf(if (lit >= 0) lit else entries.indexOfFirst { it is MenuItem && it.checked && most != Int.MAX_VALUE }) }
     var open by remember { mutableIntStateOf(-1) }
+    var keyedAt by remember { mutableIntStateOf(0) }
     fun light(to: Int) {
         at = to
         (entries.getOrNull(to) as? MenuItem)?.onLit?.invoke()
@@ -219,33 +228,49 @@ internal fun MenuBody(
         val item = entries.getOrNull(at) as? MenuItem
         open = if (item?.submenu != null && item.enabled) at else -1
     }
+    fun keyed(event: KeyEvent): Boolean {
+        if (event.type != KeyEventType.KeyDown) return false
+        val item = entries.getOrNull(at) as? MenuItem
+        when (event.key) {
+            Key.DirectionDown -> step(at, 1)
+            Key.DirectionUp -> step(if (at < 0) 0 else at, -1)
+            Key.MoveHome -> if (head == null) step(-1, 1) else return false
+            Key.MoveEnd -> if (head == null) step(0, -1) else return false
+            Key.Enter, Key.NumPadEnter -> item?.let { run(it, at) }
+            Key.Spacebar -> if (head == null) item?.let { run(it, at) } else return false
+            Key.DirectionRight -> if (item?.submenu != null && item.enabled) open = at else return false
+            Key.DirectionLeft -> if (head == null) onLeave() else return false
+            Key.Escape -> onLeave()
+            else -> {
+                val letter = event.utf16CodePoint.takeIf { it > ' '.code && head == null }?.toChar() ?: return false
+                val order = entries.indices.map { (at + 1 + it).mod(entries.size) }
+                val next = order.firstOrNull { (entries[it] as? MenuItem)?.let { i -> i.enabled && i.text.startsWith(letter, ignoreCase = true) } == true } ?: return false
+                light(next)
+            }
+        }
+        keyedAt++
+        return true
+    }
+    val scroll = rememberScrollState()
+    val density = LocalDensity.current
+    val row = Ditto.sizes.menuRow
+    // What the keys light is brought into view; what the pointer lights is there already.
+    LaunchedEffect(keyedAt) {
+        if (at < 0) return@LaunchedEffect
+        val from = with(density) { entries.take(at).fold(0.dp) { sum, entry -> sum + if (entry is MenuItem) row else if (entry is MenuLine) 7.dp else 28.dp }.roundToPx() }
+        val end = from + with(density) { row.roundToPx() }
+        // Clear of the fade at either end.
+        val fade = with(density) { 40.dp.roundToPx() }
+        withFrameNanos { }
+        if (from - fade < scroll.value) scroll.scrollTo((from - fade).coerceAtLeast(0)) else if (end + fade > scroll.value + scroll.viewportSize) scroll.scrollTo(end + fade - scroll.viewportSize)
+    }
     FloatingContent {
         Column(
             modifier.floating(Floating.Menu).widthIn(min = least).width(IntrinsicSize.Max).padding(PADDING)
-                .onKeyEvent { event ->
-                    if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
-                    val item = entries.getOrNull(at) as? MenuItem
-                    when (event.key) {
-                        Key.DirectionDown -> step(at, 1)
-                        Key.DirectionUp -> step(if (at < 0) 0 else at, -1)
-                        Key.MoveHome -> step(-1, 1)
-                        Key.MoveEnd -> step(0, -1)
-                        Key.Enter, Key.NumPadEnter, Key.Spacebar -> item?.let { run(it, at) }
-                        Key.DirectionRight -> if (item?.submenu != null && item.enabled) open = at else return@onKeyEvent false
-                        Key.DirectionLeft, Key.Escape -> onLeave()
-                        else -> {
-                            val letter = event.utf16CodePoint.takeIf { it > ' '.code }?.toChar() ?: return@onKeyEvent false
-                            val order = entries.indices.map { (at + 1 + it).mod(entries.size) }
-                            val next = order.firstOrNull { (entries[it] as? MenuItem)?.let { i -> i.enabled && i.text.startsWith(letter, ignoreCase = true) } == true } ?: return@onKeyEvent false
-                            light(next)
-                        }
-                    }
-                    true
-                }
-                .focusable(),
+                .onKeyEvent(::keyed)
+                .then(if (head == null) Modifier.focusable() else Modifier),
         ) {
-            head?.invoke()
-            val scroll = rememberScrollState()
+            head?.invoke(::keyed)
             val height = if (most == Int.MAX_VALUE) Dp.Unspecified else Ditto.sizes.menuRow * most
             ScrollHints(scroll) {
                 Column(Modifier.heightIn(max = height).fillMaxWidth().verticalScroll(scroll)) {
@@ -285,9 +310,10 @@ private fun MenuRow(item: MenuItem, lit: Boolean, open: Boolean, onLight: () -> 
                     .padding(horizontal = 12.dp),
                 Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
             ) {
-                val icon = item.icon ?: DittoIcons.Check.takeIf { item.checked }
+                item.picture?.invoke()
+                val icon = item.icon ?: DittoIcons.Check.takeIf { item.checked && item.picture == null }
                 if (icon != null) Icon(icon, null, size = Ditto.sizes.smallIcon, tint = if (item.iconColor != Color.Unspecified) item.iconColor else if (item.deletes) ink else if (lit || item.checked) ink else colors.onSurfaceVariant)
-                Text(item.text, Modifier.weight(1f), color = ink)
+                Text(item.text, Modifier.weight(1f), item.font?.let { Ditto.type.body.copy(fontFamily = it) } ?: Ditto.type.body, ink)
                 if (item.keys.isNotEmpty()) Text(item.keys, Modifier.padding(start = 12.dp), Ditto.type.small, quiet)
                 if (item.submenu != null) Icon(DittoIcons.ArrowRight, null, size = 18.dp, tint = quiet)
             }
