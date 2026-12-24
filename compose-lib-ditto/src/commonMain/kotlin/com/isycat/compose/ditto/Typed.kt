@@ -91,6 +91,10 @@ internal class Typing(private val focus: FocusManager) {
     /** Why it cannot be kept as it stands, said once Enter was pressed on it or it can no longer come right. */
     var wrong by mutableStateOf<String?>(null)
         internal set
+
+    /** Whether the text field itself stands, for one that rests as its text until the keyboard comes. */
+    var engaged by mutableStateOf(false)
+        internal set
     internal var given = ""
     internal var check: (String) -> Refusal? = { null }
     internal var keep: (String) -> Unit = {}
@@ -210,9 +214,8 @@ internal fun TypedText(
         // What a live field kept comes back as its value: its caret stays where the typing left it.
         if (typing.field.text != value) typing.field = TextFieldValue(value, if (!typing.focused) TextRange.Zero else selection?.invoke(value) ?: TextRange(value.length))
     }
-    var engaged by remember { mutableStateOf(!rests) }
-    if (!engaged) {
-        RestingText(typing, name, draw, style.copy(color = ink), placeholder, modifier, enabled) { engaged = true }
+    if (rests && !typing.engaged) {
+        RestingText(typing, name, draw, style.copy(color = ink), placeholder, modifier, enabled)
         return
     }
     if (rests) LaunchedEffect(Unit) { typing.requester.requestFocus() }
@@ -256,7 +259,7 @@ internal fun TypedText(
             if (it.isFocused) {
                 if (!pressing[0] || byKeys.inputMode == InputMode.Keyboard) enter() else entering = chosenByPress
             } else {
-                if (rests) engaged = false
+                if (rests) typing.engaged = false
                 if (!typing.commit()) typing.revert()
                 typing.field = typing.field.copy(selection = TextRange.Zero)
             }
@@ -331,18 +334,21 @@ internal fun TypedText(
     }
 }
 
-/** A field's text while the keyboard is elsewhere: takes it as the text field would, by Tab or [Typing.requester], and says so ([onKeys]). */
+/** A field's text while the keyboard is elsewhere: takes it as the text field would, by Tab or [Typing.requester], which then stands in its place. */
 @Composable
-private fun RestingText(typing: Typing, name: String, draw: VisualTransformation, style: TextStyle, placeholder: String, modifier: Modifier, enabled: Boolean, onKeys: () -> Unit) {
+private fun RestingText(typing: Typing, name: String, draw: VisualTransformation, style: TextStyle, placeholder: String, modifier: Modifier, enabled: Boolean) {
     val text = typing.field.text
     val drawn = remember(text, draw) { draw.filter(AnnotatedString(text)).text }
-    val tap = rememberUpdatedState(onKeys)
     BasicText(
         if (text.isEmpty() && placeholder.isNotEmpty()) AnnotatedString(placeholder) else drawn,
-        modifier.focusRequester(typing.requester).onFocusChanged { if (it.isFocused) tap.value() }.focusable(enabled).semantics { contentDescription = name },
+        modifier.engages(typing, name, enabled),
         if (text.isEmpty()) style.copy(color = Ditto.colors.onSurfaceVariant) else style, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false,
     )
 }
+
+/** Takes the keyboard for [typing]'s text field, which then stands. */
+internal fun Modifier.engages(typing: Typing, name: String, enabled: Boolean): Modifier =
+    focusRequester(typing.requester).onFocusChanged { if (it.isFocused) typing.engaged = true }.focusable(enabled).semantics { contentDescription = name }
 
 /** The small pill right above a parameter's name that is chosen: goes to where it is set. */
 @Composable
@@ -409,7 +415,8 @@ internal data class UnitDrawn(val suffix: String, val quiet: Color, val size: Te
         })
     }
 
-    private companion object {
+    companion object {
+        /** A number with its unit after it, that the second group. */
         val WRITTEN = Regex("([0-9.,]) ?(mm|cm|m|km|µm|in|ft|pt|deg|rad|s|ms|Hz|kHz|kg|g|dB|px|°|%|×)(?![\\p{L}\\p{N}²³/])")
     }
 }

@@ -3,13 +3,16 @@ package com.isycat.compose.ditto
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
@@ -24,7 +27,15 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
@@ -42,18 +53,23 @@ import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlin.math.round
@@ -69,6 +85,9 @@ public class Limits(
     /** Fills the field like a slider; without, the limits only hold the number. */
     public val fills: Boolean = true,
 ) {
+    /** How far [value] fills it. */
+    internal fun filled(value: Double?): Float = if (value == null || max <= min) 0f else ((value - min) / (max - min)).toFloat().coerceIn(0f, 1f)
+
     internal fun hold(value: Double) = if (soft) value else value.coerceIn(min, max)
 }
 
@@ -284,6 +303,20 @@ internal fun NumberBox(
             }
         }
     }
+    val style = Ditto.type.body.copy(fontFeatureSettings = "tnum")
+    val quiet = Ditto.colors.onSurfaceVariant
+    val small = style.fontSize * 0.9f
+    if (!typing.engaged && types && sum == null && trail == null && !steppers && word.isEmpty() && error == null) {
+        val look = Resting(
+            typing, name, enabled, ground, axis, fill ?: limits?.takeIf { it.fills }?.filled(shown), side,
+            (if (enabled) source else null), { pointed || dragged != null },
+        )
+        RestingNumber(
+            text.ifEmpty { if (value == null) placeholder.ifEmpty { Ditto.words.mixed } else placeholder }, text.isEmpty(), behind, written, style, look,
+            modifier, Modifier.onSizeChanged { width = it.width.coerceAtLeast(1) }.then(dragging).then(if (drags) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier).then(ranged(limits, shown)),
+        )
+        return
+    }
     // The wheel steps the field that has the keyboard, and scrolls the panel over any other.
     val wheel = Modifier.pointerInput(typing) {
         awaitPointerEventScope {
@@ -297,9 +330,6 @@ internal fun NumberBox(
         }
     }
 
-    val style = Ditto.type.body.copy(fontFeatureSettings = "tnum")
-    val quiet = Ditto.colors.onSurfaceVariant
-    val small = style.fontSize * 0.9f
     val result = if (sum != null && dragged == null && shown != null) say(shown) + (unit?.let { (if (it.symbol.first().isLetter()) " " else "") + it.symbol }.orEmpty()) else null
     // With no room for the sum and what it comes to, at rest it shows what it comes to alone, behind a small =.
     var room by remember { mutableIntStateOf(Int.MAX_VALUE) }
@@ -322,9 +352,9 @@ internal fun NumberBox(
                 true
             }).then(dragging).then(wheel)
                 .then(if (typing.focused || !drags) Modifier else Modifier.pointerHoverIcon(PointerIcon.Hand, overrideDescendants = false))
-                .then(if (limits?.fills == true && shown != null) Modifier.semantics { progressBarRangeInfo = ProgressBarRangeInfo(shown.toFloat(), limits.min.toFloat()..limits.max.toFloat()) } else Modifier),
+                .then(ranged(limits, shown)),
             enabled, axis,
-            fill = fill ?: limits?.takeIf { it.fills }?.let { if (shown == null || it.max <= it.min) 0f else ((shown - it.min) / (it.max - it.min)).toFloat().coerceIn(0f, 1f) },
+            fill = fill ?: limits?.takeIf { it.fills }?.filled(shown),
             gap = gap, side = side, ground = ground,
             lead = {
                 if (word.isNotEmpty()) Text(word, style = if (word.length > 1) style else Ditto.type.caption, color = quiet)
@@ -384,6 +414,82 @@ internal fun NumberBox(
         }
     }
     WithReason(typing.wrong ?: error, room = false, modifier) { if (short) Tooltip(text) { field() } else field() }
+}
+
+private fun ranged(limits: Limits?, shown: Double?): Modifier =
+    if (limits?.fills == true && shown != null) Modifier.semantics { progressBarRangeInfo = ProgressBarRangeInfo(shown.toFloat(), limits.min.toFloat()..limits.max.toFloat()) } else Modifier
+
+private class Resting(
+    val typing: Typing, val name: String, val enabled: Boolean, val ground: Color, val axis: Color, val fill: Float?, val side: Dp, val source: MutableInteractionSource?, val pointed: () -> Boolean,
+)
+
+/**
+ * A number's field while the keyboard is elsewhere, as one element that draws all of it the way [FieldFrame] would: a panel
+ * shows hundreds of them, and every one changes as time or a drag goes on. Cut short, it says its number whole in a tooltip.
+ */
+@Composable
+private fun RestingNumber(text: String, quietly: Boolean, unit: String, written: Boolean, style: TextStyle, look: Resting, modifier: Modifier, pressed: Modifier) {
+    val quiet = Ditto.colors.onSurfaceVariant
+    val ink = if (quietly) quiet else Ditto.ink
+    val lines = LocalLines.current ?: rememberLines()
+    // A unit written in the text, as dittoCAD's, is quieter there; one behind it is a line of its own.
+    val parts = remember(text, unit, written, style) {
+        val at = if (written) UnitDrawn.WRITTEN.find(text)?.takeIf { it.range.last == text.lastIndex }?.let { text.length - it.groupValues[2].length } else null
+        val (number, behind) = if (at != null) text.take(at) to text.drop(at) else text to if (quietly) "" else unit
+        Triple(number, behind, style.copy(fontSize = if (behind.firstOrNull()?.isLetter() == true) style.fontSize * 0.9f else style.fontSize))
+    }
+    val (number, behind, unitStyle) = parts
+    // As far from the number as [UnitDrawn] puts it, for a word; °, % and × stand against it.
+    val gap = if (!written && behind.firstOrNull()?.isLetter() == true) 1.5.dp else 0.dp
+    var cut by remember { mutableStateOf(false) }
+    val measured = look.axis != Color.Unspecified
+    val side = look.side
+    val field: @Composable (Modifier) -> Unit = { place ->
+        Spacer(
+            place.fillMaxWidth().then(pressed).then(if (look.source == null) Modifier else Modifier.hoverable(look.source)).engages(look.typing, look.name, look.enabled)
+                .semantics { this[SemanticsProperties.Text] = listOf(AnnotatedString(text + unit)) }
+                .alpha(if (look.enabled) 1f else OFF).height(Ditto.sizes.control).fieldDrawn(look, Ditto.colors, Ditto.sizes.fieldRadius)
+                .padding(start = if (measured) side + 3.dp else side, end = side)
+                .layout { measurable, constraints ->
+                    val placed = measurable.measure(constraints)
+                    val wide = lines.of(number, style, this).size.width + if (behind.isEmpty()) 0 else (gap.roundToPx() + lines.of(behind, unitStyle, this).size.width)
+                    if (cut != wide > placed.width) cut = wide > placed.width
+                    layout(placed.width, placed.height) { placed.place(0, 0) }
+                }.drawBehind {
+                    val after = if (behind.isEmpty()) null else lines.of(behind, unitStyle, this)
+                    val space = gap.roundToPx()
+                    val room = size.width.toInt() - (after?.let { it.size.width + space } ?: 0)
+                    if (room <= 0) return@drawBehind
+                    val before = lines.of(number, style, this).let { if (it.size.width <= room) it else lines.of(number, style, this, room) }
+                    val top = ((size.height - before.size.height) / 2).roundToInt().toFloat()
+                    fun from(start: Int, wide: Int) = if (layoutDirection == LayoutDirection.Rtl) size.width - start - wide else start.toFloat()
+                    drawText(before, ink, Offset(from(0, before.size.width), top))
+                    if (after != null) drawText(after, quiet, Offset(from(before.size.width + space, after.size.width), top + before.firstBaseline - after.firstBaseline))
+                },
+        )
+    }
+    if (cut) Tooltip(text + unit, modifier) { field(Modifier) } else field(modifier)
+}
+
+private fun Modifier.fieldDrawn(look: Resting, colors: DittoColors, radius: Dp): Modifier = drawBehind {
+    val round = CornerRadius(radius.toPx())
+    drawRoundRect(look.ground, cornerRadius = round)
+    val measured = look.axis != Color.Unspecified
+    if (look.fill != null && look.fill > 0f || measured) {
+        val in2 = 2.dp.toPx()
+        val inside = Path().apply { addRoundRect(RoundRect(in2, in2, size.width - in2, size.height - in2, CornerRadius((radius - 2.dp).toPx()))) }
+        clipPath(inside) {
+            if (look.fill != null && look.fill > 0f) {
+                val across = (size.width - 2 * in2) * look.fill.coerceIn(0f, 1f)
+                drawRect(colors.primaryContainer.copy(alpha = FIELD_FILL), Offset(in2, in2), Size(across, size.height - 2 * in2))
+                val start = 4.dp.toPx()
+                if (across > start) drawRect(colors.primary, Offset(in2 + start, size.height - 2 * in2), Size(across - start, in2))
+            }
+            if (measured) drawRect(look.axis, Offset(in2, in2), Size(3.dp.toPx(), size.height - 2 * in2))
+        }
+    }
+    val line = 1.dp.toPx()
+    drawRoundRect(if (look.pointed()) colors.outline else colors.edge, Offset(line / 2, line / 2), Size(size.width - line, size.height - line), CornerRadius(radius.toPx() - line / 2), Stroke(line))
 }
 
 /** How far a press goes and is still one: a pen slides a little as it taps, and a finger rolls. */
