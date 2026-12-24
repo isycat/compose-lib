@@ -1,0 +1,265 @@
+package com.isycat.compose.actions
+
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.isycat.compose.behaviour.Along
+import com.isycat.compose.behaviour.pressable
+import com.isycat.compose.feedback.LoadingMark
+import com.isycat.compose.popups.Menu
+import com.isycat.compose.popups.MenuEntry
+import com.isycat.compose.popups.Tooltip
+import com.isycat.compose.theme.Ditto
+import com.isycat.compose.theme.DittoIcons
+import com.isycat.compose.theme.Icon
+import com.isycat.compose.theme.Text
+import com.isycat.compose.theme.insideLine
+
+/** How a button stands out. A place has one [Main]. */
+public enum class ButtonKind {
+    /** The one main action: the light pill. */
+    Main,
+    Plain,
+    /** Where a filled button would be noise. */
+    Text,
+    /** Deletes: red, and at the right end of its row. */
+    Delete,
+    /** The one main action where that deletes, as a question's likely answer: the pill, filled red. */
+    MainDelete,
+    /** Cannot be undone at all: red and outlined. */
+    Danger,
+    /** Runs or plays: green, in every app. */
+    Run,
+}
+
+/**
+ * Something that happens when pressed, named by its verb and as wide as its [text]. While its work runs ([busy]) it
+ * keeps its width and turns the loading mark; pressing it then asks to stop. Where it cannot be pressed, [tip] says why.
+ */
+@Composable
+public fun Button(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    kind: ButtonKind = ButtonKind.Plain,
+    icon: ImageVector? = null,
+    enabled: Boolean = true,
+    busy: Boolean = false,
+    tip: String = "",
+): Unit = SizedButton(text, onClick, modifier, kind, icon, enabled, busy, tip, large = false)
+
+/**
+ * A page's main action where there is one way of it: Material 3's standard button, 40 high, which stands at the
+ * page's bottom right. With several ways it is a [SplitButton].
+ */
+@Composable
+public fun PageButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, enabled: Boolean = true, busy: Boolean = false, tip: String = ""): Unit =
+    SizedButton(text, onClick, modifier, ButtonKind.Main, icon, enabled, busy, tip, large = true)
+
+@Composable
+private fun SizedButton(
+    text: String, onClick: () -> Unit, modifier: Modifier, kind: ButtonKind, icon: ImageVector?, enabled: Boolean, busy: Boolean, tip: String, large: Boolean,
+) {
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val height = if (large) 40.dp else Ditto.sizes.button
+    // The pill squares its corners while pressed, on the spring.
+    val radius by animateDpAsState(if (kind.filled && !pressed) height / 2 else 8.dp, settle())
+    val shape = RoundedCornerShape(radius)
+    Tooltip(tip, modifier) {
+        Box(
+            Modifier.height(height).pressable(shape, enabled, source = source, ground = kind.ground(), onClick = onClick)
+                .insideLine(1.dp, if (kind == ButtonKind.Danger) Ditto.colors.error else Color.Transparent, shape)
+                .padding(horizontal = if (large) 16.dp else Ditto.sizes.buttonPadding),
+            Alignment.Center,
+        ) { ButtonLabel(text, icon, kind, busy, large) }
+    }
+}
+
+@Composable
+internal fun <T> settle(): FiniteAnimationSpec<T> = if (Ditto.motion.reduced) snap() else spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow)
+
+@Composable
+private fun ButtonKind.ground(): Color = when (this) {
+    ButtonKind.Main -> Ditto.colors.primary
+    ButtonKind.MainDelete -> Ditto.colors.error
+    ButtonKind.Run -> Ditto.colors.success.copy(alpha = 0.18f)
+    ButtonKind.Text, ButtonKind.Danger -> Color.Transparent
+    ButtonKind.Plain, ButtonKind.Delete -> Ditto.raised
+}
+
+@Composable
+private fun ButtonKind.ink(): Color = when (this) {
+    ButtonKind.Main -> Ditto.colors.onPrimary
+    ButtonKind.MainDelete -> if (Ditto.colors.error.luminance() > 0.3f) ON_ERROR else Color.White
+    ButtonKind.Run -> Ditto.colors.success
+    ButtonKind.Text -> Ditto.colors.primary
+    ButtonKind.Delete, ButtonKind.Danger -> Ditto.colors.error
+    ButtonKind.Plain -> Ditto.ink
+}
+
+@Composable
+private fun ButtonLabel(text: String, icon: ImageVector?, kind: ButtonKind, busy: Boolean, large: Boolean) {
+    val ink = kind.ink()
+    var style = Ditto.type.label
+    if (large) style = style.copy(fontSize = 14.sp, lineHeight = 20.sp)
+    if (kind.filled || kind == ButtonKind.Run) style = style.copy(fontWeight = FontWeight.SemiBold)
+    val picture = if (large) 20.dp else Ditto.sizes.smallIcon
+    Row(horizontalArrangement = Arrangement.spacedBy(if (large) 8.dp else 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (icon != null) if (busy) LoadingMark(size = picture, color = ink, atOnce = true) else Icon(icon, null, size = picture, tint = ink)
+        Box(contentAlignment = Alignment.Center) {
+            Text(text, style = style, color = if (busy && icon == null) Color.Transparent else ink)
+            if (busy && icon == null) LoadingMark(size = picture, color = ink, atOnce = true)
+        }
+    }
+}
+
+/**
+ * A main action with other ways of the same thing behind its arrow: Material 3's split button. The left half does what
+ * it says; the program makes the way last chosen in [ways] the left half's from then on. [large] is a page's main
+ * action, at its bottom right; otherwise it is the small one, for panels.
+ */
+@Composable
+public fun SplitButton(
+    text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, large: Boolean = false, enabled: Boolean = true, busy: Boolean = false,
+    ways: () -> List<MenuEntry>,
+) {
+    var open by remember { mutableStateOf(false) }
+    val height = if (large) 40.dp else Ditto.sizes.button
+    val outer = height / 2
+    val kind = ButtonKind.Main
+    @Composable fun inner(source: MutableInteractionSource): Dp {
+        val hovered by source.collectIsHoveredAsState()
+        val pressed by source.collectIsPressedAsState()
+        return if (!hovered && !pressed) 4.dp else if (large) 12.dp else 8.dp
+    }
+    Row(
+        modifier.onKeyEvent {
+            val opens = it.type == KeyEventType.KeyDown && it.key == Key.DirectionDown && it.isAltPressed
+            if (opens) open = true
+            opens
+        },
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        val main = remember { MutableInteractionSource() }
+        val near by animateDpAsState(inner(main), settle())
+        Box(
+            Modifier.height(height).pressable(RoundedCornerShape(outer, near, near, outer), enabled, source = main, ground = kind.ground(), onClick = onClick)
+                .padding(start = if (large) 16.dp else 12.dp, end = if (large) 12.dp else 10.dp),
+            Alignment.Center,
+        ) { ButtonLabel(text, icon, kind, busy, large) }
+        val more = remember { MutableInteractionSource() }
+        val far by animateDpAsState(if (open) outer else inner(more), settle())
+        Box {
+            Box(
+                Modifier.size(48.dp, height).pressable(RoundedCornerShape(far, outer, outer, far), enabled, source = more, ground = kind.ground()) { open = !open },
+                Alignment.Center,
+            ) {
+                // Closed, the arrow sits a little toward the main half, as the outer corners leave more room at the right.
+                Icon(
+                    if (open) DittoIcons.KeyboardArrowUp else DittoIcons.KeyboardArrowDown, Ditto.words.moreWays(text),
+                    Modifier.offset(x = if (open) 0.dp else (-1).dp), 22.dp, kind.ink(),
+                )
+            }
+            if (open) Menu({ open = false }, along = Along.End, entries = ways)
+        }
+    }
+}
+
+/** What can be done to the thing a panel shows, by its [name]. */
+public class Action(
+    public val name: String,
+    public val icon: ImageVector,
+    public val kind: ButtonKind = ButtonKind.Plain,
+    public val enabled: Boolean = true,
+    public val keys: List<String> = emptyList(),
+    public val onClick: () -> Unit,
+)
+
+/**
+ * A row of [actions] on one line and never two: where their names do not all fit, every one of them becomes its icon,
+ * its name the tooltip. All start at the left; what deletes stands alone at the right end.
+ */
+@Composable
+public fun ActionRow(actions: List<Action>, modifier: Modifier = Modifier) {
+    @Composable fun row(named: Boolean) = actions.forEach {
+        if (named) Button(it.name, it.onClick, kind = it.kind, icon = it.icon, enabled = it.enabled)
+        else IconButton(it.icon, it.name, it.onClick, keys = it.keys, enabled = it.enabled, tint = if (it.kind.deletes) Ditto.colors.error else Color.Unspecified)
+    }
+    SubcomposeLayout(modifier) { constraints ->
+        val gap = 6.dp.roundToPx()
+        fun measured(named: Boolean) = subcompose(named) { row(named) }.map { it.measure(Constraints(maxHeight = constraints.maxHeight)) }
+        val full = measured(named = true)
+        val fits = full.sumOf { it.width } + gap * (full.size - 1).coerceAtLeast(0) <= constraints.maxWidth
+        val placed = if (fits) full else measured(named = false)
+        val needed = placed.sumOf { it.width } + gap * (placed.size - 1).coerceAtLeast(0)
+        val width = if (constraints.hasBoundedWidth) constraints.maxWidth else needed
+        val height = placed.maxOfOrNull { it.height } ?: 0
+        layout(width, height) {
+            var x = 0
+            placed.forEachIndexed { at, part ->
+                val last = at == placed.lastIndex && at > 0 && actions[at].kind.deletes
+                part.place(if (last) width - part.width else x, (height - part.height) / 2)
+                x += part.width + gap
+            }
+        }
+    }
+}
+
+private val ON_ERROR = Color(0xFF2A0006)
+
+private val ButtonKind.filled get() = this == ButtonKind.Main || this == ButtonKind.MainDelete
+
+private val ButtonKind.deletes get() = this == ButtonKind.Delete || this == ButtonKind.MainDelete || this == ButtonKind.Danger
+
+/** The foot of what ends in an answer: whatever is offered [aside] at the left, then Cancel and the main button at the right, never joined. */
+@Composable
+public fun AnswerRow(
+    main: String, onMain: () -> Unit, modifier: Modifier = Modifier, onCancel: (() -> Unit)? = null, cancel: String = Ditto.words.cancel,
+    enabled: Boolean = true, busy: Boolean = false, gap: Dp = 12.dp, icon: ImageVector? = null,
+    /** What it answers yes to deletes something. */
+    deletes: Boolean = false, aside: @Composable RowScope.() -> Unit = {},
+) {
+    Row(modifier.fillMaxWidth(), Arrangement.spacedBy(gap), Alignment.CenterVertically) {
+        Row(Modifier.weight(1f), Arrangement.spacedBy(gap), Alignment.CenterVertically, aside)
+        if (onCancel != null) Button(cancel, onCancel)
+        Button(main, onMain, kind = if (deletes) ButtonKind.MainDelete else ButtonKind.Main, icon = icon, enabled = enabled, busy = busy)
+    }
+}

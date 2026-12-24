@@ -1,0 +1,176 @@
+package com.isycat.compose.window
+
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.ProvidableCompositionLocal
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.isycat.compose.behaviour.acrossPointer
+import com.isycat.compose.behaviour.switchable
+import com.isycat.compose.fields.ChangedDot
+import com.isycat.compose.fields.FieldButton
+import com.isycat.compose.fields.Switch
+import com.isycat.compose.popups.ContextMenu
+import com.isycat.compose.popups.MenuEntry
+import com.isycat.compose.popups.Tooltip
+import com.isycat.compose.theme.Ditto
+import com.isycat.compose.theme.DittoIcons
+import com.isycat.compose.theme.Text
+
+/**
+ * How wide the names of a panel's rows stand, which dragging the line between a name and its value changes for all of
+ * them. [PropertyRows] gives one to its rows.
+ */
+@Stable
+public class LabelColumn(internal val standard: Dp) {
+    /** Its width: the standard one until it is dragged. */
+    public var width: Dp by mutableStateOf(standard)
+    internal val names = mutableMapOf<Any, String>()
+}
+
+public val LocalLabelColumn: ProvidableCompositionLocal<LabelColumn?> = staticCompositionLocalOf { null }
+
+/** Rows one under another, 8 apart, with their names in one column. */
+@Composable
+public fun PropertyRows(modifier: Modifier = Modifier, column: LabelColumn = Ditto.sizes.label.let { remember(it) { LabelColumn(it) } }, content: @Composable ColumnScope.() -> Unit) {
+    CompositionLocalProvider(LocalLabelColumn provides column) { Column(modifier, Arrangement.spacedBy(Ditto.sizes.gap), content = content) }
+}
+
+/**
+ * A [name] and its value on one line; by touch the name stands above. [changed] is what a value set here by hand would
+ * go back to, as it reads: it has a dot before its name and a button back. [about] explains it on a second line, on
+ * pages. [menu] is what a right press on the name offers.
+ */
+@Composable
+public fun PropertyRow(
+    name: String,
+    modifier: Modifier = Modifier,
+    changed: String? = null,
+    onBack: () -> Unit = {},
+    about: String = "",
+    menu: () -> List<MenuEntry> = { emptyList() },
+    value: @Composable RowScope.() -> Unit,
+) {
+    val label: @Composable (Modifier) -> Unit = { place -> ContextMenu(menu, place) { RowName(name, changed != null) } }
+    val end: @Composable RowScope.() -> Unit = {
+        value()
+        if (changed != null) FieldButton(DittoIcons.Undo, "${Ditto.words.backToDefault}: $changed", onClick = onBack)
+    }
+    Column(modifier.fillMaxWidth()) {
+        if (Ditto.touch) {
+            label(Modifier.padding(bottom = 4.dp))
+            Row(Modifier.fillMaxWidth().heightIn(min = Ditto.sizes.control), Arrangement.spacedBy(6.dp), Alignment.CenterVertically, end)
+        } else Row(Modifier.fillMaxWidth().heightIn(min = Ditto.sizes.control), verticalAlignment = Alignment.CenterVertically) {
+            NameCell(name) { label(Modifier) }
+            Row(Modifier.weight(1f), Arrangement.spacedBy(6.dp), Alignment.CenterVertically, end)
+        }
+        if (about.isNotEmpty()) Text(about, Modifier.padding(top = 2.dp, bottom = 2.dp), Ditto.type.caption, Ditto.colors.onSurfaceVariant, lines = 6)
+    }
+}
+
+/** A [name] with its switch at the row's end; the whole row presses it. [on] is null where the things chosen disagree. */
+@Composable
+public fun SwitchRow(
+    name: String, on: Boolean?, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, about: String = "", changed: String? = null, onBack: () -> Unit = {},
+    /** A value that can be switched off stands before its switch, in the same row. */
+    value: (@Composable RowScope.() -> Unit)? = null,
+) {
+    Column(modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = Ditto.sizes.control).then(if (value == null) Modifier.switchable(RoundedCornerShape(8.dp), on == true, enabled, onChange = onChange) else Modifier),
+            Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
+        ) {
+            if (value == null) Box(Modifier.weight(1f)) { RowName(name, changed != null) }
+            else Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                NameCell(name) { RowName(name, changed != null) }
+                Row(Modifier.weight(1f), Arrangement.spacedBy(6.dp), Alignment.CenterVertically, value)
+            }
+            if (changed != null) FieldButton(DittoIcons.Undo, "${Ditto.words.backToDefault}: $changed", onClick = onBack)
+            // Dimmed once, by the row where the row is what is pressed.
+            Switch(on, onChange, name, enabled = enabled || value == null)
+        }
+        if (about.isNotEmpty()) Text(about, Modifier.padding(top = 2.dp, bottom = 2.dp), Ditto.type.caption, Ditto.colors.onSurfaceVariant, lines = 6)
+    }
+}
+
+/** A row's name: cut where its column ends, with all of it in a tooltip then. */
+@Composable
+internal fun RowName(name: String, changed: Boolean = false) {
+    var cut by remember { mutableStateOf(false) }
+    Tooltip(if (cut) name else "") {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (changed) ChangedDot()
+            Text(name, color = Ditto.colors.onSurfaceVariant, onLayout = { it: TextLayoutResult -> cut = it.hasVisualOverflow })
+        }
+    }
+}
+
+/** The column a row's [name] stands in. The line at its end is dragged to make it wider; a double press there fits the longest name. */
+@Composable
+internal fun NameCell(name: String, content: @Composable () -> Unit) {
+    val column = LocalLabelColumn.current
+    if (column == null) {
+        Box(Modifier.width(Ditto.sizes.label).padding(end = 4.dp)) { content() }
+        return
+    }
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val style = Ditto.type.body
+    val key = remember { Any() }
+    DisposableEffect(name) {
+        column.names[key] = name
+        onDispose { column.names -= key }
+    }
+    Box(Modifier.width(column.width), Alignment.CenterStart) {
+        Box(Modifier.padding(end = 6.dp)) { content() }
+        Box(Modifier.matchParentSize(), Alignment.CenterEnd) {
+            Spacer(
+                Modifier.width(6.dp).fillMaxHeight().acrossPointer().pointerInput(column) {
+                    detectTapGestures(onDoubleTap = {
+                        val widest = column.names.values.maxOfOrNull { measurer.measure(it, style, maxLines = 1).size.width } ?: 0
+                        column.width = with(density) { widest.toDp() } + 12.dp
+                    })
+                }.pointerInput(column) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        drag(down.id) {
+                            column.width = (column.width + it.positionChange().x.toDp()).coerceIn(48.dp, 280.dp)
+                            it.consume()
+                        }
+                    }
+                },
+            )
+        }
+    }
+}

@@ -35,6 +35,8 @@ kotlin {
 
     sourceSets {
         commonMain.dependencies {
+            // The ditto design standard's parts, which an app takes with this library.
+            api(project(":compose-lib-ditto"))
             implementation(compose.runtime)
             implementation(compose.foundation)
             implementation(compose.ui)
@@ -84,44 +86,48 @@ tasks.matching { it.name == "checkComposeUiTestConfigurationForWasmJs" }.configu
 
 // Kotlin Multiplatform makes a publication per target (compose-lib, compose-lib-jvm, compose-lib-wasm-js); a desktop
 // app asking for com.isycat.compose:compose-lib gets the jvm one through Gradle's module metadata.
-publishing {
-    repositories {
-        fun isycat(id: String, address: String) = maven {
-            name = id
-            url = uri(address)
-            credentials(HttpHeaderCredentials::class) {
-                name = "Authorization"
-                value = "Bearer " + (System.getenv("ISYCAT_REPO_MASTER_TOKEN") ?: "")
-            }
-            authentication { create<HttpHeaderAuthentication>("header") }
-        }
-        isycat("Isycat", "https://repo.isycat.com")
-        isycat("IsycatPrivate", "https://repo.isycat.com/private")
-    }
-    publications.withType<MavenPublication>().configureEach {
-        pom {
-            name.set("Compose Lib")
-            description.set("Reusable Compose components and utilities, for the desktop and the browser")
-            url.set("https://github.com/isycat/compose-lib")
-
-            licenses {
-                license {
-                    name.set("MIT License")
-                    url.set("https://opensource.org/licenses/MIT")
+allprojects {
+    plugins.withId("maven-publish") {
+        extensions.configure<PublishingExtension> {
+            repositories {
+                fun isycat(id: String, address: String) = maven {
+                    name = id
+                    url = uri(address)
+                    credentials(HttpHeaderCredentials::class) {
+                        name = "Authorization"
+                        value = "Bearer " + (System.getenv("ISYCAT_REPO_MASTER_TOKEN") ?: "")
+                    }
+                    authentication { create<HttpHeaderAuthentication>("header") }
                 }
+                isycat("Isycat", "https://repo.isycat.com")
+                isycat("IsycatPrivate", "https://repo.isycat.com/private")
             }
+            publications.withType<MavenPublication>().configureEach {
+                pom {
+                    name.set(if (project == rootProject) "Compose Lib" else "Compose Lib ditto")
+                    description.set(if (project == rootProject) "Reusable Compose components and utilities, for the desktop and the browser" else "The ditto design standard's parts for Compose, on foundation alone")
+                    url.set("https://github.com/isycat/compose-lib")
 
-            developers {
-                developer {
-                    id.set("isycat")
-                    name.set("isycat")
+                    licenses {
+                        license {
+                            name.set("MIT License")
+                            url.set("https://opensource.org/licenses/MIT")
+                        }
+                    }
+
+                    developers {
+                        developer {
+                            id.set("isycat")
+                            name.set("isycat")
+                        }
+                    }
+
+                    scm {
+                        connection.set("scm:git:git://github.com/isycat/compose-lib.git")
+                        developerConnection.set("scm:git:ssh://github.com/isycat/compose-lib.git")
+                        url.set("https://github.com/isycat/compose-lib")
+                    }
                 }
-            }
-
-            scm {
-                connection.set("scm:git:git://github.com/isycat/compose-lib.git")
-                developerConnection.set("scm:git:ssh://github.com/isycat/compose-lib.git")
-                url.set("https://github.com/isycat/compose-lib")
             }
         }
     }
