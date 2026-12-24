@@ -1,5 +1,6 @@
 package com.isycat.compose.ditto
 
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -25,9 +26,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -41,9 +45,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -52,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlin.math.round
 import kotlin.math.roundToInt
+import kotlin.math.sign
 
 /** Where a number stands between a least and a most: the field then fills from the left like a slider. */
 public class Limits(
@@ -108,9 +115,15 @@ public fun NumberField(
     fill: Float? = null,
     /** Writes the number, where a program has a way of its own, as with a language's decimal mark. */
     say: (Double) -> String = { writtenNumber(it, decimals) },
+    /** What is put there to type over, where [say] says the number in words. */
+    typed: String? = null,
+    /** Whether it can be typed in; else a press sets it where it lands. */
+    types: Boolean = true,
+    /** Enter, once what is typed is kept: true where it was used. */
+    onEnter: () -> Boolean = { false },
     trail: (@Composable RowScope.() -> Unit)? = null,
 ) {
-    NumberBox(rememberTyping(), value, onSet, name, modifier, unit, onLive, limits, step, decimals, sum, onSum, written, maths, axis, word, placeholder, steppers, enabled, error, onBlank = onBlank, onBack = onBack, onSpace = onSpace, fill = fill, say = say, trail = trail)
+    NumberBox(rememberTyping(), value, onSet, name, modifier, unit, onLive, limits, step, decimals, sum, onSum, written, maths, axis, word, placeholder, steppers, enabled, error, onBlank = onBlank, onBack = onBack, onSpace = onSpace, fill = fill, say = say, typed = typed, types = types, onEnter = onEnter, trail = trail)
 }
 
 @Composable
@@ -145,11 +158,13 @@ internal fun NumberBox(
     onSpace: (() -> Unit)? = null,
     fill: Float? = null,
     say: (Double) -> String = { writtenNumber(it, decimals) },
+    typed: String? = null,
+    types: Boolean = true,
     trail: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val source = remember { MutableInteractionSource() }
     val pointed by source.collectIsHoveredAsState()
-    val behind = unit?.symbol?.takeUnless { written }.orEmpty()
+    val behind = unit?.symbol?.takeUnless { written || typed != null && !typing.focused }.orEmpty()
     fun said(number: Double) = say(number) + if (written && unit != null) (if (unit.symbol.first().isLetter()) " " else "") + unit.symbol else ""
     fun held(number: Double) = (if (decimals == 0) number.roundToInt().toDouble() else number).let { limits?.hold(it) ?: it }
 
@@ -158,7 +173,7 @@ internal fun NumberBox(
     var before by remember { mutableStateOf<Double?>(null) }
     var draft by remember { mutableStateOf<String?>(null) }
     val shown = dragged ?: value
-    val text = if (sum != null && dragged == null) sum else shown?.let(::said).orEmpty()
+    val text = if (sum != null && dragged == null) sum else if (typed != null && typing.focused) typed else shown?.let(::said).orEmpty()
 
     val latest by rememberUpdatedState(value)
     val live by rememberUpdatedState { number: Double ->
@@ -201,9 +216,9 @@ internal fun NumberBox(
     val perPixel = if (limits?.fills == true) (limits.max - limits.min) / width else step / with(density) { 4.dp.toPx() }
     val rate by rememberUpdatedState(perPixel)
     val drags = enabled && value != null && (sum == null || LAST_NUMBER.containsMatchIn(sum))
+    val canType by rememberUpdatedState(types)
     val sumNow by rememberUpdatedState(sum)
     val dragging = if (!drags) Modifier else Modifier.pointerInput(typing) {
-        
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             // Typed in, a press is the text's, to put the caret down; one on a control at the end is that control's.
@@ -235,6 +250,8 @@ internal fun NumberBox(
                         if (on) {
                             dragged = null
                             set(now, sumNow?.let { lastNumberChanged(it, now - from) })
+                        } else if (!canType) {
+                            limits?.let { set(held(it.min + (it.max - it.min) * (pointer.position.x / size.width).coerceIn(0f, 1f)), null) }
                         } else {
                             typing.requester.requestFocus()
                             typing.select(Chosen.All)
@@ -243,9 +260,11 @@ internal fun NumberBox(
                         break
                     }
                     gone += if (event.keyboardModifiers.isShiftPressed) moved / 10 else moved
-                    if (!on && abs(pointer.position.x - down.position.x) > slop) {
+                    val across = pointer.position.x - down.position.x
+                    if (!on && abs(across) > slop) {
                         on = true
-                        gone = 0f
+                        // It counts from where it began to be a drag.
+                        gone = across - sign(across) * slop
                         escapes.add(escape)
                     }
                     if (on) {
@@ -291,7 +310,17 @@ internal fun NumberBox(
     val field: @Composable () -> Unit = {
         FieldFrame(
             ringOf(typing.wrong != null || error != null, typing.focused, pointed || dragged != null),
-            Modifier.fillMaxWidth().onSizeChanged { width = it.width.coerceAtLeast(1) }.then(dragging).then(wheel)
+            Modifier.fillMaxWidth().onSizeChanged { width = it.width.coerceAtLeast(1) }.then(if (types) Modifier else Modifier.onKeyEvent { event ->
+                val at: () -> Unit = when (event.key) {
+                    Key.DirectionUp, Key.DirectionRight -> ({ nudge(if (event.isShiftPressed) 10.0 else 1.0) })
+                    Key.DirectionDown, Key.DirectionLeft -> ({ nudge(if (event.isShiftPressed) -10.0 else -1.0) })
+                    Key.MoveHome -> ({ limits?.let { set(it.min, null) } })
+                    Key.MoveEnd -> ({ limits?.let { set(it.max, null) } })
+                    else -> return@onKeyEvent false
+                }
+                if (event.type == KeyEventType.KeyDown) at()
+                true
+            }).then(dragging).then(wheel)
                 .then(if (typing.focused || !drags) Modifier else Modifier.pointerHoverIcon(PointerIcon.Hand, overrideDescendants = false))
                 .then(if (limits?.fills == true && shown != null) Modifier.semantics { progressBarRangeInfo = ProgressBarRangeInfo(shown.toFloat(), limits.min.toFloat()..limits.max.toFloat()) } else Modifier),
             enabled, axis,
@@ -311,7 +340,8 @@ internal fun NumberBox(
                 }
             },
         ) {
-            Row(Modifier.weight(1f).onSizeChanged { room = it.width }, verticalAlignment = Alignment.CenterVertically) {
+            if (!types) Text(text, Modifier.weight(1f).focusable(enabled, source).semantics { contentDescription = name }, style)
+            else Row(Modifier.weight(1f).onSizeChanged { room = it.width }, verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
                     // Behind what it comes to, the sum stays to be typed in.
                     TypedText(
@@ -345,6 +375,7 @@ internal fun NumberBox(
                             }
                         },
                         source = source, rests = true, onSpace = onSpace,
+                        selection = if (typed == null) null else ({ TextRange(0, it.length) }),
                     )
                     if (short) Text(drawnValue(result), style = style)
                 }

@@ -83,8 +83,8 @@ public fun Field(
     onSpace: (() -> Unit)? = null,
     /** Enter, once what is typed is kept: true where it was used. */
     onEnter: () -> Boolean = { false },
-    /** Escape with nothing typed, in place of leaving. */
-    onEscape: (() -> Unit)? = null,
+    /** Escape with nothing typed, in place of leaving: false where it is still to be heard outside, as by a dialog. */
+    onEscape: (() -> Boolean)? = null,
     lead: @Composable RowScope.() -> Unit = {},
     trail: @Composable RowScope.() -> Unit = {},
 ) {
@@ -211,6 +211,8 @@ public fun SearchField(
     /** Takes the keyboard as it appears. */
     focused: Boolean = false,
     working: Boolean = false,
+    /** Escape with nothing in it, in place of leaving: false where it is still to be heard outside, as by a dialog. */
+    onEscape: (() -> Boolean)? = null,
     trail: @Composable RowScope.() -> Unit = {},
 ) {
     val typing = rememberTyping()
@@ -227,7 +229,7 @@ public fun SearchField(
         },
     ) {
         TypedText(
-            typing, text, placeholder, {}, Modifier.weight(1f), onDraft = { if (it != null) onText(it) }, placeholder = placeholder, source = source,
+            typing, text, placeholder, {}, Modifier.weight(1f), onDraft = { if (it != null) onText(it) }, placeholder = placeholder, source = source, onEscape = onEscape,
             onKey = { event ->
                 if (onKey(event)) true else when (event.key) {
                     Key.DirectionDown -> true.also { onDown() }

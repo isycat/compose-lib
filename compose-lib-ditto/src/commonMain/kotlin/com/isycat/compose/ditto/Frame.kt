@@ -93,7 +93,7 @@ private const val FILL = 0.52f
 
 /** A control within a field, at its end: 20 square, or 40 by touch. */
 @Composable
-internal fun FieldButton(icon: ImageVector, name: String, modifier: Modifier = Modifier, tint: Color = Ditto.colors.onSurfaceVariant, size: Dp = 14.dp, onClick: () -> Unit) {
+public fun FieldButton(icon: ImageVector, name: String, modifier: Modifier = Modifier, tint: Color = Ditto.colors.onSurfaceVariant, size: Dp = 14.dp, onClick: () -> Unit) {
     val box = if (Ditto.touch) 40.dp else 20.dp
     Tooltip(name) {
         Box(modifier.size(box).pressable(RoundedCornerShape(6.dp), onClick = onClick), Alignment.Center) {

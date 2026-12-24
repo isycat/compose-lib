@@ -47,7 +47,7 @@ import androidx.compose.ui.unit.dp
 public class LabelColumn(
     internal val standard: Dp,
     width: Dp = standard,
-    /** How far it is dragged. */
+    /** How far it is dragged; from a width to the same one, not at all. */
     internal val range: ClosedRange<Dp> = 48.dp..280.dp,
     /** Hears each width it is given by hand, for a program that keeps it. */
     private val onWidth: (Dp) -> Unit = {},
@@ -164,7 +164,7 @@ internal fun NameCell(name: String, content: @Composable () -> Unit) {
     }
     Box(Modifier.width(column.width), Alignment.CenterStart) {
         Box(Modifier.padding(end = 6.dp)) { content() }
-        Box(Modifier.matchParentSize(), Alignment.CenterEnd) {
+        if (column.range.start < column.range.endInclusive) Box(Modifier.matchParentSize(), Alignment.CenterEnd) {
             Spacer(
                 Modifier.width(6.dp).fillMaxHeight().acrossPointer().pointerInput(column) {
                     detectTapGestures(onDoubleTap = {

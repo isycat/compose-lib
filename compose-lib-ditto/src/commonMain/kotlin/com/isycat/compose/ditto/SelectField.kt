@@ -76,10 +76,12 @@ public fun <T> SelectField(
     onPreview: ((T?) -> Unit)? = null,
     search: String = Ditto.words.search,
     actions: List<MenuItem> = emptyList(),
+    /** Stands before what is chosen, whichever it is, to say what it is a choice of. */
+    icon: ImageVector? = null,
 ) {
     val now = options.firstOrNull { it.value == chosen }
     PressedField(
-        name, now?.name.orEmpty(), modifier, enabled, error, now?.icon,
+        name, now?.name.orEmpty(), modifier, enabled, error, icon ?: now?.icon,
         picture = now?.picture, font = now?.font, placeholder = placeholder,
         onKey = { key, letter ->
             val at = options.indexOf(now)

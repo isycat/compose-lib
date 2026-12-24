@@ -1,12 +1,13 @@
 package com.isycat.compose.ditto
 
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -51,6 +52,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.TransformedText
@@ -187,8 +189,8 @@ internal fun TypedText(
     rests: Boolean = false,
     /** Hears a space typed, for a text that has none: the key is then its surroundings' to use. However it is typed, as a key or from a phone's keyboard. */
     onSpace: (() -> Unit)? = null,
-    /** Escape, with nothing typed, in place of leaving. */
-    onEscape: (() -> Unit)? = null,
+    /** Escape, with nothing typed, in place of leaving: false where it is still to be heard outside. */
+    onEscape: (() -> Boolean)? = null,
     draw: VisualTransformation = VisualTransformation.None,
     keyboard: KeyboardOptions = KeyboardOptions.Default,
     /** Enter in one line, once kept: true where it was used, so nothing outside hears it. */
@@ -218,7 +220,7 @@ internal fun TypedText(
     val parameters = LocalParameters.current
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     var lit by remember { mutableStateOf<NamedIn?>(null) }
-        val links = if (parameters == null) draw else Links(parameters, Ditto.colors.primary, lit?.range, draw)
+    val links = if (parameters == null) draw else Links(parameters, Ditto.colors.primary, lit?.range, draw)
     // The press that enters it chooses all as it ends: the text's own caret comes down before that.
     var entering by remember { mutableStateOf(false) }
     val pressing = remember { booleanArrayOf(false) }
@@ -276,7 +278,7 @@ internal fun TypedText(
                     if (typing.commit()) onEnter() || had else true
                 }
                 Key.Escape -> {
-                    if (typing.typed && singleLine) typing.revert() else if (onEscape != null) onEscape() else typing.leave()
+                    if (typing.typed && singleLine) typing.revert() else if (onEscape != null) return@onPreviewKeyEvent onEscape() else typing.leave()
                     true
                 }
                 else -> false
@@ -305,7 +307,9 @@ internal fun TypedText(
         }.then(if (lit != null) Modifier.pointerHoverIcon(PointerIcon.Hand, overrideDescendants = true) else Modifier),
         enabled = enabled,
         textStyle = style.copy(color = ink),
-        keyboardOptions = keyboard,
+        // Done on a phone's or a browser's keyboard is Enter, though no key is pressed.
+        keyboardOptions = if (singleLine && keyboard.imeAction == ImeAction.Unspecified) keyboard.copy(imeAction = ImeAction.Done) else keyboard,
+        keyboardActions = KeyboardActions(onDone = { if (typing.commit()) onEnter() }),
         singleLine = singleLine,
         visualTransformation = links,
         interactionSource = source,
