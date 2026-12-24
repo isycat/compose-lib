@@ -34,6 +34,8 @@ public fun InlineEdit(
     check: (String) -> Refusal? = { null },
     /** What was typed to begin it, in place of the old text, as a table's cell takes it. */
     begun: String? = null,
+    /** What is asked for, where there is no name yet: seen until something is typed. */
+    placeholder: String = "",
 ) {
     val typing = rememberTyping()
     var had by remember { mutableStateOf(false) }
@@ -48,7 +50,7 @@ public fun InlineEdit(
     WithReason(typing.wrong, room = false, modifier.reachingLeft(8.dp)) {
         Box(Modifier.fillMaxWidth().height(height).background(Ditto.colors.surfaceLowest, shape).insideLine(2.dp, if (typing.wrong != null) Ditto.colors.error else Ditto.colors.primary, shape).padding(horizontal = 8.dp), Alignment.CenterStart) {
             TypedText(
-                typing, name, name, { typed -> if (typed.isNotBlank()) onName(typed.trim()) }, check = { typed -> if (typed.isBlank()) null else check(typed.trim()) }, style = style,
+                typing, name, name.ifEmpty { placeholder }, { typed -> if (typed.isNotBlank()) onName(typed.trim()) }, check = { typed -> if (typed.isBlank()) null else check(typed.trim()) }, placeholder = placeholder, style = style,
                 onEnter = { true.also { typing.leave() } },
                 onKey = { event ->
                     if (event.key == Key.Tab && !event.isShiftPressed) {

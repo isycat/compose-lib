@@ -15,7 +15,9 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.MouseButton
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -92,6 +94,63 @@ class ListsTest {
             waitForIdle()
             assertEquals(listOf("b=Bore"), said)
             onNode(hasSetTextAction()).assertDoesNotExist()
+        }
+    }
+
+    /** A tree of files as a program shows one: a press opens, and the program says whose name is typed. */
+    private var naming by mutableStateOf<String?>(null)
+
+    @Test
+    fun aPressIsHeardOnceAndOnlyWithoutCtrlOrShift() {
+        shown({ Tree(tree, chosen, { chosen = it }, onPress = { said += "press $it" }) }) {
+            onNodeWithText("Beta").performMouseInput { moveTo(center); press() }
+            waitForIdle()
+            // Nothing here can be dragged, so it is chosen as it goes down.
+            assertEquals(setOf("b"), chosen)
+            onNodeWithText("Beta").performMouseInput { release() }
+            onNodeWithText("Beta").performKeyInput { pressKey(Key.DirectionDown) }
+            onNodeWithText("Beta").performKeyInput { keyDown(Key.CtrlLeft) }
+            onNodeWithText("Delta").performMouseInput { click() }
+            onNodeWithText("Beta").performKeyInput { keyUp(Key.CtrlLeft) }
+            onNodeWithText("Beta").performMouseInput { click(button = MouseButton.Tertiary) }
+            waitForIdle()
+            assertEquals(setOf("c", "d"), chosen)
+            assertEquals(listOf("press b"), said)
+        }
+    }
+
+    @Test
+    fun theProgramSaysWhoseNameIsTyped() {
+        val making = listOf(TreeItem("new", "", 1, asks = "Name it"))
+        shown({ Tree(tree.take(1) + making + tree.drop(1), chosen, { chosen = it }, onRename = { key, name -> said += "$key=$name" }, onNaming = { naming = it }, naming = naming, files = true) }) {
+            onNodeWithText("Beta").performClick()
+            onNodeWithText("Beta").performKeyInput { pressKey(Key.F2) }
+            onNode(hasSetTextAction()).assertDoesNotExist()
+            naming = "new"
+            waitForIdle()
+            onNodeWithText("Name it").assertIsDisplayed()
+            onNode(hasSetTextAction()).performTextReplacement("Iota")
+            onNode(hasSetTextAction()).performKeyInput { pressKey(Key.Enter) }
+            waitForIdle()
+            assertEquals(listOf("new=Iota"), said)
+            assertEquals(null, naming)
+            naming = "new"
+            waitForIdle()
+            onNode(hasSetTextAction()).performKeyInput { pressKey(Key.Escape) }
+            waitForIdle()
+            assertEquals(null, naming)
+            assertEquals(1, said.size)
+        }
+    }
+
+    @Test
+    fun aRowCutOffAtTheEdgeComesInByWhatIsMissing() {
+        val list = LazyListState()
+        shown({ Box(Modifier.height(280.dp)) { Tree((0..99).map { TreeItem("$it", "Row $it") }, chosen, { chosen = it }, lazy = list) } }) {
+            // Ten rows and gaps are 290 high: the tenth lacks its last 9.
+            onNodeWithText("Row 9").performClick()
+            waitForIdle()
+            assertEquals(0 to 9, list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset)
         }
     }
 

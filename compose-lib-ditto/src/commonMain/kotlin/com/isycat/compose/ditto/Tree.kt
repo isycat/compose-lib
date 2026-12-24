@@ -2,6 +2,7 @@ package com.isycat.compose.ditto
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -50,7 +51,8 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isCtrlPressed
 import androidx.compose.ui.input.pointer.isMetaPressed
-import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
@@ -83,11 +85,14 @@ public class TreeItem<K>(
     public val troubled: Boolean = false,
     /** What it is besides, after its name, in this order: linked, locked, imported. */
     public val marks: List<ImageVector> = emptyList(),
+    /** What to call a thing that is only being made, whose row stands where it will be: seen while its name is typed. */
+    public val asks: String = "",
 )
 
 /**
  * The tree of a model, a scene or files, or a plain list of such things. A press chooses, Ctrl adds and Shift takes the run between;
  * a press on empty space clears. The arrows move, fold and open, letters jump, Enter edits, F2 renames, Space previews.
+ * [onPress] hears a press without Ctrl or Shift besides, as in a tree of files, where one opens what it falls on.
  * Rows are dragged to another place ([onMove]), and dragging down the eyes changes many. What a row can do beyond that is its [menu].
  *
  * A short list of parts inside a panel is a [NestedList], which shares nothing with this.
@@ -101,6 +106,7 @@ public fun <K : Any> Tree(
     onOpen: (K, Boolean) -> Unit = { _, _ -> },
     onEnter: (K) -> Unit = {},
     onRename: ((K, String) -> Unit)? = null,
+    onPress: ((K) -> Unit)? = null,
     onPreview: ((K) -> Unit)? = null,
     onHide: (Set<K>, hidden: Boolean) -> Unit = { _, _ -> },
     onMove: ((List<K>, Drop<K>) -> Unit)? = null,
@@ -115,6 +121,12 @@ public fun <K : Any> Tree(
     files: Boolean = false,
     /** Given, the tree scrolls itself, for a long one. */
     lazy: LazyListState? = null,
+    /**
+     * Given, the program says whose name is being typed ([naming]), as from a menu or for a thing it is making, and its
+     * own keys begin it, not F2. It is told of the row to name next, or null where there is none.
+     */
+    onNaming: ((K?) -> Unit)? = null,
+    naming: K? = null,
 ) {
     val now by rememberUpdatedState(items)
     val picked by rememberUpdatedState(chosen)
@@ -123,16 +135,20 @@ public fun <K : Any> Tree(
     val keys = remember { FocusRequester() }
     var from by remember { mutableStateOf<K?>(null) }
     var cursor by remember { mutableStateOf<K?>(null) }
-    var renamed by remember { mutableStateOf<K?>(null) }
+    var begun by remember { mutableStateOf<K?>(null) }
+    val renamed = if (onNaming != null) naming else begun
+    fun name(key: K?) = if (onNaming != null) onNaming(key) else begun = key
     val byKey = remember(items) { items.associateBy { it.key } }
     val order = remember(items) { items.map { it.key } }
+    val places = remember(order) { order.withIndex().associate { it.value to it.index } }
     // Eyes the pointer goes down over with its button held all become as the first did.
     var sweeping by remember { mutableStateOf<Boolean?>(null) }
     val jump = remember { Jump() }
 
+    fun place(key: K?) = places[key] ?: -1
     fun run(to: K): Set<K> {
-        val a = order.indexOf(from ?: to).coerceAtLeast(0)
-        val b = order.indexOf(to)
+        val a = place(from ?: to).coerceAtLeast(0)
+        val b = place(to)
         return order.subList(minOf(a, b), maxOf(a, b) + 1).toSet()
     }
     fun press(key: K, adds: Boolean, runs: Boolean) {
@@ -145,14 +161,14 @@ public fun <K : Any> Tree(
         press(key, adds = false, runs = extends)
     }
     fun parent(key: K): Int {
-        val at = order.indexOf(key)
+        val at = place(key)
         val level = byKey[key]?.level ?: return -1
         return (at - 1 downTo 0).firstOrNull { now[it].level < level } ?: -1
     }
     fun hears(event: KeyEvent): Boolean {
         if (event.type != KeyEventType.KeyDown || renamed != null || order.isEmpty()) return false
         val key = cursor?.takeIf { it in byKey } ?: chosen.firstOrNull { it in byKey }
-        val at = order.indexOf(key)
+        val at = place(key)
         val item = byKey[key]
         when {
             event.key == Key.DirectionDown -> step(at + 1, event.isShiftPressed)
@@ -164,7 +180,7 @@ public fun <K : Any> Tree(
             event.key == Key.DirectionLeft -> if (item.open == true) onOpen(item.key, false) else parent(item.key).let { if (it >= 0) step(it, false) }
             event.key == Key.DirectionRight -> if (item.open == false) onOpen(item.key, true) else if (item.open == true) step(at + 1, false)
             event.key == Key.Enter || event.key == Key.NumPadEnter -> onEnter(item.key)
-            event.key == Key.F2 && onRename != null -> renamed = item.key
+            event.key == Key.F2 && onRename != null && onNaming == null -> name(item.key)
             event.key == Key.Spacebar && onPreview != null && jump.idle() -> onPreview(item.key)
             event.isCtrlPressed || event.isMetaPressed || event.isAltPressed -> return false
             else -> {
@@ -175,11 +191,10 @@ public fun <K : Any> Tree(
         }
         return true
     }
-    if (lazy != null) LaunchedEffect(chosen) {
-        // What is chosen elsewhere scrolls into view here.
-        val at = order.indexOf(chosen.lastOrNull() ?: return@LaunchedEffect)
-        val seen = lazy.layoutInfo.visibleItemsInfo
-        if (at >= 0 && seen.isNotEmpty() && seen.none { it.index == at && it.offset >= 0 && it.offset + it.size <= lazy.layoutInfo.viewportEndOffset }) lazy.animateScrollToItem((at - seen.size / 2).coerceAtLeast(0))
+    if (lazy != null) {
+        // What is chosen elsewhere scrolls into view here, and so does the row whose name is asked for.
+        LaunchedEffect(chosen) { lazy.reveal(place(chosen.lastOrNull())) }
+        LaunchedEffect(renamed, place(renamed)) { lazy.reveal(place(renamed)) }
     }
     Box(
         modifier.focusRequester(keys).onKeyEvent(::hears).focusable().pointerInput(Unit) {
@@ -199,14 +214,15 @@ public fun <K : Any> Tree(
             onRest = { if (byKey[it]?.open == false) onOpen(it, true) }, lazy = lazy,
         ) { key ->
             val item = byKey[key] ?: return@ReorderList
-            val at = order.indexOf(key)
+            val at = place(key)
             TreeRow(
                 item, key in chosen, order.getOrNull(at - 1) in chosen, order.getOrNull(at + 1) in chosen, key == lit, files,
                 renaming = key == renamed,
                 onName = { onRename?.invoke(key, it) },
                 onRenamed = { next ->
-                    renamed = if (next) order.getOrNull(at + 1)?.also { press(it, adds = false, runs = false) } else null
-                    if (renamed == null) keys.requestFocus()
+                    val then = if (next && item.asks.isEmpty()) order.getOrNull(at + 1)?.also { press(it, adds = false, runs = false) } else null
+                    name(then)
+                    if (then == null) keys.requestFocus()
                 },
                 onOpen = { onOpen(key, it) },
                 onHide = {
@@ -219,7 +235,9 @@ public fun <K : Any> Tree(
                 onPress = { adds, runs ->
                     keys.requestFocus()
                     press(key, adds, runs)
+                    if (!adds && !runs) onPress?.invoke(key)
                 },
+                carried = onMove != null,
                 onTwice = { onEnter(key) },
                 menu = {
                     // The menu speaks of what is chosen, so a right press outside it chooses first.
@@ -229,6 +247,15 @@ public fun <K : Any> Tree(
             )
         }
     }
+}
+
+/** Scrolls until the row at [index] shows whole: one cut off at an edge by what is missing of it, one further away to the middle. */
+private suspend fun LazyListState.reveal(index: Int) {
+    val seen = layoutInfo.visibleItemsInfo
+    if (index < 0 || seen.isEmpty()) return
+    val row = seen.firstOrNull { it.index == index } ?: return animateScrollToItem((index - seen.size / 2).coerceAtLeast(0))
+    val missing = if (row.offset < 0) row.offset else (row.offset + row.size - layoutInfo.viewportEndOffset).coerceAtLeast(0)
+    if (missing != 0) animateScrollBy(missing.toFloat())
 }
 
 /** Letters typed soon after one another, which go to the next name that starts so. */
@@ -251,7 +278,8 @@ internal class Jump {
 @Composable
 private fun <K> TreeRow(
     item: TreeItem<K>, chosen: Boolean, above: Boolean, below: Boolean, lit: Boolean, files: Boolean, renaming: Boolean, onName: (String) -> Unit, onRenamed: (Boolean) -> Unit, onOpen: (Boolean) -> Unit,
-    onHide: () -> Unit, onEye: () -> Unit, onLight: (Boolean) -> Unit, onPress: (adds: Boolean, runs: Boolean) -> Unit, onTwice: () -> Unit, menu: () -> List<MenuEntry>,
+    onHide: () -> Unit, onEye: () -> Unit, onLight: (Boolean) -> Unit, onPress: (adds: Boolean, runs: Boolean) -> Unit, onTwice: () -> Unit,
+    carried: Boolean, menu: () -> List<MenuEntry>,
 ) {
     val colors = Ditto.colors
     val source = remember { MutableInteractionSource() }
@@ -274,14 +302,16 @@ private fun <K> TreeRow(
             Modifier.fillMaxWidth().semantics {
                 role = Role.Button
                 selected = chosen
-            }.hoverable(source).clip(shape).background(if (chosen) colors.secondaryContainer else if (hovered || lit) colors.stateHover else Color.Transparent).pointerInput(Unit) {
+            }.hoverable(source).clip(shape).background(if (chosen) colors.secondaryContainer else if (hovered || lit) colors.stateHover else Color.Transparent).pointerInput(carried) {
                 awaitEachGesture {
                     val down = awaitFirstDown()
-                    if (currentEvent.buttons.isSecondaryPressed) return@awaitEachGesture
+                    val mouse = down.type == PointerType.Mouse
+                    if (mouse && !currentEvent.buttons.isPrimaryPressed) return@awaitEachGesture
                     val held = currentEvent.keyboardModifiers
-                    // Chosen as it is let go, so that dragging one of many takes them all.
+                    // Chosen as it is let go, so that dragging one of many takes them all, or a finger scrolls; at once
+                    // where a press can become neither.
                     var up = down
-                    while (up.pressed) {
+                    while (up.pressed && (carried || !mouse)) {
                         up = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture
                         if (up.isConsumed) return@awaitEachGesture
                     }
@@ -294,8 +324,9 @@ private fun <K> TreeRow(
                 awaitPointerEventScope {
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
-                        if (event.type != PointerEventType.Press || event.buttons.isSecondaryPressed) continue
-                        val time = event.changes.first().uptimeMillis
+                        val press = event.changes.first()
+                        if (event.type != PointerEventType.Press || press.type == PointerType.Mouse && !event.buttons.isPrimaryPressed) continue
+                        val time = press.uptimeMillis
                         if (last != 0L && time - last < viewConfiguration.doubleTapTimeoutMillis) {
                             last = 0L
                             twice()
@@ -311,7 +342,7 @@ private fun <K> TreeRow(
                 val size = if (Ditto.touch) 24.dp else 16.dp
                 if (item.icon != null) Icon(item.icon, null, Modifier.alpha(if (dim) 0.5f else 1f), size, if (item.color != Color.Unspecified) item.color else if (chosen) ink else colors.onSurfaceVariant)
                 Row(Modifier.weight(1f), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
-                    if (renaming) InlineEdit(item.name, onName, onRenamed, Modifier.weight(1f), file = files)
+                    if (renaming) InlineEdit(item.name, onName, onRenamed, Modifier.weight(1f), file = files && item.open == null, placeholder = item.asks)
                     else {
                         // The name takes what it needs before the detail gets any.
                         Text(item.name, style = style, color = ink)
