@@ -53,8 +53,8 @@ public fun KeySequence(steps: List<List<String>>, modifier: Modifier = Modifier)
 }
 
 private val ARROWS: Map<String, () -> ImageVector> = mapOf(
-    "Up" to { DittoIcons.KeyboardArrowUp }, "↑" to { DittoIcons.KeyboardArrowUp },
-    "Down" to { DittoIcons.KeyboardArrowDown }, "↓" to { DittoIcons.KeyboardArrowDown },
-    "Left" to { DittoIcons.KeyboardArrowLeft }, "←" to { DittoIcons.KeyboardArrowLeft },
-    "Right" to { DittoIcons.KeyboardArrowRight }, "→" to { DittoIcons.KeyboardArrowRight },
+    "Up" to { DittoIcons.ArrowUpward }, "↑" to { DittoIcons.ArrowUpward },
+    "Down" to { DittoIcons.ArrowDownward }, "↓" to { DittoIcons.ArrowDownward },
+    "Left" to { DittoIcons.ArrowBack }, "←" to { DittoIcons.ArrowBack },
+    "Right" to { DittoIcons.ArrowForward }, "→" to { DittoIcons.ArrowForward },
 )

@@ -247,11 +247,15 @@ public fun matched(text: String, query: String): List<Int>? {
     }
 }
 
-/** How well [text] answers [query]: more is better, and null not at all. Whole runs come first, those starting a word before others. */
+/**
+ * How well [text] answers [query]: more is better, and null not at all. A whole run is worth 1000, 400 more at the start
+ * and 200 more at a word; letters apart 8 each beside the one before, 6 at a word. Shorter texts come first.
+ */
 public fun matchScore(text: String, query: String): Int? {
     val hits = matched(text, query) ?: return null
     if (hits.isEmpty()) return 0
-    val whole = hits.last() - hits.first() == hits.size - 1
-    val starts = hits.first() == 0 || !text[hits.first() - 1].isLetterOrDigit()
-    return (if (whole) 1000 else 0) + (if (starts) 100 else 0) - (hits.last() - hits.first()) - text.length / 8
+    fun starts(at: Int) = at == 0 || !text[at - 1].isLetterOrDigit()
+    val first = hits.first()
+    if (hits.last() - first == hits.size - 1) return 1000 + (if (first == 0) 400 else if (starts(first)) 200 else 0) - first - text.length
+    return hits.withIndex().sumOf { (at, hit) -> if (at > 0 && hits[at - 1] == hit - 1) 8 else if (starts(hit)) 6 else 1 } - text.length
 }

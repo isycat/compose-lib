@@ -50,7 +50,45 @@ public open class DittoWords {
     public open val swapViews: String get() = "Swap with the main view"
     public open val expandView: String get() = "Make this the main view"
     public open val move: String get() = "Move"
+    public open val retry: String get() = "Try again"
+    public open val stop: String get() = "Stop"
+    public open val working: String get() = "Working"
+    public open val earlier: String get() = "Earlier"
+    public open val nothingRunning: String get() = "Nothing is running"
+    public open val searchEverything: String get() = "Search commands and files"
+    public open val chooses: String get() = "choose"
+    public open val runs: String get() = "runs"
+    public open val closes: String get() = "closes"
+    public open val ok: String get() = "OK"
+    public open val today: String get() = "Today"
+    public open val notADate: String get() = "This is no date"
+    public open val previousMonth: String get() = "The month before"
+    public open val nextMonth: String get() = "The month after"
+    public open val previousYear: String get() = "The year before"
+    public open val nextYear: String get() = "The year after"
+    /** The months, cut short, from January. */
+    public open val months: List<String> get() = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+    /** The days of a week by their first letters, from Monday. */
+    public open val weekdays: List<String> get() = listOf("M", "T", "W", "T", "F", "S", "S")
+    public open val feedback: String get() = "Give feedback"
+    public open val feedbackKind: String get() = "Type"
+    /** A bug, a feature request, a question, anything else. */
+    public open val feedbackKinds: List<String> get() = listOf("Bug", "Feature request", "Question", "General")
+    /** What the words' field asks for, for each of [feedbackKinds]. */
+    public open val feedbackAsks: List<String>
+        get() = listOf("What went wrong, and what did you expect?", "What would you like to do?", "What would you like to know?", "What would you like to say?")
+    public open val vibe: String get() = "Vibe"
+    /** The faces from very unhappy to very happy, then confused. */
+    public open val vibes: List<String> get() = listOf("Very unhappy", "Unhappy", "Neutral", "Happy", "Very happy", "Confused")
+    public open val anotherEmoji: String get() = "Another emoji"
+    public open val attachFiles: String get() = "Attach files"
+    public open val tooBigToSend: String get() = "Too big to send"
+    public open val attachDocument: String get() = "Attach the document"
+    public open val saveFeedback: String get() = "Save feedback"
+    public open val submitFeedback: String get() = "Submit feedback"
     public open val goTo: String get() = "Go to"
+    public open fun jobs(count: Int): String = "$count jobs"
+    public open fun inApp(app: String): String = "in $app"
     public open fun remove(what: String): String = "Remove $what"
     public open fun fold(what: String): String = "Fold $what"
     public open fun unfold(what: String): String = "Unfold $what"
