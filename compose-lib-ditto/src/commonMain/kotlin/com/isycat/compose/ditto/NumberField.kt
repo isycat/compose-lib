@@ -28,6 +28,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerIcon
@@ -58,6 +59,8 @@ public class Limits(
     public val max: Double,
     /** Typing past them is allowed: they are where dragging goes, not where the number must stay. */
     public val soft: Boolean = false,
+    /** Fills the field like a slider; without, the limits only hold the number. */
+    public val fills: Boolean = true,
 ) {
     internal fun hold(value: Double) = if (soft) value else value.coerceIn(min, max)
 }
@@ -70,7 +73,7 @@ public class Limits(
  * gets the first value back where the change is thought better of. [onSet] takes the value once it is kept, as one step.
  *
  * With [onSum] what is typed is kept too: [sum] is the sum as typed, or null for a plain number, and shows with what it
- * comes to. [written] makes the [unit] a part of the text, as dittoCAD has it, rather than a mark behind it.
+ * comes to. [onBack] hears that a change shown live was thought better of, once the first value is back. [written] makes the [unit] a part of the text, as dittoCAD has it, rather than a mark behind it.
  */
 @Composable
 public fun NumberField(
@@ -98,9 +101,16 @@ public fun NumberField(
     error: String? = null,
     /** Takes a field left blank, where a number may be missing; elsewhere the old one comes back. */
     onBlank: (() -> Unit)? = null,
+    onBack: () -> Unit = {},
+    /** Hears a space typed, which no plain number has: the key is then its surroundings' to use. */
+    onSpace: (() -> Unit)? = null,
+    /** How far it is filled, 0 to 1, where that is not straight between its limits, as a frequency's is not. */
+    fill: Float? = null,
+    /** Writes the number, where a program has a way of its own, as with a language's decimal mark. */
+    say: (Double) -> String = { writtenNumber(it, decimals) },
     trail: (@Composable RowScope.() -> Unit)? = null,
 ) {
-    NumberBox(rememberTyping(), value, onSet, name, modifier, unit, onLive, limits, step, decimals, sum, onSum, written, maths, axis, word, placeholder, steppers, enabled, error, onBlank = onBlank, trail = trail)
+    NumberBox(rememberTyping(), value, onSet, name, modifier, unit, onLive, limits, step, decimals, sum, onSum, written, maths, axis, word, placeholder, steppers, enabled, error, onBlank = onBlank, onBack = onBack, onSpace = onSpace, fill = fill, say = say, trail = trail)
 }
 
 @Composable
@@ -131,12 +141,16 @@ internal fun NumberBox(
     onEnter: () -> Boolean = { false },
     onEscape: () -> Unit = {},
     onBlank: (() -> Unit)? = null,
+    onBack: () -> Unit = {},
+    onSpace: (() -> Unit)? = null,
+    fill: Float? = null,
+    say: (Double) -> String = { writtenNumber(it, decimals) },
     trail: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val source = remember { MutableInteractionSource() }
     val pointed by source.collectIsHoveredAsState()
     val behind = unit?.symbol?.takeUnless { written }.orEmpty()
-    fun said(number: Double) = writtenNumber(number, decimals) + if (written && unit != null) (if (unit.symbol.first().isLetter()) " " else "") + unit.symbol else ""
+    fun said(number: Double) = say(number) + if (written && unit != null) (if (unit.symbol.first().isLetter()) " " else "") + unit.symbol else ""
     fun held(number: Double) = (if (decimals == 0) number.roundToInt().toDouble() else number).let { limits?.hold(it) ?: it }
 
     var dragged by remember { mutableStateOf<Double?>(null) }
@@ -153,14 +167,21 @@ internal fun NumberBox(
     }
     fun back() {
         draft = null
+        if (before == null) return
         before?.let(onLive)
         before = null
+        onBack()
     }
     val set by rememberUpdatedState { number: Double, of: String? ->
+        // Shown live, the program has it already: it is still told that it is kept, or that it came to nothing.
+        val from = before
         before = null
         draft = null
         if (onSum != null && of != sum) onSum(of)
-        if (number != latest || of != sum) onSet(number)
+        if (from != null && number == from && of == sum) {
+            onLive(from)
+            onBack()
+        } else if (number != latest || of != sum || from != null) onSet(number)
     }
     AfterRest(draft) { typed -> (maths.work(typed, unit) as? Worked.Value)?.let { live(held(it.value)) } }
 
@@ -177,17 +198,18 @@ internal fun NumberBox(
     val density = LocalDensity.current
     var trailing by remember { mutableIntStateOf(0) }
     var width by remember { mutableIntStateOf(1) }
-    val perPixel = if (limits != null) (limits.max - limits.min) / width else step / with(density) { 4.dp.toPx() }
+    val perPixel = if (limits?.fills == true) (limits.max - limits.min) / width else step / with(density) { 4.dp.toPx() }
     val rate by rememberUpdatedState(perPixel)
     val drags = enabled && value != null && (sum == null || LAST_NUMBER.containsMatchIn(sum))
     val sumNow by rememberUpdatedState(sum)
     val dragging = if (!drags) Modifier else Modifier.pointerInput(typing) {
-        val slop = 3.dp.toPx()
+        
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             // Typed in, a press is the text's, to put the caret down; one on a control at the end is that control's.
             if (typing.focused || down.position.x > size.width - trailing || down.type == PointerType.Mouse && !currentEvent.buttons.isPrimaryPressed) return@awaitEachGesture
             down.consume()
+            val slop = pressSlop(down.type)
             val from = latest ?: return@awaitEachGesture
             var gone = 0f
             var now = from
@@ -259,7 +281,7 @@ internal fun NumberBox(
     val style = Ditto.type.body.copy(fontFeatureSettings = "tnum")
     val quiet = Ditto.colors.onSurfaceVariant
     val small = style.fontSize * 0.9f
-    val result = if (sum != null && dragged == null && shown != null) writtenNumber(shown, decimals) + (unit?.let { (if (it.symbol.first().isLetter()) " " else "") + it.symbol }.orEmpty()) else null
+    val result = if (sum != null && dragged == null && shown != null) say(shown) + (unit?.let { (if (it.symbol.first().isLetter()) " " else "") + it.symbol }.orEmpty()) else null
     // With no room for the sum and what it comes to, at rest it shows what it comes to alone, behind a small =.
     var room by remember { mutableIntStateOf(Int.MAX_VALUE) }
     val measurer = rememberTextMeasurer()
@@ -271,9 +293,9 @@ internal fun NumberBox(
             ringOf(typing.wrong != null || error != null, typing.focused, pointed || dragged != null),
             Modifier.fillMaxWidth().onSizeChanged { width = it.width.coerceAtLeast(1) }.then(dragging).then(wheel)
                 .then(if (typing.focused || !drags) Modifier else Modifier.pointerHoverIcon(PointerIcon.Hand, overrideDescendants = false))
-                .then(if (limits != null && shown != null) Modifier.semantics { progressBarRangeInfo = ProgressBarRangeInfo(shown.toFloat(), limits.min.toFloat()..limits.max.toFloat()) } else Modifier),
+                .then(if (limits?.fills == true && shown != null) Modifier.semantics { progressBarRangeInfo = ProgressBarRangeInfo(shown.toFloat(), limits.min.toFloat()..limits.max.toFloat()) } else Modifier),
             enabled, axis,
-            fill = limits?.let { if (shown == null || it.max <= it.min) 0f else ((shown - it.min) / (it.max - it.min)).toFloat().coerceIn(0f, 1f) },
+            fill = fill ?: limits?.takeIf { it.fills }?.let { if (shown == null || it.max <= it.min) 0f else ((shown - it.min) / (it.max - it.min)).toFloat().coerceIn(0f, 1f) },
             gap = gap, side = side, ground = ground,
             lead = {
                 if (word.isNotEmpty()) Text(word, style = if (word.length > 1) style else Ditto.type.caption, color = quiet)
@@ -322,7 +344,7 @@ internal fun NumberBox(
                                 else -> false
                             }
                         },
-                        source = source,
+                        source = source, rests = true, onSpace = onSpace,
                     )
                     if (short) Text(drawnValue(result), style = style)
                 }
@@ -331,6 +353,13 @@ internal fun NumberBox(
         }
     }
     WithReason(typing.wrong ?: error, room = false, modifier) { if (short) Tooltip(text) { field() } else field() }
+}
+
+/** How far a press goes and is still one: a pen slides a little as it taps, and a finger rolls. */
+private fun AwaitPointerEventScope.pressSlop(type: PointerType): Float = when (type) {
+    PointerType.Mouse -> 3.dp.toPx()
+    PointerType.Stylus, PointerType.Eraser -> 8.dp.toPx()
+    else -> viewConfiguration.touchSlop
 }
 
 /** The maths number fields under it read, where an app has names or maths of its own. */

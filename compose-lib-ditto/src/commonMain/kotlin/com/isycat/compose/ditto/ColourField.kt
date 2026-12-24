@@ -7,6 +7,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -122,6 +123,19 @@ internal fun Swatch(color: Color?, size: Dp, modifier: Modifier = Modifier) {
             drawRect(color)
         }.insideLine(1.dp, if (color == null) line else Ditto.colors.edge, shape),
     )
+}
+
+/** One colour among others to choose, called [name], with a line round the one [chosen]. */
+@Composable
+public fun SwatchButton(color: Color, chosen: Boolean, onChoose: () -> Unit, name: String, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(6.dp)
+    Tooltip(name, modifier) {
+        Box(
+            Modifier.size(24.dp).semantics { contentDescription = name }.then(if (chosen) Modifier.insideLine(2.dp, Ditto.colors.primary, shape) else Modifier)
+                .choosable(shape, chosen, onClick = onChoose),
+            Alignment.Center,
+        ) { Swatch(color, 16.dp) }
+    }
 }
 
 private fun DrawScope.checker(cell: Float) {

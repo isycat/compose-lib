@@ -11,13 +11,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -25,16 +29,19 @@ import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 
 /**
  * One line of text. [name] is what it is called, for who cannot see its label. [value] is null where several chosen
@@ -42,7 +49,8 @@ import androidx.compose.ui.window.PopupProperties
  * why shows under the field, over what lies there, so nothing moves; with [room] the field keeps a line for it instead.
  *
  * [onSet] takes the value once it is kept: one undo step. [onDraft] hears each letter before that, and null where the
- * old value comes back.
+ * old value comes back. With [live] each letter is kept, for a name that shows elsewhere as it is typed. A value too
+ * long for it ends in an ellipsis at rest, with all of it in a tooltip.
  */
 @Composable
 public fun Field(
@@ -60,6 +68,24 @@ public fun Field(
     /** What could finish the text as typed, best first: shown under it, and never in the way of typing. */
     suggest: ((String) -> List<Suggestion>)? = null,
     onDraft: (String?) -> Unit = {},
+    live: Boolean = false,
+    /** Shown as dots, never in the clear, as a password is. */
+    secret: Boolean = false,
+    /** What of its text is chosen as it is entered; else all of it by the keys, and a press puts the caret down. */
+    selection: ((String) -> TextRange)? = null,
+    /** A press chooses that too, as in a value mostly typed over; a second press puts the caret down. */
+    chosenByPress: Boolean = false,
+    /** Draws what is typed, as code in its colours. */
+    draw: VisualTransformation = VisualTransformation.None,
+    /** Where its text has a size or a face of its own. */
+    style: TextStyle = if (code) Ditto.type.code else Ditto.type.body,
+    /** Hears a space typed, for a text that has none: the key is then its surroundings' to use. */
+    onSpace: (() -> Unit)? = null,
+    /** Enter, once what is typed is kept: true where it was used. */
+    onEnter: () -> Boolean = { false },
+    /** Escape with nothing typed, in place of leaving. */
+    onEscape: (() -> Unit)? = null,
+    lead: @Composable RowScope.() -> Unit = {},
     trail: @Composable RowScope.() -> Unit = {},
 ) {
     val typing = rememberTyping()
@@ -69,12 +95,23 @@ public fun Field(
     WithReason(typing.wrong ?: error, room, modifier) {
         FieldFrame(
             ringOf(typing.wrong != null || error != null, typing.focused, pointed), Modifier.fillMaxWidth(), enabled,
-            lead = { if (icon != null) Icon(icon, null, size = Ditto.sizes.smallIcon, tint = Ditto.colors.onSurfaceVariant) }, trail = trail,
+            lead = {
+                if (icon != null) Icon(icon, null, size = Ditto.sizes.smallIcon, tint = Ditto.colors.onSurfaceVariant)
+                lead()
+            }, trail = trail,
         ) {
-            TypedText(
-                typing, value.orEmpty(), name, onSet, Modifier.weight(1f), check, onDraft,
-                if (value == null) Ditto.words.mixed else placeholder, enabled, if (code) Ditto.type.code else Ditto.type.body, source = source, onKey = offered::keyed,
-            )
+            var width by remember { mutableIntStateOf(0) }
+            var wide by remember { mutableIntStateOf(0) }
+            val cut = !secret && !typing.focused && width in 1..<wide
+            Tooltip(if (cut) typing.field.text else "", Modifier.weight(1f).onSizeChanged { width = it.width }) {
+                TypedText(
+                    typing, value.orEmpty(), name, onSet, Modifier.fillMaxWidth().then(if (cut) Modifier.alpha(0f) else Modifier), check, onDraft,
+                    if (value == null) Ditto.words.mixed else placeholder, enabled, style, selection = selection, chosenByPress = chosenByPress, live = live, onSpace = onSpace, onEscape = onEscape,
+                    draw = if (secret) PasswordVisualTransformation() else draw, keyboard = if (secret) KeyboardOptions(keyboardType = KeyboardType.Password) else KeyboardOptions.Default,
+                    source = source, onKey = offered::keyed, onEnter = onEnter, onLayout = { wide = it.size.width },
+                )
+                if (cut) Text(remember(typing.field.text, draw) { draw.filter(AnnotatedString(typing.field.text)).text }, style = style)
+            }
         }
         SuggestionPopup(offered)
     }
@@ -96,7 +133,7 @@ internal fun WithReason(reason: String?, room: Boolean, modifier: Modifier = Mod
         if (room) Box(Modifier.height(18.dp).padding(top = 4.dp)) { if (reason != null) Text(reason, style = Ditto.type.caption, color = Ditto.colors.error) }
         else if (reason != null) Box {
             val gap = with(LocalDensity.current) { 4.dp.roundToPx() }
-            Popup(remember(gap) { Beside(Side.Below, Along.Start, gap) }, properties = PopupProperties(focusable = false, clippingEnabled = false)) {
+            Layer(remember(gap) { Beside(Side.Below, Along.Start, gap) }) {
                 FloatingContent { Text(reason, Modifier.floating(Floating.Tooltip).padding(horizontal = 8.dp, vertical = 5.dp), Ditto.type.small, Ditto.colors.error, lines = 3) }
             }
         }

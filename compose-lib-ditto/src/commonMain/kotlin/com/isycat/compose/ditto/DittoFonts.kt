@@ -1,6 +1,11 @@
 package com.isycat.compose.ditto
 
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ProvidableCompositionLocal
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
@@ -57,6 +62,28 @@ public class DittoFonts(
         private val WEIGHTS = listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold)
     }
 }
+
+/**
+ * A font of a program's own for the signs its words hold, such as the arrows and ⌘: whatever font the words are in, their
+ * [signs] are drawn from [family], so no system draws them its own way or lacks them.
+ */
+@Immutable
+public class SignFont(private val family: FontFamily, private val signs: String) {
+    internal fun drawn(text: AnnotatedString): AnnotatedString? {
+        if (text.none { it in signs }) return null
+        return buildAnnotatedString {
+            append(text)
+            var at = 0
+            while (at < text.length) {
+                val from = at
+                while (at < text.length && text[at] in signs) at++
+                if (at > from) addStyle(SpanStyle(fontFamily = family), from, at) else at++
+            }
+        }
+    }
+}
+
+public val LocalSigns: ProvidableCompositionLocal<SignFont?> = staticCompositionLocalOf { null }
 
 /** The fonts the library carries where the platform reads them at once (the desktop's class path), else null. */
 public expect fun carriedFonts(): DittoFonts?

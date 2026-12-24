@@ -40,8 +40,6 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 
 /** One of a [SelectField]'s options. [group] heads those that share it, in the order they come. */
 public class Option<T>(
@@ -194,7 +192,7 @@ internal fun PressedField(
             }
             if (open) {
                 val away = with(density) { gap.dp.roundToPx() }
-                Popup(remember(side, away) { Beside(side, Along.Start, away) }, { open = false }, PopupProperties(focusable = true, clippingEnabled = false)) {
+                Layer(remember(side, away) { Beside(side, Along.Start, away) }, { open = false }, focusable = true) {
                     opened(with(density) { width.toDp() }) { open = false }
                 }
             }
