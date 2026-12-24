@@ -201,7 +201,7 @@ public fun OneOffPanel(
                     PanelTitle(title, Modifier.weight(1f))
                 }
                 Column(Modifier.weight(1f, fill = false)) { ScrollColumn(Modifier.fillMaxWidth()) { PropertyRows(Modifier.fillMaxWidth().padding(horizontal = Ditto.sizes.padding), content = content) } }
-                AnswerRow(main, onMain, Modifier.padding(Ditto.sizes.padding), onCancel, enabled = enabled, busy = busy, aside = aside)
+                AnswerRow(main, onMain, Modifier.padding(start = Ditto.sizes.padding, top = 16.dp, end = Ditto.sizes.padding, bottom = Ditto.sizes.padding), onCancel, enabled = enabled, busy = busy, aside = aside)
             }
         }
     }

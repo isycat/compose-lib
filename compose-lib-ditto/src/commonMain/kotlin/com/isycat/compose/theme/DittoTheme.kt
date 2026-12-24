@@ -91,7 +91,7 @@ public enum class DittoSizes(
     /** How far each level of a tree stands in. */
     public val indent: Dp,
 ) {
-    Desktop(32.dp, 28.dp, 28.dp, 32.dp, 36.dp, 18.dp, 16.dp, 28.dp, 8.dp, 12.dp, 8.dp, 8.dp, 14.dp, 96.dp, 16.dp),
+    Desktop(32.dp, 28.dp, 28.dp, 32.dp, 36.dp, 18.dp, 16.dp, 28.dp, 6.dp, 12.dp, 8.dp, 8.dp, 14.dp, 96.dp, 16.dp),
     Touch(40.dp, 48.dp, 48.dp, 48.dp, 48.dp, 24.dp, 20.dp, 48.dp, 12.dp, 16.dp, 16.dp, 12.dp, 18.dp, 140.dp, 20.dp),
 }
 
