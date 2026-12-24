@@ -1,8 +1,11 @@
 package com.isycat.compose.ditto
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -203,6 +206,29 @@ class FieldsTest {
             onNodeWithContentDescription("Angle").performMouseInput { click(topCenter + Offset(0f, 2f)) }
             waitForIdle()
             assertEquals(90.0, angle)
+        }
+    }
+
+    /** Three that share a row ask each how wide its number is: at rest it is still that of its text. */
+    @Test
+    fun aNumberAtRestIsAsWideAsItsText() = shown({
+        Row(Modifier.width(IntrinsicSize.Max)) { NumberField(-1200.5, {}, "Width", unit = Measure.Centimetres) }
+    }) {
+        assertTrue(box().fetchSemanticsNode().size.width > 40, "its number has no room")
+    }
+
+    @Test
+    fun aParametersNameIsPressedWithoutEnteringTheField() {
+        val gone = mutableListOf<String>()
+        shown({
+            CompositionLocalProvider(LocalMaths provides Sums(names = { name, _ -> 96.0.takeIf { name == "seat" } }), LocalParameters provides Parameters(setOf("seat")) { gone += it }) {
+                NumberField(48.0, {}, "Width", Modifier.width(230.dp), sum = "seat / 2", onSum = {})
+            }
+        }) {
+            box().performKeyInput { keyDown(Key.CtrlLeft) }
+            box().performMouseInput { click(Offset(8f, height / 2f)) }
+            waitForIdle()
+            assertEquals(listOf("seat"), gone)
         }
     }
 }

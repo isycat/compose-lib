@@ -214,13 +214,15 @@ internal fun TypedText(
         // What a live field kept comes back as its value: its caret stays where the typing left it.
         if (typing.field.text != value) typing.field = TextFieldValue(value, if (!typing.focused) TextRange.Zero else selection?.invoke(value) ?: TextRange(value.length))
     }
-    if (rests && !typing.engaged) {
+    val parameters = LocalParameters.current
+    // A name in it is a link to be pressed, which only the text field itself has.
+    val linked = rests && parameters != null && remember(parameters, value) { parameters.find(value).isNotEmpty() }
+    if (rests && !linked && !typing.engaged) {
         RestingText(typing, name, draw, style.copy(color = ink), placeholder, modifier, enabled)
         return
     }
-    if (rests) LaunchedEffect(Unit) { typing.requester.requestFocus() }
+    if (rests) LaunchedEffect(Unit) { if (typing.engaged) typing.requester.requestFocus() }
     val byKeys = LocalInputModeManager.current
-    val parameters = LocalParameters.current
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     var lit by remember { mutableStateOf<NamedIn?>(null) }
     val links = if (parameters == null) draw else Links(parameters, Ditto.colors.primary, lit?.range, draw)
@@ -257,6 +259,7 @@ internal fun TypedText(
             if (it.isFocused == typing.focused) return@onFocusChanged
             typing.focused = it.isFocused
             if (it.isFocused) {
+                if (rests) typing.engaged = true
                 if (!pressing[0] || byKeys.inputMode == InputMode.Keyboard) enter() else entering = chosenByPress
             } else {
                 if (rests) typing.engaged = false

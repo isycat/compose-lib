@@ -432,15 +432,14 @@ private fun RestingNumber(text: String, quietly: Boolean, unit: String, written:
     val quiet = Ditto.colors.onSurfaceVariant
     val ink = if (quietly) quiet else Ditto.ink
     val lines = LocalLines.current ?: rememberLines()
-    // A unit written in the text, as dittoCAD's, is quieter there; one behind it is a line of its own.
-    val parts = remember(text, unit, written, style) {
-        val at = if (written) UnitDrawn.WRITTEN.find(text)?.takeIf { it.range.last == text.lastIndex }?.let { text.length - it.groupValues[2].length } else null
-        val (number, behind) = if (at != null) text.take(at) to text.drop(at) else text to if (quietly) "" else unit
-        Triple(number, behind, style.copy(fontSize = if (behind.firstOrNull()?.isLetter() == true) style.fontSize * 0.9f else style.fontSize))
+    // Drawn as the text field would, so that nothing moves as the keyboard comes.
+    val whole = remember(text, quietly, unit, written, style, quiet) {
+        UnitDrawn(if (quietly) "" else unit, quiet, style.fontSize * 0.9f, written).filter(AnnotatedString(text)).text
     }
-    val (number, behind, unitStyle) = parts
-    // As far from the number as [UnitDrawn] puts it, for a word; °, % and × stand against it.
-    val gap = if (!written && behind.firstOrNull()?.isLetter() == true) 1.5.dp else 0.dp
+    val number = remember(text, written) {
+        val unitAt = if (written) UnitDrawn.WRITTEN.find(text)?.takeIf { it.range.last == text.lastIndex }?.let { text.length - it.groupValues[2].length } else null
+        AnnotatedString(text.take(unitAt ?: text.length).trimEnd())
+    }
     var cut by remember { mutableStateOf(false) }
     val measured = look.axis != Color.Unspecified
     val side = look.side
@@ -451,20 +450,19 @@ private fun RestingNumber(text: String, quietly: Boolean, unit: String, written:
                 .alpha(if (look.enabled) 1f else OFF).height(Ditto.sizes.control).fieldDrawn(look, Ditto.colors, Ditto.sizes.fieldRadius)
                 .padding(start = if (measured) side + 3.dp else side, end = side)
                 .layout { measurable, constraints ->
+                    val wide = lines.of(whole, style, this).size.width
                     val placed = measurable.measure(constraints)
-                    val wide = lines.of(number, style, this).size.width + if (behind.isEmpty()) 0 else (gap.roundToPx() + lines.of(behind, unitStyle, this).size.width)
-                    if (cut != wide > placed.width) cut = wide > placed.width
-                    layout(placed.width, placed.height) { placed.place(0, 0) }
+                    // Asked how wide it would be, as beside others that share a row, it says its text's width.
+                    val width = if (constraints.hasBoundedWidth) placed.width else maxOf(placed.width, wide)
+                    if (constraints.hasBoundedWidth && cut != wide > width) cut = wide > width
+                    layout(width, placed.height) { placed.place(0, 0) }
                 }.drawBehind {
-                    val after = if (behind.isEmpty()) null else lines.of(behind, unitStyle, this)
-                    val space = gap.roundToPx()
-                    val room = size.width.toInt() - (after?.let { it.size.width + space } ?: 0)
-                    if (room <= 0) return@drawBehind
-                    val before = lines.of(number, style, this).let { if (it.size.width <= room) it else lines.of(number, style, this, room) }
-                    val top = ((size.height - before.size.height) / 2).roundToInt().toFloat()
-                    fun from(start: Int, wide: Int) = if (layoutDirection == LayoutDirection.Rtl) size.width - start - wide else start.toFloat()
-                    drawText(before, ink, Offset(from(0, before.size.width), top))
-                    if (after != null) drawText(after, quiet, Offset(from(before.size.width + space, after.size.width), top + before.firstBaseline - after.firstBaseline))
+                    val room = size.width.toInt()
+                    if (room <= 0 || size.height <= 0f) return@drawBehind
+                    // Without room for both, the unit goes first: cut short, the number has all of it.
+                    val line = lines.of(whole, style, this).let { if (it.size.width <= room) it else lines.of(number, style, this, room) }
+                    val left = if (layoutDirection == LayoutDirection.Rtl) size.width - line.size.width else 0f
+                    drawText(line, ink, Offset(left, ((size.height - line.size.height) / 2).roundToInt().toFloat()))
                 },
         )
     }

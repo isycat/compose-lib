@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
@@ -14,15 +15,15 @@ import androidx.compose.ui.unit.Density
 
 /**
  * Single lines of text, each laid out once for all that show the same: a panel of numbers that change as time goes on
- * shows few that were not there a moment ago. The colour is given as they are drawn, not here.
+ * shows few that were not there a moment ago. The colour is given as they are drawn, except for a part with its own.
  */
 internal class Lines(private val measurer: TextMeasurer) {
-    private data class Asked(val text: String, val style: TextStyle, val room: Int, val density: Float, val fonts: Float)
+    private data class Asked(val text: AnnotatedString, val style: TextStyle, val room: Int, val density: Float, val fonts: Float)
 
     private val made = LinkedHashMap<Asked, TextLayoutResult>()
 
     /** [text] on one line, ended by an ellipsis where it is wider than [room]. */
-    fun of(text: String, style: TextStyle, density: Density, room: Int = Constraints.Infinity): TextLayoutResult {
+    fun of(text: AnnotatedString, style: TextStyle, density: Density, room: Int = Constraints.Infinity): TextLayoutResult {
         val asked = Asked(text, style, room, density.density, density.fontScale)
         // Taken out and put back last, so the ones long unused are the first to go.
         val laid = made.remove(asked) ?: measurer.measure(
