@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -131,10 +132,13 @@ private fun Tile(name: String, onClick: () -> Unit, modifier: Modifier, chosen: 
 /** One of the up to three things a program begins with. The first is its main one. */
 public class StartAction(public val name: String, public val about: String, public val icon: ImageVector, public val keys: List<String> = emptyList(), public val onClick: () -> Unit)
 
-/** Something worked on before, with a [picture] of what it really looks like. */
+/**
+ * Something worked on before, with a [picture] of what it really looks like; without one, as a directory, a row with its
+ * [icon] and where it lies.
+ */
 public class RecentDocument(
     public val name: String,
-    /** Where it lies: its tooltip. */
+    /** Where it lies: its tooltip, and under the name of one without a picture. */
     public val path: String,
     /** Not where it was: it stays, dimmed, until it is found again or removed. */
     public val missing: Boolean = false,
@@ -142,7 +146,8 @@ public class RecentDocument(
     public val onRemove: (() -> Unit)? = null,
     public val menu: () -> List<MenuEntry> = { emptyList() },
     public val onOpen: () -> Unit,
-    public val picture: @Composable () -> Unit,
+    public val icon: ImageVector = DittoIcons.FolderOpen,
+    public val picture: (@Composable () -> Unit)? = null,
 )
 
 /** Something to start from. */
@@ -153,7 +158,8 @@ public class PresetGroup(public val name: String, public val presets: List<Prese
 
 /**
  * Where a program opens, and where something new begins inside one: at the left its [mark], its name, a [line] on what it is
- * for and up to three [actions]; at the right the [recent] documents and the [presets]. Typing anywhere filters both, and
+ * for and up to three [actions], then what more it has there ([side]); at the right the [recent] documents under
+ * [recentName], the [presets], and the program's own cards ([below]). Typing anywhere filters both, and
  * Enter opens the first. A preset that has settings opens them in a panel [beside] the tiles.
  */
 @Composable
@@ -169,6 +175,11 @@ public fun StartPage(
     wordmark: (@Composable () -> Unit)? = null,
     /** Small print at the foot, as the build. */
     foot: String = "",
+    recentName: String = Ditto.words.recent,
+    /** What the search field says while empty. Null for none until something is typed, as over a few directories. */
+    search: String? = Ditto.words.search,
+    side: (@Composable ColumnScope.() -> Unit)? = null,
+    below: (@Composable ColumnScope.() -> Unit)? = null,
     beside: (@Composable () -> Unit)? = null,
 ) {
     var query by remember { mutableStateOf("") }
@@ -204,16 +215,21 @@ public fun StartPage(
                 Text(line, style = Ditto.type.page, color = Ditto.colors.onSurfaceVariant, lines = 4)
                 Spacer(Modifier.height(20.dp))
                 actions.take(3).forEachIndexed { at, action -> Begins(action, main = at == 0) }
+                side?.invoke(this)
             }
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 40.dp, top = 56.dp, bottom = 40.dp)) {
                     Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(Ditto.words.recent, Modifier.weight(1f).semantics { heading() }, Ditto.type.headline, Ditto.colors.onSurface)
-                        SearchField(query, { query = it }, Ditto.words.search, Modifier.width(240.dp).onFocusChanged { typing = it.hasFocus }, onEnter = ::openFirst)
+                        Text(recentName, Modifier.weight(1f).semantics { heading() }, Ditto.type.headline, Ditto.colors.onSurface)
+                        if (search != null || query.isNotEmpty() || typing) SearchField(query, { query = it }, search ?: Ditto.words.search, Modifier.width(240.dp).onFocusChanged { typing = it.hasFocus }, onEnter = ::openFirst)
                     }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) { documents.forEach { Document(it) } }
+                    val (pictured, plain) = documents.partition { it.picture != null }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) { pictured.forEach { Document(it) } }
+                    if (pictured.isNotEmpty() && plain.isNotEmpty()) Spacer(Modifier.height(16.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { plain.forEach { PlainDocument(it) } }
                     if (documents.isEmpty() && (query.isEmpty() || groups.isEmpty())) Text(if (query.isEmpty()) Ditto.words.nothingRecent else Ditto.words.nothingByThatName, color = Ditto.colors.onSurfaceVariant)
                     groups.forEach { Presets(it) }
+                    below?.invoke(this)
                 }
                 if (beside != null) Box(Modifier.align(Alignment.TopEnd).padding(16.dp)) { beside() }
             }
@@ -240,9 +256,43 @@ private fun Begins(action: StartAction, main: Boolean) {
         Icon(action.icon, null, size = 20.dp, tint = if (main) ink else Ditto.colors.primary)
         Column(Modifier.weight(1f), Arrangement.spacedBy(1.dp)) {
             Text(action.name, style = Ditto.type.page.copy(fontWeight = FontWeight.SemiBold), color = ink)
-            Text(action.about, style = Ditto.type.caption, color = ink.copy(alpha = 0.8f))
+            if (action.about.isNotEmpty()) Text(action.about, style = Ditto.type.caption, color = ink.copy(alpha = 0.8f))
         }
         if (!Ditto.touch) Keycaps(action.keys)
+    }
+}
+
+private fun entriesOf(document: RecentDocument, words: DittoWords): List<MenuEntry> = buildList {
+    if (document.missing) add(MenuItem(words.findIt, onClick = document.onFind))
+    addAll(document.menu())
+    if (document.onRemove != null) add(MenuItem(words.remove, onClick = document.onRemove))
+}
+
+/** What stands on one that is not where it was, at full strength over what is dimmed. */
+@Composable
+private fun RowScope.WaysBack(document: RecentDocument) {
+    Button(Ditto.words.findIt, document.onFind)
+    if (document.onRemove != null) Button(Ditto.words.remove, document.onRemove, kind = ButtonKind.Text)
+}
+
+/** Two to a row where four pictures would stand. */
+@Composable
+private fun PlainDocument(document: RecentDocument) {
+    val words = Ditto.words
+    ContextMenu({ entriesOf(document, words) }) {
+        Box(Modifier.width(484.dp), Alignment.CenterEnd) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 52.dp).pressable(RoundedCornerShape(12.dp), enabled = !document.missing, ground = Ditto.colors.card, onClick = document.onOpen).padding(horizontal = 14.dp, vertical = 8.dp),
+                Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
+            ) {
+                Icon(document.icon, null, tint = Ditto.colors.primary)
+                Column(Modifier.weight(1f), Arrangement.spacedBy(1.dp)) {
+                    Text(document.name, style = Ditto.type.body.copy(fontWeight = FontWeight.SemiBold), color = Ditto.colors.onSurface)
+                    Text(document.path, style = Ditto.type.caption, color = Ditto.colors.onSurfaceVariant)
+                }
+            }
+            if (document.missing) Row(Modifier.padding(end = 10.dp), Arrangement.spacedBy(8.dp)) { WaysBack(document) }
+        }
     }
 }
 
@@ -250,24 +300,13 @@ private fun Begins(action: StartAction, main: Boolean) {
 private fun Document(document: RecentDocument) {
     val shape = RoundedCornerShape(12.dp)
     val words = Ditto.words
-    val entries = {
-        buildList {
-            if (document.missing) add(MenuItem(words.findIt, onClick = document.onFind))
-            addAll(document.menu())
-            if (document.onRemove != null) add(MenuItem(words.remove, onClick = document.onRemove))
-        }
-    }
     Tooltip(document.path) {
-        ContextMenu(entries) {
+        ContextMenu({ entriesOf(document, words) }) {
             Column(Modifier.width(232.dp).pressable(shape, enabled = !document.missing, ground = Ditto.colors.card, onClick = document.onOpen)) {
-                Box(Modifier.fillMaxWidth().height(130.dp).background(Ditto.colors.surfaceContainer), Alignment.Center) { document.picture() }
+                Box(Modifier.fillMaxWidth().height(130.dp).background(Ditto.colors.surfaceContainer), Alignment.Center) { document.picture?.invoke() }
                 Text(document.name, Modifier.padding(horizontal = 14.dp, vertical = 10.dp), Ditto.type.body.copy(fontWeight = FontWeight.SemiBold), Ditto.colors.onSurface)
             }
-            // At full strength, over what is dimmed.
-            if (document.missing) Row(Modifier.width(232.dp).height(130.dp), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
-                Button(words.findIt, document.onFind)
-                if (document.onRemove != null) Button(words.remove, document.onRemove, kind = ButtonKind.Text)
-            }
+            if (document.missing) Row(Modifier.width(232.dp).height(130.dp), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) { WaysBack(document) }
         }
     }
 }
