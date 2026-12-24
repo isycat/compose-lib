@@ -10,6 +10,7 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -56,6 +57,16 @@ class PopupsTest {
             onNodeWithText("Save changes to Example?").performKeyInput { pressKey(Key.Enter) }
             onNodeWithText("Save changes to Example?").performKeyInput { pressKey(Key.Escape) }
             assertEquals(listOf("main", "cancel"), said)
+        }
+    }
+
+    /** Drawn as part of what it would blur, where a program puts one straight in its window, it is drawn all the same. */
+    @Test
+    fun aDialogInWhatLiesBehindDialogsBlursNothing() {
+        shown({ BehindPopups { Dialog("Save changes to Example?", "Save", { said += "main" }, { said += "cancel" }) } }) {
+            onNodeWithText("Save changes to Example?").captureToImage()
+            onNodeWithText("Save").performClick()
+            assertEquals(listOf("main"), said)
         }
     }
 

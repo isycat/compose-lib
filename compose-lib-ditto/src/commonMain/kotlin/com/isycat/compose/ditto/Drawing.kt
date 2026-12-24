@@ -53,7 +53,11 @@ public fun Text(
     lines: Int = 1,
     align: TextAlign = TextAlign.Unspecified,
     onLayout: ((TextLayoutResult) -> Unit)? = null,
-): Unit = Text(AnnotatedString(text), modifier, style, color, lines, align, onLayout)
+) {
+    // Plain text is laid out for less than text with parts.
+    if (LocalSigns.current != null) Text(AnnotatedString(text), modifier, style, color, lines, align, onLayout)
+    else BasicText(text, modifier, style.merge(color = color, textAlign = align), onLayout, TextOverflow.Ellipsis, softWrap = lines > 1, maxLines = lines)
+}
 
 /** [Text] with parts of it in styles of their own. */
 @Composable
@@ -123,9 +127,14 @@ internal class DropShadow(val down: Int, val blur: Int, val alpha: Float)
  * A shadow drawn only outside [shape]: under a see-through surface it would show as a dark middle in a lighter rim.
  */
 public fun Modifier.outerShadow(elevation: Elevation, shape: Shape): Modifier = composed {
-    val share = if (Ditto.colors === LightColors) LIGHT_SHARE else 1f
-    outside(shape, elevation.shadows.map { shadowOf(it.blur.dp, Color.Black.copy(alpha = it.alpha * share), DpOffset(0.dp, it.down.dp)) })
+    val share = shadowShare(Ditto.colors)
+    then(remember(elevation, shape, share) { Modifier.outerShadow(elevation, shape, share) })
 }
+
+private fun Modifier.outerShadow(elevation: Elevation, shape: Shape, share: Float): Modifier =
+    outside(shape, elevation.shadows.map { shadowOf(it.blur.dp, Color.Black.copy(alpha = it.alpha * share), DpOffset(0.dp, it.down.dp)) })
+
+private fun shadowShare(colors: DittoColors): Float = if (colors === LightColors) LIGHT_SHARE else 1f
 
 /** The soft glow round what ends in an answer. */
 internal fun Modifier.glow(color: Color, shape: Shape): Modifier = outside(shape, listOf(shadowOf(18.dp, color.copy(alpha = 0.22f), DpOffset.Zero)))
@@ -135,6 +144,7 @@ private fun shadowOf(blur: Dp, color: Color, offset: DpOffset) = Shadow(radius =
 
 private const val LIGHT_SHARE = 0.43f
 
+/** Keep what this gives for as long as nothing in it changes ([remember]): its blurs are made anew for each one. */
 private fun Modifier.outside(shape: Shape, shadows: List<Shadow>): Modifier = drawWithCache {
     val painters = shadows.map { DropShadowPainter(shape, it) }
     val edge = Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache)) }
@@ -160,13 +170,17 @@ public fun Modifier.floating(kind: Floating, shape: Shape = RoundedCornerShape(k
     val colors = Ditto.colors
     val oneOff = kind == Floating.OneOff
     val backdrop = LocalBackdrop.current.takeIf { kind == Floating.Dialog && LocalBlurDialogs.current && colors.dialog.alpha < 1f }
-    this
-        .outerShadow(kind.elevation, shape)
-        .then(if (oneOff) Modifier.glow(colors.primary, shape) else Modifier)
-        .drawOutsideLine(shape, if (oneOff) 2.dp else 1.dp, if (oneOff) colors.lineTool else colors.line)
-        .clip(shape)
-        .then(if (backdrop != null) Modifier.blurredBehind(backdrop) else Modifier)
-        .background(if (backdrop != null) colors.dialog else colors.glass)
+    then(
+        remember(kind, shape, colors, backdrop) {
+            Modifier
+                .outerShadow(kind.elevation, shape, shadowShare(colors))
+                .then(if (oneOff) Modifier.glow(colors.primary, shape) else Modifier)
+                .drawOutsideLine(shape, if (oneOff) 2.dp else 1.dp, if (oneOff) colors.lineTool else colors.line)
+                .clip(shape)
+                .then(if (backdrop != null) Modifier.blurredBehind(backdrop, colors.glass) else Modifier)
+                .background(if (backdrop != null) colors.dialog else colors.glass)
+        },
+    )
 }
 
 /** Tells what lies on a floating surface so, for the fills that depend on it. */

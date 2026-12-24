@@ -107,6 +107,8 @@ public fun DialogFrame(
     closes: Boolean = false,
     onEnter: () -> Unit = {},
     heading: @Composable RowScope.() -> Unit = {},
+    /** Stands before the title, as the mark of what failed. */
+    mark: (@Composable () -> Unit)? = null,
     foot: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -147,7 +149,11 @@ public fun DialogFrame(
                 .then(if (touch) Modifier.fillMaxWidth() else modifier.widthIn(max = 1400.dp)),
         ) {
             FloatingContent {
-                Column {
+                // With no title, what it holds begins at its top, under the cross.
+                if (title.isEmpty()) Box {
+                    Column(content = content)
+                    if (closes) Box(Modifier.align(Alignment.TopEnd).padding(14.dp)) { IconButton(DittoIcons.Close, Ditto.words.close, onClose) }
+                } else Column {
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = 56.dp).then(
                             if (touch) Modifier else Modifier.pointerInput(Unit) {
@@ -161,6 +167,7 @@ public fun DialogFrame(
                         ).padding(start = 24.dp, end = 14.dp, top = 12.dp, bottom = 8.dp),
                         Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
                     ) {
+                        if (mark != null) Box(Modifier.padding(end = 4.dp)) { mark() }
                         Column(Modifier.weight(1f)) {
                             Text(title, style = Ditto.type.headline, color = Ditto.colors.onSurface, lines = 3)
                             if (under.isNotEmpty()) Text(under, color = Ditto.colors.onSurfaceVariant)

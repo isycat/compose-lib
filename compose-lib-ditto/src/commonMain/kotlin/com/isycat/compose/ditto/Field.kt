@@ -195,6 +195,13 @@ public fun TextArea(
     }
 }
 
+/** The ground and ring of a [TextArea] [least] lines tall, round text an app edits in its own way, as one that checks spelling. */
+@Composable
+public fun AreaFrame(focused: Boolean, modifier: Modifier = Modifier, least: Int = 3, content: @Composable () -> Unit) {
+    val line: Dp = with(LocalDensity.current) { Ditto.type.body.lineHeight.toDp() }
+    FieldFrame(ringOf(false, focused, false), modifier, height = line * least + 12.dp, lines = true) { Box(Modifier.weight(1f).padding(vertical = 6.dp)) { content() } }
+}
+
 /**
  * Narrows what is under it, on every letter. [placeholder] says what it searches: “Find an element”. Down goes into the
  * results ([onDown]), Enter picks the first ([onEnter]), Escape clears it and then leaves.
@@ -226,7 +233,7 @@ public fun SearchField(
         trail = {
             trail()
             if (working) LoadingMark(size = 14.dp, atOnce = true)
-            if (text.isNotEmpty()) FieldButton(DittoIcons.Close, Ditto.words.clear) { onText("") }
+            if (text.isNotEmpty()) FieldButton(DittoIcons.Close, Ditto.words.clear) { typing.replace("") }
         },
     ) {
         TypedText(
@@ -235,7 +242,7 @@ public fun SearchField(
                 if (onKey(event)) true else when (event.key) {
                     Key.DirectionDown -> true.also { onDown() }
                     Key.Enter, Key.NumPadEnter -> true.also { onEnter() }
-                    Key.Escape -> if (text.isEmpty()) false else true.also { onText("") }
+                    Key.Escape -> if (text.isEmpty()) false else true.also { typing.replace("") }
                     else -> false
                 }
             },

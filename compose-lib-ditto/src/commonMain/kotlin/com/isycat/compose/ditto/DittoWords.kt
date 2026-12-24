@@ -54,6 +54,10 @@ public open class DittoWords {
     public open val stop: String get() = "Stop"
     public open val working: String get() = "Working"
     public open val earlier: String get() = "Earlier"
+    public open val dismiss: String get() = "Dismiss"
+    public open val dismissEnded: String get() = "Dismiss ended"
+    public open val version: String get() = "Version"
+    public open val copyAbout: String get() = "Copy the name and version"
     public open val nothingRunning: String get() = "Nothing is running"
     public open val searchEverything: String get() = "Search commands and files"
     public open val chooses: String get() = "choose"
@@ -72,6 +76,7 @@ public open class DittoWords {
     public open val weekdays: List<String> get() = listOf("M", "T", "W", "T", "F", "S", "S")
     public open val feedback: String get() = "Give feedback"
     public open val feedbackKind: String get() = "Type"
+    public open val chooseKind: String get() = "Choose a type first"
     /** A bug, a feature request, a question, anything else. */
     public open val feedbackKinds: List<String> get() = listOf("Bug", "Feature request", "Question", "General")
     /** What the words' field asks for, for each of [feedbackKinds]. */
@@ -81,6 +86,7 @@ public open class DittoWords {
     /** The faces from very unhappy to very happy, then confused. */
     public open val vibes: List<String> get() = listOf("Very unhappy", "Unhappy", "Neutral", "Happy", "Very happy", "Confused")
     public open val anotherEmoji: String get() = "Another emoji"
+    public open val files: String get() = "Files"
     public open val attachFiles: String get() = "Attach files"
     public open val tooBigToSend: String get() = "Too big to send"
     public open val attachDocument: String get() = "Attach the document"
