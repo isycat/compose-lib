@@ -18,9 +18,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -47,8 +52,11 @@ private val FADE = 40.dp
  */
 @Composable
 public fun ScrollHints(state: ScrollableState, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
-    val above by animateFloatAsState(if (state.canScrollBackward) 1f else 0f, tween(Ditto.motion.fast))
-    val below by animateFloatAsState(if (state.canScrollForward) 1f else 0f, tween(Ditto.motion.fast))
+    // Nothing is measured before the first frame, and a state then says there is more to come: no hint flashes up for it.
+    var measured by remember { mutableStateOf(false) }
+    LaunchedEffect(state) { withFrameNanos { measured = true } }
+    val above by animateFloatAsState(if (measured && state.canScrollBackward) 1f else 0f, tween(Ditto.motion.fast))
+    val below by animateFloatAsState(if (measured && state.canScrollForward) 1f else 0f, tween(Ditto.motion.fast))
     val scope = rememberCoroutineScope()
     val step = with(LocalDensity.current) { 240.dp.toPx() }
     Box(modifier) {
