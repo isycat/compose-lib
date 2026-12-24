@@ -192,7 +192,7 @@ object NativeFileDialogs {
             val chooser = JFileChooser(directory)
             chooser.dialogTitle = title
             chooser.fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
-            val answer = chooser.showDialog(owner, okLabel ?: "Select folder")
+            val answer = chooser.showDialog(owner, okLabel ?: "Select directory")
             return if (answer == JFileChooser.APPROVE_OPTION) chooser.selectedFile else null
         } finally {
             runCatching { UIManager.setLookAndFeel(previous) }
