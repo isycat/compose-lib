@@ -249,7 +249,12 @@ internal fun found(text: String, query: String): AnnotatedString {
     val hits = remember(text, query) { matched(text, query).orEmpty() }
     return buildAnnotatedString {
         append(text)
-        hits.forEach { addStyle(style, it, it + 1) }
+        // Letters side by side in one style: one for each would have the text set in as many pieces.
+        var from = 0
+        for (at in hits.indices) if (at == hits.lastIndex || hits[at + 1] != hits[at] + 1) {
+            addStyle(style, hits[from], hits[at] + 1)
+            from = at + 1
+        }
     }
 }
 
