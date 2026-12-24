@@ -109,9 +109,9 @@ internal val ACTIONS: Map<String, Sample> = mapOf(
     },
     "LoadingMark" to Sample(90) {
         Line(24) {
-            LoadingMark(size = 16.dp)
-            LoadingMark()
-            LoadingMark(size = 48.dp)
+            LoadingMark(size = 16.dp, atOnce = true)
+            LoadingMark(atOnce = true)
+            LoadingMark(size = 48.dp, atOnce = true)
         }
     },
     "Switch" to Sample(74) {
