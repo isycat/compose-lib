@@ -95,7 +95,7 @@ DittoTheme {
 ```
 
 `DittoTheme` sets the colours, type, sizes (`touch = true` for a phone) and movement; `Ditto` reads them. The parts are
-in packages by what they are for: `actions`, `fields`, `popups`, `feedback`, `window`, `lists`, `canvas` and `files`.
+in packages by what they are for: `actions`, `fields`, `popups`, `feedback`, `window`, `lists`, `view`, `graph` and `files`.
 Each takes values and hands changes back; none holds an app's state. `./gradlew :compose-lib-ditto:jvmTest
 -Pditto.pictures=<dir>` draws every one of them to a picture.
 
