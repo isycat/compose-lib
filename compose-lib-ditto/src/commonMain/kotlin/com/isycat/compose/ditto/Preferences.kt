@@ -1,6 +1,10 @@
 package com.isycat.compose.ditto
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -20,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -27,6 +33,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,10 +44,11 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
-/** One setting: its [name], a line of help, and the control that applies it at once. */
+/** One setting: its [name], a line of help, which its name's tooltip says, and the control that applies it at once. */
 public class Setting(
     public val name: String,
     public val about: String = "",
@@ -49,13 +57,19 @@ public class Setting(
     /** What the default is, while the setting is another. */
     public val default: String? = null,
     public val onDefault: () -> Unit = {},
-    public val value: @Composable RowScope.() -> Unit,
+    /** The name of the few settings of its section it stands with; the first of them has it above it. */
+    public val group: String = "",
+    /** All of its row, in place of its name, help and [value]: as a command's, whose keys, place and warning are one piece. */
+    public val row: (@Composable ColumnScope.(pointed: Boolean) -> Unit)? = null,
+    public val value: @Composable RowScope.() -> Unit = {},
 )
 
 /** Settings that belong together, and below them, where it has any, a list or table of the person's own ([more]). */
 public class SettingsSection(
     public val name: String,
     public val settings: List<Setting> = emptyList(),
+    /** Whether its settings are things of one kind, as commands, each a piece on a ground of its own. */
+    public val list: Boolean = false,
     public val more: (@Composable ColumnScope.() -> Unit)? = null,
 )
 
@@ -64,9 +78,37 @@ public class SettingsPage(
     public val key: String,
     public val name: String,
     public val icon: ImageVector,
-    public val sections: List<SettingsSection>,
+    public val sections: List<SettingsSection> = emptyList(),
     public val onReset: (() -> Unit)? = null,
-)
+    /** Whether anything on it can be put back. */
+    public val changed: Boolean = sections.any { of -> of.settings.any { it.default != null } },
+    /** What it holds, as its tooltip in the list says. */
+    public val about: String = "",
+    /** The pages under it in the list, as a language's under Code. */
+    public val pages: List<SettingsPage> = emptyList(),
+    /** What stays above its sections as they scroll, as a search of its own; it places the button that puts the page back. */
+    public val top: (@Composable ColumnScope.(reset: @Composable () -> Unit) -> Unit)? = null,
+    /** All of the page, for one with a layout of its own in place of sections. */
+    public val content: (@Composable (Modifier) -> Unit)? = null,
+) {
+    /** It, then every page under it, as the list shows them. */
+    public val withPages: List<SettingsPage> get() = listOf(this) + pages.flatMap { it.withPages }
+}
+
+/** Where a page of settings stands: how far it is scrolled, and which of its sections has the keyboard. */
+@Stable
+private class PageView(val scroll: ScrollState) {
+    val tops = mutableStateMapOf<Int, Int>()
+    var focused by mutableStateOf(-1)
+
+    /** The section the list marks: the focused control's, else the one scrolled to. */
+    fun inView(sections: List<SettingsSection>): Int = when {
+        focused in sections.indices -> focused
+        // At the very end the last one is in view, however short it is.
+        scroll.value > 0 && scroll.value == scroll.maxValue -> sections.lastIndex
+        else -> sections.indices.lastOrNull { (tops[it] ?: Int.MAX_VALUE) <= scroll.value + 24 } ?: 0
+    }
+}
 
 /**
  * Every setting of a program, in a tab of its own: its [pages] at the left with a search over them, the sections of the open
@@ -76,108 +118,177 @@ public class SettingsPage(
  * The search shows the matching settings of every page together.
  */
 @Composable
-public fun Preferences(pages: List<SettingsPage>, open: String, onOpen: (key: String) -> Unit, modifier: Modifier = Modifier, foot: String = "") {
-    var query by remember { mutableStateOf("") }
-    val page = pages.firstOrNull { it.key == open } ?: pages.first()
-    // By page, so that each starts at its own top.
-    val scroll = key(page.key, query.isEmpty()) { rememberScrollState() }
-    val tops = remember(page.key) { mutableStateMapOf<Int, Int>() }
-    var focused by remember(page.key) { mutableStateOf(-1) }
-    val scope = rememberCoroutineScope()
-    val inView by remember(page.key, scroll) {
-        derivedStateOf {
-            if (focused >= 0) focused
-            // At the very end the last one is in view, however short it is.
-            else if (scroll.value > 0 && scroll.value == scroll.maxValue) page.sections.lastIndex
-            else page.sections.indices.lastOrNull { (tops[it] ?: Int.MAX_VALUE) <= scroll.value + 24 } ?: 0
-        }
+public fun Preferences(
+    pages: List<SettingsPage>, open: String, onOpen: (key: String) -> Unit, modifier: Modifier = Modifier, foot: String = "",
+    query: String? = null, onQuery: (String) -> Unit = {},
+) {
+    var typed by remember { mutableStateOf("") }
+    val sought = query ?: typed
+    fun seek(words: String) {
+        typed = words
+        onQuery(words)
     }
+    val every = pages.flatMap { it.withPages }
+    val page = every.firstOrNull { it.key == open } ?: pages.first()
+    // By page, so that each starts at its own top.
+    val view = key(page.key, sought.isEmpty()) { rememberScrollState().let { remember { PageView(it) } } }
+    val sections by rememberUpdatedState(page.sections)
+    val inView by remember(view) { derivedStateOf { view.inView(sections) } }
+    val scope = rememberCoroutineScope()
     Row(modifier.fillMaxSize()) {
         Column(Modifier.width(220.dp).fillMaxHeight().background(Ditto.colors.surfaceLow).padding(horizontal = 12.dp, vertical = 16.dp)) {
-            SearchField(query, { query = it }, Ditto.words.searchSettings, Modifier.fillMaxWidth().padding(bottom = 10.dp))
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), Arrangement.spacedBy(2.dp)) {
-                pages.forEach { each ->
-                    val on = each === page && query.isEmpty()
-                    PageName(each, on) {
-                        query = ""
-                        onOpen(each.key)
-                    }
-                    if (on && each.sections.size > 1) each.sections.forEachIndexed { at, section ->
-                        SectionName(section.name, at == inView) {
-                            focused = -1
-                            scope.launch { scroll.animateScrollTo(tops[at] ?: 0) }
+            SearchField(sought, ::seek, Ditto.words.searchSettings, Modifier.fillMaxWidth().padding(bottom = 10.dp))
+            Box(Modifier.weight(1f)) {
+                val list = rememberScrollState()
+                Column(Modifier.fillMaxSize().verticalScroll(list), Arrangement.spacedBy(2.dp)) {
+                    @Composable
+                    fun Names(of: List<SettingsPage>, depth: Int) {
+                        for (each in of) {
+                            val on = each === page && sought.isEmpty()
+                            PageName(each, on, depth) {
+                                seek("")
+                                onOpen(each.key)
+                            }
+                            if (on && each.sections.size > 1) each.sections.forEachIndexed { at, section ->
+                                SectionName(section.name, at == inView, depth) {
+                                    view.focused = -1
+                                    scope.launch { view.scroll.animateScrollTo(view.tops[at] ?: 0) }
+                                }
+                            }
+                            Names(each.pages, depth + 1)
                         }
                     }
+                    Names(pages, 0)
                 }
+                Scrollbar(scrolled(list), Modifier.align(Alignment.CenterEnd))
             }
             if (foot.isNotEmpty()) Text(foot, Modifier.padding(start = 10.dp, end = 10.dp, top = 8.dp), Ditto.type.caption, Ditto.colors.onSurfaceVariant, lines = 3)
         }
-        Box(Modifier.weight(1f).fillMaxHeight()) {
-            Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 28.dp, vertical = 20.dp)) {
-                CompositionLocalProvider(LocalLabelColumn provides remember { LabelColumn(200.dp) }) {
-                    if (query.isEmpty()) page.sections.forEachIndexed { at, section ->
-                        Column(
-                            Modifier.widthIn(max = COLUMN).fillMaxWidth().padding(top = if (at == 0) 0.dp else 22.dp).onGloballyPositioned { tops[at] = it.positionInParent().y.toInt() }
-                                .onFocusChanged { if (it.hasFocus) focused = at else if (focused == at) focused = -1 },
-                        ) {
-                            Heading(if (page.sections.size == 1 && section.name.isEmpty()) page.name else section.name) {
-                                if (at == 0 && page.onReset != null) Button(Ditto.words.resetPage, page.onReset, kind = ButtonKind.Text, icon = DittoIcons.Undo, enabled = page.sections.any { of -> of.settings.any { it.default != null } })
-                            }
-                            section.settings.forEach { SettingRow(it) }
-                            section.more?.invoke(this)
-                        }
-                    } else Found(pages, query)
-                }
-            }
-            Scrollbar(scrolled(scroll), Modifier.align(Alignment.CenterEnd))
+        val place = Modifier.weight(1f).fillMaxHeight()
+        if (sought.isNotEmpty()) Found(every, sought, view, place) {
+            seek("")
+            onOpen(it)
+        } else key(page.key) { PageBody(page, view, place) }
+    }
+}
+
+/** One [page] of settings by itself, as [Preferences] shows it beside its list. */
+@Composable
+public fun SettingsPageBody(page: SettingsPage, modifier: Modifier = Modifier) {
+    val scroll = rememberScrollState()
+    PageBody(page, remember { PageView(scroll) }, modifier)
+}
+
+@Composable
+private fun PageBody(page: SettingsPage, view: PageView, modifier: Modifier) {
+    if (page.content != null) return page.content.invoke(modifier)
+    val reset: @Composable () -> Unit = {
+        if (page.onReset != null) Button(Ditto.words.resetPage, page.onReset, kind = if (page.changed) ButtonKind.Plain else ButtonKind.Text, icon = DittoIcons.Undo, enabled = page.changed)
+    }
+    Column(modifier) {
+        if (page.top != null) Column(Modifier.padding(start = 28.dp, end = 28.dp, top = 20.dp).widthIn(max = COLUMN).fillMaxWidth()) { page.top.invoke(this, reset) }
+        Sections(view, Modifier.weight(1f), page.sections) { at, section ->
+            // A page without sections keeps its name.
+            val name = if (page.sections.size == 1 && section.name.isEmpty()) page.name else section.name
+            Heading(name) { if (at == 0 && page.top == null) reset() }
         }
     }
 }
 
+/** [sections] one under another in a page's column, which [view] follows, each under its [heading]. */
 @Composable
-private fun Found(pages: List<SettingsPage>, query: String) {
+private fun Sections(view: PageView, modifier: Modifier, sections: List<SettingsSection>, before: @Composable () -> Unit = {}, heading: @Composable (Int, SettingsSection) -> Unit) = Box(modifier) {
+    Column(Modifier.fillMaxSize().verticalScroll(view.scroll).padding(horizontal = 28.dp, vertical = 20.dp)) {
+        CompositionLocalProvider(LocalLabelColumn provides remember { LabelColumn(SETTING_NAME) }) {
+            before()
+            sections.forEachIndexed { at, section ->
+                Column(
+                    Modifier.widthIn(max = COLUMN).fillMaxWidth().padding(top = if (at == 0) 0.dp else 22.dp).onGloballyPositioned { view.tops[at] = it.positionInParent().y.toInt() }
+                        .onFocusChanged { if (it.hasFocus) view.focused = at else if (view.focused == at) view.focused = -1 },
+                ) {
+                    heading(at, section)
+                    Settings(section)
+                    section.more?.invoke(this)
+                }
+            }
+        }
+    }
+    Scrollbar(scrolled(view.scroll), Modifier.align(Alignment.CenterEnd))
+}
+
+@Composable
+private fun Settings(section: SettingsSection) {
+    val settings = section.settings
+    settings.forEachIndexed { at, setting ->
+        val first = at == 0 || settings[at - 1].group != setting.group
+        if (first && setting.group.isNotEmpty()) Text(setting.group, Modifier.padding(top = if (at == 0) 2.dp else 12.dp, bottom = 4.dp).semantics { heading() }, Ditto.type.small, Ditto.colors.primary)
+        if (!section.list) SettingRow(setting) else SettingPiece(setting, first, last = settings.getOrNull(at + 1)?.group != setting.group)
+    }
+}
+
+@Composable
+private fun SettingRow(setting: Setting) = Box(Modifier.padding(vertical = 2.dp)) {
+    if (setting.row != null) Column(Modifier.fillMaxWidth()) { setting.row.invoke(this, false) }
+    else PropertyRow(setting.name, changed = setting.default, onBack = setting.onDefault, tip = setting.about, onPage = true, value = setting.value)
+}
+
+/** A setting on a ground of its own, 2 from the next, as an [ItemList]'s piece. */
+@Composable
+private fun SettingPiece(setting: Setting, first: Boolean, last: Boolean) {
+    val source = remember { MutableInteractionSource() }
+    val pointed by source.collectIsHoveredAsState()
+    Column(
+        Modifier.fillMaxWidth().padding(bottom = if (last) 0.dp else 2.dp).hoverable(source)
+            .background(if (pointed) Ditto.colors.surfaceHigh else Ditto.raised, pieceShape(first, last, lit = false)).padding(horizontal = 12.dp, vertical = 6.dp),
+    ) {
+        if (setting.row != null) setting.row.invoke(this, pointed)
+        else PropertyRow(setting.name, changed = setting.default, onBack = setting.onDefault, tip = setting.about, onPage = true, value = setting.value)
+    }
+}
+
+@Composable
+private fun Found(pages: List<SettingsPage>, query: String, view: PageView, modifier: Modifier, onOpen: (key: String) -> Unit) {
     val found = pages.flatMap { page ->
         page.sections.mapNotNull { section ->
             val hits = section.settings.filter { setting -> matchScore(setting.name, query) != null || (setting.others + setting.about).any { it.contains(query, ignoreCase = true) } }
-            if (hits.isEmpty()) null else (if (section.name.isEmpty() || page.sections.size == 1) page.name else "${page.name}, ${section.name.replaceFirstChar { it.lowercase() }}") to hits
+            // A table of the person's own has no settings to match: its section's name finds it.
+            val more = section.more.takeIf { section.settings.isEmpty() && section.name.ifEmpty { page.name }.contains(query, ignoreCase = true) }
+            val name = if (section.name.isEmpty() || page.sections.size == 1) page.name else "${page.name}, ${section.name.replaceFirstChar { it.lowercase() }}"
+            if (hits.isEmpty() && more == null) null else SettingsSection(name, hits, section.list, more)
         }
     }
-    if (found.isEmpty()) Text(Ditto.words.nothingByThatName, color = Ditto.colors.onSurfaceVariant)
-    found.forEachIndexed { at, (name, settings) ->
-        Column(Modifier.widthIn(max = COLUMN).fillMaxWidth().padding(top = if (at == 0) 0.dp else 22.dp)) {
-            Heading(name) {}
-            settings.forEach { SettingRow(it) }
-        }
-    }
+    // A page with a layout of its own is opened, as nothing of it can be shown here.
+    val whole = pages.filter { it.content != null && (it.name.contains(query, ignoreCase = true) || it.about.contains(query, ignoreCase = true)) }
+    Sections(view, modifier, found, before = {
+        if (found.isEmpty() && whole.isEmpty()) Text(Ditto.words.nothingByThatName, color = Ditto.colors.onSurfaceVariant)
+        for (page in whole) Row(Modifier.padding(bottom = if (page === whole.last()) 14.dp else 2.dp)) { Button(page.name, { onOpen(page.key) }, kind = ButtonKind.Text, icon = page.icon) }
+    }) { _, section -> Heading(section.name) {} }
 }
 
 @Composable
-private fun SettingRow(setting: Setting) = Box(Modifier.padding(vertical = 4.dp)) { PropertyRow(setting.name, changed = setting.default, onBack = setting.onDefault, about = setting.about, value = setting.value) }
-
-@Composable
 private fun Heading(name: String, end: @Composable () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(bottom = 6.dp).height(32.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.widthIn(max = RESET_END).fillMaxWidth().padding(bottom = 6.dp).heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(name, Modifier.weight(1f).semantics { heading() }, Ditto.type.headline, Ditto.colors.onSurface)
         end()
     }
 }
 
 @Composable
-private fun PageName(page: SettingsPage, on: Boolean, onOpen: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().height(Ditto.sizes.row).choosable(RoundedCornerShape(8.dp), on, ground = if (on) Ditto.colors.secondaryContainer else Color.Transparent, onClick = onOpen).padding(horizontal = 10.dp),
+private fun PageName(page: SettingsPage, on: Boolean, depth: Int, onOpen: () -> Unit) {
+    Tooltip(page.about, side = Side.Right) { Row(
+        Modifier.fillMaxWidth().height(Ditto.sizes.row).choosable(RoundedCornerShape(8.dp), on, ground = if (on) Ditto.colors.secondaryContainer else Color.Transparent, onClick = onOpen).padding(start = 10.dp + NEST * depth, end = 10.dp),
         Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
     ) {
         Icon(page.icon, null, size = Ditto.sizes.smallIcon)
         Text(page.name, style = Ditto.type.label, color = Ditto.colors.onSurface)
-    }
+    } }
 }
 
 /** Greyer than a page's name, until it is the one in view. */
 @Composable
-private fun SectionName(name: String, inView: Boolean, onGo: () -> Unit) {
+private fun SectionName(name: String, inView: Boolean, depth: Int, onGo: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().height(if (Ditto.touch) 40.dp else 26.dp).choosable(RoundedCornerShape(8.dp), inView, onClick = onGo).padding(start = 23.dp, end = 10.dp),
+        Modifier.fillMaxWidth().height(if (Ditto.touch) 40.dp else 26.dp).choosable(RoundedCornerShape(8.dp), inView, onClick = onGo).padding(start = 23.dp + NEST * depth, end = 10.dp),
         Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
     ) {
         Spacer(Modifier.width(3.dp).height(14.dp).background(if (inView) Ditto.colors.primary else Color.Transparent, RoundedCornerShape(2.dp)))
@@ -186,3 +297,13 @@ private fun SectionName(name: String, inView: Boolean, onGo: () -> Unit) {
 }
 
 private val COLUMN = 760.dp
+
+/** Where the button that puts a page back ends, nearer its fields than the column does. */
+private val RESET_END = 640.dp
+
+/** How wide a page's names stand, and how far in the list a page under another. */
+private val SETTING_NAME = 214.dp
+private val NEST = 16.dp
+
+/** How wide a setting's field is on a page, close behind its name: a choice, a number, a slider. */
+public val settingWidth: Dp = 280.dp

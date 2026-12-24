@@ -76,6 +76,7 @@ public fun PropertyRows(modifier: Modifier = Modifier, column: LabelColumn = Dit
  * go back to, as it reads: it has a dot before its name and a button back. [about] explains it on a second line, on
  * pages. [menu] is what a right press on the name offers, and [label] goes on the name where a program hears that press
  * itself. [tip] explains the name in a tooltip. Values that [wraps] make the row taller, the name beside their first line.
+ * On a page of settings ([onPage]) a name is as bright as other text and takes a second line where it is long.
  */
 @Composable
 public fun PropertyRow(
@@ -88,10 +89,11 @@ public fun PropertyRow(
     label: Modifier = Modifier,
     tip: String = "",
     wraps: Boolean = false,
+    onPage: Boolean = false,
     value: @Composable RowScope.() -> Unit,
 ) {
     val named: @Composable (Modifier) -> Unit = { place ->
-        if (menu == null) RowName(name, changed != null, tip, place.then(label)) else ContextMenu(menu, place.then(label)) { RowName(name, changed != null, tip) }
+        if (menu == null) RowName(name, changed != null, tip, place.then(label), onPage) else ContextMenu(menu, place.then(label)) { RowName(name, changed != null, tip, onPage = onPage) }
     }
     val end: @Composable RowScope.() -> Unit = {
         value()
@@ -136,12 +138,13 @@ public fun SwitchRow(
 
 /** A row's name: cut where its column ends, with all of it in a tooltip then. */
 @Composable
-internal fun RowName(name: String, changed: Boolean = false, tip: String = "", modifier: Modifier = Modifier) {
+internal fun RowName(name: String, changed: Boolean = false, tip: String = "", modifier: Modifier = Modifier, onPage: Boolean = false) {
     var cut by remember { mutableStateOf(false) }
     Tooltip(if (!cut) tip else if (tip.isEmpty()) name else "$name: $tip", modifier) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (changed) ChangedDot()
-            Text(name, color = Ditto.colors.onSurfaceVariant, onLayout = { it: TextLayoutResult -> cut = it.hasVisualOverflow })
+            // On a page the button back after its value says so alone.
+            if (changed && !onPage) ChangedDot()
+            Text(name, color = if (onPage) Ditto.colors.onSurface else Ditto.colors.onSurfaceVariant, lines = if (onPage) 2 else 1, onLayout = { it: TextLayoutResult -> cut = it.hasVisualOverflow })
         }
     }
 }

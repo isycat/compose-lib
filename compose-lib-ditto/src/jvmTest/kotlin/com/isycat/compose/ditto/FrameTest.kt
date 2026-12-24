@@ -1,6 +1,7 @@
 package com.isycat.compose.ditto
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -18,11 +19,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.MouseButton
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -267,6 +271,49 @@ class FrameTest {
             onNodeWithText("Language").assertDoesNotExist()
             onNodeWithText("General").performClick()
             assertEquals(listOf("General"), said)
+        }
+    }
+
+    @Test
+    fun theListOfPreferencesMarksTheSectionOfTheFocusedControlAndHoldsPagesUnderPages() {
+        fun section(name: String) = SettingsSection(name, listOf(Setting("$name path") { Field("", {}, name, Modifier.testTag("$name field")) }))
+        val under = SettingsPage("Kotlin", "Kotlin", DittoIcons.Tune, content = { Text("All of Kotlin", it) }, about = "What Kotlin does")
+        val pages = listOf(SettingsPage("Code", "Code", DittoIcons.Tune, listOf(section("Files"), section("Lines")), pages = listOf(under)))
+        var open by mutableStateOf("Code")
+        shown({ Preferences(pages, open, { open = it }) }) {
+            // In the list and over its rows.
+            onAllNodesWithText("Lines").assertCountEquals(2)
+            onAllNodesWithText("Files")[0].assertIsSelected()
+            onNodeWithTag("Lines field").performClick()
+            waitForIdle()
+            onAllNodesWithText("Lines")[0].assertIsSelected()
+            onNodeWithText("Kotlin").performClick()
+            waitForIdle()
+            onNodeWithText("All of Kotlin").assertIsDisplayed()
+            // The sections fold as another page opens.
+            onNodeWithText("Files").assertDoesNotExist()
+            // A page with a layout of its own is found by its name, and opened.
+            open = "Code"
+            waitForIdle()
+            onNodeWithContentDescription("Search settings").performTextInput("kotlin")
+            waitForIdle()
+            onAllNodesWithText("Kotlin")[1].performClick()
+            waitForIdle()
+            assertEquals("Kotlin", open)
+        }
+    }
+
+    @Test
+    fun aPageOfCommandsKeepsItsOwnTopAndNamesEachGroupOnce() {
+        fun command(name: String, group: String = "") = Setting(name, group = group, row = { Text(name) })
+        val page = SettingsPage(
+            "Keys", "Keys", DittoIcons.Tune, listOf(SettingsSection("Text", listOf(command("Find"), command("Bold", "The bar"), command("Italic", "The bar")), list = true)),
+            onReset = { said += "reset" }, changed = true, top = { reset -> Row { Text("Keys by"); reset() } },
+        )
+        shown({ SettingsPageBody(page) }) {
+            onNodeWithText("The bar").assertIsDisplayed()
+            onNodeWithText("Reset this page").performClick()
+            assertEquals(listOf("reset"), said)
         }
     }
 
