@@ -21,7 +21,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -31,17 +33,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -66,6 +75,9 @@ public interface TitleWindow {
     /** The room the system's own buttons take at the left, as on a Mac. Where they take any the bar draws none itself. */
     public val systemButtons: Dp get() = 0.dp
 
+    /** How wide each button the bar draws is: as Windows spaces its own, or closer where the person asks. */
+    public val buttonWidth: Dp get() = 46.dp
+
     /**
      * True where the system moves and maximises the window from the bar by itself, as from its own caption. It is then told
      * where the bar is ([captionAt]) and which parts of it take their own presses ([takesPressesAt]), in the window's
@@ -82,7 +94,10 @@ public interface TitleWindow {
     public fun TopEdge() {}
 }
 
-/** The steps that can be undone and done again, by name, the next one first. [onUndo] and [onRedo] hear how many to take. */
+/**
+ * The steps that can be undone and done again, by name, the next one first. [onUndo] and [onRedo] hear how many to take.
+ * The lists are read as they open, so they may be views of the document's own.
+ */
 public class History(
     public val undo: List<String>,
     public val redo: List<String>,
@@ -90,6 +105,22 @@ public class History(
     public val redoKeys: List<String> = listOf("Ctrl", "Y"),
     public val onUndo: (Int) -> Unit,
     public val onRedo: (Int) -> Unit,
+    /** What the buttons are called while there is a step, where “Undo” and its name do not say it. */
+    public val undoName: String = "",
+    public val redoName: String = "",
+    /** Mark the lists' buttons for tests, and their rows as a [Menu]'s tag does. */
+    public val undoTag: String? = null,
+    public val redoTag: String? = null,
+)
+
+/** A [TitleBar]'s menu where the program opens it itself too, by a key or a tour. */
+public class TitleMenu(
+    public val open: Boolean,
+    public val onOpen: (Boolean) -> Unit,
+    /** As a [Menu]'s own. */
+    public val letters: ((texts: List<String>) -> List<Char?>)? = null,
+    public val tag: String? = null,
+    public val opened: List<String> = emptyList(),
 )
 
 /**
@@ -116,90 +147,139 @@ public fun TitleBar(
     history: History? = null,
     /** What a program adds before the search, only while it matters. */
     actions: @Composable RowScope.() -> Unit = {},
+): Unit = TitleBar(AnnotatedString(name), modifier, mark, Color.Unspecified, window, menu, null, onHome, atHome, emptyList(), tabs, onSearch, searchKeys, history, false, Modifier, actions)
+
+/** The same for a [name] with faces of its own, and a program that opens its menu itself or starts slowly. */
+@Composable
+public fun TitleBar(
+    name: AnnotatedString,
+    modifier: Modifier = Modifier,
+    mark: Painter? = null,
+    /** The colour of a [mark] that has none of its own. */
+    markTint: Color = Color.Unspecified,
+    window: TitleWindow? = null,
+    menu: (() -> List<MenuEntry>)? = null,
+    /** Null where the bar opens and closes the [menu] itself. */
+    menuState: TitleMenu? = null,
+    onHome: (() -> Unit)? = null,
+    atHome: Boolean = false,
+    homeKeys: List<String> = emptyList(),
+    tabs: TabSet? = null,
+    onSearch: (() -> Unit)? = null,
+    searchKeys: List<String> = listOf("Ctrl", "Space"),
+    history: History? = null,
+    /**
+     * While the program still opens what the window shows: the window's own buttons act and nothing else in the bar does,
+     * where a press moves the window as one on its empty part.
+     */
+    waiting: Boolean = false,
+    /** On the menu's button and the search, which open what gives the keyboard back as it closes. */
+    doors: Modifier = Modifier,
+    actions: @Composable RowScope.() -> Unit = {},
 ) {
-    val height = if (Ditto.touch) 48.dp else 40.dp
     val button = Ditto.sizes.control
     val measurer = rememberTextMeasurer()
-    val named = with(LocalDensity.current) { (measurer.measure(name, Ditto.type.label, maxLines = 1).size.width + 1).toDp() } + 8.dp
+    val style = Ditto.type.label
+    val density = LocalDensity.current
+    val named = remember(name, style, density) { with(density) { (measurer.measure(name, style, maxLines = 1).size.width + 1).toDp() }.coerceAtMost(MOST_NAME) } + 8.dp
+    // Where the window's own buttons lie, which a press reaches while the program is [waiting].
+    val own = remember { OwnButtons() }
     val moves = when {
-        window == null -> Modifier
+        window == null -> if (waiting) Modifier.moves(null, true, own) else Modifier
         window.handlesCaption -> Modifier.tellsCaption(window)
-        else -> Modifier.moves(window)
+        else -> Modifier.moves(window, waiting, own)
     }
-    val owned = if (window?.handlesCaption == true) Modifier.takesPresses(window) else Modifier
+    val owned = if (window?.handlesCaption == true && !waiting) Modifier.takesPresses(window) else Modifier
+    val ownedButtons = if (window?.handlesCaption == true) Modifier.takesPresses(window) else Modifier
     val drawsButtons = window != null && window.systemButtons == 0.dp
-    BoxWithConstraints(modifier.fillMaxWidth().height(height).background(Ditto.colors.surfaceContainer).then(moves)) {
+    BoxWithConstraints(modifier.fillMaxWidth().height(titleBarHeight).background(Ditto.colors.surfaceContainer).onGloballyPositioned { own.bar = it }.then(moves)) {
         val sides = (window?.systemButtons ?: 0.dp) + 4.dp + (if (mark != null) 36.dp else 16.dp) + button * listOf(menu, onHome).count { it != null } + 8.dp +
-            (if (history != null) (button + IconSize.Small.box()) * 2 + 8.dp else 0.dp) + (if (drawsButtons) WINDOW_BUTTON * 3 else 0.dp)
+            (if (history != null) (button + IconSize.Small.box()) * 2 + 8.dp else 0.dp) + (if (drawsButtons) window.buttonWidth * 3 else 0.dp)
         val wished = sides + if (tabs != null) wishedWidth(tabs) else 0.dp
         val searchWide = if (onSearch != null) SEARCH + 12.dp else 0.dp
         val nameShows = mark == null || maxWidth >= wished + searchWide + named + DRAG
         val searchShows = maxWidth >= wished + searchWide + DRAG
         Row(Modifier.fillMaxSize().padding(start = window?.systemButtons ?: 0.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                if (mark != null) Image(mark, if (nameShows) null else name, Modifier.size(20.dp))
-                if (nameShows) Text(name, style = Ditto.type.label, color = Ditto.colors.onSurface)
+                if (mark != null) Image(mark, if (nameShows) null else name.text, Modifier.size(20.dp), colorFilter = if (markTint == Color.Unspecified) null else ColorFilter.tint(markTint))
+                if (nameShows) BasicText(name, Modifier.widthIn(max = MOST_NAME), style.copy(color = Ditto.colors.onSurface), overflow = TextOverflow.Ellipsis, maxLines = 1)
             }
             if (menu != null) {
-                var open by remember { mutableStateOf(false) }
+                var opened by remember { mutableStateOf(false) }
+                val state = menuState ?: TitleMenu(opened, { opened = it })
                 Box(owned) {
-                    IconButton(DittoIcons.Menu, Ditto.words.menu, { open = !open }, on = open)
-                    if (open) Menu({ open = false }, entries = menu)
+                    IconButton(DittoIcons.Menu, Ditto.words.menu, { state.onOpen(!state.open) }, doors, on = state.open)
+                    if (state.open) Menu({ state.onOpen(false) }, letters = state.letters, tag = state.tag, opened = state.opened, entries = menu)
                 }
             }
-            if (onHome != null) IconButton(DittoIcons.Home, Ditto.words.home, onHome, owned, on = atHome)
+            if (onHome != null) IconButton(DittoIcons.Home, Ditto.words.home, onHome, owned, keys = homeKeys, on = atHome)
             Spacer(Modifier.width(4.dp))
             // What the tabs leave is where the window is dragged by.
-            Box(Modifier.weight(1f)) { if (tabs != null) Tabs(tabs, owned) }
+            Box(Modifier.weight(1f).fillMaxHeight().onGloballyPositioned { tabs?.places?.bar = it }) { if (tabs != null) Tabs(tabs, owned) }
             Row(owned, verticalAlignment = Alignment.CenterVertically, content = actions)
             if (onSearch != null) Box(owned.padding(horizontal = 6.dp)) {
-                if (searchShows) SearchDoor(onSearch, searchKeys) else IconButton(DittoIcons.Search, Ditto.words.search, onSearch, keys = searchKeys)
+                if (searchShows) SearchDoor(onSearch, searchKeys, doors) else IconButton(DittoIcons.Search, Ditto.words.search, onSearch, doors, keys = searchKeys)
             }
             if (history != null) Row(owned.padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                HistorySteps(DittoIcons.Undo, Ditto.words.undo, Ditto.words.undoHistory, history.undo, history.undoKeys, history.onUndo)
-                HistorySteps(DittoIcons.Redo, Ditto.words.redo, Ditto.words.redoHistory, history.redo, history.redoKeys, history.onRedo)
+                HistorySteps(DittoIcons.Undo, Ditto.words.undo, history.undoName, Ditto.words.undoHistory, history.undo, history.undoKeys, history.undoTag, history.onUndo)
+                HistorySteps(DittoIcons.Redo, Ditto.words.redo, history.redoName, Ditto.words.redoHistory, history.redo, history.redoKeys, history.redoTag, history.onRedo)
             }
-            if (window != null && drawsButtons) Row(owned) {
-                WindowButton(DittoIcons.Remove, Ditto.words.minimise, onClick = window::minimise)
-                WindowButton(if (window.maximised) DittoIcons.FilterNone else DittoIcons.CropSquare, if (window.maximised) Ditto.words.putBack else Ditto.words.maximise, 14.dp, onClick = window::toggleMaximised)
-                WindowButton(DittoIcons.Close, Ditto.words.close, closes = true, onClick = window::close)
+            if (window != null && drawsButtons) Row(ownedButtons.onGloballyPositioned { own.buttons = it }) {
+                WindowButton(window, DittoIcons.Remove, Ditto.words.minimise, onClick = window::minimise)
+                WindowButton(window, if (window.maximised) DittoIcons.FilterNone else DittoIcons.CropSquare, if (window.maximised) Ditto.words.putBack else Ditto.words.maximise, 14.dp, onClick = window::toggleMaximised)
+                WindowButton(window, DittoIcons.Close, Ditto.words.close, closes = true, onClick = window::close)
             }
         }
         window?.TopEdge()
     }
 }
 
+/** How tall a [TitleBar] and a row of [Tabs] is. */
+public val titleBarHeight: Dp
+    @Composable get() = if (Ditto.touch) 48.dp else 40.dp
+
+private class OwnButtons {
+    var bar: LayoutCoordinates? = null
+    var buttons: LayoutCoordinates? = null
+
+    /** Whether [at] in the bar is on one of the window's own buttons. */
+    operator fun contains(at: Offset): Boolean {
+        val bar = bar?.takeIf { it.isAttached } ?: return false
+        return buttons?.takeIf { it.isAttached }?.let { bar.localBoundingBoxOf(it).contains(at) } == true
+    }
+}
+
 /** What opens the search, drawn as the field it leads to. */
 @Composable
-private fun SearchDoor(onSearch: () -> Unit, keys: List<String>) {
+private fun SearchDoor(onSearch: () -> Unit, keys: List<String>, modifier: Modifier) {
     val shape = RoundedCornerShape(8.dp)
     Row(
-        Modifier.width(SEARCH).height(if (Ditto.touch) 40.dp else 28.dp).pressable(shape, ground = Ditto.colors.well, onClick = onSearch).border(1.dp, Ditto.colors.edge, shape).padding(start = 12.dp, end = 6.dp),
+        modifier.width(SEARCH).height(if (Ditto.touch) 40.dp else 28.dp).pressable(shape, ground = Ditto.colors.well, onClick = onSearch).border(1.dp, Ditto.colors.edge, shape).padding(start = 12.dp, end = 6.dp),
         Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
     ) {
         Icon(DittoIcons.Search, null, size = 14.dp)
         Text(Ditto.words.search, Modifier.weight(1f), Ditto.type.small, Ditto.colors.onSurfaceVariant)
-        if (!Ditto.touch) Keycaps(keys)
+        if (!Ditto.touch && keys.isNotEmpty()) Keycaps(keys)
     }
 }
 
 /** One step back or forward, and beside it the list of them, where running one runs every step above it too. */
 @Composable
-private fun HistorySteps(icon: ImageVector, name: String, list: String, steps: List<String>, keys: List<String>, onSteps: (Int) -> Unit) {
+private fun HistorySteps(icon: ImageVector, name: String, says: String, list: String, steps: List<String>, keys: List<String>, tag: String?, onSteps: (Int) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    IconButton(icon, if (steps.isEmpty()) name else "$name ${steps.first()}", { onSteps(1) }, keys = keys, enabled = steps.isNotEmpty())
+    IconButton(icon, if (steps.isEmpty()) name else says.ifEmpty { "$name ${steps.first()}" }, { onSteps(1) }, keys = keys, enabled = steps.isNotEmpty())
     Box {
-        IconButton(DittoIcons.KeyboardArrowDown, list, { open = !open }, size = IconSize.Small, on = open, enabled = steps.isNotEmpty())
-        if (open) Menu({ open = false }, most = 12, through = true) { steps.mapIndexed { at, step -> MenuItem(step) { onSteps(at + 1) } } }
+        IconButton(DittoIcons.KeyboardArrowDown, list, { open = !open }, if (tag == null) Modifier else Modifier.testTag(tag), size = IconSize.Small, on = open, enabled = steps.isNotEmpty())
+        if (open) Menu({ open = false }, most = 12, through = true, tag = tag) { steps.mapIndexed { at, step -> MenuItem(step) { onSteps(at + 1) } } }
     }
 }
 
 @Composable
-private fun WindowButton(icon: ImageVector, name: String, size: Dp = 16.dp, closes: Boolean = false, onClick: () -> Unit) {
+private fun WindowButton(window: TitleWindow, icon: ImageVector, name: String, size: Dp = 16.dp, closes: Boolean = false, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val hovered by source.collectIsHoveredAsState()
     Tooltip(name) {
-        Box(Modifier.width(WINDOW_BUTTON).fillMaxHeight().hoverable(source).background(if (closes && hovered) CLOSE_RED else Color.Transparent).pressable(RectangleShape, onClick = onClick), Alignment.Center) {
+        Box(Modifier.width(window.buttonWidth).fillMaxHeight().hoverable(source).background(if (closes && hovered) CLOSE_RED else Color.Transparent).pressable(RectangleShape, onClick = onClick), Alignment.Center) {
             Icon(icon, name, size = size, tint = if (closes && hovered) Color.White else Ditto.colors.onSurfaceVariant)
         }
     }
@@ -207,22 +287,29 @@ private fun WindowButton(icon: ImageVector, name: String, size: Dp = 16.dp, clos
 
 /**
  * A press where nothing else takes it moves the window, once the pointer moves; two make it large or put it back. Begun at
- * the press itself, the system's own move would keep the second press from ever getting here.
+ * the press itself, the system's own move would keep the second press from ever getting here. While [waiting] every press
+ * but one on the window's [own] buttons is such a press, wherever in the bar it falls; without a [window] it does nothing.
  */
-private fun Modifier.moves(window: TitleWindow): Modifier = pointerInput(window) {
+private fun Modifier.moves(window: TitleWindow?, waiting: Boolean, own: OwnButtons): Modifier = pointerInput(window, waiting) {
     var last: Long? = null
+    val pass = if (waiting) PointerEventPass.Initial else PointerEventPass.Main
     awaitEachGesture {
-        val down = awaitFirstDown(requireUnconsumed = true)
-        if (!currentEvent.buttons.isPrimaryPressed) return@awaitEachGesture
+        val down = awaitFirstDown(requireUnconsumed = true, pass = pass)
+        if (waiting) {
+            if (down.position in own) return@awaitEachGesture
+            down.consume()
+        }
+        if (window == null || !currentEvent.buttons.isPrimaryPressed) return@awaitEachGesture
         if (last?.let { down.uptimeMillis - it < viewConfiguration.doubleTapTimeoutMillis } == true) {
             last = null
             window.toggleMaximised()
             return@awaitEachGesture
         }
         while (true) {
-            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+            val change = awaitPointerEvent(pass).changes.firstOrNull { it.id == down.id } ?: break
             last = change.uptimeMillis
             if (!change.pressed || change.isConsumed) break
+            if (waiting) change.consume()
             if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop) {
                 last = null
                 window.startMove()
@@ -244,7 +331,9 @@ private fun Modifier.takesPresses(window: TitleWindow): Modifier = composed {
 }
 
 private val SEARCH = 260.dp
-private val WINDOW_BUTTON = 46.dp
+
+/** As much of a program's name as the bar shows. */
+private val MOST_NAME = 320.dp
 
 /** Kept free between the tabs and the search, to take hold of the window by. */
 private val DRAG = 48.dp
