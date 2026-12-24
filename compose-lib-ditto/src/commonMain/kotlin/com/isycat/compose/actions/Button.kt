@@ -26,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -60,6 +61,8 @@ public enum class ButtonKind {
     Text,
     /** Deletes: red, and at the right end of its row. */
     Delete,
+    /** The one main action where that deletes, as a question's likely answer: the pill, filled red. */
+    MainDelete,
     /** Cannot be undone at all: red and outlined. */
     Danger,
     /** Runs or plays: green, in every app. */
@@ -98,7 +101,7 @@ private fun SizedButton(
     val pressed by source.collectIsPressedAsState()
     val height = if (large) 40.dp else Ditto.sizes.button
     // The pill squares its corners while pressed, on the spring.
-    val radius by animateDpAsState(if (kind == ButtonKind.Main && !pressed) height / 2 else 8.dp, settle())
+    val radius by animateDpAsState(if (kind.filled && !pressed) height / 2 else 8.dp, settle())
     val shape = RoundedCornerShape(radius)
     Tooltip(tip, modifier) {
         Box(
@@ -116,6 +119,7 @@ internal fun <T> settle(): FiniteAnimationSpec<T> = if (Ditto.motion.reduced) sn
 @Composable
 private fun ButtonKind.ground(): Color = when (this) {
     ButtonKind.Main -> Ditto.colors.primary
+    ButtonKind.MainDelete -> Ditto.colors.error
     ButtonKind.Run -> Ditto.colors.success.copy(alpha = 0.18f)
     ButtonKind.Text, ButtonKind.Danger -> Color.Transparent
     ButtonKind.Plain, ButtonKind.Delete -> Ditto.raised
@@ -124,6 +128,7 @@ private fun ButtonKind.ground(): Color = when (this) {
 @Composable
 private fun ButtonKind.ink(): Color = when (this) {
     ButtonKind.Main -> Ditto.colors.onPrimary
+    ButtonKind.MainDelete -> if (Ditto.colors.error.luminance() > 0.3f) ON_ERROR else Color.White
     ButtonKind.Run -> Ditto.colors.success
     ButtonKind.Text -> Ditto.colors.primary
     ButtonKind.Delete, ButtonKind.Danger -> Ditto.colors.error
@@ -135,7 +140,7 @@ private fun ButtonLabel(text: String, icon: ImageVector?, kind: ButtonKind, busy
     val ink = kind.ink()
     var style = Ditto.type.label
     if (large) style = style.copy(fontSize = 14.sp, lineHeight = 20.sp)
-    if (kind == ButtonKind.Main || kind == ButtonKind.Run) style = style.copy(fontWeight = FontWeight.SemiBold)
+    if (kind.filled || kind == ButtonKind.Run) style = style.copy(fontWeight = FontWeight.SemiBold)
     val picture = if (large) 20.dp else Ditto.sizes.smallIcon
     Row(horizontalArrangement = Arrangement.spacedBy(if (large) 8.dp else 6.dp), verticalAlignment = Alignment.CenterVertically) {
         if (icon != null) if (busy) LoadingMark(size = picture, color = ink, atOnce = true) else Icon(icon, null, size = picture, tint = ink)
@@ -238,17 +243,23 @@ public fun ActionRow(actions: List<Action>, modifier: Modifier = Modifier) {
     }
 }
 
-private val ButtonKind.deletes get() = this == ButtonKind.Delete || this == ButtonKind.Danger
+private val ON_ERROR = Color(0xFF2A0006)
+
+private val ButtonKind.filled get() = this == ButtonKind.Main || this == ButtonKind.MainDelete
+
+private val ButtonKind.deletes get() = this == ButtonKind.Delete || this == ButtonKind.MainDelete || this == ButtonKind.Danger
 
 /** The foot of what ends in an answer: whatever is offered [aside] at the left, then Cancel and the main button at the right, never joined. */
 @Composable
 public fun AnswerRow(
     main: String, onMain: () -> Unit, modifier: Modifier = Modifier, onCancel: (() -> Unit)? = null, cancel: String = Ditto.words.cancel,
-    enabled: Boolean = true, busy: Boolean = false, gap: Dp = 12.dp, icon: ImageVector? = null, aside: @Composable RowScope.() -> Unit = {},
+    enabled: Boolean = true, busy: Boolean = false, gap: Dp = 12.dp, icon: ImageVector? = null,
+    /** What it answers yes to deletes something. */
+    deletes: Boolean = false, aside: @Composable RowScope.() -> Unit = {},
 ) {
     Row(modifier.fillMaxWidth(), Arrangement.spacedBy(gap), Alignment.CenterVertically) {
         Row(Modifier.weight(1f), Arrangement.spacedBy(gap), Alignment.CenterVertically, aside)
         if (onCancel != null) Button(cancel, onCancel)
-        Button(main, onMain, kind = ButtonKind.Main, icon = icon, enabled = enabled, busy = busy)
+        Button(main, onMain, kind = if (deletes) ButtonKind.MainDelete else ButtonKind.Main, icon = icon, enabled = enabled, busy = busy)
     }
 }
