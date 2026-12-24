@@ -358,8 +358,10 @@ internal data class UnitDrawn(val suffix: String, val quiet: Color, val size: Te
     override fun filter(text: AnnotatedString): TransformedText {
         val out = AnnotatedString.Builder(text)
         if (written) for (found in WRITTEN.findAll(text.text)) {
-            val unit = found.groups[2]!!.range
-            out.addStyle(SpanStyle(color = quiet, fontSize = if (found.groups[2]!!.value.first().isLetter()) size else TextUnit.Unspecified), unit.first, unit.last + 1)
+            // The unit ends what was found.
+            val unit = found.groupValues[2]
+            val end = found.range.last + 1
+            out.addStyle(SpanStyle(color = quiet, fontSize = if (unit.first().isLetter()) size else TextUnit.Unspecified), end - unit.length, end)
         }
         if (suffix.isEmpty() || text.isEmpty()) return TransformedText(out.toAnnotatedString(), OffsetMapping.Identity)
         val worded = suffix.first().isLetter()
