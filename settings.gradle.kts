@@ -22,10 +22,15 @@ dependencyResolutionManagement {
         // maven("https://maven.datlag.dev")
         maven("https://jogamp.org/deployment/maven/")
         maven("https://jitpack.io")
+        // Compose for the native desktops JetBrains does not publish (compose-kmp).
+        maven("https://repo.isycat.com") { content { includeGroupAndSubgroups("com.isycat") } }
     }
 }
 
 rootProject.name = "compose-lib"
+
+// The ditto design standard's parts, on Compose foundation alone, for the desktop, the browser and native programs.
+include(":compose-lib-ditto")
 
 // When another build includes this one, its outputs go to build/included-by/<including build's folder>-<path hash>/
 // so builds that run at the same time never write the same files.

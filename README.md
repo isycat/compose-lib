@@ -78,6 +78,27 @@ This library includes various reusable components for Compose Desktop:
 - Material 3 theme utilities
 - A tabbed title bar (`TabbedTitleBar`), as code editors draw theirs
 
+### The ditto parts
+
+`compose-lib-ditto` holds the parts of the ditto design standard: one of each, for every ditto app. It needs Compose
+foundation alone, not Material, so native programs (Linux, Windows, macOS) take it as well as the desktop and the
+browser. `compose-lib` brings it along; a native program depends on `com.isycat.compose:compose-lib-ditto` itself.
+
+```kotlin
+import com.isycat.compose.actions.Button
+import com.isycat.compose.actions.ButtonKind
+import com.isycat.compose.theme.DittoTheme
+
+DittoTheme {
+    Button("Apply", onClick = ::apply, kind = ButtonKind.Main)
+}
+```
+
+`DittoTheme` sets the colours, type, sizes (`touch = true` for a phone) and movement; `Ditto` reads them. The parts are
+in packages by what they are for: `actions`, `fields`, `popups`, `feedback`, `window`, `lists`, `canvas` and `files`.
+Each takes values and hands changes back; none holds an app's state. `./gradlew :compose-lib-ditto:jvmTest
+-Pditto.pictures=<dir>` draws every one of them to a picture.
+
 ### Tabbed title bar
 
 `TabbedTitleBar` is a window's title bar with its documents as tabs: the app's icon and title, an optional menu behind
@@ -144,7 +165,9 @@ Window(onCloseRequest = ::exitApplication, state = windowState, title = "My app"
 ## License
 
 MIT License - see LICENSE file for details. The bundled Roboto font (`src/commonMain/composeResources/font`) is
-Google's, under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0).
+Google's, under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0). `compose-lib-ditto` carries
+Roboto Flex, JetBrains Mono and Source Code Pro (Latin alone) under the SIL Open Font License, each with its licence
+beside it in `src/commonMain/resources/ditto-fonts`, and icons from Google's Material Symbols, under the Apache License 2.0.
 
 ## Contributing
 
