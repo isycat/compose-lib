@@ -14,12 +14,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
  * A small toggle, filter or tag, of which several can be on. It keeps an outline while off, as nothing lies behind it.
- * [dot] is a colour of its own, [opensMenu] gives it an arrow, and [onRemove] a cross at its end.
+ * [dot] is a colour of its own, [opensMenu] gives it an arrow, and [onRemove] a cross at its end. With [onDot]
+ * the dot presses by itself, to choose another colour, named [dotName].
  */
 @Composable
 public fun Chip(
@@ -32,15 +35,17 @@ public fun Chip(
     opensMenu: Boolean = false,
     enabled: Boolean = true,
     onRemove: (() -> Unit)? = null,
+    onDot: (() -> Unit)? = null,
+    dotName: String = Ditto.words.colour,
 ) {
     val height = if (Ditto.touch) 40.dp else Ditto.sizes.control
-    ChipFace(text, on, height, modifier, icon, dot, opensMenu, onRemove, Modifier.switchable(CHIP, on, enabled, ground = if (on) Ditto.colors.secondaryContainer else Color.Transparent, onChange = onChange))
+    ChipFace(text, on, height, modifier, icon, dot, opensMenu, onRemove, onDot = onDot, dotName = dotName, pressed = Modifier.switchable(CHIP, on, enabled, ground = if (on) Ditto.colors.secondaryContainer else Color.Transparent, onChange = onChange))
 }
 
 private val CHIP = RoundedCornerShape(8.dp)
 
 @Composable
-internal fun ChipFace(text: String, on: Boolean, height: Dp, modifier: Modifier, icon: ImageVector?, dot: Color, opensMenu: Boolean, onRemove: (() -> Unit)?, pressed: Modifier, side: Dp = if (Ditto.touch) 16.dp else 10.dp) {
+internal fun ChipFace(text: String, on: Boolean, height: Dp, modifier: Modifier, icon: ImageVector?, dot: Color, opensMenu: Boolean, onRemove: (() -> Unit)?, pressed: Modifier, side: Dp = if (Ditto.touch) 16.dp else 10.dp, onDot: (() -> Unit)? = null, dotName: String = "") {
     val ink = if (on) Ditto.colors.onSecondaryContainer else Ditto.ink
     Row(
         modifier.height(height).then(pressed).insideLine(1.dp, if (on) Color.Transparent else Ditto.colors.outlineVariant, CHIP)
@@ -48,6 +53,9 @@ internal fun ChipFace(text: String, on: Boolean, height: Dp, modifier: Modifier,
         Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
     ) {
         when {
+            dot != Color.Unspecified && onDot != null -> Tooltip(dotName) {
+                Box(Modifier.size(20.dp).semantics { contentDescription = dotName }.pressable(CircleShape, onClick = onDot), Alignment.Center) { Box(Modifier.size(12.dp).background(dot, CircleShape)) }
+            }
             dot != Color.Unspecified -> Box(Modifier.size(8.dp).background(dot, CircleShape))
             icon != null -> Icon(icon, null, size = Ditto.sizes.smallIcon, tint = ink)
             on -> Icon(DittoIcons.Check, null, size = 14.dp, tint = ink)

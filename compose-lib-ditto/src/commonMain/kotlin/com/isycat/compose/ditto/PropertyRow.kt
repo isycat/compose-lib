@@ -13,9 +13,11 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -42,9 +44,22 @@ import androidx.compose.ui.unit.dp
  * them. [PropertyRows] gives one to its rows.
  */
 @Stable
-public class LabelColumn(internal val standard: Dp) {
+public class LabelColumn(
+    internal val standard: Dp,
+    width: Dp = standard,
+    /** How far it is dragged; from a width to the same one, not at all. */
+    internal val range: ClosedRange<Dp> = 48.dp..280.dp,
+    /** Hears each width it is given by hand, for a program that keeps it. */
+    private val onWidth: (Dp) -> Unit = {},
+) {
     /** Its width: the standard one until it is dragged. */
-    public var width: Dp by mutableStateOf(standard)
+    public var width: Dp by mutableStateOf(width)
+
+    internal fun drag(to: Dp) {
+        width = to.coerceIn(range)
+        onWidth(width)
+    }
+
     internal val names = mutableMapOf<Any, String>()
 }
 
@@ -59,7 +74,9 @@ public fun PropertyRows(modifier: Modifier = Modifier, column: LabelColumn = Dit
 /**
  * A [name] and its value on one line; by touch the name stands above. [changed] is what a value set here by hand would
  * go back to, as it reads: it has a dot before its name and a button back. [about] explains it on a second line, on
- * pages. [menu] is what a right press on the name offers.
+ * pages. [menu] is what a right press on the name offers, and [label] goes on the name where a program hears that press
+ * itself. [tip] explains the name in a tooltip. Values that [wraps] make the row taller, the name beside their first line.
+ * On a page of settings ([onPage]) a name is as bright as other text and takes a second line where it is long.
  */
 @Composable
 public fun PropertyRow(
@@ -68,20 +85,26 @@ public fun PropertyRow(
     changed: String? = null,
     onBack: () -> Unit = {},
     about: String = "",
-    menu: () -> List<MenuEntry> = { emptyList() },
+    menu: (() -> List<MenuEntry>)? = null,
+    label: Modifier = Modifier,
+    tip: String = "",
+    wraps: Boolean = false,
+    onPage: Boolean = false,
     value: @Composable RowScope.() -> Unit,
 ) {
-    val label: @Composable (Modifier) -> Unit = { place -> ContextMenu(menu, place) { RowName(name, changed != null) } }
+    val named: @Composable (Modifier) -> Unit = { place ->
+        if (menu == null) RowName(name, changed != null, tip, place.then(label), onPage) else ContextMenu(menu, place.then(label)) { RowName(name, changed != null, tip, onPage = onPage) }
+    }
     val end: @Composable RowScope.() -> Unit = {
         value()
         if (changed != null) FieldButton(DittoIcons.Undo, "${Ditto.words.backToDefault}: $changed", onClick = onBack)
     }
     Column(modifier.fillMaxWidth()) {
         if (Ditto.touch) {
-            label(Modifier.padding(bottom = 4.dp))
+            named(Modifier.padding(bottom = 4.dp))
             Row(Modifier.fillMaxWidth().heightIn(min = Ditto.sizes.control), Arrangement.spacedBy(6.dp), Alignment.CenterVertically, end)
-        } else Row(Modifier.fillMaxWidth().heightIn(min = Ditto.sizes.control), verticalAlignment = Alignment.CenterVertically) {
-            NameCell(name) { label(Modifier) }
+        } else Row(Modifier.fillMaxWidth().heightIn(min = Ditto.sizes.control), verticalAlignment = if (wraps) Alignment.Top else Alignment.CenterVertically) {
+            NameCell(name) { named(if (wraps) Modifier.height(Ditto.sizes.control).wrapContentHeight() else Modifier) }
             Row(Modifier.weight(1f), Arrangement.spacedBy(6.dp), Alignment.CenterVertically, end)
         }
         if (about.isNotEmpty()) Text(about, Modifier.padding(top = 2.dp, bottom = 2.dp), Ditto.type.caption, Ditto.colors.onSurfaceVariant, lines = 6)
@@ -115,12 +138,13 @@ public fun SwitchRow(
 
 /** A row's name: cut where its column ends, with all of it in a tooltip then. */
 @Composable
-internal fun RowName(name: String, changed: Boolean = false) {
+internal fun RowName(name: String, changed: Boolean = false, tip: String = "", modifier: Modifier = Modifier, onPage: Boolean = false) {
     var cut by remember { mutableStateOf(false) }
-    Tooltip(if (cut) name else "") {
+    Tooltip(if (!cut) tip else if (tip.isEmpty()) name else "$name: $tip", modifier) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (changed) ChangedDot()
-            Text(name, color = Ditto.colors.onSurfaceVariant, onLayout = { it: TextLayoutResult -> cut = it.hasVisualOverflow })
+            // On a page the button back after its value says so alone.
+            if (changed && !onPage) ChangedDot()
+            Text(name, color = if (onPage) Ditto.colors.onSurface else Ditto.colors.onSurfaceVariant, lines = if (onPage) 2 else 1, onLayout = { it: TextLayoutResult -> cut = it.hasVisualOverflow })
         }
     }
 }
@@ -143,18 +167,18 @@ internal fun NameCell(name: String, content: @Composable () -> Unit) {
     }
     Box(Modifier.width(column.width), Alignment.CenterStart) {
         Box(Modifier.padding(end = 6.dp)) { content() }
-        Box(Modifier.matchParentSize(), Alignment.CenterEnd) {
+        if (column.range.start < column.range.endInclusive) Box(Modifier.matchParentSize(), Alignment.CenterEnd) {
             Spacer(
                 Modifier.width(6.dp).fillMaxHeight().acrossPointer().pointerInput(column) {
                     detectTapGestures(onDoubleTap = {
                         val widest = column.names.values.maxOfOrNull { measurer.measure(it, style, maxLines = 1).size.width } ?: 0
-                        column.width = with(density) { widest.toDp() } + 12.dp
+                        column.drag(with(density) { widest.toDp() } + 12.dp)
                     })
                 }.pointerInput(column) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         drag(down.id) {
-                            column.width = (column.width + it.positionChange().x.toDp()).coerceIn(48.dp, 280.dp)
+                            column.drag(column.width + it.positionChange().x.toDp())
                             it.consume()
                         }
                     }

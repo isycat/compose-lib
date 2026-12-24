@@ -30,8 +30,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 
 /** A file that goes with feedback. One the server will not take, [tooBig], is shown so and not sent. */
 public class Attached(public val name: String, public val size: String, public val tooBig: Boolean = false, public val onRemove: (() -> Unit)? = null)
@@ -142,7 +140,7 @@ private fun Vibes(feedback: Feedback) {
             }
             if (open) {
                 val gap = with(LocalDensity.current) { 4.dp.roundToPx() }
-                Popup(remember(gap) { Beside(Side.Below, Along.End, gap) }, { open = false }, PopupProperties(focusable = true, clippingEnabled = false)) {
+                Layer(remember(gap) { Beside(Side.Below, Along.End, gap) }, { open = false }, focusable = true) {
                     Popover {
                         Field(own.orEmpty(), {
                             feedback.vibe = it.trim()

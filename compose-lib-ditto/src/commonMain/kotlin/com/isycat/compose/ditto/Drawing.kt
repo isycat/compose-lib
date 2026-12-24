@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -65,7 +66,9 @@ public fun Text(
     align: TextAlign = TextAlign.Unspecified,
     onLayout: ((TextLayoutResult) -> Unit)? = null,
 ) {
-    BasicText(text, modifier, style.merge(color = color, textAlign = align), onLayout, TextOverflow.Ellipsis, softWrap = lines > 1, maxLines = lines)
+    val signs = LocalSigns.current
+    val drawn = remember(text, signs) { signs?.drawn(text) ?: text }
+    BasicText(drawn, modifier, style.merge(color = color, textAlign = align), onLayout, TextOverflow.Ellipsis, softWrap = lines > 1, maxLines = lines)
 }
 
 /** [icon] in the text's colour. Its [label] is what a screen reader says, null where words beside it say the same. */

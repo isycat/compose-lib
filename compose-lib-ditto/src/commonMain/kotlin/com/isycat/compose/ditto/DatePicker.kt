@@ -39,8 +39,6 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 
 /** The days from [from] to [to], both of them in it. */
 public data class Days(val from: Day, val to: Day)
@@ -66,7 +64,7 @@ public fun DateField(value: Day?, onSet: (Day?) -> Unit, name: String, today: Da
         )
         if (open) {
             val gap = with(LocalDensity.current) { 4.dp.roundToPx() }
-            Popup(remember(gap) { Beside(Side.Below, Along.Start, gap) }, { open = false }, PopupProperties(focusable = true, clippingEnabled = false)) {
+            Layer(remember(gap) { Beside(Side.Below, Along.Start, gap) }, { open = false }, focusable = true) {
                 DatePicker(typed ?: value, today, {
                     open = false
                     onSet(it)

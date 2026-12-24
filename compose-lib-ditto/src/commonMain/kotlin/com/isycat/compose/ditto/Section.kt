@@ -72,22 +72,35 @@ public val LocalFolds: ProvidableCompositionLocal<Folds?> = staticCompositionLoc
  */
 @Composable
 public fun Section(name: String, modifier: Modifier = Modifier, actions: @Composable RowScope.() -> Unit = {}, summary: String = "", content: @Composable ColumnScope.() -> Unit): Unit =
-    Foldable(name, modifier, actions, summary, null, content)
+    Foldable(name, modifier, actions, summary, null, content = content)
+
+/**
+ * A [Section] whose program keeps whether it is [open], as where each thing chosen has folds of its own. [lead] stands
+ * before its name: the switch that turns on what it holds. [heading] goes on its heading, for a program that hears a right press on it itself.
+ */
+@Composable
+public fun Section(
+    name: String, open: Boolean, onFold: (open: Boolean) -> Unit, modifier: Modifier = Modifier, lead: (@Composable () -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {},
+    summary: String = "", heading: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit,
+): Unit = Foldable(name, modifier, actions, summary, null, open, onFold, lead, heading, content)
 
 /** A folding part within a [Section], smaller than it, with an [icon] of its own: Dynamics in every brush panel. */
 @Composable
 public fun SubSection(name: String, icon: ImageVector, modifier: Modifier = Modifier, summary: String = "", content: @Composable ColumnScope.() -> Unit): Unit =
-    Foldable(name, modifier, {}, summary, icon, content)
+    Foldable(name, modifier, {}, summary, icon, content = content)
 
 @Composable
-private fun Foldable(name: String, modifier: Modifier, actions: @Composable RowScope.() -> Unit, summary: String, icon: ImageVector?, content: @Composable ColumnScope.() -> Unit) {
+private fun Foldable(
+    name: String, modifier: Modifier, actions: @Composable RowScope.() -> Unit, summary: String, icon: ImageVector?,
+    kept: Boolean? = null, onFold: (open: Boolean) -> Unit = {}, lead: (@Composable () -> Unit)? = null, heading: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit,
+) {
     val given = LocalFolds.current
     val folds = given ?: remember { Folds() }
-    DisposableEffect(folds, name) {
+    if (kept == null) DisposableEffect(folds, name) {
         folds.enter(name)
         onDispose { folds.leave(name) }
     }
-    val open = name !in folds.folded
+    val open = kept ?: (name !in folds.folded)
     val source = remember { MutableInteractionSource() }
     val over = remember { MutableInteractionSource() }
     val pointed by over.collectIsHoveredAsState()
@@ -99,8 +112,8 @@ private fun Foldable(name: String, modifier: Modifier, actions: @Composable RowS
     val said = if (open) Ditto.words.fold(name) else Ditto.words.unfold(name)
     Column(modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxWidth().padding(top = if (sub) 0.dp else 8.dp).hoverable(over).heightIn(min = if (Ditto.touch) 48.dp else 24.dp)
-                .pressable(RoundedCornerShape(6.dp), source = source) { if (window.keyboardModifiers.isAltPressed) folds.foldAll(open) else folds.fold(name, open) }
+            Modifier.fillMaxWidth().padding(top = if (sub) 0.dp else 8.dp).then(heading).hoverable(over).heightIn(min = if (Ditto.touch) 48.dp else 24.dp)
+                .pressable(RoundedCornerShape(6.dp), source = source) { if (kept != null) onFold(!open) else if (window.keyboardModifiers.isAltPressed) folds.foldAll(open) else folds.fold(name, open) }
                 .semantics { stateDescription = said },
             Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
         ) {
@@ -108,6 +121,7 @@ private fun Foldable(name: String, modifier: Modifier, actions: @Composable RowS
                 FoldArrow(open)
                 Icon(icon, null, size = 14.dp, tint = Ditto.colors.onSurfaceVariant)
             }
+            lead?.invoke()
             Text(name, Modifier.weight(1f), if (sub) Ditto.type.caption else Ditto.type.heading, if (sub) Ditto.colors.onSurfaceVariant else Ditto.colors.onSurface)
             if (!open && summary.isNotEmpty()) Text(summary, style = Ditto.type.caption, color = Ditto.colors.onSurfaceVariant)
             if (!sub) FoldArrow(open, Modifier.alpha(arrow))

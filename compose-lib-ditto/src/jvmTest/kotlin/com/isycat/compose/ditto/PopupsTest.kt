@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.key
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
@@ -13,6 +14,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
@@ -65,6 +67,25 @@ class PopupsTest {
             onNode(hasSetTextAction()).performKeyInput { pressKey(Key.Enter) }
             assertEquals(listOf("closed", "Export"), said)
             assertEquals("1|Export", use.saved)
+        }
+    }
+
+    /** A program with an index of its own finds by it, says what it finds nothing by, and hears the keys the search has no use for. */
+    @Test
+    fun quickSearchFindsByAProgramsOwnIndex() {
+        shown({
+            QuickSearch(
+                { query -> items("Lamp", "Lantern").filter { query in it.name } }, { said += "closed" }, query = "La", nothing = { "No $it" }, tag = "field",
+                onPreviewKey = { it.key == Key.F5 && said.add("F5") },
+            )
+        }) {
+            onNodeWithText("Lamp").assertIsDisplayed()
+            onNodeWithTag("field").performTextInput("n")
+            onNodeWithText("Lamp").assertDoesNotExist()
+            onNodeWithTag("field").performKeyInput { pressKey(Key.F5) }
+            onNodeWithTag("field").performTextInput("z")
+            onNodeWithText("No Lanz").assertIsDisplayed()
+            assertEquals(listOf("F5"), said.distinct())
         }
     }
 

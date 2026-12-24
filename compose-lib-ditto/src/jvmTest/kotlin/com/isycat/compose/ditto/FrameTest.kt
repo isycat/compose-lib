@@ -1,6 +1,7 @@
 package com.isycat.compose.ditto
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -11,16 +12,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.MouseButton
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -33,6 +39,7 @@ import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.rightClick
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.test.withKeyDown
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -145,6 +152,61 @@ class FrameTest {
         }
     }
 
+    /** A program that still opens what the window shows leaves the window its own to move, put away and close. */
+    @Test
+    fun whileTheProgramWaitsOnlyTheWindowsButtonsActAndAnyPressMovesIt() {
+        var waiting by mutableStateOf(true)
+        shown({ TitleBar(AnnotatedString("ditto"), window = remember { Window() }, menu = { emptyList() }, tabs = tabs(), waiting = waiting) }) {
+            onNodeWithText("Alpha").performClick()
+            onNodeWithText("Beta").performMouseInput { advanceEventTime(2000); click() }
+            assertEquals(emptyList(), said)
+            val tab = onNodeWithText("Beta").getUnclippedBoundsInRoot()
+            // Long after, or it would be the second of a double press.
+            mainClock.advanceTimeBy(2000)
+            drag(Offset(tab.left.value + 5f, 20f), Offset(tab.left.value + 65f, 20f))
+            onNodeWithContentDescription("Close").performClick()
+            assertEquals(listOf("move", "close"), said)
+            waiting = false
+            waitForIdle()
+            onNodeWithText("Beta").performClick()
+            assertEquals("front Beta", said.last())
+        }
+    }
+
+    @Test
+    fun aFixedTabKeepsItsPlaceAndNoneIsDraggedPastIt() {
+        val set = TabSet(
+            listOf("World", "Alpha", "Beta").map { DocumentTab(it, it, DittoIcons.ViewInAr, fixed = it == "World") }, "Alpha",
+            {}, { key, to -> said += "$key to $to" }, places = TabPlaces(),
+        )
+        shown({ Tabs(set) }) {
+            drag(Offset(30f, 20f), Offset(230f, 20f))
+            drag(Offset(240f, 20f), Offset(10f, 20f))
+            assertEquals(listOf("Beta to 1"), said)
+            assertEquals(listOf(0, 1, 3), listOf(10f, 60f, 400f).map(set.places!!::indexAt))
+            assertEquals(Rect(0f, 0f, set.places.area!!.right, 40f), set.places.area)
+        }
+    }
+
+    /** A tab that shows its icon alone is still named to a screen reader and in its tooltip, and as narrow whether saved or not. */
+    @Test
+    fun aTabOfAnIconAlone() {
+        var unsaved by mutableStateOf(false)
+        shown({ Tabs(TabSet(listOf(DocumentTab("g", "Game", DittoIcons.ViewInAr, unsaved = unsaved, iconOnly = true), DocumentTab("l", "Level", DittoIcons.ViewInAr, iconOnly = true) { said += "close" }), "l", { said += "front $it" })) }) {
+            onNodeWithText("Game").assertDoesNotExist()
+            onNodeWithContentDescription("Game").performMouseInput { click() }
+            onNodeWithContentDescription("Close Level").performClick()
+            assertEquals(listOf("front g", "close"), said)
+            val at = onNodeWithContentDescription("Level").getUnclippedBoundsInRoot().left
+            unsaved = true
+            waitForIdle()
+            assertEquals(at, onNodeWithContentDescription("Level").getUnclippedBoundsInRoot().left)
+        }
+        assertEquals("Game", DocumentTab("g", "Game", DittoIcons.ViewInAr, iconOnly = true).tip())
+        assertEquals("a/Game.scene", DocumentTab("g", "Game", DittoIcons.ViewInAr, path = "a/Game.scene", iconOnly = true).tip())
+        assertEquals("Game\nCtrl+1", DocumentTab("g", "Game", DittoIcons.ViewInAr, about = "Ctrl+1", iconOnly = true).tip())
+    }
+
     @Test
     fun aHistoryRunsEveryStepDownToTheOnePressed() {
         shown({ TitleBar("ditto", history = History(listOf("Fillet", "Extrude", "Sketch"), emptyList(), onUndo = { said += "undo $it" }, onRedo = {})) }) {
@@ -209,6 +271,49 @@ class FrameTest {
             onNodeWithText("Language").assertDoesNotExist()
             onNodeWithText("General").performClick()
             assertEquals(listOf("General"), said)
+        }
+    }
+
+    @Test
+    fun theListOfPreferencesMarksTheSectionOfTheFocusedControlAndHoldsPagesUnderPages() {
+        fun section(name: String) = SettingsSection(name, listOf(Setting("$name path") { Field("", {}, name, Modifier.testTag("$name field")) }))
+        val under = SettingsPage("Kotlin", "Kotlin", DittoIcons.Tune, content = { Text("All of Kotlin", it) }, about = "What Kotlin does")
+        val pages = listOf(SettingsPage("Code", "Code", DittoIcons.Tune, listOf(section("Files"), section("Lines")), pages = listOf(under)))
+        var open by mutableStateOf("Code")
+        shown({ Preferences(pages, open, { open = it }) }) {
+            // In the list and over its rows.
+            onAllNodesWithText("Lines").assertCountEquals(2)
+            onAllNodesWithText("Files")[0].assertIsSelected()
+            onNodeWithTag("Lines field").performClick()
+            waitForIdle()
+            onAllNodesWithText("Lines")[0].assertIsSelected()
+            onNodeWithText("Kotlin").performClick()
+            waitForIdle()
+            onNodeWithText("All of Kotlin").assertIsDisplayed()
+            // The sections fold as another page opens.
+            onNodeWithText("Files").assertDoesNotExist()
+            // A page with a layout of its own is found by its name, and opened.
+            open = "Code"
+            waitForIdle()
+            onNodeWithContentDescription("Search settings").performTextInput("kotlin")
+            waitForIdle()
+            onAllNodesWithText("Kotlin")[1].performClick()
+            waitForIdle()
+            assertEquals("Kotlin", open)
+        }
+    }
+
+    @Test
+    fun aPageOfCommandsKeepsItsOwnTopAndNamesEachGroupOnce() {
+        fun command(name: String, group: String = "") = Setting(name, group = group, row = { Text(name) })
+        val page = SettingsPage(
+            "Keys", "Keys", DittoIcons.Tune, listOf(SettingsSection("Text", listOf(command("Find"), command("Bold", "The bar"), command("Italic", "The bar")), list = true)),
+            onReset = { said += "reset" }, changed = true, top = { reset -> Row { Text("Keys by"); reset() } },
+        )
+        shown({ SettingsPageBody(page) }) {
+            onNodeWithText("The bar").assertIsDisplayed()
+            onNodeWithText("Reset this page").performClick()
+            assertEquals(listOf("reset"), said)
         }
     }
 
