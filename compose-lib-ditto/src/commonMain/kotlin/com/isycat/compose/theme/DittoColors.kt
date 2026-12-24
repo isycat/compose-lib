@@ -351,3 +351,6 @@ public val ContrastColors: DittoColors = DittoColors(
     scrim = Color(0xBF000000),
     glow = Color(0x00000000),
 )
+
+/** X, Y and Z of the handles on a model and of the view cube, the same in every scheme as they lie on the model: dittoCAD's own. */
+internal val HandleAxes = listOf(Color(0xFFE5534B), Color(0xFF57AB5A), Color(0xFF539BF5))
