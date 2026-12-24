@@ -38,9 +38,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
-import androidx.compose.ui.window.PopupProperties
 
 /**
  * One way to finish what is typed: its [text], a kind's [icon] and a [detail] at the right. In code a kind has a [mark]
@@ -105,7 +103,7 @@ public class Suggestions(private val firstLit: Boolean = false, internal val onT
 public fun SuggestionPopup(suggestions: Suggestions, width: Dp = 280.dp, most: Int = 8, place: PopupPositionProvider? = null) {
     if (suggestions.shown.isEmpty()) return
     val gap = with(LocalDensity.current) { 4.dp.roundToPx() }
-    Popup(place ?: remember(gap) { Beside(Side.Below, Along.Start, gap) }, properties = PopupProperties(focusable = false, clippingEnabled = false)) {
+    Layer(place ?: remember(gap) { Beside(Side.Below, Along.Start, gap) }) {
         SuggestionBody(suggestions, width, most)
     }
 }

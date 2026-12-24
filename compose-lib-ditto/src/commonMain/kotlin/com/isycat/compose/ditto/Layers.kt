@@ -1,0 +1,36 @@
+package com.isycat.compose.ditto
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ProvidableCompositionLocal
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
+
+/** What a program does with every popup of the parts: menus, tooltips, lists under a field. */
+@Immutable
+public class Layers(
+    /**
+     * Sees each key before a popup that has the keyboard, which takes the window's keys: for what a program does with
+     * one whatever has the keyboard. True where it was used.
+     */
+    public val onKey: (KeyEvent) -> Boolean = { false },
+    /** Shows a popup's content, as a program does that has to know where its popups stand. */
+    public val frame: @Composable (content: @Composable () -> Unit) -> Unit = { it() },
+)
+
+public val LocalLayers: ProvidableCompositionLocal<Layers> = staticCompositionLocalOf { Layers() }
+
+/** Every popup of the parts, over the window where [place] says; one that takes the keys closes on a press beside it. */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+internal fun Layer(place: PopupPositionProvider, onClose: (() -> Unit)? = null, focusable: Boolean = false, content: @Composable () -> Unit) {
+    val layers = LocalLayers.current
+    Popup(
+        place, onClose, PopupProperties(focusable = focusable, clippingEnabled = false),
+        onPreviewKeyEvent = if (focusable) layers.onKey else null,
+    ) { layers.frame(content) }
+}

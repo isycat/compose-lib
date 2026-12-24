@@ -9,8 +9,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -52,6 +54,7 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
@@ -84,12 +87,18 @@ public class DocumentTab(
     public val unsaved: Boolean = false,
     /** Opened by a single press in a tree, and replaced by the next one: named in italics until it is kept. */
     public val passing: Boolean = false,
-    /** Drawn as its icon alone, its name being the tooltip. */
+    /** Drawn as its icon alone, its name being the tooltip; with the room of its cross where it closes. */
     public val iconOnly: Boolean = false,
     /** Shows it in the system's own file manager. */
     public val onReveal: (() -> Unit)? = null,
+    /** Why it cannot be shown there yet, as before it is first saved: the entry then stands grey, and says so. */
+    public val whyNoReveal: String = "",
     /** The program's own entries, after those every tab has. */
     public val menu: () -> List<MenuEntry> = { emptyList() },
+    /** What its tooltip says, where that is not its [path]. */
+    public val about: String = path,
+    /** Keeps its place at either end of the row, past which none is dragged. */
+    public val fixed: Boolean = false,
     /** By its cross, a middle press, or its menu. None of the three where it stays open. */
     public val onClose: (() -> Unit)? = null,
 )
@@ -120,7 +129,25 @@ public class TabSet(
     public val look: TabLook = TabLook.Filled,
     /** The colour of what lies under the bar. */
     public val ground: Color = Color.Unspecified,
+    /** The keys that close the one in front, as its menu writes them. */
+    public val closeKeys: String = "",
+    /** Told where the tabs lie, for a program that puts a tab torn off another window's bar into this one. */
+    public val places: TabPlaces? = null,
 )
+
+/** Where a [TabSet]'s tabs lie in their window, in its pixels. */
+public class TabPlaces {
+    internal var bar: LayoutCoordinates? = null
+    internal var row: LayoutCoordinates? = null
+    internal val tabs = mutableMapOf<Any, LayoutCoordinates>()
+
+    /** The part of the window where a tab let go joins these: the row, and in a [TitleBar] what they leave of it too. */
+    public val area: Rect?
+        get() = (bar?.takeIf { it.isAttached } ?: row?.takeIf { it.isAttached })?.boundsInWindow()?.takeIf { !it.isEmpty }
+
+    /** How many of the tabs lie before [x]: where in the row one let go there goes. */
+    public fun indexAt(x: Float): Int = tabs.values.count { it.isAttached && it.localToWindow(Offset(it.size.width / 2f, 0f)).x < x }
+}
 
 /**
  * A row of open documents: in the [TitleBar], over a split editor, or over docked panels that share a place. Tabs are 96 to
@@ -129,13 +156,14 @@ public class TabSet(
  */
 @Composable
 public fun Tabs(set: TabSet, modifier: Modifier = Modifier) {
-    val height = if (Ditto.touch) 48.dp else 40.dp
+    val height = titleBarHeight
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
     val style = Ditto.type.label
-    val natural = set.tabs.map { tab -> remember(tab.name, tab.passing, tab.iconOnly, tab.placed(set), style, density) { tab.naturalWidth(tab.placed(set), style, measurer, density) } }
+    val natural = set.tabs.map { tab -> remember(tab.name, tab.passing, tab.iconOnly, tab.onClose == null, tab.placed(set), style, density) { tab.naturalWidth(tab.placed(set), style, measurer, density) } }
     val now by rememberUpdatedState(set)
-    val placed = remember { mutableMapOf<Any, LayoutCoordinates>() }
+    val places = set.places ?: remember { TabPlaces() }
+    val placed = places.tabs
     var row by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var pulled by remember { mutableStateOf<Pulled?>(null) }
     // Read by the drag, which may be let go before its last move was drawn.
@@ -149,13 +177,15 @@ public fun Tabs(set: TabSet, modifier: Modifier = Modifier) {
     val takes = if (set.onMove == null && set.onTear == null) Modifier else Modifier.pointerInput(touch) {
         var from: Any? = null
         carries(escapes, within = true, { by, press ->
-            val key = from ?: now.tabs.firstOrNull { rectOf(it.key)?.contains(press) == true }?.key ?: return@carries
+            val key = from ?: now.tabs.firstOrNull { !it.fixed && rectOf(it.key)?.contains(press) == true }?.key ?: return@carries
             from = key
             val at = press + by
             val off = now.onTear != null && (at.y > size.height + TEAR.toPx() || at.y < -TEAR.toPx())
             val to = if (off || now.onMove == null) null else {
                 val others = now.tabs.filter { it.key != key }
-                others.count { other -> rectOf(other.key)?.let { it.center.x < at.x } == true }.takeIf { it != now.tabs.indexOfFirst { tab -> tab.key == key } }
+                val first = others.takeWhile { it.fixed }.size
+                others.count { other -> rectOf(other.key)?.let { it.center.x < at.x } == true }
+                    .coerceIn(first, (others.size - others.drop(first).takeLastWhile { it.fixed }.size)).takeIf { it != now.tabs.indexOfFirst { tab -> tab.key == key } }
             }
             val stood = held?.stood ?: rectOf(key)?.topLeft ?: return@carries
             held = Pulled(key, stood, at, press, off, to)
@@ -177,7 +207,7 @@ public fun Tabs(set: TabSet, modifier: Modifier = Modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState())) {
                 Row(
-                    Modifier.selectableGroup().onGloballyPositioned { row = it }.then(takes).drawWithContent {
+                    Modifier.selectableGroup().onGloballyPositioned { row = it; places.row = it }.then(takes).drawWithContent {
                         drawContent()
                         val at = pulled ?: return@drawWithContent
                         val to = at.to ?: return@drawWithContent
@@ -226,7 +256,7 @@ private fun Tab(tab: DocumentTab, set: TabSet, modifier: Modifier) {
     LaunchedEffect(front) { if (front) seen.bringIntoView() }
     fun entries(): List<MenuEntry> = buildList {
         val at = set.tabs.indexOf(tab)
-        if (tab.onClose != null) add(MenuItem(words.close, onClick = tab.onClose))
+        if (tab.onClose != null) add(MenuItem(words.close, keys = if (front) set.closeKeys else "", onClick = tab.onClose))
         val others = set.tabs.filter { it !== tab && it.onClose != null }
         if (others.isNotEmpty()) add(MenuItem(words.closeOthers) { others.forEach { it.onClose?.invoke() } })
         val right = set.tabs.drop(at + 1).filter { it.onClose != null }
@@ -234,13 +264,14 @@ private fun Tab(tab: DocumentTab, set: TabSet, modifier: Modifier) {
         add(MenuLine)
         if (tab.path.isNotEmpty()) add(MenuItem(words.copyPath) { clipboard.setText(AnnotatedString(tab.path)) })
         if (tab.onReveal != null) add(MenuItem(words.reveal, onClick = tab.onReveal))
+        else if (tab.whyNoReveal.isNotEmpty()) add(MenuItem(words.reveal, enabled = false, why = tab.whyNoReveal))
         add(MenuLine)
         addAll(tab.menu())
     }
     val filled = front && set.look == TabLook.Filled
     val ink = if (!front) colors.onSurfaceVariant else if (filled) colors.onSurface else colors.accentText
     val ground = if (set.ground == Color.Unspecified) colors.surface else set.ground
-    Tooltip(tab.path.ifEmpty { if (tab.iconOnly) tab.name else "" }, modifier) {
+    Tooltip(tab.tip(), modifier) {
         ContextMenu(::entries) {
             Box(
                 Modifier.fillMaxHeight().bringIntoViewRequester(seen).hoverable(source).middlePressed(tab.onClose)
@@ -270,13 +301,23 @@ private fun Tab(tab: DocumentTab, set: TabSet, modifier: Modifier) {
     }
 }
 
+/** An icon alone is named first, unless what more there is to say names it too. */
+internal fun DocumentTab.tip(): String = when {
+    !iconOnly || name in about -> about
+    about.isEmpty() -> name
+    else -> "$name\n$about"
+}
+
 @Composable
 private fun TabFace(tab: DocumentTab, directory: String, ink: Color, end: @Composable () -> Unit) {
     val tint = if (tab.iconColor == Color.Unspecified) ink else tab.iconColor
-    if (tab.iconOnly) return Box(Modifier.padding(horizontal = SIDE).fillMaxHeight(), Alignment.Center) { Icon(tab.icon, tab.name, size = ICON, tint = tint) }
+    if (tab.iconOnly && tab.onClose == null) return Box(Modifier.padding(horizontal = SIDE).fillMaxHeight(), Alignment.Center) {
+        Icon(tab.icon, tab.name, size = ICON, tint = tint)
+        if (tab.unsaved) Box(Modifier.align(Alignment.Center).offset(8.dp, (-8).dp).size(6.dp).background(ink, CircleShape))
+    }
     Row(Modifier.fillMaxHeight().padding(start = SIDE, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(tab.icon, null, size = ICON, tint = tint)
-        Row(Modifier.weight(1f).padding(start = GAP, end = 4.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+        Icon(tab.icon, if (tab.iconOnly) tab.name else null, size = ICON, tint = tint)
+        if (tab.iconOnly) Spacer(Modifier.width(4.dp)) else Row(Modifier.weight(1f).padding(start = GAP, end = 4.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
             Text(tab.name, Modifier.weight(1f, fill = false), Ditto.type.label.of(tab), ink)
             if (directory.isNotEmpty()) Text(directory, style = Ditto.type.caption, color = Ditto.colors.onSurfaceVariant)
         }
@@ -291,7 +332,7 @@ private fun TextStyle.of(tab: DocumentTab) = if (tab.passing) copy(fontStyle = F
 private fun DocumentTab.placed(set: TabSet): String = if (directory.isNotEmpty() && set.tabs.any { it !== this && it.name == name }) directory else ""
 
 private fun DocumentTab.naturalWidth(directory: String, style: TextStyle, measurer: TextMeasurer, density: Density): Dp {
-    if (iconOnly) return SIDE * 2 + ICON
+    if (iconOnly) return if (onClose == null) SIDE * 2 + ICON else SIDE + ICON + 4.dp + END + 6.dp
     // A pixel over, as a layout's width is cut to whole ones.
     val text = with(density) { (measurer.measure(name, style.of(this@naturalWidth), maxLines = 1).size.width + 1).toDp() }
     val more = if (directory.isEmpty()) 0.dp else with(density) { (measurer.measure(directory, style.copy(fontSize = style.fontSize * 0.85f), maxLines = 1).size.width + 1).toDp() } + 6.dp

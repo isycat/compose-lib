@@ -36,6 +36,8 @@ public class Choice<T>(
     /** A colour that says something of its own, as an axis's or what an operation does; else the row's. */
     public val color: Color = Color.Unspecified,
     public val enabled: Boolean = true,
+    /** What choosing it does, in a tooltip. */
+    public val tip: String = "",
 )
 
 /**
@@ -87,7 +89,7 @@ private fun <T> ChoiceFace(choice: Choice<T>, on: Boolean, modifier: Modifier) {
         on -> Ditto.colors.onSecondaryContainer
         else -> Ditto.colors.onSurfaceVariant
     }
-    Tooltip(if (choice.iconOnly) choice.name else "") {
+    Tooltip(choice.tip.ifEmpty { if (choice.iconOnly) choice.name else "" }) {
         Row(modifier, Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
             choice.icon?.let { Icon(it, choice.name.takeIf { choice.iconOnly }, size = Ditto.sizes.smallIcon, tint = ink) }
             if (!choice.iconOnly) Text(choice.name, style = Ditto.type.label, color = ink)
@@ -165,12 +167,14 @@ public fun <T> ViewSwitch(views: List<Choice<T>>, shown: T, onShow: (T) -> Unit,
         FloatingContent {
             views.forEach { view ->
                 val on = view.value == shown
-                Box(
-                    Modifier.fillMaxHeight().choosable(RectangleShape, on, view.enabled, Role.Tab) { onShow(view.value) }.padding(horizontal = 10.dp).width(IntrinsicSize.Max),
-                    Alignment.Center,
-                ) {
-                    LitWord(view.name, on)
-                    if (on) Box(Modifier.align(Alignment.BottomCenter).lineUnder(Ditto.colors.primary))
+                Tooltip(view.tip) {
+                    Box(
+                        Modifier.fillMaxHeight().choosable(RectangleShape, on, view.enabled, Role.Tab) { onShow(view.value) }.padding(horizontal = 10.dp).width(IntrinsicSize.Max),
+                        Alignment.Center,
+                    ) {
+                        LitWord(view.name, on)
+                        if (on) Box(Modifier.align(Alignment.BottomCenter).lineUnder(Ditto.colors.primary))
+                    }
                 }
             }
         }

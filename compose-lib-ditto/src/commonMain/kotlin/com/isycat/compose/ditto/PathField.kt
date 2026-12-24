@@ -34,8 +34,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 
 /**
  * A file or a directory: typed, chosen with [onBrowse], or dropped. At rest its middle is cut where it is too long, so
@@ -157,7 +155,7 @@ public fun ReferenceField(
 @Composable
 private fun ThingsPopup(things: List<Reference>, onClose: () -> Unit, onRemove: (Int) -> Unit, onGoTo: (Int) -> Unit) {
     val gap = with(LocalDensity.current) { 8.dp.roundToPx() }
-    Popup(remember(gap) { Beside(Side.Below, Along.End, gap) }, onClose, PopupProperties(focusable = true, clippingEnabled = false)) {
+    Layer(remember(gap) { Beside(Side.Below, Along.End, gap) }, onClose, focusable = true) {
         FloatingContent {
             ScrollColumn(Modifier.floating(Floating.Menu).width(200.dp).padding(4.dp).heightIn(max = Ditto.sizes.menuRow * 12)) {
                 things.forEachIndexed { at, thing ->
