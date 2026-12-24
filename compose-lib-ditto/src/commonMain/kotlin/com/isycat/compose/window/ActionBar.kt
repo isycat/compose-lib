@@ -62,6 +62,7 @@ import com.isycat.compose.behaviour.Along
 import com.isycat.compose.behaviour.Beside
 import com.isycat.compose.behaviour.LocalEscapes
 import com.isycat.compose.behaviour.Side
+import com.isycat.compose.behaviour.carries
 import com.isycat.compose.popups.Menu
 import com.isycat.compose.popups.MenuBody
 import com.isycat.compose.popups.MenuEntry
