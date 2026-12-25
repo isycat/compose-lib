@@ -119,6 +119,23 @@ class ListsTest {
         }
     }
 
+    @Test
+    fun aRowsLockLocksWithoutChoosingAndOnePressOnTheRowStillChooses() {
+        var locked by mutableStateOf(false)
+        shown({ Tree(listOf(TreeItem("a", "Alpha", onRemove = null, locked = locked, onLock = { locked = it })), chosen, { chosen = it }) }) {
+            onNodeWithContentDescription("Lock Alpha").performMouseInput { click() }
+            waitForIdle()
+            assertTrue(locked)
+            assertEquals(emptySet(), chosen)
+            onNodeWithText("Alpha").performMouseInput { click() }
+            waitForIdle()
+            assertEquals(setOf("a"), chosen)
+            onNodeWithContentDescription("Unlock Alpha").performMouseInput { click() }
+            waitForIdle()
+            assertFalse(locked)
+        }
+    }
+
     /** A tree of files as a program shows one: a press opens, and the program says whose name is typed. */
     private var naming by mutableStateOf<String?>(null)
 

@@ -66,6 +66,10 @@ public class TreeItem<K>(
     public val name: String,
     /** Takes it out, by the cross that its row has under the pointer and always by touch; without, a row has none. */
     public val onRemove: (() -> Unit)?,
+    /** Whether it is locked, or null where it cannot be: its row has a lock, faint while it is not. */
+    public val locked: Boolean?,
+    /** Locks it, or unlocks it, by that lock. */
+    public val onLock: (Boolean) -> Unit,
     /** How many rows it lies within. */
     public val level: Int = 0,
     public val icon: ImageVector? = null,
@@ -90,7 +94,12 @@ public class TreeItem<K>(
     public constructor(
         key: K, name: String, level: Int = 0, icon: ImageVector? = null, color: Color = Color.Unspecified, detail: String = "", open: Boolean? = null, hidden: Boolean? = null,
         suppressed: Boolean = false, wrong: String = "", troubled: Boolean = false, marks: List<ImageVector> = emptyList(), asks: String = "",
-    ) : this(key, name, null, level, icon, color, detail, open, hidden, suppressed, wrong, troubled, marks, asks)
+    ) : this(key, name, null, null, {}, level, icon, color, detail, open, hidden, suppressed, wrong, troubled, marks, asks)
+
+    public constructor(
+        key: K, name: String, onRemove: (() -> Unit)?, level: Int = 0, icon: ImageVector? = null, color: Color = Color.Unspecified, detail: String = "", open: Boolean? = null,
+        hidden: Boolean? = null, suppressed: Boolean = false, wrong: String = "", troubled: Boolean = false, marks: List<ImageVector> = emptyList(), asks: String = "",
+    ) : this(key, name, onRemove, null, {}, level, icon, color, detail, open, hidden, suppressed, wrong, troubled, marks, asks)
 }
 
 /**
@@ -273,6 +282,9 @@ internal class Jump {
     }
 }
 
+/** How much of an open lock is seen: enough to find it, and less than what is locked. */
+private const val UNLOCKED = 0.4f
+
 /** What the rows of a [Tree] do, as the tree last had it: read only as something is done, never as a row is drawn. */
 @Stable
 private class TreeActs<K> {
@@ -357,6 +369,10 @@ private fun <K> TreeRow(item: TreeItem<K>, chosen: Boolean, above: Boolean, belo
                     }
                 }
                 if (item.wrong.isNotEmpty()) Icon(DittoIcons.Error, null, size = Ditto.sizes.smallIcon, tint = colors.error)
+                if (item.locked != null) IconButton(
+                    if (item.locked) DittoIcons.Lock else DittoIcons.LockOpenRight, if (item.locked) Ditto.words.unlock(item.name) else Ditto.words.lock(item.name), { item.onLock(!item.locked) },
+                    Modifier.alpha(if (item.locked) 1f else UNLOCKED), size = IconSize.Small,
+                )
                 if (item.hidden != null) {
                     val seen by rememberUpdatedState(item)
                     Box(Modifier.size(if (Ditto.touch) 40.dp else 24.dp).pointerInput(Unit) { awaitPointerEventScope { while (true) if (awaitPointerEvent().type == PointerEventType.Enter) acts.onEye(seen) } }) {
