@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -77,6 +78,30 @@ public fun scrolled(state: LazyListState): Scrolled = remember(state) {
             val size = each
             val index = (offset / size).toInt().coerceAtLeast(0)
             state.scrollToItem(index, (offset - index * size).roundToInt().coerceAtLeast(0))
+        }
+    }
+}
+
+/** What a grid scrolls, and in how many [rows]. */
+internal interface ScrolledRows : Scrolled {
+    val rows: Int
+}
+
+/** What [state] scrolls, a grid that scrolls down, its unseen rows taken to be as high as those seen. */
+@Composable
+internal fun scrolled(state: LazyGridState): ScrolledRows = remember(state) {
+    object : ScrolledRows {
+        // How many stand side by side, as those seen do; the most of any row, as the last may be short.
+        private val across get() = state.layoutInfo.visibleItemsInfo.maxOfOrNull { it.column + 1 } ?: 1
+        private val each get() = state.layoutInfo.run { if (visibleItemsInfo.isEmpty()) 1f else visibleItemsInfo.sumOf { it.size.height }.toFloat() / visibleItemsInfo.size + mainAxisItemSpacing }
+        override val rows get() = (state.layoutInfo.totalItemsCount + across - 1) / across
+        override val offset get() = state.firstVisibleItemIndex / across * each + state.firstVisibleItemScrollOffset
+        override val viewport get() = state.layoutInfo.run { viewportEndOffset - viewportStartOffset }.toFloat()
+        override val content get() = rows * each
+        override suspend fun to(offset: Float) {
+            val size = each
+            val row = (offset / size).toInt().coerceAtLeast(0)
+            state.scrollToItem(row * across, (offset - row * size).roundToInt().coerceAtLeast(0))
         }
     }
 }

@@ -2,15 +2,20 @@ package com.isycat.compose.ditto
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
@@ -32,7 +37,9 @@ import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.unit.dp
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
 
 /** Choosing, folding, dragging and editing in trees, lists and tables. */
 @OptIn(ExperimentalTestApi::class)
@@ -261,6 +268,81 @@ class ListsTest {
             waitForIdle()
             onNodeWithText("Row 99").assertIsDisplayed()
             assertTrue(list.firstVisibleItemIndex > 80)
+        }
+    }
+
+    @Test
+    fun whatIsLongHasABarAndWhatEndsSoonFades() {
+        assertFalse(barred(had = false, content = 300f, viewport = 100f, rows = 10))
+        assertTrue(barred(had = false, content = 301f, viewport = 100f, rows = 10))
+        assertTrue(barred(had = false, content = 250f, viewport = 100f, rows = 201))
+        // Back only under 2 heights.
+        assertTrue(barred(had = true, content = 200f, viewport = 100f, rows = 200))
+        assertFalse(barred(had = true, content = 199f, viewport = 100f, rows = 200))
+        // Nothing known yet: as it was.
+        assertFalse(barred(had = false, content = 900f, viewport = 0f, rows = 900))
+    }
+
+    /** [rows] rows, 40 high, in 200: 5 show at once. A press low in the lane goes there where a bar is, and reaches the row where none is. */
+    private fun ComposeUiTest.laneTakesThePress(said: MutableList<String>, list: LazyListState): Boolean {
+        val before = said.size
+        val from = list.firstVisibleItemIndex
+        onNodeWithTag("room").performMouseInput { moveTo(Offset(394f, 150f)); press(); release() }
+        waitForIdle()
+        assertTrue(said.size > before != list.firstVisibleItemIndex > from, "the press went to the row or to the bar")
+        return said.size == before
+    }
+
+    @Composable
+    private fun Rows(count: Int, list: LazyListState, kind: ScrollKind? = null) = ScrollHints(list, Modifier.fillMaxWidth().height(200.dp), kind) {
+        LazyColumn(Modifier.fillMaxWidth(), list) {
+            items(count) { Box(Modifier.fillMaxWidth().height(40.dp).pressable(RectangleShape) { said += "$it" }) }
+        }
+    }
+
+    @Test
+    fun aListOpensWithTheFadeOrTheBarByItsLength() {
+        for ((count, bar) in listOf(12 to false, 40 to true)) {
+            val list = LazyListState()
+            shown({ Rows(count, list) }) { assertEquals(bar, laneTakesThePress(said, list), "$count rows") }
+        }
+    }
+
+    @Test
+    fun anAppFixesTheFadeOrTheBar() {
+        for ((count, kind) in listOf(12 to ScrollKind.Bar, 40 to ScrollKind.Fade)) {
+            val list = LazyListState()
+            shown({ Rows(count, list, kind) }) { assertEquals(kind == ScrollKind.Bar, laneTakesThePress(said, list), "$count rows") }
+        }
+    }
+
+    @Test
+    fun aGrowingListTakesTheBarOnlyOnceNoOneScrolls() {
+        val list = LazyListState()
+        var count by mutableIntStateOf(12)
+        val hold = CompletableDeferred<Unit>()
+        fun ComposeUiTest.rested() {
+            waitForIdle()
+            mainClock.advanceTimeBy(300)
+            waitForIdle()
+        }
+        shown({
+            Rows(count, list)
+            LaunchedEffect(count) { if (count == 40) list.scroll { hold.await() } }
+        }) {
+            count = 40
+            rested()
+            assertFalse(laneTakesThePress(said, list), "scrolling still")
+            hold.complete(Unit)
+            rested()
+            assertTrue(laneTakesThePress(said, list), "at rest")
+            // Shorter again, but not under 2 heights: the bar stays.
+            runOnIdle { list.requestScrollToItem(0); count = 12 }
+            rested()
+            assertTrue(laneTakesThePress(said, list), "12 rows, the bar kept")
+            runOnIdle { list.requestScrollToItem(0); count = 9 }
+            rested()
+            assertFalse(laneTakesThePress(said, list), "9 rows")
         }
     }
 }
