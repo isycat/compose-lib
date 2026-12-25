@@ -151,7 +151,7 @@ Window(onCloseRequest = ::exitApplication, state = windowState, title = "My app"
 - JDK 21+
 - Kotlin 2.4.21+
 - Gradle 8.14.3+
-- Jetbrains Compose 1.12.2+
+- Jetbrains Compose 1.13.0+
 
 ## Dependencies
 
