@@ -1,8 +1,11 @@
 package com.isycat.compose.ditto
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -13,6 +16,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
@@ -22,6 +27,7 @@ import androidx.compose.ui.test.MouseButton
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -314,6 +320,26 @@ class FrameTest {
             onNodeWithText("The bar").assertIsDisplayed()
             onNodeWithText("Reset this page").performClick()
             assertEquals(listOf("reset"), said)
+        }
+    }
+
+    @Test
+    fun whatScrollsUnderAPagesTopFadesOutALittleBelowIt() {
+        val long = Setting("Long", row = { Box(Modifier.fillMaxWidth().height(3000.dp).background(Color.Red)) })
+        val page = SettingsPage("Keys", "Keys", DittoIcons.Tune, listOf(SettingsSection("Text", listOf(long))), top = { Box(Modifier.fillMaxWidth().height(40.dp).background(Color.Blue)) })
+        shown({ SettingsPageBody(page, Modifier.background(Color.Black)) }) {
+            fun red(y: Int) = onNodeWithTag("room").captureToImage().toPixelMap()[300, y].red
+            onNodeWithTag("room").performMouseInput {
+                moveTo(Offset(300f, 400f))
+                scroll(20f)
+            }
+            waitForIdle()
+            // The top ends at 60. 8 of the window's ground, then 16 in which the red comes, then all of it.
+            assertTrue(red(58) < 0.05f && red(64) < 0.2f, "a gap under the top")
+            val coming = listOf(68, 72, 76, 80, 84).map(::red)
+            assertEquals(coming.sorted(), coming, "more red the further down")
+            assertTrue(coming.first() < 0.2f && coming[2] in 0.3f..0.8f, "from none: $coming")
+            assertEquals(1f, red(86))
         }
     }
 

@@ -60,6 +60,23 @@ import kotlinx.coroutines.launch
 /** How far the content fades out at an edge with more past it, which a lit row is kept clear of. */
 internal val FADE = 40.dp
 
+/** How far what scrolls away under something that stands still fades out there, once that much of it has gone. */
+private val SOFT = 16.dp
+
+/** Has what this draws fade out at its top into whatever lies behind it, the more the further it has scrolled [gone], in pixels. */
+internal fun Modifier.fadesUp(gone: () -> Int): Modifier = drawWithContent {
+    val soft = SOFT.toPx().roundToInt().toFloat()
+    val share = (gone() / soft).coerceIn(0f, 1f)
+    if (share == 0f) return@drawWithContent drawContent()
+    clipRect(0f, soft, size.width, size.height) { this@drawWithContent.drawContent() }
+    clipRect(0f, 0f, size.width, soft) {
+        drawContext.canvas.saveLayer(Rect(0f, 0f, size.width, soft), Paint())
+        this@drawWithContent.drawContent()
+        drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = 1 - share), 1f to Color.Black, startY = 0f, endY = soft), Offset.Zero, Size(size.width, soft), blendMode = BlendMode.DstIn)
+        drawContext.canvas.restore()
+    }
+}
+
 /** How an area shows that there is more: a [Fade] with an arrow at its edges, or a [Bar], a [Scrollbar] over its right edge. */
 public enum class ScrollKind { Fade, Bar }
 

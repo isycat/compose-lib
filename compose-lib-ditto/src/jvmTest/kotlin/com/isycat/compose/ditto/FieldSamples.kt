@@ -58,6 +58,7 @@ internal val FIELDS: Map<String, Sample> = mapOf(
             Rows {
                 Line {
                     Said("With a range", 150.dp) { NumberField(48.0, {}, "Size", unit = Measure.Pixels, limits = Limits(0.0, 130.0)) }
+                    Said("A wide range", 150.dp) { NumberField(1.0, {}, "Scale", limits = Limits(0.01, 100.0, logarithmic = true)) }
                     Said("No range", 150.dp) { NumberField(12.5, {}, "Width", unit = Measure.Millimetres) }
                     Said("Wrong", 150.dp) { NumberField(180.0, {}, "Width", unit = Measure.Millimetres, error = "Past the sheet’s edge") }
                 }
@@ -123,9 +124,10 @@ internal val FIELDS: Map<String, Sample> = mapOf(
             PathField("D:/projects/parts/2026/bearings/large/bearing-block-with-seat.step", {}, {}, "File", Modifier.width(260.dp))
         }
     },
-    "ReferenceField" to Sample(210) {
+    "ReferenceField" to Sample(264) {
         Rows {
             Said("Holds two edges", 240.dp) { ReferenceField(listOf(Reference("Edge 1", DittoIcons.Tune), Reference("Edge 2")), false, {}, {}, "Edges", "Pick edges", counted = { "$it edges" }) }
+            Said("With a picture", 240.dp) { ReferenceField("Brushed steel", {}, "Material", { Box(Modifier.background(Color(0xFF8A93A6))) }, onClear = {}) }
             Said("Picking", 240.dp) { ReferenceField(emptyList(), true, {}, {}, "Faces", "Pick faces") }
             Said("Gone", 240.dp) { ReferenceField(listOf(Reference("Seat", gone = "It was deleted")), false, {}, {}, "Element", "Pick an element") }
         }
