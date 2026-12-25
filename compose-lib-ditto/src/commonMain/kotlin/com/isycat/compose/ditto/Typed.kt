@@ -238,10 +238,17 @@ internal fun TypedText(
         val letter = drawn.getOffsetForPosition(at)
         return parameters.find(typing.field.text).around(letter)
     }
+    // The keyboard leaving, Compose hands back what is typed and then, where something was chosen when the field was last
+    // composed, that older text with the caret at its end. Typed and left within one frame, the older is the old value.
+    val composed = typing.field
+    val handedBack = remember { booleanArrayOf(false) }
     BasicTextField(
-        typing.field,
+        composed,
         {
             val changed = it.text != typing.field.text
+            val older = changed && handedBack[0] && !composed.selection.collapsed && it.text == composed.text && it.selection == TextRange(composed.selection.max)
+            handedBack[0] = !changed
+            if (older) return@BasicTextField
             if (onSpace != null && ' ' in it.text && ' ' !in typing.field.text) {
                 onSpace()
                 return@BasicTextField

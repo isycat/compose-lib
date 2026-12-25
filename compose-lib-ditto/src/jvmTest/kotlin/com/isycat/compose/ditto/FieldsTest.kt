@@ -12,11 +12,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeUiTest
@@ -80,6 +82,28 @@ class FieldsTest {
             box().performKeyInput { pressKey(Key.Escape) }
             waitForIdle()
             assertEquals(emptyList(), kept)
+        }
+    }
+
+    @Test
+    fun aNumberTypedAndLeftWithinOneFrameIsKept() {
+        var value by mutableStateOf(8.0)
+        val kept = mutableListOf<Double>()
+        lateinit var focus: FocusManager
+        shown({
+            focus = LocalFocusManager.current
+            NumberField(value, { value = it; kept += it }, "Width", Modifier.width(150.dp))
+        }) {
+            box().performClick()
+            waitForIdle()
+            val type = onNode(hasSetTextAction()).fetchSemanticsNode().config[SemanticsActions.SetText].action!!
+            runOnIdle {
+                type(AnnotatedString("12"))
+                focus.clearFocus()
+            }
+            waitForIdle()
+            assertEquals(listOf(12.0), kept)
+            assertEquals(12.0, value)
         }
     }
 
