@@ -11,19 +11,31 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.BlurEffect
-import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.RenderEffect
+import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.dp
+import kotlin.math.ceil
+import org.jetbrains.skia.BlendMode
+import org.jetbrains.skia.ColorFilter
+import org.jetbrains.skia.FilterTileMode
+import org.jetbrains.skia.IRect
+import org.jetbrains.skia.ImageFilter
+import org.jetbrains.skia.Matrix33
+import org.jetbrains.skia.SamplingMode
 
 /** What lies behind a window's dialogs, kept as drawn so that a dialog can blur it. */
 internal class Backdrop(val layer: GraphicsLayer) {
@@ -74,25 +86,56 @@ private fun Modifier.keptIn(backdrop: Backdrop) = onGloballyPositioned {
     drawLayer(backdrop.layer)
 }
 
-/** Draws what lies behind this, blurred; [ground] alone where this is itself part of that. */
-internal fun Modifier.blurredBehind(backdrop: Backdrop, ground: Color): Modifier = composed {
+/**
+ * Fills this with what lies behind it, blurred, and [over] on that; on [ground] where this is itself part of it.
+ * It is blurred again in each frame, since what scrolls or plays there on a layer of its own tells nobody that it changed.
+ */
+internal fun Modifier.blurredBehind(backdrop: Backdrop, over: Color, ground: Color): Modifier = composed {
     var at by remember { mutableStateOf(Offset.Zero) }
     var within by remember { mutableStateOf(true) }
     val blurred = rememberGraphicsLayer()
     onGloballyPositioned {
         at = it.positionInRoot()
         within = backdrop.holds(it)
-    }.drawWithContent {
-        if (within) {
-            drawRect(ground)
-            return@drawWithContent drawContent()
+    }.drawWithCache {
+        if (size.isEmpty()) return@drawWithCache onDrawBehind { }
+        val blur = Blur(size, BLUR.toPx(), over)
+        onDrawBehind {
+            if (within) {
+                drawRect(ground)
+                return@onDrawBehind drawRect(over)
+            }
+            val from = backdrop.at - at
+            blurred.renderEffect = blur.effect
+            blurred.record {
+                scale(blur.across, blur.down, Offset.Zero) { translate(from.x, from.y) { drawLayer(backdrop.layer) } }
+            }
+            drawLayer(blurred)
         }
-        val from = backdrop.at - at
-        blurred.renderEffect = BlurEffect(BLUR.toPx(), BLUR.toPx(), TileMode.Clamp)
-        blurred.record { translate(from.x, from.y) { drawLayer(backdrop.layer) } }
-        drawLayer(blurred)
-        drawContent()
     }
 }
 
+/**
+ * A blur of [radius] with [over] on it, for something of [size] that is drawn smaller by [across] and [down]. Only a
+ * quarter of its width and height is blurred, which looks the same and takes a small part of the time without a graphics card.
+ */
+private class Blur(size: Size, radius: Float, over: Color) {
+    private val wide = ceil(size.width / SMALLER).toInt().coerceAtLeast(1)
+    private val high = ceil(size.height / SMALLER).toInt().coerceAtLeast(1)
+
+    // Drawn at half its size and halved once more: each pixel is then the mean of those it stands for, and text keeps its weight.
+    val across = wide * 2 / size.width
+    val down = high * 2 / size.height
+
+    val effect: RenderEffect = run {
+        val halved = ImageFilter.makeMatrixTransform(Matrix33.makeScale(0.5f, 0.5f), SamplingMode.LINEAR, null)
+        // Compose's own blurs deviate by so much of their radius.
+        val deviation = radius * 0.57735f + 0.5f
+        val blurred = ImageFilter.makeBlur(deviation * across / 2, deviation * down / 2, FilterTileMode.CLAMP, halved, IRect.makeWH(wide, high))
+        val filled = ImageFilter.makeColorFilter(ColorFilter.makeBlend(over.toArgb(), BlendMode.SRC_OVER), blurred, null)
+        ImageFilter.makeMatrixTransform(Matrix33.makeScale(2 / across, 2 / down), SamplingMode.LINEAR, filled).asComposeRenderEffect()
+    }
+}
+
+private const val SMALLER = 4
 private val BLUR = 24.dp
