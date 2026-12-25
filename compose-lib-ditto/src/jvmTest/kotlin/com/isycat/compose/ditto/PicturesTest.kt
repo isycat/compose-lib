@@ -1,7 +1,15 @@
 package com.isycat.compose.ditto
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
@@ -10,6 +18,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.inset
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
@@ -67,5 +76,19 @@ class PicturesTest {
         val pictured = drawn(700, 500, 1f) { inset(33f, 21f, 40f, 30f) { Pictures().shade(this, shade) } }
         assertTrue(apart(plain, pictured) <= 1, "${apart(plain, pictured)} apart")
         assertEquals(Color(0xFF446688), pictured.toPixelMap()[660, 400])
+    }
+
+    /** A button's ground is filled as its shape: it has to look as one cut to it, and what is in it is still cut. */
+    @Test
+    fun aButtonsGroundLooksTheSameFilledAsCut() {
+        fun shown(look: @Composable (Shape) -> Unit) = ImageComposeScene(120, 60, Density(1f)) {
+            DittoTheme(Scheme.Dark, touch = false, reduceMotion = true) { Box(Modifier.fillMaxSize().background(Color.Black).padding(10.dp)) { look(RoundedCornerShape(14.dp)) } }
+        }.let { scene -> scene.render(0).toComposeImageBitmap().also { scene.close() } }
+        for (inside in listOf(Color.Transparent, Color.Red)) {
+            val cut = shown { Box(Modifier.size(90.dp, 28.dp).clip(it).background(Color.White).background(inside)) }
+            val filled = shown { Box(Modifier.size(90.dp, 28.dp).pressable(it, ground = Color.White) {}.background(inside)) }
+            assertTrue(apart(cut, filled) <= 2, "$inside: ${apart(cut, filled)} apart")
+            assertEquals(Color.Black, filled.toPixelMap()[10, 10], "$inside: its corner")
+        }
     }
 }

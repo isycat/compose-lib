@@ -68,7 +68,7 @@ internal fun FieldFrame(
     }
     val measured = axis != Color.Unspecified
     Box(
-        modifier.alpha(if (enabled) 1f else OFF).then(if (lines) Modifier.heightIn(min = height) else Modifier.height(height)).clip(shape).background(ground),
+        modifier.alpha(if (enabled) 1f else OFF).then(if (lines) Modifier.heightIn(min = height) else Modifier.height(height)).background(ground, shape).clip(shape),
         propagateMinConstraints = true,
     ) {
         if (fill != null || measured) Box(Modifier.matchParentSize().padding(2.dp).clip(RoundedCornerShape(Ditto.sizes.fieldRadius - 2.dp))) {
