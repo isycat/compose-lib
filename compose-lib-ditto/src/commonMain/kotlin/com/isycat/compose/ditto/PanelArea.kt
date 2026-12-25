@@ -53,6 +53,8 @@ import kotlin.math.roundToInt
 public class PanelSpec(
     public val key: String,
     public val title: String,
+    /** Hears a new [title], typed in the heading after a slow second press on it; without, a press there does nothing. */
+    public val onRename: ((String) -> Unit)?,
     public val icon: ImageVector? = null,
     public val actions: @Composable RowScope.() -> Unit = {},
     /** The program's own entries, over what every panel's heading can do. */
@@ -61,7 +63,12 @@ public class PanelSpec(
     public val named: Boolean = false,
     public val scrolls: Boolean = true,
     public val content: @Composable ColumnScope.() -> Unit,
-)
+) {
+    public constructor(
+        key: String, title: String, icon: ImageVector? = null, actions: @Composable RowScope.() -> Unit = {}, menu: () -> List<MenuEntry> = { emptyList() }, named: Boolean = false,
+        scrolls: Boolean = true, content: @Composable ColumnScope.() -> Unit,
+    ) : this(key, title, null, icon, actions, menu, named, scrolls, content)
+}
 
 /** Panels that share one place, as tabs in one heading: [front] shows. */
 internal data class Slot(
@@ -338,7 +345,7 @@ private fun BoxScope.PlacedPanel(slot: Slot, specs: List<PanelSpec>, places: Pan
         scrolls = front.scrolls,
         heading = {
             if (lone && front.icon != null) Icon(front.icon, null, Modifier.padding(end = 6.dp), Ditto.sizes.smallIcon)
-            if (lone) PanelTitle(front.title, Modifier.weight(1f)) else Row(Modifier.weight(1f), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            if (lone) PanelName(front.title, front.onRename, Modifier.weight(1f)) else Row(Modifier.weight(1f), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 specs.forEach { spec ->
                     key(spec.key) {
                         var x by remember { mutableFloatStateOf(0f) }
