@@ -104,6 +104,21 @@ class ListsTest {
         }
     }
 
+    @Test
+    fun aRowsCrossShowsUnderThePointerAndTakesOnlyThatRowOut() {
+        val rows = listOf(TreeItem("a", "Alpha"), TreeItem("b", "Beta", onRemove = { said += "remove b" }))
+        shown({ Tree(rows, chosen, { chosen = it }) }) {
+            onNodeWithContentDescription("Remove Beta").assertDoesNotExist()
+            onNodeWithText("Alpha").performMouseInput { moveTo(center) }
+            onNodeWithContentDescription("Remove Alpha").assertDoesNotExist()
+            onNodeWithText("Beta").performMouseInput { moveTo(center) }
+            onNodeWithContentDescription("Remove Beta").performMouseInput { click() }
+            waitForIdle()
+            assertEquals(listOf("remove b"), said)
+            assertEquals(emptySet(), chosen)
+        }
+    }
+
     /** A tree of files as a program shows one: a press opens, and the program says whose name is typed. */
     private var naming by mutableStateOf<String?>(null)
 
