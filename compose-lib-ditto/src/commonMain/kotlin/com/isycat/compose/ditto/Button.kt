@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -193,6 +194,7 @@ public fun SplitButton(
 }
 
 /** What can be done to the thing a panel shows, by its [name]. */
+@Stable
 public class Action(
     public val name: String,
     public val icon: ImageVector,

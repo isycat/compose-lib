@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -74,6 +75,7 @@ import androidx.compose.ui.window.PopupProperties
 import kotlin.math.roundToInt
 
 /** An open document, or another thing with a tab of its own, by its [key]. */
+@Stable
 public class DocumentTab(
     public val key: Any,
     public val name: String,
@@ -112,6 +114,7 @@ public enum class TabLook {
 }
 
 /** The documents a [Tabs] shows, and what can be done with them. */
+@Stable
 public class TabSet(
     public val tabs: List<DocumentTab>,
     public val front: Any?,
@@ -136,6 +139,7 @@ public class TabSet(
 )
 
 /** Where a [TabSet]'s tabs lie in their window, in its pixels. */
+@Stable
 public class TabPlaces {
     internal var bar: LayoutCoordinates? = null
     internal var row: LayoutCoordinates? = null
@@ -368,6 +372,7 @@ internal fun wishedWidth(set: TabSet): Dp {
  * The order tabs were last used in, for Ctrl Tab: while Ctrl is held each step goes one further back, and letting go
  * makes the one it stopped at the latest.
  */
+@Stable
 public class TabTurns {
     private var used = listOf<Any>()
     private var at = 0
