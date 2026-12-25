@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.ClipOp
@@ -166,16 +167,13 @@ internal class Shadows {
     fun draw(on: DrawScope, shape: Shape, shadow: Shadow) = with(on) {
         // Past three deviations nothing of a blur is left, and Compose's is 0.577 of the radius.
         val reach = ceil(shadow.radius.toPx() * 0.577f * 3).toInt() + 2
-        val corner = when (val outline = shape.createOutline(size, layoutDirection, this)) {
-            is Outline.Rounded -> outline.roundRect.run { listOf(topLeftCornerRadius, topRightCornerRadius, bottomLeftCornerRadius, bottomRightCornerRadius).maxOf { maxOf(it.x, it.y) } }
-            is Outline.Rectangle -> 0f
-            is Outline.Generic -> Float.POSITIVE_INFINITY
-        }
+        val corners = corners(shape, size)
         val whole = IntSize(size.width.roundToInt(), size.height.roundToInt())
         // A size between two pixels, or a shape of its own, is drawn as it is.
-        if (corner.isInfinite() || size.width != whole.width.toFloat() || size.height != whole.height.toFloat()) return with(DropShadowPainter(shape, shadow)) { draw(size) }
-        val least = 2 * (ceil(corner).toInt() + reach) + 1
-        val caster = IntSize(minOf(whole.width, least), minOf(whole.height, least))
+        if (corners == null || size.width != whole.width.toFloat() || size.height != whole.height.toFloat()) return with(DropShadowPainter(shape, shadow)) { draw(size) }
+        val least = 2 * (ceil(corners.maxOf { maxOf(it.x, it.y) }).toInt() + reach) + 1
+        // Corners that are a share of the size are other ones on a smaller caster: that is then blurred whole.
+        val caster = IntSize(minOf(whole.width, least), minOf(whole.height, least)).takeIf { it == whole || corners(shape, Size(it.width.toFloat(), it.height.toFloat())) == corners } ?: whole
         val image = of(Asked(shape, shadow.radius, caster, density, layoutDirection), this, reach)
         val tint = ColorFilter.tint(shadow.color)
         val across = pieces(whole.width, caster.width, reach)
@@ -185,6 +183,13 @@ internal class Shadows {
                 image, IntOffset(x.from, y.from), IntSize(x.length, y.length), IntOffset(x.to, y.to), IntSize(x.drawn, y.drawn), colorFilter = tint, filterQuality = FilterQuality.None,
             )
         }
+    }
+
+    /** The radii of [shape]'s corners at [size]; null where it is more than a rectangle with those. */
+    private fun DrawScope.corners(shape: Shape, size: Size): List<CornerRadius>? = when (val outline = shape.createOutline(size, layoutDirection, this)) {
+        is Outline.Rounded -> outline.roundRect.run { listOf(topLeftCornerRadius, topRightCornerRadius, bottomLeftCornerRadius, bottomRightCornerRadius) }
+        is Outline.Rectangle -> listOf(CornerRadius.Zero)
+        is Outline.Generic -> null
     }
 
     private class Piece(val from: Int, val length: Int, val to: Int, val drawn: Int)
