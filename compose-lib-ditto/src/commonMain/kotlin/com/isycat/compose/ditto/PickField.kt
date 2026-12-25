@@ -104,9 +104,10 @@ public fun <T> PickerGrid(
     onDone: () -> Unit = {},
 ) {
     var query by remember { mutableStateOf("") }
-    val shown = remember(all, query) {
+    fun matching(): List<Pick<T>> =
         if (query.isBlank()) all else all.mapNotNull { pick -> matchScore(pick.name, query)?.let { pick to it } }.sortedByDescending { it.second }.map { it.first }
-    }
+    val asked = query
+    val shown = remember(all, asked) { matching() }
     // The one the arrows have come to; none until they are used, or letters have narrowed the grid.
     var lit by remember(query) { mutableIntStateOf(if (query.isBlank()) -1 else 0) }
     val grid = rememberLazyGridState()
@@ -132,7 +133,9 @@ public fun <T> PickerGrid(
             else -> return false
         }
         if (event.type != KeyEventType.KeyDown) return true
-        if (event.key == Key.Enter || event.key == Key.NumPadEnter) shown.getOrNull(to)?.let(::take) else if (to in shown.indices) lit = to
+        val enter = event.key == Key.Enter || event.key == Key.NumPadEnter
+        // Enter may come before what was typed is drawn: it takes what the words find now, not what the last frame showed.
+        if (enter && query != asked) matching().firstOrNull()?.let(::take) else if (enter) shown.getOrNull(to)?.let(::take) else if (to in shown.indices) lit = to
         return true
     }
     Column(modifier) {
