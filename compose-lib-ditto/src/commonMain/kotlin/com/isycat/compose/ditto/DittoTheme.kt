@@ -197,6 +197,7 @@ public fun DittoTheme(
         // Those of the theme round it, so what opens in one of its own finds the lines and shadows it had before.
         LocalLines provides (LocalLines.current ?: rememberLines()),
         LocalShadows provides (LocalShadows.current ?: remember { Shadows() }),
+        LocalPictures provides (LocalPictures.current ?: remember { Pictures() }),
     ) {
         Box(
             Modifier.onPreviewKeyEvent { it.type == KeyEventType.KeyDown && it.key == Key.Escape && escapes.escape() },
