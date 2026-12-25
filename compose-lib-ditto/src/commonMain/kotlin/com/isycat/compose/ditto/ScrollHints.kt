@@ -84,6 +84,7 @@ private fun scrolledOf(state: ScrollableState): Pair<Scrolled, () -> Int>? = whe
     is ScrollState -> scrolled(state) to { 0 }
     is LazyListState -> scrolled(state) to { state.layoutInfo.totalItemsCount }
     is LazyGridState -> scrolled(state).let { it to it::rows }
+    is ScrolledRows -> state to state::rows
     else -> null
 }
 
