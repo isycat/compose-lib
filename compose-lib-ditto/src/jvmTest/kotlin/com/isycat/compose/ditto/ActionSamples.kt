@@ -52,13 +52,21 @@ internal val ACTIONS: Map<String, Sample> = mapOf(
         }
     },
     "ViewSwitch" to Sample(74) { ViewSwitch(listOf(Choice(0, "Live"), Choice(1, "Source"), Choice(2, "Split")), 0, {}) },
-    "Chip" to Sample(68) {
-        Line {
-            Chip("Mine", true, {})
-            Chip("Changed", false, {})
-            Chip("Clashes", false, {}, icon = DittoIcons.Warning)
-            Chip("Any label", false, {}, opensMenu = true)
-            Chip("panels", true, {}, onRemove = {})
+    "Chip" to Sample(112) {
+        Rows {
+            Line {
+                Chip("Mine", true, {})
+                Chip("Changed", false, {})
+                Chip("Clashes", false, {}, icon = DittoIcons.Warning)
+                Chip("Any label", false, {}, opensMenu = true)
+                Chip("panels", true, {}, onRemove = {})
+            }
+            Line {
+                Chip("Base color", true, {}, Ditto.colors.primary)
+                Chip("Emissive", true, {}, Ditto.colors.axisX)
+                Chip("Roughness", false, {}, Ditto.colors.tertiary)
+                Chip("Wetness", true, {}, Ditto.colors.axisZ, onRemove = {}, onDot = {})
+            }
         }
     },
     "Keycap" to Sample(60) {

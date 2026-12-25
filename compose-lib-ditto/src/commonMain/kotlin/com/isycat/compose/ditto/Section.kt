@@ -82,17 +82,31 @@ public fun Section(name: String, modifier: Modifier = Modifier, actions: @Compos
 public fun Section(
     name: String, open: Boolean, onFold: (open: Boolean) -> Unit, modifier: Modifier = Modifier, lead: (@Composable () -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {},
     summary: String = "", heading: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit,
-): Unit = Foldable(name, modifier, actions, summary, null, open, onFold, lead, heading, content)
+): Unit = Foldable(name, modifier, actions, summary, null, open, onFold, lead, heading, content = content)
+
+/** A [Section] with an [icon] before its name, for the few panels whose parts are told apart by one. */
+@Composable
+public fun Section(
+    name: String, icon: ImageVector, modifier: Modifier = Modifier, actions: @Composable RowScope.() -> Unit = {}, summary: String = "", content: @Composable ColumnScope.() -> Unit,
+): Unit = Foldable(name, modifier, actions, summary, icon, content = content)
+
+/** A [Section] with an [icon] before its name, whose program keeps whether it is [open]. */
+@Composable
+public fun Section(
+    name: String, icon: ImageVector, open: Boolean, onFold: (open: Boolean) -> Unit, modifier: Modifier = Modifier, lead: (@Composable () -> Unit)? = null,
+    actions: @Composable RowScope.() -> Unit = {}, summary: String = "", heading: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit,
+): Unit = Foldable(name, modifier, actions, summary, icon, open, onFold, lead, heading, content = content)
 
 /** A folding part within a [Section], smaller than it, with an [icon] of its own: Dynamics in every brush panel. */
 @Composable
 public fun SubSection(name: String, icon: ImageVector, modifier: Modifier = Modifier, summary: String = "", content: @Composable ColumnScope.() -> Unit): Unit =
-    Foldable(name, modifier, {}, summary, icon, content = content)
+    Foldable(name, modifier, {}, summary, icon, sub = true, content = content)
 
 @Composable
 private fun Foldable(
     name: String, modifier: Modifier, actions: @Composable RowScope.() -> Unit, summary: String, icon: ImageVector?,
-    kept: Boolean? = null, onFold: (open: Boolean) -> Unit = {}, lead: (@Composable () -> Unit)? = null, heading: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit,
+    kept: Boolean? = null, onFold: (open: Boolean) -> Unit = {}, lead: (@Composable () -> Unit)? = null, heading: Modifier = Modifier, sub: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit,
 ) {
     val given = LocalFolds.current
     val folds = given ?: remember { Folds() }
@@ -106,7 +120,6 @@ private fun Foldable(
     val pointed by over.collectIsHoveredAsState()
     val focused by source.collectIsFocusedAsState()
     val window = LocalWindowInfo.current
-    val sub = icon != null
     // A sub-section's arrow stands before its name and always shows.
     val arrow by animateFloatAsState(if (sub || !open || pointed || focused || Ditto.touch) 1f else 0f, tween(Ditto.motion.fast))
     val said = if (open) Ditto.words.fold(name) else Ditto.words.unfold(name)
@@ -117,10 +130,8 @@ private fun Foldable(
                 .semantics { stateDescription = said },
             Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
         ) {
-            if (icon != null) {
-                FoldArrow(open)
-                Icon(icon, null, size = 14.dp, tint = Ditto.colors.onSurfaceVariant)
-            }
+            if (sub) FoldArrow(open)
+            if (icon != null) Icon(icon, null, size = 14.dp, tint = Ditto.colors.onSurfaceVariant)
             lead?.invoke()
             Text(name, Modifier.weight(1f), if (sub) Ditto.type.caption else Ditto.type.heading, if (sub) Ditto.colors.onSurfaceVariant else Ditto.colors.onSurface)
             if (!open && summary.isNotEmpty()) Text(summary, style = Ditto.type.caption, color = Ditto.colors.onSurfaceVariant)
