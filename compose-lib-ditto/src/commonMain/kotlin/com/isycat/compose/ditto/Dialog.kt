@@ -124,7 +124,7 @@ public fun DialogFrame(
     var size by remember { mutableStateOf(IntSize.Zero) }
     var room by remember { mutableStateOf(IntSize.Zero) }
     Box(
-        Modifier.fillMaxSize().onSizeChanged { room = it }.graphicsLayer { alpha = opened.value }.background(Ditto.colors.scrim).pointerInput(Unit) { detectTapGestures {} }
+        Modifier.fillMaxSize().onSizeChanged { room = it }.graphicsLayer { alpha = opened.value }.shade(Ditto.colors.scrim).pointerInput(Unit) { detectTapGestures {} }
             .padding(if (touch) 0.dp else 16.dp),
         if (touch) Alignment.BottomCenter else Alignment.Center,
     ) {

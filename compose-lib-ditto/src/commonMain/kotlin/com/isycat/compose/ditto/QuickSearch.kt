@@ -198,7 +198,7 @@ public fun QuickSearch(
     onPreviewKey: (KeyEvent) -> Boolean = { false },
 ) {
     Box(
-        modifier.fillMaxSize().background(if (shades) Ditto.colors.scrim.copy(alpha = Ditto.colors.scrim.alpha / 2) else Color.Transparent).pointerInput(Unit) { detectTapGestures { onClose() } }
+        modifier.fillMaxSize().shade(if (shades) Ditto.colors.scrim.copy(alpha = Ditto.colors.scrim.alpha / 2) else Color.Transparent).pointerInput(Unit) { detectTapGestures { onClose() } }
             .padding(start = 16.dp, end = 16.dp, top = if (Ditto.touch) 16.dp else 80.dp, bottom = 16.dp),
         Alignment.TopCenter,
     ) { QuickSearchBox(find, onClose, Modifier.pointerInput(Unit) { detectTapGestures {} }, quick, use, placeholder, state, nothing, tag, onPreviewKey) }
