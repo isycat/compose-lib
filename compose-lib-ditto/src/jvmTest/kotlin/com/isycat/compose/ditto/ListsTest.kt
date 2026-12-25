@@ -1,7 +1,10 @@
 package com.isycat.compose.ditto
 
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
@@ -13,8 +16,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
@@ -40,6 +45,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.runBlocking
+import org.jetbrains.skia.Bitmap
 
 /** Choosing, folding, dragging and editing in trees, lists and tables. */
 @OptIn(ExperimentalTestApi::class)
@@ -365,6 +372,35 @@ class ListsTest {
             runOnIdle { list.requestScrollToItem(0); count = 9 }
             rested()
             assertFalse(laneTakesThePress(said, list), "9 rows")
+        }
+    }
+
+    @Test
+    fun hintsStandAtOnceAsAnAreaOpensAndFadeOnceItScrolls() {
+        val scroll = ScrollState(0)
+        val scene = ImageComposeScene(200, 200) {
+            DittoTheme(Scheme.Dark, touch = false, reduceMotion = false) {
+                ScrollColumn(Modifier.fillMaxSize().background(Color.Black), scroll) { repeat(3) { Box(Modifier.fillMaxWidth().height(100.dp).background(Color.Red)) } }
+            }
+        }
+        var clock = 0L
+
+        /** Half a second of frames: each one's red just inside the top and the bottom edge. */
+        fun drawn() = List(30) {
+            val pixels = Bitmap.makeFromImage(scene.render(clock))
+            clock += 16_000_000
+            ((pixels.getColor(20, 2) shr 16) and 0xFF) to ((pixels.getColor(20, 197) shr 16) and 0xFF)
+        }
+        try {
+            val opening = drawn()
+            assertTrue(opening.last().second < 100, "more below: it fades out there, $opening")
+            assertEquals(2, opening.map { it.second }.distinct().size, "whole, then faded, and nothing between: $opening")
+            runBlocking { scroll.scrollTo(50) }
+            val scrolled = drawn()
+            assertTrue(scrolled.last().first < 100, "more above now: $scrolled")
+            assertTrue(scrolled.map { it.first }.distinct().size > 3, "it fades in there: $scrolled")
+        } finally {
+            scene.close()
         }
     }
 }
