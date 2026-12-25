@@ -197,6 +197,7 @@ public fun DittoTheme(
         // Those of the theme round it, so what opens in one of its own finds the lines and shadows it had before.
         LocalLines provides (LocalLines.current ?: rememberLines()),
         LocalShadows provides (LocalShadows.current ?: remember { Shadows() }),
+        LocalIconPictures provides (LocalIconPictures.current ?: remember { IconPictures() }),
         LocalPictures provides (LocalPictures.current ?: remember { Pictures() }),
     ) {
         Box(
