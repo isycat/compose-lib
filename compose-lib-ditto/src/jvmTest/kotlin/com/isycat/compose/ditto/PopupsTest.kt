@@ -101,7 +101,6 @@ class PopupsTest {
         }
     }
 
-    /** A program with an index of its own finds by it, says what it finds nothing by, and hears the keys the search has no use for. */
     /** What a letter costs in quick search, counted: the lines laid out, of which each row has up to four. */
     @Test
     fun aLetterTypedInQuickSearchLaysOutOnlyTheNamesItMarks() {
@@ -125,6 +124,7 @@ class PopupsTest {
         }
     }
 
+    /** A program with an index of its own finds by it, says what it finds nothing by, and hears the keys the search has no use for. */
     @Test
     fun quickSearchFindsByAProgramsOwnIndex() {
         shown({

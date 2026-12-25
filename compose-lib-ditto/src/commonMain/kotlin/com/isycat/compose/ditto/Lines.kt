@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -23,14 +24,15 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.constrain
 
 /**
  * Single lines of text, each laid out once for all that show the same: a panel of numbers that change as time goes on
  * shows few that were not there a moment ago. The colour is given as they are drawn, except for a part with its own.
  */
-internal class Lines(private val measurer: TextMeasurer) {
-    private data class Asked(val text: AnnotatedString, val style: TextStyle, val room: Int, val density: Float, val fonts: Float)
+internal class Lines(private val measurer: TextMeasurer, private val direction: LayoutDirection) {
+    private data class Asked(val text: AnnotatedString, val style: TextStyle, val room: Int, val density: Float, val fonts: Float, val direction: LayoutDirection)
 
     private val made = LinkedHashMap<Asked, TextLayoutResult>()
 
@@ -43,12 +45,12 @@ internal class Lines(private val measurer: TextMeasurer) {
         private set
 
     /** [text] on one line, ended by an ellipsis where it is wider than [room]. */
-    fun of(text: AnnotatedString, style: TextStyle, density: Density, room: Int = Constraints.Infinity): TextLayoutResult {
+    fun of(text: AnnotatedString, style: TextStyle, density: Density, room: Int = Constraints.Infinity, direction: LayoutDirection = this.direction): TextLayoutResult {
         askedFor++
-        val asked = Asked(text, style, room, density.density, density.fontScale)
+        val asked = Asked(text, style, room, density.density, density.fontScale, direction)
         // Taken out and put back last, so the ones long unused are the first to go.
         val laid = made.remove(asked) ?: measurer.measure(
-            text, style, TextOverflow.Ellipsis, softWrap = false, maxLines = 1, constraints = Constraints(maxWidth = room), density = density, skipCache = true,
+            text, style, TextOverflow.Ellipsis, softWrap = false, maxLines = 1, constraints = Constraints(maxWidth = room), layoutDirection = direction, density = density, skipCache = true,
         ).also { laidOut++ }
         made[asked] = laid
         if (made.size > MOST) made.remove(made.keys.first())
@@ -56,8 +58,8 @@ internal class Lines(private val measurer: TextMeasurer) {
     }
 
     /** [text] as wide as it is, or cut to [room]: asked for by itself first, so that another room is seldom another line. */
-    fun within(room: Int, text: AnnotatedString, style: TextStyle, density: Density): TextLayoutResult =
-        of(text, style, density).let { if (it.size.width <= room) it else of(text, style, density, room.coerceAtLeast(0)) }
+    fun within(room: Int, text: AnnotatedString, style: TextStyle, density: Density, direction: LayoutDirection = this.direction): TextLayoutResult =
+        of(text, style, density, direction = direction).let { if (it.size.width <= room) it else of(text, style, density, room.coerceAtLeast(0), direction) }
 }
 
 private const val MOST = 1024
@@ -68,7 +70,8 @@ internal val LocalLines: ProvidableCompositionLocal<Lines?> = staticCompositionL
 @Composable
 internal fun rememberLines(): Lines {
     val measurer = rememberTextMeasurer(0)
-    return remember(measurer) { Lines(measurer) }
+    val direction = LocalLayoutDirection.current
+    return remember(measurer, direction) { Lines(measurer, direction) }
 }
 
 /**
@@ -82,7 +85,7 @@ internal fun Line(text: AnnotatedString, modifier: Modifier = Modifier, style: T
     val drawn = remember(text, signs) { signs?.drawn(text) ?: text }
     var laid by remember { mutableStateOf<TextLayoutResult?>(null, referentialEqualityPolicy()) }
     Layout(modifier.drawBehind { laid?.let { drawText(it, color) } }.semantics { this[SemanticsProperties.Text] = listOf(text) }) { _, room ->
-        val line = lines.within(room.maxWidth, drawn, style, this)
+        val line = lines.within(room.maxWidth, drawn, style, this, layoutDirection)
         laid = line
         room.constrain(line.size).let { layout(it.width, it.height) {} }
     }
