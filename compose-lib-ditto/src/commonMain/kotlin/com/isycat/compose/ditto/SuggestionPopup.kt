@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.RememberObserver
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -32,9 +33,12 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.GraphicsContext
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.VectorPainter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
@@ -53,6 +57,7 @@ import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalGraphicsContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.onClick
@@ -66,6 +71,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
@@ -181,17 +187,18 @@ private fun OfferBox(rows: OfferRows, modifier: Modifier, width: Dp, code: Boole
         ScrollHints(rows, Modifier.weight(1f, fill = false)) {
             val ink = offerInk(code)
             val icons = offerIcons(rows)
+            val graphics = LocalGraphicsContext.current
+            val drawn = remember(graphics) { DrawnOffers(graphics) }
             Layout(
                 content = { repeat(rows.slots) { OfferRow(rows, it) } },
                 Modifier.clipToBounds().scrollable(rows, Orientation.Vertical, reverseDirection = true).pointerHoverIcon(PointerIcon.Hand).pointerInput(rows) { rows.follow(this) }
-                    .drawBehind { drawOffers(rows, ink, icons) },
+                    .drawBehind { drawn.draw(this, rows, ink, icons) },
             ) { slots, constraints ->
                 val high = constraints.constrainHeight(rows.natural)
                 rows.seen(high)
                 val made = slots.map { it.measure(Constraints.fixed(constraints.maxWidth, rows.row)) }
                 layout(constraints.maxWidth, high) {
-                    val from = rows.first
-                    made.forEachIndexed { at, slot -> if (from + at < rows.count) slot.place(0, (from + at) * rows.row - rows.scrolled) }
+                    made.forEachIndexed { at, slot -> if (at < rows.filled) slot.place(0, at * rows.row - rows.cut) }
                 }
             }
         }
@@ -238,6 +245,7 @@ private class OfferRows private constructor(private val scroll: Scroll) : Scroll
     }
 
     private var offers by mutableStateOf<List<Suggestion>>(emptyList(), referentialEqualityPolicy())
+    val shown: List<Suggestion> get() = offers
     private var lit by mutableIntStateOf(-1)
     var typed by mutableStateOf("")
         private set
@@ -266,6 +274,10 @@ private class OfferRows private constructor(private val scroll: Scroll) : Scroll
     val natural: Int get() = minOf(count, most) * row
     val scrolled: Int get() = scroll.at.roundToInt()
     val first: Int get() = scrolled / row
+
+    /** How much of the first row in sight is scrolled away, and how many places have an offer: neither changes as a list scrolls by whole rows. */
+    val cut: Int by derivedStateOf { scrolled % row }
+    val filled: Int by derivedStateOf { minOf(slots, count - first) }
 
     override val rows: Int get() = count
     override val offset: Float get() = scroll.at
@@ -416,12 +428,54 @@ private fun offerIcons(rows: OfferRows): Map<ImageVector, VectorPainter> {
     return shown.associateWith { key(it) { rememberVectorPainter(it) } }
 }
 
-private fun DrawScope.drawOffers(rows: OfferRows, ink: OfferInk, icons: Map<ImageVector, VectorPainter>) {
-    val row = Size(size.width, rows.row.toFloat())
-    for (slot in 0..<rows.slots) {
-        val offer = rows.offerIn(slot) ?: break
-        val top = (slot * rows.row - rows.scrolled % rows.row).toFloat()
-        if (top < size.height) translate(top = top) { draw(offer, row, rows.typed, rows.litIn(slot), rows.stateIn(slot, ink.colors), ink, icons[offer.icon]) }
+/**
+ * The rows as they were drawn last, each in a layer of its own: an arrow, or a list that scrolls, draws anew only the rows
+ * that change, and puts the others where they are now.
+ */
+private class DrawnOffers(private val context: GraphicsContext) : RememberObserver {
+    private data class Drawn(val offer: Suggestion, val typed: String, val lit: Boolean, val state: Color, val size: Size, val density: Float, val fontScale: Float, val towards: LayoutDirection, val ink: OfferInk, val icon: VectorPainter?)
+
+    private class Row(val layer: GraphicsLayer, var drawn: Drawn?, var used: Boolean = false)
+
+    private val rows = mutableListOf<Row>()
+
+    private var last: Pair<List<Suggestion>, String>? = null
+
+    fun draw(on: DrawScope, offers: OfferRows, ink: OfferInk, icons: Map<ImageVector, VectorPainter>) = with(on) {
+        val size = Size(size.width, offers.row.toFloat())
+        // The density itself: what a layer is recorded with may not be the scope that records it.
+        val real = Density(density, fontScale)
+        rows.forEach { it.used = false }
+        val shown = ArrayList<Drawn>(offers.filled)
+        for (slot in 0..<offers.filled) {
+            if (slot * offers.row - offers.cut >= this.size.height) break
+            val offer = offers.offerIn(slot) ?: break
+            shown += Drawn(offer, offers.typed, offers.litIn(slot), offers.stateIn(slot, ink.colors), size, density, fontScale, layoutDirection, ink, icons[offer.icon])
+        }
+        // A letter typed changes them all, and a layer for each would only cost: they are kept from the next drawing on.
+        val same = last?.let { (these, typed) -> these === offers.shown && typed == offers.typed } == true
+        last = offers.shown to offers.typed
+        if (!same) {
+            shown.forEachIndexed { slot, drawn -> translate(top = (slot * offers.row - offers.cut).toFloat()) { draw(drawn.offer, size, drawn.typed, drawn.lit, drawn.state, ink, drawn.icon) } }
+            return@with
+        }
+        // Those that stand as they were first, so that none of them is given to another.
+        val found = shown.map { drawn -> rows.firstOrNull { !it.used && it.drawn == drawn }?.also { it.used = true } }
+        shown.forEachIndexed { slot, drawn ->
+            val row = found[slot] ?: (rows.firstOrNull { !it.used } ?: Row(context.createGraphicsLayer(), null).also { rows += it }).also {
+                it.used = true
+                it.drawn = drawn
+                it.layer.record(real, layoutDirection, IntSize(size.width.toInt(), offers.row)) { draw(drawn.offer, size, drawn.typed, drawn.lit, drawn.state, ink, drawn.icon) }
+            }
+            translate(top = (slot * offers.row - offers.cut).toFloat()) { drawLayer(row.layer) }
+        }
+    }
+
+    override fun onRemembered() = Unit
+    override fun onAbandoned() = onForgotten()
+    override fun onForgotten() {
+        rows.forEach { context.releaseGraphicsLayer(it.layer) }
+        rows.clear()
     }
 }
 
