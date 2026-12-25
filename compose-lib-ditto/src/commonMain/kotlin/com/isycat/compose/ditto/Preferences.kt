@@ -189,7 +189,7 @@ private fun PageBody(page: SettingsPage, view: PageView, modifier: Modifier) {
     }
     Column(modifier) {
         if (page.top != null) Column(Modifier.padding(start = 28.dp, end = 28.dp, top = 20.dp).widthIn(max = COLUMN).fillMaxWidth()) { page.top.invoke(this, reset) }
-        Sections(view, Modifier.weight(1f), page.sections) { at, section ->
+        Sections(view, Modifier.weight(1f), page.sections, underTop = page.top != null) { at, section ->
             // A page without sections keeps its name.
             val name = if (page.sections.size == 1 && section.name.isEmpty()) page.name else section.name
             Heading(name) { if (at == 0 && page.top == null) reset() }
@@ -197,10 +197,19 @@ private fun PageBody(page: SettingsPage, view: PageView, modifier: Modifier) {
     }
 }
 
-/** [sections] one under another in a page's column, which [view] follows, each under its [heading]. */
+/**
+ * [sections] one under another in a page's column, which [view] follows, each under its [heading]. [underTop], they scroll
+ * out of sight a little below what stands still over them, fading out there rather than cut off.
+ */
 @Composable
-private fun Sections(view: PageView, modifier: Modifier, sections: List<SettingsSection>, before: @Composable () -> Unit = {}, heading: @Composable (Int, SettingsSection) -> Unit) = Box(modifier) {
-    Column(Modifier.fillMaxSize().verticalScroll(view.scroll).padding(horizontal = 28.dp, vertical = 20.dp)) {
+private fun Sections(
+    view: PageView, modifier: Modifier, sections: List<SettingsSection>, underTop: Boolean = false, before: @Composable () -> Unit = {}, heading: @Composable (Int, SettingsSection) -> Unit,
+) = Box(modifier) {
+    val gap = if (underTop) UNDER_TOP else 0.dp
+    Column(
+        Modifier.fillMaxSize().padding(top = gap).then(if (underTop) Modifier.fadesUp { view.scroll.value } else Modifier)
+            .verticalScroll(view.scroll).padding(start = 28.dp, end = 28.dp, top = 20.dp - gap, bottom = 20.dp),
+    ) {
         CompositionLocalProvider(LocalLabelColumn provides remember { LabelColumn(SETTING_NAME) }) {
             before()
             sections.forEachIndexed { at, section ->
@@ -217,6 +226,9 @@ private fun Sections(view: PageView, modifier: Modifier, sections: List<Settings
     }
     Scrollbar(scrolled(view.scroll), Modifier.align(Alignment.CenterEnd))
 }
+
+/** Between a page's top, which stands still, and what scrolls below it. */
+private val UNDER_TOP = 8.dp
 
 @Composable
 private fun Settings(section: SettingsSection) {
