@@ -1,5 +1,6 @@
 package com.isycat.compose.ditto
 
+import androidx.compose.runtime.Stable
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -21,6 +22,7 @@ import kotlin.math.sin
  *
  * These are dittoCAD's handles, finished: every size here is its HandleView.kt's.
  */
+@Stable
 public sealed class Handle(public val key: Any, public val at: Vec3) {
     /** Its axes, each one long. */
     internal abstract val axes: List<Vec3>
@@ -31,21 +33,25 @@ public sealed class Handle(public val key: Any, public val at: Vec3) {
  * axes in [shown] have an arrow (a plane moves along its normal alone); one not in [drags] is drawn but cannot be held, as
  * where a formula gives its place.
  */
+@Stable
 public class MoveHandle(key: Any, at: Vec3, axes: List<Vec3> = Vec3.XYZ, public val shown: Set<Int> = ALL, public val drags: Set<Int> = shown) : Handle(key, at) {
     override val axes: List<Vec3> = axes.map { it.unit }
 }
 
 /** Turns a thing about its own [axes]; or [about] one line that was picked. */
+@Stable
 public class RotateRings(key: Any, at: Vec3, axes: List<Vec3> = Vec3.XYZ, public val about: Vec3? = null) : Handle(key, at) {
     override val axes: List<Vec3> = if (about == null) axes.map { it.unit } else listOf(about.unit)
 }
 
 /** Scales a thing: a ball at the end of each of its own [axes], and one where they meet for all three. */
+@Stable
 public class ScaleHandle(key: Any, at: Vec3, axes: List<Vec3> = Vec3.XYZ) : Handle(key, at) {
     override val axes: List<Vec3> = axes.map { it.unit }
 }
 
 /** The arrow a size is dragged by, standing on the face it moves and pointing [out] of it. */
+@Stable
 public class FaceArrow(
     key: Any,
     at: Vec3,

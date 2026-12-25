@@ -2,6 +2,7 @@ package com.isycat.compose.ditto
 
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,6 +40,7 @@ import kotlin.math.roundToLong
 public enum class Steps { Round, Large, None }
 
 /** A handle being dragged: how far its [part] has gone since it was taken. */
+@Stable
 public class HandleDrag(
     public val handle: Handle,
     public val part: HandlePart,
