@@ -14,14 +14,19 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.rightClick
 import androidx.compose.ui.test.runComposeUiTest
@@ -57,6 +62,42 @@ class WindowTest {
             drag(Offset(100f, 34f), Offset(300f, 300f), Offset(930f, 600f))
             assertEquals(listOf("c", "a"), places.slots.filter { it.side == Edge.Right }.flatMap { it.keys })
             assertTrue(onNodeWithText("Panel a").getBoundsInRoot().left > 600.dp)
+        }
+    }
+
+    @Test
+    fun aSlowSecondPressOnAHeadingsNameTypesAnother() {
+        val places = places()
+        val names = mutableListOf<String>()
+        val cube = PanelSpec("a", "Cube", onRename = { names += it }) { Text("In a") }
+        shown({ PanelArea(places, listOf(cube)) }) {
+            onNodeWithText("Cube").performMouseInput { doubleClick() }
+            waitForIdle()
+            assertTrue(places.slots.single { "a" in it.keys }.folded, "Two quick presses fold it")
+            onAllNodes(hasSetTextAction()).assertCountEquals(0)
+
+            mainClock.advanceTimeBy(5000)
+            onNodeWithText("Cube").performMouseInput {
+                click()
+                advanceEventTime(1000)
+                click()
+            }
+            waitForIdle()
+            onNode(hasSetTextAction()).performTextReplacement("Crate")
+            onNode(hasSetTextAction()).performKeyInput { pressKey(Key.Enter) }
+            waitForIdle()
+            assertEquals(listOf("Crate"), names)
+            onAllNodes(hasSetTextAction()).assertCountEquals(0)
+        }
+    }
+
+    @Test
+    fun aOneOffPanelNamesItsWayOut() {
+        val said = mutableListOf<String>()
+        shown({ OneOffPanel("Audit", { said += "mend" }, { said += "leave" }, cancel = "Close", main = "Mend") {} }) {
+            onNodeWithText("Close").performClick()
+            onNodeWithText("Mend").performClick()
+            assertEquals(listOf("leave", "mend"), said)
         }
     }
 
