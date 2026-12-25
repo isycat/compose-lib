@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -306,6 +307,46 @@ class FrameTest {
             onAllNodesWithText("Kotlin")[1].performClick()
             waitForIdle()
             assertEquals("Kotlin", open)
+        }
+    }
+
+    /** Beside a control that takes all the room it gets, and over it in a narrow window. */
+    @Test
+    fun whatPutsAPageBackNeverLiesOverItsFirstSetting() {
+        var wide by mutableStateOf(1000.dp)
+        val page = SettingsPage(
+            "View", "View page", DittoIcons.Tune,
+            listOf(SettingsSection("", listOf(Setting("Fog") { Box(Modifier.testTag("control").fillMaxWidth().height(28.dp)) })), SettingsSection("Shading")), onReset = {}, changed = true,
+        )
+        shown({ Box(Modifier.requiredWidth(wide)) { Preferences(listOf(page), "View", {}) } }) {
+            fun bounds() = onNodeWithTag("control").getUnclippedBoundsInRoot() to onNodeWithText("Reset this page").getUnclippedBoundsInRoot()
+            bounds().let { (control, reset) -> assertTrue(control.right <= reset.left && control.top < reset.bottom, "$control, $reset") }
+            wide = 640.dp
+            waitForIdle()
+            bounds().let { (control, reset) -> assertTrue(reset.bottom <= control.top, "$control, $reset") }
+        }
+    }
+
+    @Test
+    fun aPageBeginsWithSettingsWithoutANameAndAHeadingHoldsAnAction() {
+        fun page(vararg sections: SettingsSection) = SettingsPage("View", "View page", DittoIcons.Tune, sections.toList(), onReset = { said += "reset" }, changed = true)
+        val fog = Setting("Fog") {}
+        val plain = page(SettingsSection("", listOf(fog)), SettingsSection("Shading", listOf(Setting("Grid") {})))
+        var shown by mutableStateOf(plain)
+        shown({ Preferences(listOf(shown), "View", {}) }) {
+            // Its name stands in the list alone, and what follows the unnamed settings is lit.
+            onAllNodesWithText("View page").assertCountEquals(1)
+            onAllNodesWithText("Shading")[0].assertIsSelected()
+            val row = onNodeWithText("Fog").getUnclippedBoundsInRoot()
+            val reset = onNodeWithText("Reset this page").getUnclippedBoundsInRoot()
+            assertTrue(reset.top < row.bottom && reset.left > row.right, "The page is put back from its first line")
+
+            shown = page(SettingsSection("Bar", listOf(fog), action = { Button("Add one", { said += "add" }) }), SettingsSection("Menu"))
+            waitForIdle()
+            onNodeWithText("Add one").performClick()
+            onNodeWithText("Reset this page").performClick()
+            assertEquals(listOf("add", "reset"), said)
+            assertTrue(onNodeWithText("Reset this page").getUnclippedBoundsInRoot().bottom <= onNodeWithText("Add one").getUnclippedBoundsInRoot().top)
         }
     }
 

@@ -40,10 +40,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -65,15 +67,24 @@ public class Setting(
     public val value: @Composable RowScope.() -> Unit = {},
 )
 
-/** Settings that belong together, and below them, where it has any, a list or table of the person's own ([more]). */
+/**
+ * Settings that belong together, and below them, where it has any, a list or table of the person's own ([more]). One
+ * without a [name], among others, has no heading and no place in the list of sections: the settings a page begins with.
+ */
 @Stable
 public class SettingsSection(
     public val name: String,
     public val settings: List<Setting> = emptyList(),
     /** Whether its settings are things of one kind, as commands, each a piece on a ground of its own. */
     public val list: Boolean = false,
+    /** What stands at the end of its heading, as a button that adds to it. */
+    public val action: (@Composable () -> Unit)?,
     public val more: (@Composable ColumnScope.() -> Unit)? = null,
-)
+) {
+    public constructor(
+        name: String, settings: List<Setting> = emptyList(), list: Boolean = false, more: (@Composable ColumnScope.() -> Unit)? = null,
+    ) : this(name, settings, list, action = null, more)
+}
 
 /** A page of [Preferences]. [onReset] puts all of it back; a list the person made has none. */
 public class SettingsPage(
@@ -151,8 +162,10 @@ public fun Preferences(
                                 seek("")
                                 onOpen(each.key)
                             }
+                            // While settings without a name are in view, the section after them is the one lit.
+                            val lit = each.sections.indices.firstOrNull { it >= inView && each.sections[it].name.isNotEmpty() }
                             if (on && each.sections.size > 1) each.sections.forEachIndexed { at, section ->
-                                SectionName(section.name, at == inView, depth) {
+                                if (section.name.isNotEmpty()) SectionName(section.name, at == lit, depth) {
                                     view.focused = -1
                                     scope.launch { view.scroll.animateScrollTo(view.tops[at] ?: 0) }
                                 }
@@ -189,21 +202,31 @@ private fun PageBody(page: SettingsPage, view: PageView, modifier: Modifier) {
     }
     Column(modifier) {
         if (page.top != null) Column(Modifier.padding(start = 28.dp, end = 28.dp, top = 20.dp).widthIn(max = COLUMN).fillMaxWidth()) { page.top.invoke(this, reset) }
-        Sections(view, Modifier.weight(1f), page.sections, underTop = page.top != null) { at, section ->
+        // An action has the end of its heading to itself: the button that puts the page back then takes a line of its own.
+        val crowded = page.sections.firstOrNull()?.action != null
+        Sections(
+            view, Modifier.weight(1f), page.sections, underTop = page.top != null,
+            before = { if (crowded && page.top == null) Row(Modifier.widthIn(max = RESET_END).fillMaxWidth().padding(bottom = 10.dp), Arrangement.End) { reset() } },
+            corner = reset.takeIf { page.top == null },
+        ) { at, section ->
             // A page without sections keeps its name.
             val name = if (page.sections.size == 1 && section.name.isEmpty()) page.name else section.name
-            Heading(name) { if (at == 0 && page.top == null) reset() }
+            if (name.isNotEmpty()) Heading(name) {
+                if (section.action != null) section.action.invoke() else if (at == 0 && page.top == null) reset()
+            }
         }
     }
 }
 
 /**
- * [sections] one under another in a page's column, which [view] follows, each under its [heading]. [underTop], they scroll
- * out of sight a little below what stands still over them, fading out there rather than cut off.
+ * [sections] one under another in a page's column, which [view] follows, each under its [heading]. Where the first of
+ * several has none, [corner] stands at the end of its first setting, or over it where there is little room. [underTop], they scroll out of sight a little below
+ * what stands still over them, fading out there rather than cut off.
  */
 @Composable
 private fun Sections(
-    view: PageView, modifier: Modifier, sections: List<SettingsSection>, underTop: Boolean = false, before: @Composable () -> Unit = {}, heading: @Composable (Int, SettingsSection) -> Unit,
+    view: PageView, modifier: Modifier, sections: List<SettingsSection>, underTop: Boolean = false, before: @Composable () -> Unit = {}, corner: (@Composable () -> Unit)? = null,
+    heading: @Composable (Int, SettingsSection) -> Unit,
 ) = Box(modifier) {
     val gap = if (underTop) UNDER_TOP else 0.dp
     Column(
@@ -218,13 +241,28 @@ private fun Sections(
                         .onFocusChanged { if (it.hasFocus) view.focused = at else if (view.focused == at) view.focused = -1 },
                 ) {
                     heading(at, section)
-                    Settings(section)
+                    if (at == 0 && corner != null && section.name.isEmpty() && sections.size > 1) Cornered(corner) { Settings(section) } else Settings(section)
                     section.more?.invoke(this)
                 }
             }
         }
     }
     Scrollbar(scrolled(view.scroll), Modifier.align(Alignment.CenterEnd))
+}
+
+/** [content] with [corner] at its top right, in a room of its own there; or on a line over it, where both would be cramped. */
+@Composable
+private fun Cornered(corner: @Composable () -> Unit, content: @Composable () -> Unit) = Layout(
+    { Box { corner() }; Column { content() } }, Modifier.widthIn(max = RESET_END).fillMaxWidth(),
+) { (first, second), room ->
+    val end = first.measure(Constraints(maxWidth = room.maxWidth))
+    val beside = room.maxWidth >= RESET_END.roundToPx()
+    val rows = second.measure(Constraints(maxWidth = if (beside && end.width > 0) room.maxWidth - end.width - 16.dp.roundToPx() else room.maxWidth))
+    val down = if (beside || end.height == 0) 0 else end.height + 10.dp.roundToPx()
+    layout(room.maxWidth, maxOf(end.height, down + rows.height)) {
+        end.placeRelative(room.maxWidth - end.width, 0)
+        rows.placeRelative(0, down)
+    }
 }
 
 /** Between a page's top, which stands still, and what scrolls below it. */

@@ -38,9 +38,11 @@ public class MoveHandle(key: Any, at: Vec3, axes: List<Vec3> = Vec3.XYZ, public 
     override val axes: List<Vec3> = axes.map { it.unit }
 }
 
-/** Turns a thing about its own [axes]; or [about] one line that was picked. */
+/** Turns a thing about its own [axes]; or [about] one line that was picked. With a [centre] a ball where they meet turns it as the view faces. */
 @Stable
-public class RotateRings(key: Any, at: Vec3, axes: List<Vec3> = Vec3.XYZ, public val about: Vec3? = null) : Handle(key, at) {
+public class RotateRings(key: Any, at: Vec3, axes: List<Vec3> = Vec3.XYZ, public val about: Vec3? = null, public val centre: Boolean) : Handle(key, at) {
+    public constructor(key: Any, at: Vec3, axes: List<Vec3> = Vec3.XYZ, about: Vec3? = null) : this(key, at, axes, about, centre = false)
+
     override val axes: List<Vec3> = if (about == null) axes.map { it.unit } else listOf(about.unit)
 }
 
@@ -117,8 +119,9 @@ internal fun Density.drawn(handle: Handle, sight: Sight, inks: HandleInks): List
     val place = Placed(handle, sight, foot, unit)
     return when (handle) {
         is MoveHandle -> arrows(place, inks, handle.shown, handle.drags, ball = false) + squares(place, inks, handle.shown intersect handle.drags) + centre(place, inks, handle.shown == ALL && handle.drags == ALL)
-        is ScaleHandle -> arrows(place, inks, ALL, ALL, ball = true) + Drawn(handle, HandlePart.Centre, 0.0, inks.centre, ball = foot to CENTRE.toPx())
-        is RotateRings -> handle.axes.mapIndexedNotNull { index, axis -> ring(place, index, axis, if (handle.about == null) inks.axes[index] else inks.waiting) }
+        is ScaleHandle -> arrows(place, inks, ALL, ALL, ball = true) + ball(place, inks)
+        is RotateRings -> handle.axes.mapIndexedNotNull { index, axis -> ring(place, index, axis, if (handle.about == null) inks.axes[index] else inks.waiting) } +
+            listOfNotNull(if (handle.centre) ball(place, inks) else null)
         is FaceArrow -> listOf(faceArrow(place, handle, if (handle.waiting) inks.waiting else inks.face))
     }
 }
@@ -181,6 +184,8 @@ private fun Density.centre(place: Placed, inks: HandleInks, cube: Boolean): List
     }
     return listOf(Drawn(place.handle, HandlePart.Centre, 0.0, inks.centre, faces = faces))
 }
+
+private fun Density.ball(place: Placed, inks: HandleInks) = Drawn(place.handle, HandlePart.Centre, 0.0, inks.centre, ball = place.foot to CENTRE.toPx())
 
 /** A circle about [axis], as the screen shows it. One the eye cannot see the whole of is not drawn. */
 private fun Density.ring(place: Placed, index: Int, axis: Vec3, color: Color): Drawn? {

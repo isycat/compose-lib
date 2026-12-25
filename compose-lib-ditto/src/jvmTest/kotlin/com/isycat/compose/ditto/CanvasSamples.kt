@@ -118,13 +118,13 @@ internal val CANVAS: Map<String, Sample> = mapOf(
             },
         )
     },
-    "RotateRings" to Sample(210) {
+    "RotateRings" to Sample(390) {
         val at = Offset(100f, 85f)
         Stands({
             Stand(RotateRings(0, Vec3.Zero), at)
             Stand(RotateRings(0, Vec3.Zero), at, lit = HandlePart.Ring(0))
             Stand(RotateRings(0, Vec3.Zero, about = Vec3(0.5, 0.3, 0.8)), at)
-        })
+        }, { Stand(RotateRings(0, Vec3.Zero, centre = true), at) })
     },
     "ScaleHandle" to Sample(390) {
         val (box, at) = Vec3(110.0, 90.0, 50.0) to Offset(75f, 120f)
