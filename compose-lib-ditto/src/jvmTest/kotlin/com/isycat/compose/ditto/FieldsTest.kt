@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -29,6 +30,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.test.withKeyDown
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -85,6 +87,27 @@ class FieldsTest {
             waitForIdle()
             box().performTextInput("elm")
             assertEquals("elm", text)
+        }
+    }
+
+    @Test
+    fun aSearchEmptiedIsLeftByTheNextEscape() {
+        var text by mutableStateOf("")
+        var left = 0
+        shown({ SearchField(text, { text = it }, "Find", Modifier.width(200.dp), focused = true, onEscape = { true.also { left++ } }) }) {
+            box().performTextInput("oak")
+            box().performKeyInput { pressKey(Key.Escape) }
+            waitForIdle()
+            assertEquals("" to 0, text to left)
+            box().performKeyInput { pressKey(Key.Escape) }
+            waitForIdle()
+            assertEquals(1, left)
+            box().performTextInput("a")
+            box().performKeyInput { pressKey(Key.Backspace) }
+            waitForIdle()
+            box().performKeyInput { pressKey(Key.Escape) }
+            waitForIdle()
+            assertEquals("" to 2, text to left)
         }
     }
 
@@ -199,6 +222,22 @@ class FieldsTest {
             box().performKeyInput { pressKey(Key.Enter) }
             waitForIdle()
             assertEquals(2, picked)
+        }
+    }
+
+    /** Letters and Enter that come within one frame: what the last frame listed is no longer what was asked for. */
+    @Test
+    fun aSearchedChoiceTakesWhatIsTypedBeforeItIsDrawn() {
+        var chosen by mutableStateOf(0)
+        shown({ SelectField(List(20) { Option(it, "Font ${'a' + it}") }, chosen, { chosen = it }, "Font", Modifier.width(150.dp)) }) {
+            onNodeWithContentDescription("Font").performClick()
+            waitForIdle()
+            val field = onNode(hasSetTextAction())
+            val type = checkNotNull(field.fetchSemanticsNode().config[SemanticsActions.SetText].action)
+            mainClock.autoAdvance = false
+            runOnUiThread { type(AnnotatedString("font k")) }
+            field.performKeyInput { keyDown(Key.Enter) }
+            assertEquals(10, chosen)
         }
     }
 

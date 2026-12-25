@@ -96,7 +96,9 @@ public fun <T> SelectField(
         },
     ) { width, close ->
         var query by remember { mutableStateOf("") }
-        val shown = if (query.isBlank()) options else options.mapNotNull { option -> matchScore(option.name, query)?.let { option to it } }.sortedByDescending { it.second }.map { it.first }
+        fun matching() = if (query.isBlank()) options else options.mapNotNull { option -> matchScore(option.name, query)?.let { option to it } }.sortedByDescending { it.second }.map { it.first }
+        val asked = query
+        val shown = matching()
         val entries = buildList<MenuEntry> {
             var group = ""
             shown.forEach { option ->
@@ -128,7 +130,18 @@ public fun <T> SelectField(
                 close()
             },
             head = if (!searched) null else { taken ->
-                SearchField(query, { query = it }, search, Modifier.fillMaxWidth().padding(bottom = 4.dp), onKey = taken, focused = true)
+                SearchField(query, { query = it }, search, Modifier.fillMaxWidth().padding(bottom = 4.dp), focused = true, onKey = { event ->
+                    // Enter may come before what was typed is drawn: it takes what the words find now, not what the last frame listed.
+                    if (query != asked && event.type == KeyEventType.KeyDown && (event.key == Key.Enter || event.key == Key.NumPadEnter)) {
+                        matching().firstOrNull()?.takeIf { it.enabled }?.let {
+                            close()
+                            onChoose(it.value)
+                        }
+                        true
+                    } else {
+                        taken(event)
+                    }
+                })
             },
         )
     }

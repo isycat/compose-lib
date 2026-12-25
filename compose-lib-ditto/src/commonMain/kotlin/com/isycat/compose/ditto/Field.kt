@@ -246,7 +246,8 @@ public fun SearchField(
                 if (onKey(event)) true else when (event.key) {
                     Key.DirectionDown -> true.also { onDown() }
                     Key.Enter, Key.NumPadEnter -> true.also { onEnter() }
-                    Key.Escape -> if (text.isEmpty()) false else true.also { typing.replace("") }
+                    // Emptied, by Escape or by hand, there is nothing typed for Escape to put back: it leaves.
+                    Key.Escape -> if (typing.field.text.isEmpty()) false.also { typing.typed = false } else true.also { typing.replace("") }
                     else -> false
                 }
             },
