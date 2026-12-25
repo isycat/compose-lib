@@ -72,6 +72,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
+import kotlin.math.floor
+import kotlin.math.ln
+import kotlin.math.log10
+import kotlin.math.pow
 import kotlin.math.round
 import kotlin.math.roundToInt
 import kotlin.math.sign
@@ -84,9 +88,32 @@ public class Limits(
     public val soft: Boolean = false,
     /** Fills the field like a slider; without, the limits only hold the number. */
     public val fills: Boolean = true,
+    /**
+     * For a wide range, as 0.01 to 100: dragging the same way multiplies the number by the same amount, so the small ones
+     * are as easy to reach as the large. Needs a [min] above 0; else it is straight.
+     */
+    public val logarithmic: Boolean,
 ) {
+    public constructor(min: Double, max: Double, soft: Boolean = false, fills: Boolean = true) : this(min, max, soft, fills, logarithmic = false)
+
+    internal val bent: Boolean get() = logarithmic && min > 0 && max > min
+
     /** How far [value] fills it. */
-    internal fun filled(value: Double?): Float = if (value == null || max <= min) 0f else ((value - min) / (max - min)).toFloat().coerceIn(0f, 1f)
+    internal fun filled(value: Double?): Float = when {
+        value == null || max <= min -> 0f
+        bent -> if (value <= min) 0f else (ln(value / min) / ln(max / min)).toFloat().coerceIn(0f, 1f)
+        else -> ((value - min) / (max - min)).toFloat().coerceIn(0f, 1f)
+    }
+
+    /** What stands at [part] of the way, 0 to 1. */
+    internal fun at(part: Double): Double = if (bent) curved(min, part) else min + (max - min) * part
+
+    /** Where a drag over [part] of the field's width brings [from], to three digits that count but no finer than [decimals]. */
+    internal fun curved(from: Double, part: Double, decimals: Int = 9): Double {
+        val next = from.coerceAtLeast(min) * (max / min).pow(part)
+        val fine = 10.0.pow(maxOf(floor(log10(next)).toInt() - 2, -decimals))
+        return round(next / fine) * fine
+    }
 
     internal fun hold(value: Double) = if (soft) value else value.coerceIn(min, max)
 }
@@ -234,6 +261,7 @@ internal fun NumberBox(
     var width by remember { mutableIntStateOf(1) }
     val perPixel = if (limits?.fills == true) (limits.max - limits.min) / width else step / with(density) { 4.dp.toPx() }
     val rate by rememberUpdatedState(perPixel)
+    val curve by rememberUpdatedState { from: Double, gone: Float -> limits?.takeIf { it.bent }?.curved(from, gone.toDouble() / width, decimals) }
     val drags = enabled && value != null && (sum == null || LAST_NUMBER.containsMatchIn(sum))
     val canType by rememberUpdatedState(types)
     val sumNow by rememberUpdatedState(sum)
@@ -282,7 +310,7 @@ internal fun NumberBox(
                             dragged = null
                             set(now, sumNow?.let { lastNumberChanged(it, now - from) })
                         } else if (!canType) {
-                            limits?.let { set(held(it.min + (it.max - it.min) * (pointer.position.x / size.width).coerceIn(0f, 1f)), null) }
+                            limits?.let { set(held(it.at((pointer.position.x / size.width).coerceIn(0f, 1f).toDouble())), null) }
                         } else {
                             typing.requester.requestFocus()
                             typing.select(Chosen.All)
@@ -300,7 +328,7 @@ internal fun NumberBox(
                     if (on) {
                         // Rounded to the step, so a drag comes to round numbers; what is typed is never rounded.
                         val fine = if (event.keyboardModifiers.isShiftPressed) step / 10 else step
-                        val next = held(((from + gone * rate) / fine).let { round(it) } * fine).let { writtenNumber(it, 9).toDouble() }
+                        val next = held(curve(from, gone) ?: (round((from + gone * rate) / fine) * fine)).let { writtenNumber(it, 9).toDouble() }
                         if (next != now) {
                             now = next
                             dragged = next

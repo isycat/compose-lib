@@ -53,7 +53,13 @@ public class Option<T>(
     /** Its name in its own face, for a font. */
     public val font: FontFamily? = null,
     public val enabled: Boolean = true,
-)
+    /** A line stands over it in the list: where a group without a name begins. */
+    public val line: Boolean,
+) {
+    public constructor(
+        value: T, name: String, icon: ImageVector? = null, detail: String = "", group: String = "", picture: (@Composable () -> Unit)? = null, font: FontFamily? = null, enabled: Boolean = true,
+    ) : this(value, name, icon, detail, group, picture, font, enabled, line = false)
+}
 
 /**
  * One choice from a list, for three or more that don't fit side by side. [chosen] is null where nothing is, or the things
@@ -102,6 +108,7 @@ public fun <T> SelectField(
         val entries = buildList<MenuEntry> {
             var group = ""
             shown.forEach { option ->
+                if (option.line && query.isBlank()) add(MenuLine)
                 if (option.group != group && query.isBlank()) {
                     group = option.group
                     if (group.isNotEmpty()) add(MenuHeading(group))

@@ -51,13 +51,14 @@ internal val WINDOWS: Map<String, Sample> = mapOf(
             }
         }
     },
-    "Section" to Sample(240) {
+    "Section" to Sample(310) {
         Panel("Unwrap", Modifier.width(300.dp), docked = Edge.Right) {
             PropertyRow("Margin") { NumberField(4.0, {}, "Margin", unit = Measure.Pixels, limits = Limits(0.0, 32.0)) }
             Section("Quality") {
                 PropertyRow("Colour by") { SegmentedChoice(listOf(Choice("Stretch", "Stretch"), Choice("Island", "Island"), Choice("None", "None")), "Stretch", {}, fill = true) }
                 PropertyRow("Stretch") { ReadValue("4.2", unit = "% average") }
             }
+            Section("Brush", DittoIcons.Edit, summary = "Soft round") { PropertyRow("Size") { NumberField(48.0, {}, "Size", unit = Measure.Pixels, limits = Limits(1.0, 1000.0, logarithmic = true)) } }
         }
     },
     "PanelMenu" to Sample(190) {
