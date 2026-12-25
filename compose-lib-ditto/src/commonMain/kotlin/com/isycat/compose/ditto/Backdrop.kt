@@ -65,6 +65,7 @@ public fun DialogLayer(modifier: Modifier = Modifier, dialogs: @Composable BoxSc
 /**
  * Holds a window's [content] where its dialogs are popups that the same surface draws, as all are but on Android: opened from
  * anywhere in it, they blur it as those of a [DialogLayer] do. A dialog that is no popup would lie behind itself, and blurs nothing.
+ * The window's own ground belongs in [content]: one given by [modifier] is not blurred with it, and shows sharp through the dialog.
  */
 @Composable
 public fun BehindPopups(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
