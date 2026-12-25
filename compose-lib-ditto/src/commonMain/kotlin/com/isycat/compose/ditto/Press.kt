@@ -63,8 +63,9 @@ private fun Modifier.pressed(
     val source = given ?: remember { MutableInteractionSource() }
     this.focusRing(shape, source)
         .then(if (enabled) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier.alpha(OFF))
+        // Filled as a shape, not cut to one: a fill inside a round clip needs a shader of its own, which a start waits for.
+        .background(ground, shape)
         .clip(shape)
-        .background(ground)
         .take(source)
 }
 
