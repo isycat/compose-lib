@@ -12,11 +12,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
@@ -72,6 +74,48 @@ class OffersTest {
             lit = 0
             mainClock.advanceTimeByFrame()
             onNodeWithText("offer new0.").assertIsDisplayed()
+        }
+    }
+
+    /** What a letter costs, counted: each time composed, measured and laid out as a line of text. */
+    @Test
+    fun aLetterTypedComposesAndLaysOutNothingAgain() {
+        fun named(names: List<String>) = names.map { Suggestion(it, "of $it", mark = "f") }
+        val names = List(100) { "onClick${('a' + it % 26)}$it" }
+        var offers by mutableStateOf(named(names))
+        var typed by mutableStateOf("")
+        var lit by mutableIntStateOf(0)
+        var composed = 0
+        var measured = 0
+        lateinit var lines: Lines
+        val counting = Modifier.composed { composed++; this }.layout { content, room ->
+            measured++
+            content.measure(room).let { layout(it.width, it.height) { it.place(0, 0) } }
+        }
+        shown({
+            lines = LocalLines.current!!
+            SuggestionList(offers, lit, {}, counting, width = 460.dp, most = 12, typed = typed, code = true, foot = "$lit of 100")
+        }) {
+            fun cost(what: String, laidOut: Int, change: () -> Unit) {
+                waitForIdle()
+                val before = lines.laidOut
+                composed = 0
+                measured = 0
+                change()
+                waitForIdle()
+                assertEquals("composed 0, measured 0", "composed $composed, measured $measured", what)
+                assertTrue(lines.laidOut - before <= laidOut, "$what: ${lines.laidOut - before} lines laid out, $laidOut at most")
+            }
+            // The font's letters are looked at once, as wide each.
+            cost("the first letter", 1 + 5) { typed = "o" }
+            for (letters in listOf("on", "onC", "onCl")) cost("the letters $letters", 1) { typed = letters }
+            cost("a letter taken back", 0) { typed = "onC" }
+            // One in ten goes: those that come into sight are laid out, the others were.
+            cost("a letter that leaves fewer", 1 + 3 * 2) {
+                offers = named(names.filterIndexed { at, _ -> at % 10 != 3 })
+                typed = "onCli"
+            }
+            cost("another lit", 1) { lit = 1 }
         }
     }
 
