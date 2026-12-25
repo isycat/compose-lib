@@ -13,17 +13,24 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
@@ -42,11 +49,14 @@ import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
@@ -55,10 +65,14 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
-/** A tool of an [ActionBar]: [on] while it is the one in hand. */
+/**
+ * A tool of an [ActionBar]: [on] while it is the one in hand. [menu] is what a hold opens where that is more than a
+ * [family]: what the tool can be set to, or do besides.
+ */
 public class Tool(
     public val name: String,
     public val icon: ImageVector,
+    public val menu: (() -> List<MenuEntry>)?,
     public val keys: List<String> = emptyList(),
     public val on: Boolean = false,
     public val enabled: Boolean = true,
@@ -72,7 +86,11 @@ public class Tool(
     /** An operation's own colour. */
     public val color: Color = Color.Unspecified,
     public val onPick: () -> Unit,
-)
+) {
+    public constructor(
+        name: String, icon: ImageVector, keys: List<String> = emptyList(), on: Boolean = false, enabled: Boolean = true, why: String = "", family: List<Tool> = emptyList(), color: Color = Color.Unspecified, onPick: () -> Unit,
+    ) : this(name, icon, null, keys, on, enabled, why, family, color, onPick)
+}
 
 /** Where an [ActionBar] stands: docked at an edge of the view, or where it was let go. A program keeps [saved]. */
 @Stable
@@ -97,6 +115,28 @@ public class BarPlace(saved: String? = null) {
 }
 
 /**
+ * Tools that are a person's to arrange, too many for a bar to hold them all: the first group of an [ActionBar] has those
+ * on it, and [rest] are under [name] at that group's end. A tool is dragged along the group, onto [name] to go under it, and
+ * out of it to where it is to stand. [onPlace] hears it once, as it is let go: before how many of the group's tools it
+ * comes, itself not counted, or null under [name]. The last one stays on the bar. [ToolStock]s tell tools apart by name.
+ */
+@Stable
+public class ToolStock(
+    /** What the button for [rest] is called: "More brushes". It is lit while one of them is in hand. */
+    public val name: String,
+    public val rest: List<Tool>,
+    /** Said while a tool is held over it: "Drop to move to More brushes". */
+    public val drop: String,
+    /** Said in it while [rest] has none. */
+    public val none: String,
+    /** What a right press on a tool offers that has no [Tool.menu] of its own. */
+    public val toolMenu: (Tool) -> List<MenuEntry> = { emptyList() },
+    /** Stands under [rest], as putting back the first arrangement does. */
+    public val menu: () -> List<MenuEntry> = { emptyList() },
+    public val onPlace: (tool: Tool, before: Int?) -> Unit,
+)
+
+/**
  * The tools of the current place, floating over the view that it fills: the only home of a tool, and only where a hand
  * switches between several. [groups] are parted by a rule. Its grip docks it at any edge within 48 of it, upright at
  * the sides, or leaves it anywhere. Where it is too long, whole groups go under More, from its end; it never scrolls or
@@ -105,28 +145,39 @@ public class BarPlace(saved: String? = null) {
  * [margins] keep clear what lies along the view's edges.
  */
 @Composable
-public fun ActionBar(groups: List<List<Tool>>, place: BarPlace, modifier: Modifier = Modifier, margins: PaddingValues = PaddingValues(16.dp), end: (@Composable () -> Unit)? = null) {
+public fun ActionBar(groups: List<List<Tool>>, place: BarPlace, modifier: Modifier = Modifier, margins: PaddingValues = PaddingValues(16.dp), end: (@Composable () -> Unit)? = null): Unit =
+    StockedBar(groups, place, null, modifier, margins, end)
+
+/** An [ActionBar] whose first group a person arranges, from and into [stock]. */
+@Composable
+public fun ActionBar(groups: List<List<Tool>>, place: BarPlace, stock: ToolStock, modifier: Modifier = Modifier, margins: PaddingValues = PaddingValues(16.dp), end: (@Composable () -> Unit)? = null): Unit =
+    StockedBar(groups, place, stock, modifier, margins, end)
+
+@Composable
+private fun StockedBar(groups: List<List<Tool>>, place: BarPlace, stock: ToolStock?, modifier: Modifier, margins: PaddingValues, end: (@Composable () -> Unit)?) {
     val shown = groups.filter { it.isNotEmpty() }
     if (shown.isEmpty()) return
     var by by remember { mutableStateOf<Offset?>(null) }
     var stood by remember { mutableStateOf(Offset.Zero) }
     var ending by remember { mutableStateOf(IntSize.Zero) }
     val button = IconSize.Tool.box()
-    BoxWithConstraints(modifier) {
+    val carrying = remember { ToolCarrying() }
+    var view by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    BoxWithConstraints(modifier.then(if (stock != null) Modifier.onGloballyPositioned { view = it } else Modifier)) {
         val upright = place.upright
         val density = LocalDensity.current
         val room = if (upright) maxHeight - margins.calculateTopPadding() - margins.calculateBottomPadding() else maxWidth - margins.calculateLeftPadding(LayoutDirection.Ltr) - margins.calculateRightPadding(LayoutDirection.Ltr)
         val finish = if (end == null) 0.dp else RULE + GAP * 2 + with(density) { (if (upright) ending.height else ending.width).toDp() }
         // The length with the first [count] groups on it: every piece has a size of its own, so it needs no trying out.
         fun long(count: Int): Dp {
-            val tools = shown.take(count).sumOf { it.size } + if (count < shown.size) 1 else 0
+            val tools = shown.take(count).sumOf { it.size } + (if (count < shown.size) 1 else 0) + if (stock != null) 1 else 0
             val rules = count - if (count < shown.size) 0 else 1
             return PADDING * 2 + GRIP + (button + GAP) * tools + (RULE + GAP) * rules + finish
         }
         val count = (shown.size downTo 2).firstOrNull { long(it) <= room } ?: 1
-        val view = constraints.maxWidth to constraints.maxHeight
+        val extent = constraints.maxWidth to constraints.maxHeight
         Layout({
-            Bar(shown.take(count), shown.drop(count).flatMap { listOf<MenuEntry>(MenuLine) + it.flatMap(::entriesOf) }, upright, end?.let { { Box(Modifier.onSizeChanged { size -> ending = size }) { it() } } }, place, { stood }, { view }) { by = it }
+            Bar(shown.take(count), shown.drop(count).flatMap { listOf<MenuEntry>(MenuLine) + it.flatMap(::entriesOf) }, upright, end?.let { { Box(Modifier.onSizeChanged { size -> ending = size }) { it() } } }, place, stock, carrying, { stood }, { extent }) { by = it }
         }) { (bar), constraints ->
             val width = constraints.maxWidth
             val height = constraints.maxHeight
@@ -146,13 +197,14 @@ public fun ActionBar(groups: List<List<Tool>>, place: BarPlace, modifier: Modifi
             val shift = by ?: Offset.Zero
             layout(width, height) { measured.place(docked.x + shift.x.roundToInt(), docked.y + shift.y.roundToInt()) }
         }
+        if (stock != null) CarriedTool(carrying, view)
     }
 }
 
-private fun entriesOf(tool: Tool): List<MenuEntry> = (tool.family.ifEmpty { listOf(tool) }).map { MenuItem(it.name, it.icon, it.keys.joinToString("+"), it.on, it.enabled, it.why, iconColor = it.color, onClick = it.onPick) }
+private fun entriesOf(tool: Tool): List<MenuEntry> = (tool.family.ifEmpty { listOf(tool) }).map { MenuItem(it.name, it.icon, it.keys.joinToString("+"), it.on, it.enabled, it.why, submenu = it.menu, iconColor = it.color, onClick = it.onPick) }
 
 @Composable
-private fun Bar(groups: List<List<Tool>>, more: List<MenuEntry>, upright: Boolean, end: (@Composable () -> Unit)?, place: BarPlace, stood: () -> Offset, view: () -> Pair<Int, Int>, onCarry: (Offset?) -> Unit) {
+private fun Bar(groups: List<List<Tool>>, more: List<MenuEntry>, upright: Boolean, end: (@Composable () -> Unit)?, place: BarPlace, stock: ToolStock?, carrying: ToolCarrying, stood: () -> Offset, view: () -> Pair<Int, Int>, onCarry: (Offset?) -> Unit) {
     // A bar's menus open into the view, away from the edge it stands at.
     val side = when (place.at) {
         BarPlace.At.Bottom -> Side.Above
@@ -164,7 +216,7 @@ private fun Bar(groups: List<List<Tool>>, more: List<MenuEntry>, upright: Boolea
         Grip(upright, place, stood, view, onCarry)
         groups.forEachIndexed { at, group ->
             if (at > 0) Rule(upright)
-            group.forEach { ToolButton(it, side = side) }
+            if (at == 0 && stock != null) StockedGroup(group, stock, carrying, upright, side) else group.forEach { ToolButton(it, side = side) }
         }
         if (more.isNotEmpty()) {
             var open by remember { mutableStateOf(false) }
@@ -181,8 +233,9 @@ private fun Bar(groups: List<List<Tool>>, more: List<MenuEntry>, upright: Boolea
     }
     FloatingContent {
         val long = if (Ditto.touch) 58.dp else 46.dp
-        if (upright) Column(Modifier.floating(Floating.Bar).width(long).padding(vertical = PADDING), Arrangement.spacedBy(GAP), Alignment.CenterHorizontally) { tools() }
-        else Row(Modifier.floating(Floating.Bar).height(long).padding(horizontal = PADDING), Arrangement.spacedBy(GAP), Alignment.CenterVertically) { tools() }
+        val held = if (stock != null) Modifier.onGloballyPositioned { carrying.bar = it.boundsInWindow() } else Modifier
+        if (upright) Column(held.floating(Floating.Bar).width(long).padding(vertical = PADDING), Arrangement.spacedBy(GAP), Alignment.CenterHorizontally) { tools() }
+        else Row(held.floating(Floating.Bar).height(long).padding(horizontal = PADDING), Arrangement.spacedBy(GAP), Alignment.CenterVertically) { tools() }
     }
 }
 
@@ -223,11 +276,16 @@ private fun Grip(upright: Boolean, place: BarPlace, stood: () -> Offset, view: (
 
 /**
  * A tool's button. A press picks it; with a [Tool.family] it has the corner triangle, and holding it 280 ms, a right
- * press, its corner, or Alt with Down opens the family [side] of it. A hold may slide to one of them and let go there.
+ * press, its corner, or Alt with Down opens the family [side] of it. A hold may slide to one of them and let go there. A
+ * [Tool.menu] opens in the same ways and stays open.
  */
 @Composable
-public fun ToolButton(tool: Tool, modifier: Modifier = Modifier, side: Side = Side.Above) {
-    val held = tool.family.size > 1
+public fun ToolButton(tool: Tool, modifier: Modifier = Modifier, side: Side = Side.Above): Unit = HeldTool(tool, modifier, side, carried = false)
+
+/** A [ToolButton]. One that is [carried] when the pointer moves is not held then, however long that takes. */
+@Composable
+private fun HeldTool(tool: Tool, modifier: Modifier, side: Side, carried: Boolean) {
+    val held = tool.family.size > 1 || tool.menu != null
     var open by remember { mutableStateOf(false) }
     var under by remember { mutableStateOf(-1) }
     var button by remember { mutableStateOf<LayoutCoordinates?>(null) }
@@ -256,7 +314,10 @@ public fun ToolButton(tool: Tool, modifier: Modifier = Modifier, side: Side = Si
             } else {
                 val still = try {
                     withTimeout(DittoMotion.HOLD) {
-                        while (true) if (awaitPointerEvent(PointerEventPass.Initial).changes.none { it.pressed }) break
+                        while (true) {
+                            val changes = awaitPointerEvent(PointerEventPass.Initial).changes
+                            if (changes.none { it.pressed } || carried && (changes.first().position - down.position).getDistance() > viewConfiguration.touchSlop / 2) break
+                        }
                         false
                     }
                 } catch (_: PointerEventTimeoutCancellationException) {
@@ -286,7 +347,8 @@ public fun ToolButton(tool: Tool, modifier: Modifier = Modifier, side: Side = Si
         IconButton(
             tool.icon, if (tool.enabled || tool.why.isEmpty()) tool.name else "${tool.name}: ${tool.why}", tool.onPick, size = IconSize.Tool, keys = tool.keys, on = tool.on || open, enabled = tool.enabled, opensMenu = held, tint = tool.color, tipSide = side,
         )
-        if (open) {
+        if (open && tool.menu != null) Menu({ open = false }, side, Along.Start, 10.dp, entries = tool.menu)
+        else if (open) {
             val gap = with(LocalDensity.current) { 10.dp.roundToPx() }
             Layer(remember(side, gap) { Beside(side, Along.Start, gap) }, { open = false }, focusable = true) {
                 HoldMenu(tool, Modifier.onGloballyPositioned { menu = it }, under) { open = false }
@@ -302,6 +364,105 @@ internal fun HoldMenu(tool: Tool, modifier: Modifier = Modifier, under: Int = -1
         tool.family.map { MenuItem(it.name, it.icon, it.keys.joinToString("+"), enabled = it.enabled, why = it.why, iconColor = it.color, onClick = it.onPick) }, onClose, modifier, least = 230.dp,
         lit = if (under >= 0) under else tool.family.indexOfFirst { it.icon == tool.icon && it.name == tool.name },
     )
+}
+
+/** A tool of a [ToolStock] that is carried, with the pointer [at] this place of the window. */
+private class CarriedOff(val tool: Tool, val at: Offset)
+
+/** Where the tools a person arranges stand in the window, and which of them is carried. */
+@Stable
+private class ToolCarrying {
+    var carried by mutableStateOf<CarriedOff?>(null)
+    val slots = mutableMapOf<String, Rect>()
+    var bar = Rect.Zero
+    var more = Rect.Zero
+
+    /** Where the carried one would come to: before how many of [group], more than there are for under More, or null where nothing would change. */
+    fun landing(group: List<Tool>, upright: Boolean, density: Density): Int? {
+        val held = carried ?: return null
+        val from = group.indexOfFirst { it.name == held.tool.name }
+        val (nearMore, nearBar) = with(density) { 10.dp.toPx() to 24.dp.toPx() }
+        if (more.inflate(nearMore).contains(held.at)) return UNDER_MORE.takeIf { from >= 0 && group.size > 1 }
+        if (from < 0 && !bar.inflate(nearBar).contains(held.at)) return null
+        val before = group.count { tool -> slots[tool.name]?.center?.let { if (upright) it.y < held.at.y else it.x < held.at.x } == true }
+        return before.takeUnless { from >= 0 && before - from in 0..1 }
+    }
+}
+
+private const val UNDER_MORE = Int.MAX_VALUE
+
+/** The first group of a bar that has a [stock], with the button for the rest at its end and a line where a carried tool lands. */
+@Composable
+private fun StockedGroup(group: List<Tool>, stock: ToolStock, carrying: ToolCarrying, upright: Boolean, side: Side) {
+    val density = LocalDensity.current
+    val landing = carrying.landing(group, upright, density)
+    var open by remember { mutableStateOf(false) }
+    val line: @Composable () -> Unit = { Spacer((if (upright) Modifier.size(24.dp, 2.dp) else Modifier.size(2.dp, 24.dp)).background(Ditto.colors.primary, RoundedCornerShape(1.dp))) }
+    fun drop(tool: Tool) {
+        val to = carrying.landing(group, upright, density) ?: return
+        val from = group.indexOfFirst { it.name == tool.name }
+        stock.onPlace(tool, if (to == UNDER_MORE) null else if (from in 0..<to) to - 1 else to)
+        open = false
+    }
+    group.forEachIndexed { at, tool ->
+        key(tool.name) {
+            if (landing == at) line()
+            val lifted = carrying.carried?.tool?.name == tool.name
+            ContextMenu({ if (tool.menu == null) stock.toolMenu(tool) else emptyList() }) {
+                HeldTool(tool, Modifier.onGloballyPositioned { carrying.slots[tool.name] = it.boundsInWindow() }.alpha(if (lifted) 0.35f else 1f).carriesTool(tool, carrying, ::drop), side, carried = true)
+            }
+        }
+    }
+    if (landing == group.size) line()
+    val drops = landing == UNDER_MORE
+    Box(Modifier.onGloballyPositioned { carrying.more = it.boundsInWindow() }.then(if (drops) Modifier.insideLine(2.dp, Ditto.colors.primary, RoundedCornerShape(8.dp)) else Modifier)) {
+        IconButton(DittoIcons.MoreHoriz, stock.name, { open = !open }, size = IconSize.Tool, on = open || drops || stock.rest.any { it.on }, tipSide = side)
+        val gap = with(density) { 10.dp.roundToPx() }
+        if (drops) Layer(remember(side, gap) { Beside(side, Along.Middle, gap) }) { TooltipSurface(stock.drop) }
+        if (open) {
+            Layer(remember(side, gap) { Beside(side, Along.Middle, gap) }, { open = false }, focusable = true) {
+                val keys = remember { FocusRequester() }
+                LaunchedEffect(Unit) { keys.requestFocus() }
+                val rows = stock.rest.associateBy { it.name }
+                MenuBody(
+                    stock.rest.flatMap { entriesOf(it) }.ifEmpty { listOf(MenuNote(stock.none)) } + stock.menu().let { if (it.isEmpty()) it else listOf(MenuLine) + it }, { open = false }, Modifier.focusRequester(keys), least = 230.dp,
+                    onRow = { row -> rows[row.text]?.let { Modifier.carriesTool(it, carrying, ::drop) } ?: Modifier },
+                )
+            }
+        }
+    }
+}
+
+/** Lets [tool] be carried from here, and says to [onDrop] when it is let go. */
+@Composable
+private fun Modifier.carriesTool(tool: Tool, carrying: ToolCarrying, onDrop: (Tool) -> Unit): Modifier {
+    val escapes = LocalEscapes.current
+    val now by rememberUpdatedState(tool)
+    val drop by rememberUpdatedState(onDrop)
+    val here = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    return onGloballyPositioned { here[0] = it }.pointerInput(carrying) {
+        carries(escapes, true, { by, press -> here[0]?.takeIf { it.isAttached }?.let { carrying.carried = CarriedOff(now, it.localToWindow(press) + by) } }) { kept ->
+            if (kept) drop(now)
+            carrying.carried = null
+        }
+    }
+}
+
+private fun Modifier.centeredAt(point: Offset) = layout { measurable, _ ->
+    val placed = measurable.measure(Constraints())
+    layout(0, 0) { placed.place((point.x - placed.width / 2f).roundToInt(), (point.y - placed.height / 2f).roundToInt()) }
+}
+
+/** The tile of the tool that is carried, off the pointer so that the line where it lands shows. */
+@Composable
+private fun CarriedTool(carrying: ToolCarrying, view: LayoutCoordinates?) {
+    val held = carrying.carried ?: return
+    val corner = view?.takeIf { it.isAttached }?.positionInWindow() ?: return
+    val density = LocalDensity.current
+    val middle = held.at - corner - with(density) { Offset(22.dp.toPx(), 12.dp.toPx()) }
+    FloatingContent {
+        Box(Modifier.centeredAt(middle).size(36.dp).floating(Floating.Tooltip), Alignment.Center) { Icon(held.tool.icon, null, size = 20.dp, tint = Ditto.colors.onSurface) }
+    }
 }
 
 private val PADDING = 6.dp

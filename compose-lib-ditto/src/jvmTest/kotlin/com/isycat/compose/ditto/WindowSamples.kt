@@ -77,6 +77,14 @@ internal val WINDOWS: Map<String, Sample> = mapOf(
             Box(Modifier.size(180.dp, 260.dp)) { ActionBar(listOf(listOf(sketch, box), rest, listOf(FILLET)), remember { BarPlace("Free|0|40") }, Modifier.fillMaxSize()) }
         }
     },
+    "ToolStock" to Sample(200) {
+        val stock = ToolStock("More tools", listOf(Tool("Measure", DittoIcons.Straighten, on = true) {}, Tool("Delete", DittoIcons.Delete) {}), "Drop to move to More tools", "All are on the bar") { _, _ -> }
+        val groups = listOf(listOf(Tool("Sketch", DittoIcons.Edit) {}, FILLET), listOf(Tool("Box", DittoIcons.ViewInAr) {}))
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Box(Modifier.size(400.dp, 160.dp)) { ActionBar(groups, remember { BarPlace() }, stock, Modifier.fillMaxSize()) }
+            Box(Modifier.size(60.dp, 160.dp)) { ActionBar(groups, remember { BarPlace("Left") }, stock, Modifier.fillMaxSize()) }
+        }
+    },
     "HoldMenu" to Sample(180) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             ToolButton(FILLET)

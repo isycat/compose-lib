@@ -23,6 +23,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -52,6 +53,8 @@ import kotlin.math.roundToInt
 public class PanelSpec(
     public val key: String,
     public val title: String,
+    /** Hears a new [title], typed in the heading after a slow second press on it; without, a press there does nothing. */
+    public val onRename: ((String) -> Unit)?,
     public val icon: ImageVector? = null,
     public val actions: @Composable RowScope.() -> Unit = {},
     /** The program's own entries, over what every panel's heading can do. */
@@ -60,7 +63,12 @@ public class PanelSpec(
     public val named: Boolean = false,
     public val scrolls: Boolean = true,
     public val content: @Composable ColumnScope.() -> Unit,
-)
+) {
+    public constructor(
+        key: String, title: String, icon: ImageVector? = null, actions: @Composable RowScope.() -> Unit = {}, menu: () -> List<MenuEntry> = { emptyList() }, named: Boolean = false,
+        scrolls: Boolean = true, content: @Composable ColumnScope.() -> Unit,
+    ) : this(key, title, null, icon, actions, menu, named, scrolls, content)
+}
 
 /** Panels that share one place, as tabs in one heading: [front] shows. */
 internal data class Slot(
@@ -82,11 +90,14 @@ internal sealed interface Landing {
 
 /**
  * Where a program's panels stand: [left] and [right] at first, from the top. A program keeps [saved] and hands it back
- * at the next start, which changes nothing about panels it doesn't name.
+ * at the next start, which changes nothing about panels it doesn't name. Those of [folded] are folded at first, and a
+ * column is as wide as [wide] says until it is sized.
  */
 @Stable
-public class PanelPlaces(private val left: List<String>, private val right: List<String>, saved: String? = null) {
-    private fun first() = left.map { Slot(listOf(it), Edge.Left) } + right.map { Slot(listOf(it), Edge.Right) }
+public class PanelPlaces(private val left: List<String>, private val right: List<String>, private val folded: Set<String>, private val wide: Map<Edge, Dp> = emptyMap(), saved: String? = null) {
+    public constructor(left: List<String>, right: List<String>, saved: String? = null) : this(left, right, emptySet(), emptyMap(), saved)
+
+    private fun first() = left.map { Slot(listOf(it), Edge.Left, folded = it in folded) } + right.map { Slot(listOf(it), Edge.Right, folded = it in folded) }
 
     internal var slots: List<Slot> by mutableStateOf(first())
     internal var widths: Map<Edge, Dp> by mutableStateOf(emptyMap())
@@ -139,7 +150,10 @@ public class PanelPlaces(private val left: List<String>, private val right: List
     }
 
     /** How wide the column at [side] stands. */
-    public fun width(side: Edge): Dp = widths[side] ?: STANDARD
+    public fun width(side: Edge): Dp = widths[side] ?: wide[side] ?: STANDARD
+
+    /** Whether the column at [side] has any of [panels] in it now, folded or not, for what else lies over the view to keep clear of. */
+    public fun docked(side: Edge, panels: Collection<String>): Boolean = !hidden && slots.any { slot -> slot.side == side && slot.at == null && slot.keys.any { it in panels } }
 
     internal fun change(key: String, to: (Slot) -> Slot) {
         slots = slots.map { if (key in it.keys) to(it) else it }
@@ -176,6 +190,9 @@ private class Carried(val keys: List<String>, val whole: Boolean, val by: Offset
 private class Bounds {
     val slots = mutableMapOf<String, Rect>()
     var room = Rect.Zero
+
+    /** How high each panel is where nothing holds it: what a short one leaves goes to those above it. */
+    val asks = mutableStateMapOf<String, Int>()
 }
 
 /**
@@ -246,10 +263,14 @@ public fun PanelArea(
                     val lifted = carried?.whole == true && carried?.keys?.first() in slot.keys
                     if (gap?.side == side && gap.before in slot.keys) gapAt()
                     // Each takes what it asks for as long as those after it keep enough to be read; so the last one scrolls.
-                    val after = slots.drop(at + 1).sumOf { (if (it.folded) HEADING.roundToPx() else least) + between }
+                    val after = slots.drop(at + 1).sumOf { (if (it.folded) HEADING.roundToPx() else least.coerceAtMost(bounds.asks[it.keys.first()] ?: least)) + between }
                     val room = (foot - y - after).coerceAtLeast(HEADING.roundToPx())
                     val asked = slot.height?.takeIf { !slot.folded }?.roundToPx()?.coerceAtMost(room)
                     val panel = byId.getValue(id).measure(Constraints(minWidth = lane, maxWidth = lane, minHeight = asked ?: 0, maxHeight = asked ?: room))
+                    if (!slot.folded) {
+                        if (panel.height < room) bounds.asks[id] = panel.height
+                        else if (panel.height > (bounds.asks[id] ?: 0)) bounds.asks.remove(id)
+                    }
                     val shift = if (lifted) carried!!.by else Offset.Zero
                     if (!lifted) bounds.slots[id] = Rect(x.toFloat(), y.toFloat(), (x + lane).toFloat(), (y + panel.height).toFloat())
                     panel.place(x + shift.x.roundToInt(), y + shift.y.roundToInt(), if (lifted) 5f else 1f)
@@ -324,7 +345,7 @@ private fun BoxScope.PlacedPanel(slot: Slot, specs: List<PanelSpec>, places: Pan
         scrolls = front.scrolls,
         heading = {
             if (lone && front.icon != null) Icon(front.icon, null, Modifier.padding(end = 6.dp), Ditto.sizes.smallIcon)
-            if (lone) PanelTitle(front.title, Modifier.weight(1f)) else Row(Modifier.weight(1f), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            if (lone) PanelName(front.title, front.onRename, Modifier.weight(1f)) else Row(Modifier.weight(1f), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 specs.forEach { spec ->
                     key(spec.key) {
                         var x by remember { mutableFloatStateOf(0f) }
