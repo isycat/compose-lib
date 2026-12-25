@@ -99,7 +99,6 @@ public interface HandleActions {
 @Composable
 public fun Modifier.handles(handles: List<Handle>, sight: () -> Sight?, actions: HandleActions, nearOnly: Boolean = false): Modifier {
     val inks = handleInks()
-    val lockInk = Ditto.colors.onSurface
     val shown by rememberUpdatedState(handles)
     val seen by rememberUpdatedState(sight)
     val does by rememberUpdatedState(actions)
@@ -108,8 +107,7 @@ public fun Modifier.handles(handles: List<Handle>, sight: () -> Sight?, actions:
     var lit by remember { mutableStateOf<Pair<Any, HandlePart>?>(null) }
     var pointer by remember { mutableStateOf<Offset?>(null) }
     var held by remember { mutableStateOf(false) }
-    val lock = rememberVectorPainter(DittoIcons.Lock)
-    val marks = handles.filterIsInstance<FaceArrow>().mapNotNull { it.keeps }.distinct().associateWith { rememberVectorPainter(it) }
+    val marks = marksOf(handles)
 
     val dragging = Modifier.pointerInput(inks) {
         fun under(point: Offset): Pair<Handle, HandlePart>? {
@@ -176,16 +174,27 @@ public fun Modifier.handles(handles: List<Handle>, sight: () -> Sight?, actions:
             val seenBy = if (nearOnly && handle is FaceArrow && !on) nearness(near[0]?.let(part::distanceTo) ?: Float.MAX_VALUE) else 1f
             if (seenBy == 0f) continue
             draw(part, on, seenBy)
-            if (handle is FaceArrow) {
-                if (handle.locked) mark(lock, besideHead(part, left = false), lockInk, seenBy)
-                handle.keeps?.let { mark(marks.getValue(it), besideHead(part, left = true), lockInk, seenBy) }
-            }
+            marks(handle, part, seenBy)
         }
     }
 }
 
 @Composable
 private fun handleInks(): HandleInks = Ditto.colors.let { colors -> remember(colors) { HandleInks(HandleAxes, colors.onSurface, colors.primary, colors.tertiary) } }
+
+/** What draws the icons beside a [FaceArrow]'s head: a lock, and what it keeps. */
+@Composable
+private fun marksOf(handles: List<Handle>): DrawScope.(Handle, Drawn, alpha: Float) -> Unit {
+    val ink = Ditto.colors.onSurface
+    val lock = rememberVectorPainter(DittoIcons.Lock)
+    val kept = handles.filterIsInstance<FaceArrow>().mapNotNull { it.keeps }.distinct().associateWith { rememberVectorPainter(it) }
+    return { handle, part, alpha ->
+        if (handle is FaceArrow) {
+            if (handle.locked) mark(lock, besideHead(part, left = false), ink, alpha)
+            handle.keeps?.let { mark(kept.getValue(it), besideHead(part, left = true), ink, alpha) }
+        }
+    }
+}
 
 /**
  * Draws [handles] as the modifier `handles` does, with the part in [lit], a handle's key and its part, lit. For a view that
@@ -194,10 +203,14 @@ private fun handleInks(): HandleInks = Ditto.colors.let { colors -> remember(col
 @Composable
 public fun Modifier.showsHandles(handles: List<Handle>, sight: () -> Sight?, lit: Pair<Any, HandlePart>? = null): Modifier {
     val inks = handleInks()
+    val marks = marksOf(handles)
     return this then Modifier.drawWithContent {
         drawContent()
         val now = sight() ?: return@drawWithContent
-        for (handle in handles) for (part in drawn(handle, now, inks).sortedByDescending { it.depth }) draw(part, lit == handle.key to part.part, 1f)
+        for (handle in handles) for (part in drawn(handle, now, inks).sortedByDescending { it.depth }) {
+            draw(part, lit == handle.key to part.part, 1f)
+            marks(handle, part, 1f)
+        }
     }
 }
 

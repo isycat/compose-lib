@@ -283,7 +283,7 @@ internal class Jump {
 }
 
 /** How much of an open lock is seen: enough to find it, and less than what is locked. */
-private const val UNLOCKED = 0.4f
+private const val UNLOCKED = 0.45f
 
 /** What the rows of a [Tree] do, as the tree last had it: read only as something is done, never as a row is drawn. */
 @Stable
