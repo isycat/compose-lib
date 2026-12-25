@@ -110,6 +110,16 @@ internal val ACTIONS: Map<String, Sample> = mapOf(
             RichTooltipBody("Fillet", "Rounds the picked edges.", listOf("F"), 260.dp, null)
         }
     },
+    "MenuSetting" to Sample(220) {
+        MenuBody(
+            listOf(
+                MenuItem("Proportional edit", checked = true), MenuItem("Connected only"), MenuLine,
+                MenuSetting("Radius") { NumberField(25.0, {}, "Radius", unit = Measure.Centimetres, limits = Limits(0.0, 100.0)) },
+                MenuSetting("Falloff") { SelectField(listOf(Option("Smooth", "Smooth")), "Smooth", {}, "Falloff") },
+            ),
+            {}, least = 250.dp,
+        )
+    },
     "Menu" to Sample(330) {
         MenuBody(
             listOf(

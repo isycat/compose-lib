@@ -120,6 +120,7 @@ public class BarPlace(saved: String? = null) {
  * out of it to where it is to stand. [onPlace] hears it once, as it is let go: before how many of the group's tools it
  * comes, itself not counted, or null under [name]. The last one stays on the bar. [ToolStock]s tell tools apart by name.
  */
+@Stable
 public class ToolStock(
     /** What the button for [rest] is called: "More brushes". It is lit while one of them is in hand. */
     public val name: String,
