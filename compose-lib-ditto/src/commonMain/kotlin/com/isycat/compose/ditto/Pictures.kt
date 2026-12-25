@@ -34,7 +34,7 @@ import kotlin.math.ceil
  */
 internal class Pictures {
     private val shades = LinkedHashMap<Color, ImageBitmap>()
-    private val surfaces = LinkedHashMap<Surface, List<ImageBitmap>>()
+    private val surfaces = LinkedHashMap<Pair<Surface, Int>, List<ImageBitmap>>()
 
     // Without soft edges of their own the pieces meet with no seam, also while what they are on grows into place.
     private val paint = Paint().apply { isAntiAlias = false; filterQuality = FilterQuality.Low }
@@ -51,7 +51,7 @@ internal class Pictures {
         clipRect { for (y in 0 until high step TILE) for (x in 0 until wide step TILE) piece(tile, IntOffset(x, y), IntSize(TILE, TILE)) }
     }
 
-    /** Draws [surface] as large as what is drawn on; false where that is smaller than its picture, or between two pixels. */
+    /** Draws [surface] as large as what is drawn on; false where that is narrower than its picture, or between two pixels. */
     fun surface(on: DrawScope, surface: Surface, shadows: Shadows): Boolean = with(on) {
         val wide = size.width.toInt()
         val high = size.height.toInt()
@@ -61,22 +61,25 @@ internal class Pictures {
         // Further from its corners than a shadow reaches, a side is the same all along.
         val end = ceil(corners.maxOf { maxOf(it.x, it.y) }).toInt() + reach
         val side = end * 2 + MIDDLE
-        if (wide < side || high < side || corners(surface.shape, Size(side.toFloat(), side.toFloat())) != corners) return false
-        // Three rows of three: its corners, a part of each side and one of its middle.
-        val pictures = surfaces.kept(surface) {
-            val cuts = pieces(side + reach * 2, end + reach)
-            cuts.flatMap { y ->
-                cuts.map { x ->
+        // One lower than that is a picture of its own height, as a list that shortens while one types.
+        val tall = if (high < side) high else side
+        val drawn = Size(side.toFloat(), tall.toFloat())
+        if (wide < side || corners(surface.shape, drawn) != corners) return false
+        fun rows(high: Int) = if (tall < side) listOf(Piece(0, 0, high + reach * 2)) else pieces(high + reach * 2, end + reach)
+        // Three rows of three: its corners, a part of each side and one of its middle. Or one row of three.
+        val pictures = surfaces.kept(surface to tall) {
+            rows(tall).flatMap { y ->
+                pieces(side + reach * 2, end + reach).map { x ->
                     ImageBitmap(x.length, y.length).also { image ->
                         val canvas = Canvas(image).apply { translate((reach - x.to).toFloat(), (reach - y.to).toFloat()) }
-                        CanvasDrawScope().draw(this, layoutDirection, canvas, Size(side.toFloat(), side.toFloat())) { surface.draw(this, surface.edge(this), shadows) }
+                        CanvasDrawScope().draw(this, layoutDirection, canvas, drawn) { surface.draw(this, surface.edge(this), shadows) }
                     }
                 }
             }
         }
         val across = pieces(wide + reach * 2, end + reach)
-        val down = pieces(high + reach * 2, end + reach)
-        for (y in down) for (x in across) piece(pictures[y.of * 3 + x.of], IntOffset(x.to - reach, y.to - reach), IntSize(x.length, y.length))
+        val hollow = surface.ground.alpha == 0f && tall == side
+        for (y in rows(high)) for (x in across) if (!hollow || x.of != 1 || y.of != 1) piece(pictures[y.of * 3 + x.of], IntOffset(x.to - reach, y.to - reach), IntSize(x.length, y.length))
         true
     }
 
@@ -106,7 +109,7 @@ internal class Pictures {
     }
 }
 
-/** What stands behind a floating thing's content: its shadow, the line round it and its see-through [ground]. */
+/** What stands behind a floating thing's content: its shadow, the line round it and its see-through [ground], if it is not another's to draw. */
 internal data class Surface(val shape: Shape, val elevation: Elevation, val share: Float, val line: Color, val ground: Color, val density: Float, val towards: LayoutDirection) {
     private val shadows = elevation.shadows(share)
 
@@ -120,7 +123,7 @@ internal data class Surface(val shape: Shape, val elevation: Elevation, val shar
             shadows.forEach { kept.draw(this, shape, it) }
             drawPath(edge, line, style = Stroke(1.dp.toPx() * 2))
         }
-        clipPath(edge) { drawRect(ground) }
+        if (ground.alpha > 0f) clipPath(edge) { drawRect(ground) }
     }
 }
 

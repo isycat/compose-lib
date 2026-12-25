@@ -263,16 +263,17 @@ public fun Modifier.floating(kind: Floating, shape: Shape = RoundedCornerShape(k
     val kept = LocalShadows.current
     val backdrop = LocalBackdrop.current.takeIf { kind == Floating.Dialog && LocalBlurDialogs.current && colors.dialog.alpha < 1f }
     // Only the largest of them: the others are drawn for little, and would each keep a picture.
-    val pictures = LocalPictures.current.takeIf { kind == Floating.Dialog && backdrop == null }
+    val pictures = LocalPictures.current.takeIf { kind == Floating.Dialog }
     then(
         remember(kind, shape, colors, backdrop, kept, pictures) {
-            if (pictures != null && kept != null) Modifier.surface(shape, kind.elevation, shadowShare(colors), colors.line, colors.glass, kept, pictures).clip(shape).keepsPointer()
+            val pictured = pictures != null && kept != null
+            val round = if (pictured) Modifier.surface(shape, kind.elevation, shadowShare(colors), colors.line, if (backdrop == null) colors.glass else Color.Transparent, kept, pictures)
             else Modifier
                 .outerShadow(kind.elevation, shape, shadowShare(colors), kept)
                 .then(if (oneOff) Modifier.glow(colors.primary, shape, kept) else Modifier)
                 .drawOutsideLine(shape, if (oneOff) 2.dp else 1.dp, if (oneOff) colors.lineTool else colors.line)
-                .clip(shape)
-                .then(if (backdrop != null) Modifier.blurredBehind(backdrop, colors.dialog, colors.glass) else Modifier.background(colors.glass))
+            round.clip(shape)
+                .then(if (backdrop != null) Modifier.blurredBehind(backdrop, colors.dialog, colors.glass) else if (pictured) Modifier else Modifier.background(colors.glass))
                 .keepsPointer()
         },
     )

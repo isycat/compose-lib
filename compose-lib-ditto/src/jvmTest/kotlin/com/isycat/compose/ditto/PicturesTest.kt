@@ -51,21 +51,22 @@ class PicturesTest {
         return (0..<a.height).maxOf { y -> (0..<a.width).maxOf { x -> a[x, y].let { p -> b[x, y].let { q -> maxOf(abs(p.red - q.red), abs(p.green - q.green), abs(p.blue - q.blue)) } } } }.let { Math.round(it * 255) }
     }
 
-    private fun surface(shape: Shape, density: Float) = Surface(shape, Elevation.Popup, 1f, Color.White.copy(alpha = 0.12f), Color(0xE615151D), density, LayoutDirection.Ltr)
+    private fun surface(shape: Shape, density: Float, ground: Color = Color(0xE615151D)) = Surface(shape, Elevation.Popup, 1f, Color.White.copy(alpha = 0.12f), ground, density, LayoutDirection.Ltr)
 
     @Test
     fun aSurfaceLooksTheSameFromItsPicture() {
-        for (shape in listOf(RoundedCornerShape(18.dp), sheet)) for ((wide, high) in listOf(800 to 700, 803 to 611)) {
-            val surface = surface(shape, 1f)
+        // The last two are lower than a picture's ends together. One without a ground is what a blurred dialog stands in.
+        for (shape in listOf(RoundedCornerShape(18.dp), sheet)) for (ground in listOf(Color(0xE615151D), Color.Transparent)) for ((wide, high) in listOf(800 to 700, 803 to 611, 803 to 480, 800 to 261)) {
+            val surface = surface(shape, 1f, ground)
             val plain = drawn(wide, high, 1f) { inset(100f) { surface.draw(this, surface.edge(this), Shadows()) } }
             val pictured = drawn(wide, high, 1f) { inset(100f) { assertTrue(Pictures().surface(this, surface, Shadows()), "$wide by $high has room for its picture") } }
-            assertTrue(apart(plain, pictured) <= 3, "$shape, $wide by $high: ${apart(plain, pictured)} apart")
+            assertTrue(apart(plain, pictured) <= 3, "$shape, $ground, $wide by $high: ${apart(plain, pictured)} apart")
         }
     }
 
-    /** A small one is drawn as it is: it would need a picture for each size it takes. */
+    /** A narrow one is drawn as it is: it would need a picture for each size it takes. */
     @Test
-    fun aSmallSurfaceHasNoPicture() {
+    fun aNarrowSurfaceHasNoPicture() {
         drawn(300, 300, 1f) { inset(50f) { assertFalse(Pictures().surface(this, surface(sheet, 1f), Shadows())) } }
     }
 
