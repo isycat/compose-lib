@@ -155,7 +155,7 @@ Window(onCloseRequest = ::exitApplication, state = windowState, title = "My app"
 
 ## Dependencies
 
-- Jetbrains Compose Desktop
+- Jetbrains Compose Desktop, without its native library: a desktop program names that itself (`compose.desktop.currentOs`)
 - Compose Material 3
 - Compose Material Icons Extended
 - Compose WebView Multiplatform
