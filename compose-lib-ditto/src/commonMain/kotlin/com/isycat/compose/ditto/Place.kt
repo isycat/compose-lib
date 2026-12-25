@@ -1,9 +1,14 @@
 package com.isycat.compose.ditto
 
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.round
 import androidx.compose.ui.window.PopupPositionProvider
 
 /** The side of its owner a popup opens on; where the window has no room there it takes the other. */
@@ -51,7 +56,18 @@ internal fun placeBeside(owner: IntRect, size: IntSize, window: IntSize, side: S
 /** [at] moved so that [length] from it lies within [room], its start kept in where both ends cannot be. */
 internal fun within(at: Int, length: Int, room: Int, margin: Int = 0): Int = at.coerceAtMost(room - margin - length).coerceAtLeast(margin)
 
-internal class Beside(private val side: Side, private val along: Along, private val gap: Int, private val margin: Int = 0) : PopupPositionProvider {
+/** Where the panel stands that a part is in. */
+internal class PanelAround {
+    var at: IntRect? = null
+}
+
+internal val LocalPanelAround = staticCompositionLocalOf<PanelAround?> { null }
+
+/** Tells what is in a panel where that panel is, for what opens [clear] of it. */
+internal fun Modifier.tellsWhere(around: PanelAround): Modifier = onGloballyPositioned { around.at = IntRect(it.positionInWindow().round(), it.size) }
+
+/** Opens at [side] of its owner, or, with [clear], of the whole panel that its owner is in, so that the panel's other values stay in sight. */
+internal class Beside(private val side: Side, private val along: Along, private val gap: Int, private val margin: Int = 0, private val clear: PanelAround? = null) : PopupPositionProvider {
     override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset =
-        placeBeside(anchorBounds, popupContentSize, windowSize, side, along, gap, margin)
+        placeBeside(clear?.at?.let { IntRect(it.left, anchorBounds.top, it.right, anchorBounds.bottom) } ?: anchorBounds, popupContentSize, windowSize, side, along, gap, margin)
 }

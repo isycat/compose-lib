@@ -285,7 +285,8 @@ private fun Modifier.keepsPointer() = pointerInput(Unit) { awaitPointerEventScop
 /** Tells what lies on a floating surface so, for the fills that depend on it. */
 @Composable
 public fun FloatingContent(content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalGround provides Ground.Glass, LocalInk provides Color.Unspecified, content = content)
+    // What opens from a panel is no part of it: a colour in a dialog opens beside its own field.
+    CompositionLocalProvider(LocalGround provides Ground.Glass, LocalInk provides Color.Unspecified, LocalPanelAround provides null, content = content)
 }
 
 /** A card's ground on the window: a step of tone, 16 corners, no line. What lies on it is told so. */
