@@ -38,6 +38,8 @@ public fun InlineEdit(
     placeholder: String = "",
 ) {
     val typing = rememberTyping()
+    // The name typed stays in sight until the edit ends, however late the program takes it.
+    var shown by remember(name) { mutableStateOf(name) }
     var had by remember { mutableStateOf(false) }
     var next by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
@@ -50,7 +52,14 @@ public fun InlineEdit(
     WithReason(typing.wrong, room = false, modifier.reachingLeft(8.dp)) {
         Box(Modifier.fillMaxWidth().height(height).background(Ditto.colors.surfaceLowest, shape).insideLine(2.dp, if (typing.wrong != null) Ditto.colors.error else Ditto.colors.primary, shape).padding(horizontal = 8.dp), Alignment.CenterStart) {
             TypedText(
-                typing, name, name.ifEmpty { placeholder }, { typed -> if (typed.isNotBlank()) onName(typed.trim()) }, check = { typed -> if (typed.isBlank()) null else check(typed.trim()) }, placeholder = placeholder, style = style,
+                typing, shown, name.ifEmpty { placeholder },
+                { typed ->
+                    if (typed.isNotBlank()) {
+                        shown = typed
+                        onName(typed.trim())
+                    }
+                },
+                check = { typed -> if (typed.isBlank()) null else check(typed.trim()) }, placeholder = placeholder, style = style,
                 onEnter = { true.also { typing.leave() } },
                 onKey = { event ->
                     if (event.key == Key.Tab && !event.isShiftPressed) {
