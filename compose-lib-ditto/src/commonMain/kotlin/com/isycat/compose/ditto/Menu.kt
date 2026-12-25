@@ -246,7 +246,7 @@ public fun MenuChoices(entries: List<MenuEntry>, lit: Int, modifier: Modifier = 
                 Column(Modifier.fillMaxWidth().verticalScroll(scroll)) {
                     entries.forEachIndexed { index, entry ->
                         Box(Modifier.onPlaced { places[index] = it.positionInParent().y.toInt() }) {
-                            if (entry is MenuItem) MenuRow(entry, index == at, false, null, null, null, emptyList(), { onLit(items.indexOf(index)) }, {}, {}) { if (entry.enabled) entry.onClick() }
+                            if (entry is MenuItem) MenuRow(entry, index == at, false, null, null, null, emptyList(), { onLit(items.indexOf(index)) }, {}, {}, Modifier) { if (entry.enabled) entry.onClick() }
                             else MenuAside(entry)
                         }
                     }
@@ -314,6 +314,8 @@ internal fun MenuBody(
     head: (@Composable (keys: (KeyEvent) -> Boolean) -> Unit)? = null,
     /** Of a submenu: where the menu it opened from finds its keys. */
     handed: SubmenuKeys? = null,
+    /** What else a row does than run, as be carried off. */
+    onRow: @Composable (MenuItem) -> Modifier = { Modifier },
 ) {
     val entries = remember(given) { given.grouped() }
     var at by remember(entries.size) { mutableIntStateOf(if (lit >= 0) lit else entries.indexOfFirst { it is MenuItem && it.checked && most != Int.MAX_VALUE }) }
@@ -430,7 +432,7 @@ internal fun MenuBody(
                                     inner.within = false
                                     open = -1
                                 },
-                                onDone,
+                                onDone, onRow(entry),
                             ) { run(entry, index) }
                             is MenuSetting -> Box(
                                 Modifier.onFocusChanged { setting = it.hasFocus }.pointerInput(index) {
@@ -460,7 +462,7 @@ private fun List<MenuEntry>.grouped(): List<MenuEntry> = filterIndexed { at, ent
 @Composable
 private fun MenuRow(
     item: MenuItem, lit: Boolean, open: Boolean, inner: SubmenuKeys?, tag: String?, letters: ((List<String>) -> List<Char?>)?, opened: List<String>,
-    onLight: () -> Unit, onFold: () -> Unit, onDone: () -> Unit, onRun: () -> Unit,
+    onLight: () -> Unit, onFold: () -> Unit, onDone: () -> Unit, modifier: Modifier, onRun: () -> Unit,
 ) {
     val colors = Ditto.colors
     val ink = if (item.deletes) colors.error else if (lit || item.checked) colors.onPrimaryContainer else colors.onSurface
@@ -468,7 +470,7 @@ private fun MenuRow(
     Tooltip(if (item.enabled || item.why.isEmpty()) item.about else item.why, Modifier.fillMaxWidth(), side = Side.Right) {
         Box {
             Row(
-                Modifier.then(if (tag != null) Modifier.testTag(tag) else Modifier).fillMaxWidth().height(Ditto.sizes.menuRow).alpha(if (item.enabled) 1f else OFF)
+                modifier.then(if (tag != null) Modifier.testTag(tag) else Modifier).fillMaxWidth().height(Ditto.sizes.menuRow).alpha(if (item.enabled) 1f else OFF)
                     .background(if (lit && item.enabled || item.checked) colors.primaryContainer else Color.Transparent, ROW)
                     .pointerInput(item) {
                         // As the pointer moves over it, not as it lies under a menu that has just opened or scrolled.

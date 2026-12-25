@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -213,6 +214,35 @@ class WindowTest {
             onNodeWithContentDescription("Three").assertDoesNotExist()
             onNodeWithContentDescription("More").performClick()
             onNodeWithText("Three").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun aPersonArrangesTheToolsOfAStockByDragging() {
+        val bar = mutableStateListOf("One", "Two", "Three")
+        val all = listOf("One", "Two", "Three", "Four", "Five")
+        val picked = mutableListOf<String>()
+        shown({
+            val stock = ToolStock("More tools", all.filter { it !in bar }.map { tool(it) { picked += it } }, "Drop here", "All are on the bar", menu = { listOf(MenuItem("Reset")) }) { tool, before ->
+                bar -= tool.name
+                if (before != null) bar.add(before, tool.name)
+            }
+            ActionBar(listOf(bar.map { tool(it) { picked += it } }, listOf(tool("Other"))), BarPlace("Top|0|0"), stock)
+        }) {
+            fun middle(name: String) = onNodeWithContentDescription(name).getBoundsInRoot().let { Offset((it.left.value + it.right.value) / 2, (it.top.value + it.bottom.value) / 2) }
+            drag(middle("One"), middle("Two"), middle("Two") + Offset(6f, 0f))
+            assertEquals(listOf("Two", "One", "Three"), bar.toList())
+            drag(middle("Two"), middle("One"), middle("More tools"))
+            assertEquals(listOf("One", "Three"), bar.toList(), "let go on More, it leaves the bar")
+            assertEquals(emptyList(), picked, "a tool that was carried was not pressed")
+            onNodeWithContentDescription("One").performClick()
+            onNodeWithContentDescription("More tools").performClick()
+            onNodeWithText("Reset").assertIsDisplayed()
+            val four = onNodeWithText("Four").getBoundsInRoot()
+            drag(Offset(four.left.value + 8, (four.top.value + four.bottom.value) / 2), middle("Three"), middle("Three") - Offset(6f, 0f))
+            assertEquals(listOf("One", "Four", "Three"), bar.toList(), "dragged out of More, it stands where it is let go")
+            onNodeWithText("Reset").assertDoesNotExist()
+            assertEquals(listOf("One"), picked)
         }
     }
 
