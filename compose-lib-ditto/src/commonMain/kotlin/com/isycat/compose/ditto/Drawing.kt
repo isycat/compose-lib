@@ -14,19 +14,31 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ProvidableCompositionLocal
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ImageBitmapConfig
+import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.shadow.DropShadowPainter
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -38,9 +50,15 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import kotlin.math.ceil
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 /** Text in the theme's own style and colour, on one line and cut at its end unless [lines] says otherwise. */
@@ -128,27 +146,94 @@ internal class DropShadow(val down: Int, val blur: Int, val alpha: Float)
  */
 public fun Modifier.outerShadow(elevation: Elevation, shape: Shape): Modifier = composed {
     val share = shadowShare(Ditto.colors)
-    then(remember(elevation, shape, share) { Modifier.outerShadow(elevation, shape, share) })
+    val kept = LocalShadows.current
+    then(remember(elevation, shape, share, kept) { Modifier.outerShadow(elevation, shape, share, kept) })
 }
 
-private fun Modifier.outerShadow(elevation: Elevation, shape: Shape, share: Float): Modifier =
-    outside(shape, elevation.shadows.map { shadowOf(it.blur.dp, Color.Black.copy(alpha = it.alpha * share), DpOffset(0.dp, it.down.dp)) })
+private fun Modifier.outerShadow(elevation: Elevation, shape: Shape, share: Float, kept: Shadows?): Modifier =
+    outside(shape, elevation.shadows.map { shadowOf(it.blur.dp, Color.Black.copy(alpha = it.alpha * share), DpOffset(0.dp, it.down.dp)) }, kept)
+
+/**
+ * Shadows blurred once and kept, for whatever has the same corners: Compose's painter blurs the whole of one again each
+ * time it draws, which costs more than all else in a menu or a list of suggestions, that open and change their size as
+ * one types. Only as much is blurred as holds the corners, and its middle is stretched.
+ */
+internal class Shadows {
+    private data class Asked(val shape: Shape, val blur: Dp, val size: IntSize, val density: Float, val towards: LayoutDirection)
+
+    private val made = LinkedHashMap<Asked, ImageBitmap>()
+
+    /** Draws [shadow] of a caster of [shape], as large as what is drawn on. */
+    fun draw(on: DrawScope, shape: Shape, shadow: Shadow) = with(on) {
+        // Past three deviations nothing of a blur is left, and Compose's is 0.577 of the radius.
+        val reach = ceil(shadow.radius.toPx() * 0.577f * 3).toInt() + 2
+        val corners = corners(shape, size)
+        val whole = IntSize(size.width.roundToInt(), size.height.roundToInt())
+        // A size between two pixels, or a shape of its own, is drawn as it is.
+        if (corners == null || size.width != whole.width.toFloat() || size.height != whole.height.toFloat()) return with(DropShadowPainter(shape, shadow)) { draw(size) }
+        val least = 2 * (ceil(corners.maxOf { maxOf(it.x, it.y) }).toInt() + reach) + 1
+        // Corners that are a share of the size are other ones on a smaller caster: that is then blurred whole.
+        val caster = IntSize(minOf(whole.width, least), minOf(whole.height, least)).takeIf { it == whole || corners(shape, Size(it.width.toFloat(), it.height.toFloat())) == corners } ?: whole
+        val image = of(Asked(shape, shadow.radius, caster, density, layoutDirection), this, reach)
+        val tint = ColorFilter.tint(shadow.color)
+        val across = pieces(whole.width, caster.width, reach)
+        val down = pieces(whole.height, caster.height, reach)
+        translate((shadow.offset.x.toPx()).roundToInt().toFloat() - reach, (shadow.offset.y.toPx()).roundToInt().toFloat() - reach) {
+            for (y in down) for (x in across) drawImage(
+                image, IntOffset(x.from, y.from), IntSize(x.length, y.length), IntOffset(x.to, y.to), IntSize(x.drawn, y.drawn), colorFilter = tint, filterQuality = FilterQuality.None,
+            )
+        }
+    }
+
+    /** The radii of [shape]'s corners at [size]; null where it is more than a rectangle with those. */
+    private fun DrawScope.corners(shape: Shape, size: Size): List<CornerRadius>? = when (val outline = shape.createOutline(size, layoutDirection, this)) {
+        is Outline.Rounded -> outline.roundRect.run { listOf(topLeftCornerRadius, topRightCornerRadius, bottomLeftCornerRadius, bottomRightCornerRadius) }
+        is Outline.Rectangle -> listOf(CornerRadius.Zero)
+        is Outline.Generic -> null
+    }
+
+    private class Piece(val from: Int, val length: Int, val to: Int, val drawn: Int)
+
+    /** One side of the picture in its pieces: whole where it is as long as it was blurred, else its ends and the pixel between them stretched. */
+    private fun pieces(whole: Int, blurred: Int, reach: Int): List<Piece> {
+        val picture = blurred + reach * 2
+        if (whole == blurred) return listOf(Piece(0, picture, 0, picture))
+        val end = picture / 2
+        return listOf(Piece(0, end, 0, end), Piece(end, 1, end, whole - blurred + 1), Piece(end + 1, picture - end - 1, end + 1 + whole - blurred, picture - end - 1))
+    }
+
+    private fun of(asked: Asked, density: Density, reach: Int): ImageBitmap {
+        val image = made.remove(asked) ?: ImageBitmap(asked.size.width + reach * 2, asked.size.height + reach * 2, ImageBitmapConfig.Alpha8).also { image ->
+            val still = Shadow(radius = asked.blur, color = Color.Black)
+            CanvasDrawScope().draw(density, asked.towards, Canvas(image), Size(image.width.toFloat(), image.height.toFloat())) {
+                translate(reach.toFloat(), reach.toFloat()) { with(DropShadowPainter(asked.shape, still)) { draw(Size(asked.size.width.toFloat(), asked.size.height.toFloat())) } }
+            }
+        }
+        made[asked] = image
+        if (made.size > MOST_SHADOWS) made.remove(made.keys.first())
+        return image
+    }
+}
+
+private const val MOST_SHADOWS = 16
+
+internal val LocalShadows: ProvidableCompositionLocal<Shadows?> = staticCompositionLocalOf { null }
 
 private fun shadowShare(colors: DittoColors): Float = if (colors === LightColors) LIGHT_SHARE else 1f
 
 /** The soft glow round what ends in an answer. */
-internal fun Modifier.glow(color: Color, shape: Shape): Modifier = outside(shape, listOf(shadowOf(18.dp, color.copy(alpha = 0.22f), DpOffset.Zero)))
+internal fun Modifier.glow(color: Color, shape: Shape, kept: Shadows? = null): Modifier = outside(shape, listOf(shadowOf(18.dp, color.copy(alpha = 0.22f), DpOffset.Zero)), kept)
 
 /** Compose's shadows spread by [Shadow.radius] × 0.577, CSS's by half their blur. */
 private fun shadowOf(blur: Dp, color: Color, offset: DpOffset) = Shadow(radius = blur * 0.866f, color = color, offset = offset)
 
 private const val LIGHT_SHARE = 0.43f
 
-/** Keep what this gives for as long as nothing in it changes ([remember]): its blurs are made anew for each one. */
-private fun Modifier.outside(shape: Shape, shadows: List<Shadow>): Modifier = drawWithCache {
-    val painters = shadows.map { DropShadowPainter(shape, it) }
+/** Keep what this gives for as long as nothing in it changes ([remember]). */
+private fun Modifier.outside(shape: Shape, shadows: List<Shadow>, kept: Shadows?): Modifier = drawWithCache {
     val edge = Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache)) }
-    onDrawBehind { clipPath(edge, ClipOp.Difference) { painters.forEach { with(it) { draw(size) } } } }
+    val blurred = kept ?: Shadows()
+    onDrawBehind { clipPath(edge, ClipOp.Difference) { shadows.forEach { blurred.draw(this, shape, it) } } }
 }
 
 /** What a floating surface is. All but [Dialog] stand on one ground. */
@@ -169,12 +254,13 @@ public enum class Floating(internal val radius: Dp, internal val elevation: Elev
 public fun Modifier.floating(kind: Floating, shape: Shape = RoundedCornerShape(kind.radius)): Modifier = composed {
     val colors = Ditto.colors
     val oneOff = kind == Floating.OneOff
+    val kept = LocalShadows.current
     val backdrop = LocalBackdrop.current.takeIf { kind == Floating.Dialog && LocalBlurDialogs.current && colors.dialog.alpha < 1f }
     then(
-        remember(kind, shape, colors, backdrop) {
+        remember(kind, shape, colors, backdrop, kept) {
             Modifier
-                .outerShadow(kind.elevation, shape, shadowShare(colors))
-                .then(if (oneOff) Modifier.glow(colors.primary, shape) else Modifier)
+                .outerShadow(kind.elevation, shape, shadowShare(colors), kept)
+                .then(if (oneOff) Modifier.glow(colors.primary, shape, kept) else Modifier)
                 .drawOutsideLine(shape, if (oneOff) 2.dp else 1.dp, if (oneOff) colors.lineTool else colors.line)
                 .clip(shape)
                 .then(if (backdrop != null) Modifier.blurredBehind(backdrop, colors.glass) else Modifier)

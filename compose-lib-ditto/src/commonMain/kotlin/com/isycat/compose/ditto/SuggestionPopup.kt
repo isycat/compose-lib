@@ -1,55 +1,74 @@
 package com.isycat.compose.ditto
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.ScrollableState
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.VectorPainter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.changedToDown
+import androidx.compose.ui.input.pointer.changedToUp
+import androidx.compose.ui.input.pointer.isOutOfBounds
+import androidx.compose.ui.input.pointer.isPrimaryPressed
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.PopupPositionProvider
@@ -132,8 +151,8 @@ internal fun SuggestionBody(suggestions: Suggestions, width: Dp, most: Int) {
 /**
  * What a [SuggestionPopup] shows, for a program that keeps the offers, the one [lit] (-1 for none) and the keys itself, and
  * has a popup of its own for it, as a code editor. The lit one is kept in sight; a press takes one, and never the
- * keyboard. Only the rows in sight are made, so thousands of offers cost what a few do; hand it the same [offers] while
- * they stay the same.
+ * keyboard. Only the offers in sight are read, so thousands cost what a few do. A letter typed composes and lays out no
+ * row again, only draws them: hand it the same [offers] while they stay the same.
  */
 @Composable
 public fun SuggestionList(
@@ -150,94 +169,312 @@ public fun SuggestionList(
     /** A line under the list, as which of how many is lit. */
     foot: String = "",
 ) {
-    val state = rememberLazyListState()
-    val row = Ditto.sizes.menuRow
-    val density = LocalDensity.current
-    val press = remember { OfferPress() }.also { it.offers = offers }
-    val take = rememberUpdatedState(onTake)
-    // Before the list is laid out, so new offers and a newly lit one never show a frame at the old place.
-    DisposableEffect(offers, lit) {
-        with(density) { state.reveal(lit.coerceAtLeast(0), offers.size, row.roundToPx(), most, FADE.roundToPx()) }
-        onDispose {}
-    }
-    FloatingContent {
-        Column(modifier.floating(Floating.Menu).width(width).padding(4.dp).focusProperties { canFocus = false }) {
-            ScrollHints(state, Modifier.weight(1f, fill = false)) {
-                LazyColumn(Modifier.heightIn(max = row * most).pointerInput(press) { press.follow(this) }, state) {
-                    items(offers.size) { at -> SuggestionRow(offers[at], at == lit, typed, code) { if (press.stillOn(at)) take.value(at) } }
+    val rows = remember { OfferRows() }
+    rows.show(offers, lit, typed, with(LocalDensity.current) { Ditto.sizes.menuRow.roundToPx() }, most, with(LocalDensity.current) { FADE.roundToPx() })
+    rows.onTake = onTake
+    rows.foot = foot
+    OfferBox(rows, modifier, width, code)
+}
+
+@Composable
+private fun OfferBox(rows: OfferRows, modifier: Modifier, width: Dp, code: Boolean) = FloatingContent {
+    Column(modifier.floating(Floating.Menu).width(width).padding(4.dp).focusProperties { canFocus = false }) {
+        ScrollHints(rows, Modifier.weight(1f, fill = false)) {
+            val ink = offerInk(code)
+            val icons = offerIcons(rows)
+            Layout(
+                content = { repeat(rows.slots) { OfferRow(rows, it) } },
+                Modifier.clipToBounds().scrollable(rows, Orientation.Vertical, reverseDirection = true).pointerHoverIcon(PointerIcon.Hand).pointerInput(rows) { rows.follow(this) }
+                    .drawBehind { drawOffers(rows, ink, icons) },
+            ) { slots, constraints ->
+                val high = constraints.constrainHeight(rows.natural)
+                rows.seen(high)
+                val made = slots.map { it.measure(Constraints.fixed(constraints.maxWidth, rows.row)) }
+                layout(constraints.maxWidth, high) {
+                    val from = rows.first
+                    made.forEachIndexed { at, slot -> if (from + at < rows.count) slot.place(0, (from + at) * rows.row - rows.scrolled) }
                 }
             }
-            if (foot.isNotEmpty()) Text(foot, Modifier.padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 4.dp), Ditto.type.caption, Ditto.colors.onSurfaceVariant)
         }
+        OfferFoot(rows)
     }
 }
 
-/** Which offers a press began on: rows are used again for new offers, and a press takes only what it began on. */
-private class OfferPress {
-    var offers: List<Suggestion> = emptyList()
-    private var begun: List<Suggestion>? = null
-
-    suspend fun follow(input: PointerInputScope) = input.awaitEachGesture {
-        awaitFirstDown(requireUnconsumed = false, PointerEventPass.Initial)
-        begun = offers
-        do { val held = awaitPointerEvent(PointerEventPass.Final).changes.any { it.pressed } } while (held)
-        begun = null
-    }
-
-    fun stillOn(at: Int): Boolean = begun.let { it == null || it.getOrNull(at)?.text == offers.getOrNull(at)?.text }
-}
-
-/** Scrolls as little as shows row [at] of [count], each [row] high, clear of the fades at both ends. */
-private fun LazyListState.reveal(at: Int, count: Int, row: Int, most: Int, fade: Int) {
-    val view = layoutInfo.viewportSize.height.takeIf { it > 0 && layoutInfo.totalItemsCount == count } ?: (minOf(count, most) * row)
-    val now = firstVisibleItemIndex * row + firstVisibleItemScrollOffset
-    val least = (at + 1) * row + fade - view
-    val to = now.coerceAtLeast(least).coerceAtMost(at * row - fade).coerceIn(0, (count * row - view).coerceAtLeast(0))
-    if (to != now) requestScrollToItem(to / row, to % row)
-}
-
-/** An offer drawn as one element, its lines laid out once however often it is offered: all of them change with a letter typed. */
+/** The line under the list, which tells which is lit: another at each arrow, laid out once each. */
 @Composable
-private fun SuggestionRow(offer: Suggestion, lit: Boolean, typed: String, code: Boolean, onTake: () -> Unit) {
-    val ink = if (lit) Ditto.colors.onPrimaryContainer else Ditto.colors.onSurface
-    val quiet = if (lit) ink else Ditto.colors.onSurfaceVariant
-    val tint = if (offer.iconColor != Color.Unspecified) offer.iconColor else quiet
-    val ground = if (lit) Ditto.colors.primaryContainer else Color.Transparent
-    val type = Ditto.type
+private fun OfferFoot(rows: OfferRows) {
+    val shown by remember(rows) { derivedStateOf { rows.foot.isNotEmpty() } }
+    if (!shown) return
     val lines = LocalLines.current ?: rememberLines()
-    val name = found(offer.text, typed, if (lit) ink else Ditto.colors.primary)
-    val nameStyle = remember(type, code) { if (code) type.code.copy(fontSize = 12.sp) else type.body }
-    val markStyle = remember(type) { type.caption.copy(fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold) }
-    val icon = if (offer.mark.isEmpty() && offer.icon != null) rememberVectorPainter(offer.icon) else null
-    val iconSize = Ditto.sizes.smallIcon
+    val signs = LocalSigns.current
+    val style = Ditto.type.caption
+    val color = Ditto.colors.onSurfaceVariant
     Spacer(
-        Modifier.fillMaxWidth().height(Ditto.sizes.menuRow).background(ground, ROW)
-            .focusProperties { canFocus = false }.pressable(ROW, onClick = onTake)
-            .semantics { this[SemanticsProperties.Text] = if (offer.detail.isEmpty()) listOf(AnnotatedString(offer.text)) else listOf(AnnotatedString(offer.text), AnnotatedString(offer.detail)) }
-            .padding(horizontal = 12.dp)
+        Modifier.padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 4.dp).fillMaxWidth().height(with(LocalDensity.current) { style.lineHeight.toDp() })
+            .semantics { this[SemanticsProperties.Text] = listOf(AnnotatedString(rows.foot)) }
             .drawBehind {
-                val gap = 12.dp.toPx()
-                fun left(from: Float, wide: Float) = if (layoutDirection == LayoutDirection.Rtl) size.width - from - wide else from
-                fun middle(high: Float) = ((size.height - high) / 2).roundToInt().toFloat()
-                fun line(laid: TextLayoutResult, color: Color, from: Float) = drawText(laid, color, Offset(left(from, laid.size.width.toFloat()), middle(laid.size.height.toFloat())))
-                var from = 0f
-                if (offer.mark.isNotEmpty()) {
-                    val tile = 16.dp.toPx()
-                    drawRoundRect(tint.copy(alpha = 0.22f), Offset(left(0f, tile), middle(tile)), Size(tile, tile), CornerRadius(4.dp.toPx()))
-                    lines.of(AnnotatedString(offer.mark), markStyle, this).let { line(it, tint, ((tile - it.size.width) / 2).roundToInt().toFloat()) }
-                    from = tile + gap
-                } else if (icon != null) {
-                    val wide = iconSize.toPx()
-                    translate(left(0f, wide), middle(wide)) { with(icon) { draw(Size(wide, wide), colorFilter = ColorFilter.tint(tint)) } }
-                    from = wide + gap
-                }
-                // The name has the room it asks for, and the detail what is left.
-                val named = lines.within((size.width - from).toInt(), name, nameStyle, this)
-                line(named, ink, from)
-                val room = (size.width - from - named.size.width - gap).toInt()
-                if (offer.detail.isNotEmpty() && room > 0) lines.within(room, AnnotatedString(offer.detail), type.small, this).let { line(it, quiet, size.width - it.size.width) }
+                val text = signs?.drawn(AnnotatedString(rows.foot)) ?: AnnotatedString(rows.foot)
+                val laid = lines.within(size.width.toInt(), text, style, this)
+                drawText(laid, color, Offset(if (layoutDirection == LayoutDirection.Rtl) size.width - laid.size.width else 0f, 0f))
             },
     )
 }
 
-private val ROW = RoundedCornerShape(12.dp)
+/**
+ * The offers a list shows, where it is scrolled and what the pointer is on. The places its rows stand in are composed once
+ * and take their offers from here as they are drawn: a letter typed changes every row, and no composition or layout.
+ */
+@Stable
+private class OfferRows private constructor(private val scroll: Scroll) : ScrollableState by scroll.state, ScrolledRows {
+    constructor() : this(Scroll())
+
+    private class Scroll {
+        var at by mutableFloatStateOf(0f)
+        var end by mutableIntStateOf(0)
+        val state = ScrollableState { by ->
+            val from = at
+            at = (from + by).coerceIn(0f, end.toFloat())
+            at - from
+        }
+    }
+
+    private var offers by mutableStateOf<List<Suggestion>>(emptyList(), referentialEqualityPolicy())
+    private var lit by mutableIntStateOf(-1)
+    var typed by mutableStateOf("")
+        private set
+    var count by mutableIntStateOf(0)
+        private set
+
+    /** One row's height, in pixels. */
+    var row by mutableIntStateOf(1)
+        private set
+    private var most by mutableIntStateOf(1)
+    private var fade = 0
+    private var view by mutableIntStateOf(0)
+
+    /** How many places for rows there are, never fewer than there were: one more than show at once, as two may show in part. */
+    var slots by mutableIntStateOf(0)
+        private set
+
+    /** How far down the list the pointer is, and whether it is pressed there; not a number where it is not over it. */
+    private var pointer by mutableFloatStateOf(Float.NaN)
+    private var pressed by mutableStateOf(false)
+
+    var onTake: (Int) -> Unit = {}
+    var foot by mutableStateOf("")
+
+    /** As high as the list is where it has the room. */
+    val natural: Int get() = minOf(count, most) * row
+    val scrolled: Int get() = scroll.at.roundToInt()
+    val first: Int get() = scrolled / row
+
+    override val rows: Int get() = count
+    override val offset: Float get() = scroll.at
+    override val viewport: Float get() = view.toFloat()
+    override val content: Float get() = count.toFloat() * row
+    override suspend fun to(offset: Float) {
+        scroll.state.scrollBy(offset - scroll.at)
+    }
+
+    override val canScrollForward: Boolean by derivedStateOf { scroll.at < scroll.end }
+    override val canScrollBackward: Boolean by derivedStateOf { scroll.at > 0f }
+
+    fun show(offers: List<Suggestion>, lit: Int, typed: String, row: Int, most: Int, fade: Int) {
+        val moved = offers !== this.offers || lit != this.lit || row != this.row || most != this.most
+        if (offers.size != count || row != this.row || most != this.most) view = minOf(offers.size, most) * row
+        this.offers = offers
+        this.lit = lit
+        this.typed = typed
+        this.row = row
+        this.most = most
+        this.fade = fade
+        count = offers.size
+        slots = maxOf(slots, minOf(count, most) + 1)
+        if (moved) reveal()
+    }
+
+    /** The list is laid out [high]: less than it asked for in a small window. */
+    fun seen(high: Int) = Snapshot.withoutReadObservation {
+        if (view == high) return@withoutReadObservation
+        view = high
+        reveal()
+    }
+
+    /** Scrolls as little as shows the lit row, the first where none is, clear of the fades at both ends. */
+    private fun reveal() {
+        val at = lit.coerceAtLeast(0)
+        val end = (count * row - view).coerceAtLeast(0)
+        scroll.end = end
+        scroll.at = scroll.at.coerceAtLeast(((at + 1) * row + fade - view).toFloat()).coerceAtMost((at * row - fade).toFloat()).coerceIn(0f, end.toFloat())
+    }
+
+    /** The offer in the [slot]th place from the top; null where there is none. */
+    fun offerIn(slot: Int): Suggestion? = offers.getOrNull(first + slot)
+
+    fun icons(): Set<ImageVector> = buildSet { for (slot in 0..<slots) offerIn(slot)?.let { if (it.mark.isEmpty() && it.icon != null) add(it.icon) } }
+
+    fun litIn(slot: Int): Boolean = first + slot == lit
+
+    /** The step of tone the pointer lays over the row in the [slot]th place. */
+    fun stateIn(slot: Int, colors: DittoColors): Color = if (first + slot != under(pointer)) Color.Transparent else if (pressed) colors.statePressed else colors.stateHover
+
+    fun takeIn(slot: Int) = onTake(first + slot)
+
+    /** The offer under [y] in the list, -1 for none: another as the list scrolls, though the pointer rests. */
+    private fun under(y: Float): Int = if (y.isNaN()) -1 else ((y + scrolled) / row).toInt().takeIf { it in 0..<count } ?: -1
+
+    /** What the pointer is on, and the offer it is pressed and let go on: rows show new offers as one types, and a press takes only the one it began on. */
+    suspend fun follow(input: PointerInputScope) = input.awaitPointerEventScope {
+        var begun: Pair<Int, Suggestion>? = null
+        while (true) {
+            val event = awaitPointerEvent()
+            val change = event.changes.first()
+            val at = if (event.type == PointerEventType.Exit || change.isOutOfBounds(size, extendedTouchPadding)) -1 else under(change.position.y)
+            // The list's own scrolling hears a movement after this: a finger that scrolls has come for no offer.
+            if (begun != null && event.type == PointerEventType.Move) awaitPointerEvent(PointerEventPass.Final)
+            when {
+                change.changedToDown() -> if (at >= 0 && (change.type != PointerType.Mouse || event.buttons.isPrimaryPressed)) {
+                    begun = at to offers[at]
+                    change.consume()
+                }
+                change.changedToUp() -> {
+                    val was = begun
+                    begun = null
+                    if (was != null) {
+                        change.consume()
+                        if (at == was.first && offers.getOrNull(at)?.text == was.second.text) onTake(at)
+                    }
+                }
+                // Dragged off it, or taken by the list's scrolling.
+                begun != null && (at != begun.first || change.isConsumed) -> begun = null
+            }
+            pointer = if (at >= 0 && (change.type == PointerType.Mouse || begun != null)) change.position.y else Float.NaN
+            pressed = begun != null
+        }
+    }
+}
+
+/** What the rows are drawn with. */
+private class OfferInk(val colors: DittoColors, val name: TextStyle, val detail: TextStyle, val mark: TextStyle, val icon: Dp, val lines: Lines) {
+    val found: TextStyle = name.copy(fontWeight = FontWeight.Bold)
+
+    // How wide each letter of the names is, bold ones too, and for which density; 0 where they are not all as wide.
+    private var even = 0f
+    private var evenAt: Density? = null
+
+    /**
+     * How wide each letter of [text] is, so that any part of it can be drawn by itself; 0 where its font's letters are not
+     * all as wide, bold ones too, or some may be set as one sign.
+     */
+    fun each(text: String, density: Density): Float {
+        for (at in text.indices) {
+            val letter = text[at]
+            if (letter !in '!'..'~') return 0f
+            if (at > 0 && !letter.isLetterOrDigit() && !text[at - 1].isLetterOrDigit()) return 0f
+        }
+        if (evenAt?.density != density.density || evenAt?.fontScale != density.fontScale) {
+            fun wide(text: String, style: TextStyle) = lines.of(AnnotatedString(text), style, density).getHorizontalPosition(text.length, true)
+            val ten = wide("WWWWWWWWWW", name)
+            even = if (wide("iiiiiiiiii", name) == ten && wide("WWWWWWWWWW", found) == ten && wide("iiiiiiiiii", found) == ten) ten / 10 else 0f
+            evenAt = Density(density.density, density.fontScale)
+        }
+        return even
+    }
+}
+
+@Composable
+private fun offerInk(code: Boolean): OfferInk {
+    val colors = Ditto.colors
+    val type = Ditto.type
+    val icon = Ditto.sizes.smallIcon
+    val lines = LocalLines.current ?: rememberLines()
+    return remember(colors, type, icon, lines, code) {
+        OfferInk(
+            colors, if (code) type.code.copy(fontSize = 12.sp) else type.body, type.small,
+            type.caption.copy(fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold), icon, lines,
+        )
+    }
+}
+
+/** The [slot]th place from the top, for a screen reader; the list draws them all at once. */
+@Composable
+private fun OfferRow(rows: OfferRows, slot: Int) = Spacer(
+    remember(rows) {
+        Modifier.semantics {
+            val offer = rows.offerIn(slot) ?: return@semantics
+            this[SemanticsProperties.Text] = if (offer.detail.isEmpty()) listOf(AnnotatedString(offer.text)) else listOf(AnnotatedString(offer.text), AnnotatedString(offer.detail))
+            role = Role.Button
+            onClick {
+                rows.takeIn(slot)
+                true
+            }
+        }
+    },
+)
+
+/** The icons of the offers in sight, each made ready once; none in code, whose offers have a mark. */
+@Composable
+private fun offerIcons(rows: OfferRows): Map<ImageVector, VectorPainter> {
+    val shown by remember(rows) { derivedStateOf { rows.icons() } }
+    return shown.associateWith { key(it) { rememberVectorPainter(it) } }
+}
+
+private fun DrawScope.drawOffers(rows: OfferRows, ink: OfferInk, icons: Map<ImageVector, VectorPainter>) {
+    val row = Size(size.width, rows.row.toFloat())
+    for (slot in 0..<rows.slots) {
+        val offer = rows.offerIn(slot) ?: break
+        val top = (slot * rows.row - rows.scrolled % rows.row).toFloat()
+        if (top < size.height) translate(top = top) { draw(offer, row, rows.typed, rows.litIn(slot), rows.stateIn(slot, ink.colors), ink, icons[offer.icon]) }
+    }
+}
+
+private fun DrawScope.draw(offer: Suggestion, size: Size, typed: String, lit: Boolean, state: Color, ink: OfferInk, icon: VectorPainter?) {
+    val colors = ink.colors
+    val main = if (lit) colors.onPrimaryContainer else colors.onSurface
+    val quiet = if (lit) main else colors.onSurfaceVariant
+    val tint = if (offer.iconColor != Color.Unspecified) offer.iconColor else quiet
+    val corner = CornerRadius(ROW_RADIUS.toPx())
+    if (lit) drawRoundRect(colors.primaryContainer, size = size, cornerRadius = corner)
+    if (state != Color.Transparent) drawRoundRect(state, size = size, cornerRadius = corner)
+    val pad = 12.dp.toPx()
+    val gap = 12.dp.toPx()
+    val wide = size.width - pad * 2
+    fun left(from: Float, wide: Float) = if (layoutDirection == LayoutDirection.Rtl) size.width - pad - from - wide else pad + from
+    fun middle(high: Float) = ((size.height - high) / 2).roundToInt().toFloat()
+    fun line(laid: TextLayoutResult, color: Color, from: Float) = drawText(laid, color, Offset(left(from, laid.size.width.toFloat()), middle(laid.size.height.toFloat())))
+    var from = 0f
+    if (offer.mark.isNotEmpty()) {
+        val tile = 16.dp.toPx()
+        drawRoundRect(tint.copy(alpha = 0.22f), Offset(left(0f, tile), middle(tile)), Size(tile, tile), CornerRadius(4.dp.toPx()))
+        ink.lines.of(AnnotatedString(offer.mark), ink.mark, this).let { line(it, tint, ((tile - it.size.width) / 2).roundToInt().toFloat()) }
+        from = tile + gap
+    } else if (icon != null) {
+        val side = ink.icon.toPx()
+        translate(left(0f, side), middle(side)) { with(icon) { draw(Size(side, side), colorFilter = ColorFilter.tint(tint)) } }
+        from = side + gap
+    }
+    // The name has the room it asks for, and the detail what is left.
+    val most = (wide - from).toInt()
+    val hits = matched(offer.text, typed).orEmpty()
+    val lit = if (lit) main else colors.primary
+    val each = if (hits.isEmpty()) 0f else ink.each(offer.text, this)
+    val plain = if (hits.isEmpty() || each > 0f) ink.lines.of(AnnotatedString(offer.text), ink.name, this).takeIf { it.size.width <= most } else null
+    val named = plain ?: ink.lines.within(most, marked(offer.text, hits, lit), ink.name, this)
+    if (plain == null || hits.isEmpty()) line(named, main, from)
+    else {
+        // The letters found are drawn bold in place of the plain ones, so a letter typed lays out no name again.
+        val start = left(from, plain.size.width.toFloat())
+        val top = middle(plain.size.height.toFloat())
+        val found = runs(hits)
+        fun rest(at: Int) {
+            if (at == found.size) return drawText(plain, main, Offset(start, top))
+            clipRect(start + each * found[at].first, 0f, start + each * (found[at].last + 1), size.height, ClipOp.Difference) { rest(at + 1) }
+        }
+        rest(0)
+        for (run in found) drawText(ink.lines.of(AnnotatedString(offer.text.substring(run)), ink.found, this), lit, Offset(start + each * run.first, top))
+    }
+    val room = (wide - from - named.size.width - gap).toInt()
+    if (offer.detail.isNotEmpty() && room > 0) ink.lines.within(room, AnnotatedString(offer.detail), ink.detail, this).let { line(it, quiet, wide - it.size.width) }
+}
+
+private val ROW_RADIUS = 12.dp

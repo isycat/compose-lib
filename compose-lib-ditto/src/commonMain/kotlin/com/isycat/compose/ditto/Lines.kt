@@ -22,13 +22,17 @@ internal class Lines(private val measurer: TextMeasurer) {
 
     private val made = LinkedHashMap<Asked, TextLayoutResult>()
 
+    /** How many lines were laid out, which costs more than all else in a list of them: for tests to count. */
+    internal var laidOut = 0
+        private set
+
     /** [text] on one line, ended by an ellipsis where it is wider than [room]. */
     fun of(text: AnnotatedString, style: TextStyle, density: Density, room: Int = Constraints.Infinity): TextLayoutResult {
         val asked = Asked(text, style, room, density.density, density.fontScale)
         // Taken out and put back last, so the ones long unused are the first to go.
         val laid = made.remove(asked) ?: measurer.measure(
             text, style, TextOverflow.Ellipsis, softWrap = false, maxLines = 1, constraints = Constraints(maxWidth = room), density = density, skipCache = true,
-        )
+        ).also { laidOut++ }
         made[asked] = laid
         if (made.size > MOST) made.remove(made.keys.first())
         return laid

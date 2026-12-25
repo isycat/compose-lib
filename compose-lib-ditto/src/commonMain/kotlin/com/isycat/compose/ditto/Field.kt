@@ -258,16 +258,26 @@ public fun SearchField(
 /** [text] with the letters of [query] found in it, or those at [at], bold and in the accent, or in [color]. */
 @Composable
 internal fun found(text: String, query: String, color: Color = Ditto.colors.primary, at: List<Int>? = null): AnnotatedString {
-    val style = SpanStyle(color = color, fontWeight = FontWeight.Bold)
     val hits = at ?: remember(text, query) { matched(text, query).orEmpty() }
+    return marked(text, hits, color)
+}
+
+/** [text] with its letters at [hits] bold and in [color]. */
+internal fun marked(text: String, hits: List<Int>, color: Color): AnnotatedString {
+    if (hits.isEmpty()) return AnnotatedString(text)
+    val style = SpanStyle(color = color, fontWeight = FontWeight.Bold)
     return buildAnnotatedString {
         append(text)
-        // Letters side by side in one style: one for each would have the text set in as many pieces.
-        var from = 0
-        for (at in hits.indices) if (at == hits.lastIndex || hits[at + 1] != hits[at] + 1) {
-            addStyle(style, hits[from], hits[at] + 1)
-            from = at + 1
-        }
+        for (run in runs(hits)) addStyle(style, run.first, run.last + 1)
+    }
+}
+
+/** Letters side by side as one: a style for each would have the text set in as many pieces. */
+internal fun runs(hits: List<Int>): List<IntRange> = buildList {
+    var from = 0
+    for (at in hits.indices) if (at == hits.lastIndex || hits[at + 1] != hits[at] + 1) {
+        add(hits[from]..hits[at])
+        from = at + 1
     }
 }
 

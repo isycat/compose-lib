@@ -4,6 +4,8 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -12,24 +14,43 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.drawscope.inset
+import androidx.compose.ui.graphics.shadow.DropShadowPainter
+import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -75,6 +96,48 @@ class OffersTest {
         }
     }
 
+    /** What a letter costs, counted: each time composed, measured and laid out as a line of text. */
+    @Test
+    fun aLetterTypedComposesAndLaysOutNothingAgain() {
+        fun named(names: List<String>) = names.map { Suggestion(it, "of $it", mark = "f") }
+        val names = List(100) { "onClick${('a' + it % 26)}$it" }
+        var offers by mutableStateOf(named(names))
+        var typed by mutableStateOf("")
+        var lit by mutableIntStateOf(0)
+        var composed = 0
+        var measured = 0
+        lateinit var lines: Lines
+        val counting = Modifier.composed { composed++; this }.layout { content, room ->
+            measured++
+            content.measure(room).let { layout(it.width, it.height) { it.place(0, 0) } }
+        }
+        shown({
+            lines = LocalLines.current!!
+            SuggestionList(offers, lit, {}, counting, width = 460.dp, most = 12, typed = typed, code = true, foot = "$lit of 100")
+        }) {
+            fun cost(what: String, laidOut: Int, change: () -> Unit) {
+                waitForIdle()
+                val before = lines.laidOut
+                composed = 0
+                measured = 0
+                change()
+                waitForIdle()
+                assertEquals("composed 0, measured 0", "composed $composed, measured $measured", what)
+                assertTrue(lines.laidOut - before <= laidOut, "$what: ${lines.laidOut - before} lines laid out, $laidOut at most")
+            }
+            // The font's letters are looked at once, as wide each.
+            cost("the first letter", 1 + 5) { typed = "o" }
+            for (letters in listOf("on", "onC", "onCl")) cost("the letters $letters", 1) { typed = letters }
+            cost("a letter taken back", 0) { typed = "onC" }
+            // One in ten goes: those that come into sight are laid out, the others were.
+            cost("a letter that leaves fewer", 1 + 3 * 2) {
+                offers = named(names.filterIndexed { at, _ -> at % 10 != 3 })
+                typed = "onCli"
+            }
+            cost("another lit", 1) { lit = 1 }
+        }
+    }
+
     /** Rows are used again for the next offers, so one may lie under a pointer already down. */
     @Test
     fun aPressBegunOnAnOfferTakesNoOther() {
@@ -87,6 +150,43 @@ class OffersTest {
             assertEquals(emptyList(), said)
             onNodeWithText("three").performMouseInput { click() }
             assertEquals(listOf("three"), said)
+        }
+    }
+
+    /** The offer under a finger goes with it as the list is scrolled, and is not what the finger came for. */
+    @Test
+    fun aFingerScrollsTheListAndTakesNothing() {
+        shown({ Box(Modifier.testTag("list")) { SuggestionList(List(100) { Suggestion("offer$it.") }, 0, { said += "$it" }, most = 8) } }) {
+            onNodeWithTag("list").performTouchInput {
+                // Low in its row, which it is then still on when the list begins to go with it.
+                down(center + Offset(0f, 28f))
+                repeat(10) { moveBy(Offset(0f, -10f)) }
+                advanceEventTime(300)
+                up()
+            }
+            waitForIdle()
+            assertEquals(emptyList(), said)
+            onNodeWithText("offer0.").assertDoesNotExist()
+            onNodeWithTag("list").performTouchInput { click(center) }
+            assertEquals(1, said.size)
+        }
+    }
+
+    /** Whatever its corners are said in, a kept shadow is the one Compose blurs whole. */
+    @Test
+    fun aKeptShadowIsAsItIsBlurredWhole() {
+        for (shape in listOf(RoundedCornerShape(12.dp), CircleShape, RoundedCornerShape(20), RectangleShape)) {
+            fun picture(kept: Boolean): ImageBitmap {
+                val image = ImageBitmap(400, 400)
+                val shadow = Shadow(radius = 16.dp, color = Color.Black.copy(alpha = 0.5f), offset = DpOffset(0.dp, 4.dp))
+                CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(image), Size(400f, 400f)) {
+                    inset(50f) { if (kept) Shadows().draw(this, shape, shadow) else with(DropShadowPainter(shape, shadow)) { draw(size) } }
+                }
+                return image
+            }
+            val (a, b) = picture(true).toPixelMap() to picture(false).toPixelMap()
+            val most = (0..<400).maxOf { y -> (0..<400).maxOf { x -> abs(a[x, y].alpha - b[x, y].alpha) } }
+            assertTrue(most < 0.012f, "$shape differs by $most")
         }
     }
 
