@@ -151,11 +151,11 @@ Window(onCloseRequest = ::exitApplication, state = windowState, title = "My app"
 - JDK 21+
 - Kotlin 2.4.21+
 - Gradle 8.14.3+
-- Jetbrains Compose 1.12.2+
+- Jetbrains Compose 1.13.0+
 
 ## Dependencies
 
-- Jetbrains Compose Desktop
+- Jetbrains Compose Desktop, without its native library: a desktop program names that itself (`compose.desktop.currentOs`)
 - Compose Material 3
 - Compose Material Icons Extended
 - Compose WebView Multiplatform

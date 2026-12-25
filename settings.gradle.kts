@@ -9,7 +9,7 @@ pluginManagement {
     plugins {
         kotlin("jvm") version "2.4.21"
         kotlin("multiplatform") version "2.4.21"
-        id("org.jetbrains.compose") version "1.12.2"
+        id("org.jetbrains.compose") version "1.13.0"
         kotlin("plugin.compose") version "2.4.21"
         kotlin("plugin.serialization") version "2.4.21"
     }
@@ -17,13 +17,17 @@ pluginManagement {
 
 dependencyResolutionManagement {
     repositories {
+        // isycat's libraries (compose-kmp, Compose for every target) come from isycat's repository alone, and nothing else
+        // is asked of it.
+        exclusiveContent {
+            forRepository { maven("https://repo.isycat.com") }
+            filter { includeGroupAndSubgroups("com.isycat") }
+        }
         google()
         mavenCentral()
         // maven("https://maven.datlag.dev")
         maven("https://jogamp.org/deployment/maven/")
         maven("https://jitpack.io")
-        // Compose for the native desktops JetBrains does not publish (compose-kmp).
-        maven("https://repo.isycat.com") { content { includeGroupAndSubgroups("com.isycat") } }
     }
 }
 
