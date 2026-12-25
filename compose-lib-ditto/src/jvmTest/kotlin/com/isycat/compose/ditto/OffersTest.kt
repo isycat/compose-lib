@@ -139,8 +139,8 @@ class OffersTest {
             for (to in listOf(2, 3, 20, 21)) {
                 val before = lines.askedFor
                 cost("the arrow to $to", if (to == 20) 1 + 12 * 2 else 1 + 2) { lit = to }
-                // The row left, the one come to and the one scrolled into sight, of five lines at most, and the foot.
-                if (to != 20) assertTrue(lines.askedFor - before <= 3 * 5 + 1, "the arrow to $to: ${lines.askedFor - before} lines drawn")
+                // The row left, the one come to and the one scrolled into sight, of five lines at most, and the foot, of six.
+                if (to != 20) assertTrue(lines.askedFor - before <= 3 * 5 + 6, "the arrow to $to: ${lines.askedFor - before} lines drawn")
             }
         }
     }

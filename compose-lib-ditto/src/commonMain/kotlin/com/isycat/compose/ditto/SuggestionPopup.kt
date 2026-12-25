@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.GraphicsContext
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -207,6 +208,17 @@ private fun OfferBox(rows: OfferRows, modifier: Modifier, width: Dp, code: Boole
     }
 }
 
+/** [text] in its digits, one by one, and what stands between them. */
+private fun byDigits(text: String): List<String> = buildList {
+    var from = 0
+    for (at in 1..text.length) if (at == text.length || text[at] in '0'..'9' || text[from] in '0'..'9') {
+        add(text.substring(from, at))
+        from = at
+    }
+}
+
+private fun SignFont?.on(text: String): AnnotatedString = AnnotatedString(text).let { this?.drawn(it) ?: it }
+
 /** The line under the list, which tells which is lit: another at each arrow, laid out once each. */
 @Composable
 private fun OfferFoot(rows: OfferRows) {
@@ -219,10 +231,15 @@ private fun OfferFoot(rows: OfferRows) {
     Spacer(
         Modifier.padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 4.dp).fillMaxWidth().height(with(LocalDensity.current) { style.lineHeight.toDp() })
             .semantics { this[SemanticsProperties.Text] = listOf(AnnotatedString(rows.foot)) }
+            // By itself, so that the box and its shadow are not drawn again with it.
+            .graphicsLayer()
             .drawBehind {
-                val text = signs?.drawn(AnnotatedString(rows.foot)) ?: AnnotatedString(rows.foot)
-                val laid = lines.within(size.width.toInt(), text, style, this)
-                drawText(laid, color, Offset(if (layoutDirection == LayoutDirection.Rtl) size.width - laid.size.width else 0f, 0f))
+                val rtl = layoutDirection == LayoutDirection.Rtl
+                // By its digits and what stands between them: an arrow changes a number, and nothing is laid out again for it.
+                val parts = if (rtl) emptyList() else byDigits(rows.foot).map { lines.of(if (it[0] in '0'..'9') AnnotatedString(it) else signs.on(it), style, this) }
+                val ends = parts.runningFold(0f) { at, part -> at + part.getHorizontalPosition(part.layoutInput.text.length, true) }
+                if (!rtl && ends.last() <= size.width) parts.forEachIndexed { at, part -> drawText(part, color, Offset(ends[at], 0f)) }
+                else lines.within(size.width.toInt(), signs.on(rows.foot), style, this).let { drawText(it, color, Offset(if (rtl) size.width - it.size.width else 0f, 0f)) }
             },
     )
 }
