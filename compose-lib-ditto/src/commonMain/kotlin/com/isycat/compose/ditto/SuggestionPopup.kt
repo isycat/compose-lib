@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.PointerInputScope
@@ -255,8 +256,8 @@ private class OfferRows private constructor(private val scroll: Scroll) : Scroll
     var slots by mutableIntStateOf(0)
         private set
 
-    /** The offer the pointer is on, and whether it is pressed there; -1 for none. */
-    private var pointed by mutableIntStateOf(-1)
+    /** How far down the list the pointer is, and whether it is pressed there; not a number where it is not over it. */
+    private var pointer by mutableFloatStateOf(Float.NaN)
     private var pressed by mutableStateOf(false)
 
     var onTake: (Int) -> Unit = {}
@@ -315,12 +316,12 @@ private class OfferRows private constructor(private val scroll: Scroll) : Scroll
     fun litIn(slot: Int): Boolean = first + slot == lit
 
     /** The step of tone the pointer lays over the row in the [slot]th place. */
-    fun stateIn(slot: Int, colors: DittoColors): Color = if (first + slot != pointed) Color.Transparent else if (pressed) colors.statePressed else colors.stateHover
+    fun stateIn(slot: Int, colors: DittoColors): Color = if (first + slot != under(pointer)) Color.Transparent else if (pressed) colors.statePressed else colors.stateHover
 
     fun takeIn(slot: Int) = onTake(first + slot)
 
-    /** The offer under [y] in the list. */
-    private fun under(y: Float): Int = ((y + scrolled) / row).toInt().takeIf { it in 0..<count } ?: -1
+    /** The offer under [y] in the list, -1 for none: another as the list scrolls, though the pointer rests. */
+    private fun under(y: Float): Int = if (y.isNaN()) -1 else ((y + scrolled) / row).toInt().takeIf { it in 0..<count } ?: -1
 
     /** What the pointer is on, and the offer it is pressed and let go on: rows show new offers as one types, and a press takes only the one it began on. */
     suspend fun follow(input: PointerInputScope) = input.awaitPointerEventScope {
@@ -329,6 +330,8 @@ private class OfferRows private constructor(private val scroll: Scroll) : Scroll
             val event = awaitPointerEvent()
             val change = event.changes.first()
             val at = if (event.type == PointerEventType.Exit || change.isOutOfBounds(size, extendedTouchPadding)) -1 else under(change.position.y)
+            // The list's own scrolling hears a movement after this: a finger that scrolls has come for no offer.
+            if (begun != null && event.type == PointerEventType.Move) awaitPointerEvent(PointerEventPass.Final)
             when {
                 change.changedToDown() -> if (at >= 0 && (change.type != PointerType.Mouse || event.buttons.isPrimaryPressed)) {
                     begun = at to offers[at]
@@ -345,7 +348,7 @@ private class OfferRows private constructor(private val scroll: Scroll) : Scroll
                 // Dragged off it, or taken by the list's scrolling.
                 begun != null && (at != begun.first || change.isConsumed) -> begun = null
             }
-            pointed = if (change.type == PointerType.Mouse || begun != null) at else -1
+            pointer = if (at >= 0 && (change.type == PointerType.Mouse || begun != null)) change.position.y else Float.NaN
             pressed = begun != null
         }
     }
