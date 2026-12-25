@@ -27,6 +27,7 @@ import androidx.compose.ui.input.pointer.isMetaPressed
 import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import kotlin.math.PI
 import kotlin.math.abs
@@ -97,8 +98,8 @@ public interface HandleActions {
  */
 @Composable
 public fun Modifier.handles(handles: List<Handle>, sight: () -> Sight?, actions: HandleActions, nearOnly: Boolean = false): Modifier {
-    val colors = Ditto.colors
-    val inks = remember(colors) { HandleInks(HandleAxes, colors.onSurface, colors.primary, colors.tertiary) }
+    val inks = handleInks()
+    val lockInk = Ditto.colors.onSurface
     val shown by rememberUpdatedState(handles)
     val seen by rememberUpdatedState(sight)
     val does by rememberUpdatedState(actions)
@@ -113,8 +114,7 @@ public fun Modifier.handles(handles: List<Handle>, sight: () -> Sight?, actions:
     val dragging = Modifier.pointerInput(inks) {
         fun under(point: Offset): Pair<Handle, HandlePart>? {
             val now = seen() ?: return null
-            val parts = shown.flatMap { drawn(it, now, inks) }
-            return partAt(parts, point, now)?.let { it.handle to checkNotNull(it.part) }
+            return handleAt(shown, now, point)
         }
         awaitEachGesture {
             val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -177,12 +177,35 @@ public fun Modifier.handles(handles: List<Handle>, sight: () -> Sight?, actions:
             if (seenBy == 0f) continue
             draw(part, on, seenBy)
             if (handle is FaceArrow) {
-                if (handle.locked) mark(lock, besideHead(part, left = false), colors.onSurface, seenBy)
-                handle.keeps?.let { mark(marks.getValue(it), besideHead(part, left = true), colors.onSurface, seenBy) }
+                if (handle.locked) mark(lock, besideHead(part, left = false), lockInk, seenBy)
+                handle.keeps?.let { mark(marks.getValue(it), besideHead(part, left = true), lockInk, seenBy) }
             }
         }
     }
 }
+
+@Composable
+private fun handleInks(): HandleInks = Ditto.colors.let { colors -> remember(colors) { HandleInks(HandleAxes, colors.onSurface, colors.primary, colors.tertiary) } }
+
+/**
+ * Draws [handles] as the modifier `handles` does, with the part in [lit], a handle's key and its part, lit. For a view that
+ * has its own way with the pointer: it asks [handleAt] what is under it.
+ */
+@Composable
+public fun Modifier.showsHandles(handles: List<Handle>, sight: () -> Sight?, lit: Pair<Any, HandlePart>? = null): Modifier {
+    val inks = handleInks()
+    return this then Modifier.drawWithContent {
+        drawContent()
+        val now = sight() ?: return@drawWithContent
+        for (handle in handles) for (part in drawn(handle, now, inks).sortedByDescending { it.depth }) draw(part, lit == handle.key to part.part, 1f)
+    }
+}
+
+/** The part of [handles] that a press at [point] takes hold of, as [sight] shows them; null where there is none. */
+public fun Density.handleAt(handles: List<Handle>, sight: Sight, point: Offset): Pair<Handle, HandlePart>? =
+    partAt(handles.flatMap { drawn(it, sight, NoInks) }, point, sight)?.let { it.handle to checkNotNull(it.part) }
+
+private val NoInks = HandleInks(List(3) { Color.Unspecified }, Color.Unspecified, Color.Unspecified, Color.Unspecified)
 
 private fun stepsOf(event: PointerEvent) = when {
     event.keyboardModifiers.isShiftPressed -> Steps.None
@@ -212,18 +235,19 @@ private fun DrawScope.mark(icon: Painter, middle: Offset, color: Color, alpha: F
 internal class Dragging(private val handle: Handle, private val part: HandlePart, private val sight: Sight, private val press: Offset, private val length: Float) {
     private val unit = unitsPerPixel(sight, handle.at) ?: 1.0
     private val turn = sight.turn
+    private val turnsAbout = if (part is HandlePart.Ring) handle.axes[part.axis] else turn.facing.takeIf { handle is RotateRings }
     private var angle = 0.0
-    private var before = (part as? HandlePart.Ring)?.let { angleAt(press, handle.axes[it.axis]) }
+    private var before = turnsAbout?.let { angleAt(press, it) }
 
     fun to(pointer: Offset, steps: Steps): HandleDrag {
         val far = if (part is HandlePart.Arrow) along(handle.axes[part.axis], pointer) else 0.0
-        val across = when (part) {
-            is HandlePart.Arrow -> handle.axes[part.axis] * far
-            is HandlePart.Square -> across(handle.axes[part.normal], pointer)
-            HandlePart.Centre -> across(turn.facing, pointer)
-            is HandlePart.Ring -> Vec3.Zero
+        val across = when {
+            turnsAbout != null -> Vec3.Zero
+            part is HandlePart.Arrow -> handle.axes[part.axis] * far
+            part is HandlePart.Square -> across(handle.axes[part.normal], pointer)
+            else -> across(turn.facing, pointer)
         }
-        if (part is HandlePart.Ring) turnTo(pointer, handle.axes[part.axis])
+        if (turnsAbout != null) turnTo(pointer, turnsAbout)
         val scaling = handle is ScaleHandle
         val scaled = when {
             !scaling -> 1.0
@@ -232,7 +256,7 @@ internal class Dragging(private val handle: Handle, private val part: HandlePart
             else -> 1 + ((pointer - press).x - (pointer - press).y) / length.toDouble()
         }
         return HandleDrag(
-            handle, part, if (scaling) Vec3.Zero else across, far, if (part is HandlePart.Ring) steppedAngle(steps) else 0.0,
+            handle, part, if (scaling) Vec3.Zero else across, far, if (turnsAbout != null) steppedAngle(steps) else 0.0,
             scaled.coerceAtLeast(LEAST_SCALE), steps, unit, pointer,
         )
     }
