@@ -124,6 +124,7 @@ internal val CANVAS: Map<String, Sample> = mapOf(
             Stand(RotateRings(0, Vec3.Zero), at)
             Stand(RotateRings(0, Vec3.Zero), at, lit = HandlePart.Ring(0))
             Stand(RotateRings(0, Vec3.Zero, about = Vec3(0.5, 0.3, 0.8)), at)
+            Stand(RotateRings(0, Vec3.Zero, centre = true), at)
         })
     },
     "ScaleHandle" to Sample(390) {
