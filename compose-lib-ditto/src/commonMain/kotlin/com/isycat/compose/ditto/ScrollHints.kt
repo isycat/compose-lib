@@ -1,6 +1,7 @@
 package com.isycat.compose.ditto
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.ScrollableState
@@ -139,9 +140,13 @@ public fun ScrollHints(state: ScrollableState, modifier: Modifier = Modifier, ki
         }
     }
     val bar = of != null && (kind ?: if (long && !Ditto.touch) ScrollKind.Bar else ScrollKind.Fade) == ScrollKind.Bar
+    // What there is to scroll as it opens stands there at once; a hint fades in and out only as the person scrolls.
+    var opened by remember(state) { mutableStateOf(false) }
+    LaunchedEffect(state, measured) { if (measured) { withFrameNanos { }; opened = true } }
+    val fading = if (opened) tween<Float>(Ditto.motion.fast) else snap()
     // Read as the hints are drawn, not as they are composed: fading in or out composes nothing again.
-    val above = animateFloatAsState(if (measured && !bar && state.canScrollBackward) 1f else 0f, tween(Ditto.motion.fast))
-    val below = animateFloatAsState(if (measured && !bar && state.canScrollForward) 1f else 0f, tween(Ditto.motion.fast))
+    val above = animateFloatAsState(if (measured && !bar && state.canScrollBackward) 1f else 0f, fading)
+    val below = animateFloatAsState(if (measured && !bar && state.canScrollForward) 1f else 0f, fading)
     val scope = rememberCoroutineScope()
     val step = with(LocalDensity.current) { 240.dp.toPx() }
     Box(
