@@ -42,13 +42,41 @@ public fun Chip(
     ChipFace(text, on, height, modifier, icon, dot, opensMenu, onRemove, onDot = onDot, dotName = dotName, pressed = Modifier.switchable(CHIP, on, enabled, ground = if (on) Ditto.colors.secondaryContainer else Color.Transparent, onChange = onChange))
 }
 
+/**
+ * A [Chip] with a [color] of its own, as each channel painted into has: a dot of it, and while it is on an outline and a
+ * tint of it too. [onRemove], [onDot] and [dotName] are as there.
+ */
+@Composable
+public fun Chip(
+    text: String,
+    on: Boolean,
+    onChange: (Boolean) -> Unit,
+    color: Color,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    onRemove: (() -> Unit)? = null,
+    onDot: (() -> Unit)? = null,
+    dotName: String = Ditto.words.colour,
+) {
+    val height = if (Ditto.touch) 40.dp else Ditto.sizes.control
+    ChipFace(
+        text, on, height, modifier, null, if (on) color else color.copy(alpha = color.alpha / 2), false, onRemove, onDot = onDot, dotName = dotName,
+        ink = if (on) Ditto.colors.onSurface else Ditto.colors.onSurfaceVariant, line = if (on) color else Ditto.colors.outlineVariant,
+        pressed = Modifier.switchable(CHIP, on, enabled, ground = if (on) color.copy(alpha = color.alpha * CHIP_TINT) else Color.Transparent, onChange = onChange),
+    )
+}
+
+private const val CHIP_TINT = 0.2f
 private val CHIP = RoundedCornerShape(8.dp)
 
 @Composable
-internal fun ChipFace(text: String, on: Boolean, height: Dp, modifier: Modifier, icon: ImageVector?, dot: Color, opensMenu: Boolean, onRemove: (() -> Unit)?, pressed: Modifier, side: Dp = if (Ditto.touch) 16.dp else 10.dp, onDot: (() -> Unit)? = null, dotName: String = "") {
-    val ink = if (on) Ditto.colors.onSecondaryContainer else Ditto.ink
+internal fun ChipFace(
+    text: String, on: Boolean, height: Dp, modifier: Modifier, icon: ImageVector?, dot: Color, opensMenu: Boolean, onRemove: (() -> Unit)?, pressed: Modifier,
+    side: Dp = if (Ditto.touch) 16.dp else 10.dp, onDot: (() -> Unit)? = null, dotName: String = "",
+    ink: Color = if (on) Ditto.colors.onSecondaryContainer else Ditto.ink, line: Color = if (on) Color.Transparent else Ditto.colors.outlineVariant,
+) {
     Row(
-        modifier.height(height).then(pressed).insideLine(1.dp, if (on) Color.Transparent else Ditto.colors.outlineVariant, CHIP)
+        modifier.height(height).then(pressed).insideLine(1.dp, line, CHIP)
             .padding(start = side, end = if (onRemove != null) 4.dp else side),
         Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
     ) {

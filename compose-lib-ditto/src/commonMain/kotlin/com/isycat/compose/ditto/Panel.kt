@@ -22,7 +22,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,6 +40,10 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -96,6 +102,39 @@ public fun PanelHeading(title: String, modifier: Modifier = Modifier, icon: Imag
 @Composable
 internal fun PanelTitle(title: String, modifier: Modifier = Modifier, quiet: Boolean = false) =
     Text(title, modifier, Ditto.type.panelTitle, if (quiet) Ditto.colors.onSurfaceVariant else Ditto.colors.primary)
+
+/** The name in a panel's heading. A slow second press on it begins typing another, where [onRename] hears that; two quick ones fold the panel. */
+@Composable
+internal fun PanelName(title: String, onRename: ((String) -> Unit)?, modifier: Modifier) {
+    if (onRename == null) return PanelTitle(title, modifier)
+    var naming by remember { mutableStateOf(false) }
+    if (naming) return InlineEdit(title, onRename, { naming = false }, modifier, style = Ditto.type.panelTitle)
+    Box(modifier) {
+        PanelTitle(title, Modifier.pointerInput(Unit) {
+            var last = 0L
+            // Only watched, so that the heading still folds the panel and carries it.
+            awaitPointerEventScope {
+                while (true) {
+                    val down = awaitPointerEvent(PointerEventPass.Initial)
+                    val press = down.changes.first()
+                    if (down.type != PointerEventType.Press || press.type == PointerType.Mouse && !down.buttons.isPrimaryPressed) continue
+                    val since = press.uptimeMillis - last
+                    var now = press
+                    var still = true
+                    while (now.pressed) {
+                        now = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == press.id } ?: break
+                        still = still && (now.position - press.position).getDistance() < viewConfiguration.touchSlop
+                    }
+                    last = if (still) press.uptimeMillis else 0L
+                    if (still && since in viewConfiguration.doubleTapTimeoutMillis..SECOND_PRESS_MILLIS) naming = true
+                }
+            }
+        })
+    }
+}
+
+/** How long after the first press a second one on a panel's name still belongs to it. */
+private const val SECOND_PRESS_MILLIS = 3000L
 
 /** A panel, [headed] being the gestures its heading has beyond folding. */
 @Composable
@@ -184,6 +223,22 @@ public fun OneOffPanel(
     busy: Boolean = false,
     aside: @Composable RowScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
+): Unit = OneOffPanel(title, onMain, onCancel, Ditto.words.cancel, modifier, main, icon, enabled, busy, aside, content)
+
+/** A [OneOffPanel] whose way out is called [cancel], such as Close where [onMain] mends what the panel found and leaving changes nothing. */
+@Composable
+public fun OneOffPanel(
+    title: String,
+    onMain: () -> Unit,
+    onCancel: (() -> Unit)?,
+    cancel: String,
+    modifier: Modifier = Modifier,
+    main: String = Ditto.words.apply,
+    icon: ImageVector? = null,
+    enabled: Boolean = true,
+    busy: Boolean = false,
+    aside: @Composable RowScope.() -> Unit = {},
+    content: @Composable ColumnScope.() -> Unit,
 ) {
     val keys = remember { FocusRequester() }
     LaunchedEffect(Unit) { keys.requestFocus() }
@@ -204,7 +259,7 @@ public fun OneOffPanel(
                     PanelTitle(title, Modifier.weight(1f))
                 }
                 Column(Modifier.weight(1f, fill = false)) { ScrollColumn(Modifier.fillMaxWidth()) { PropertyRows(Modifier.fillMaxWidth().padding(horizontal = Ditto.sizes.padding), content = content) } }
-                AnswerRow(main, onMain, Modifier.padding(start = Ditto.sizes.padding, top = 16.dp, end = Ditto.sizes.padding, bottom = Ditto.sizes.padding), onCancel, enabled = enabled, busy = busy, aside = aside)
+                AnswerRow(main, onMain, Modifier.padding(start = Ditto.sizes.padding, top = 16.dp, end = Ditto.sizes.padding, bottom = Ditto.sizes.padding), onCancel, cancel, enabled = enabled, busy = busy, aside = aside)
             }
         }
     }

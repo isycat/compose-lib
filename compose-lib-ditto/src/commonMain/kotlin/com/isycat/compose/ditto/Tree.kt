@@ -64,6 +64,8 @@ import kotlin.time.TimeSource
 public class TreeItem<K>(
     public val key: K,
     public val name: String,
+    /** Takes it out, by the cross that its row has under the pointer and always by touch; without, a row has none. */
+    public val onRemove: (() -> Unit)?,
     /** How many rows it lies within. */
     public val level: Int = 0,
     public val icon: ImageVector? = null,
@@ -84,7 +86,12 @@ public class TreeItem<K>(
     public val marks: List<ImageVector> = emptyList(),
     /** What to call a thing that is only being made, whose row stands where it will be: seen while its name is typed. */
     public val asks: String = "",
-)
+) {
+    public constructor(
+        key: K, name: String, level: Int = 0, icon: ImageVector? = null, color: Color = Color.Unspecified, detail: String = "", open: Boolean? = null, hidden: Boolean? = null,
+        suppressed: Boolean = false, wrong: String = "", troubled: Boolean = false, marks: List<ImageVector> = emptyList(), asks: String = "",
+    ) : this(key, name, null, level, icon, color, detail, open, hidden, suppressed, wrong, troubled, marks, asks)
+}
 
 /**
  * The tree of a model, a scene or files, or a plain list of such things. A press chooses, Ctrl adds and Shift takes the run between;
@@ -355,6 +362,10 @@ private fun <K> TreeRow(item: TreeItem<K>, chosen: Boolean, above: Boolean, belo
                     Box(Modifier.size(if (Ditto.touch) 40.dp else 24.dp).pointerInput(Unit) { awaitPointerEventScope { while (true) if (awaitPointerEvent().type == PointerEventType.Enter) acts.onEye(seen) } }) {
                         if (hovered || item.hidden || Ditto.touch) IconButton(if (item.hidden) DittoIcons.VisibilityOff else DittoIcons.Visibility, if (item.hidden) Ditto.words.show(item.name) else Ditto.words.hide(item.name), { acts.onHide(item) }, size = IconSize.Small)
                     }
+                }
+                // Its room is kept, so that the detail does not move as the pointer comes.
+                if (item.onRemove != null) Box(Modifier.size(if (Ditto.touch) 40.dp else 20.dp)) {
+                    if ((hovered || Ditto.touch) && !renaming) IconButton(DittoIcons.Close, Ditto.words.remove(item.name), item.onRemove, size = IconSize.Small)
                 }
             }
             if (item.wrong.isNotEmpty()) Text(item.wrong, Modifier.padding(start = 48.dp + Ditto.sizes.indent * item.level, end = 8.dp, bottom = 6.dp), Ditto.type.caption, colors.error, lines = 3)

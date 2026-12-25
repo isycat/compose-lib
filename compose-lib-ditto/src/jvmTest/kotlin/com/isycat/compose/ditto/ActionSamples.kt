@@ -52,13 +52,21 @@ internal val ACTIONS: Map<String, Sample> = mapOf(
         }
     },
     "ViewSwitch" to Sample(74) { ViewSwitch(listOf(Choice(0, "Live"), Choice(1, "Source"), Choice(2, "Split")), 0, {}) },
-    "Chip" to Sample(68) {
-        Line {
-            Chip("Mine", true, {})
-            Chip("Changed", false, {})
-            Chip("Clashes", false, {}, icon = DittoIcons.Warning)
-            Chip("Any label", false, {}, opensMenu = true)
-            Chip("panels", true, {}, onRemove = {})
+    "Chip" to Sample(130) {
+        Rows {
+            Line {
+                Chip("Mine", true, {})
+                Chip("Changed", false, {})
+                Chip("Clashes", false, {}, icon = DittoIcons.Warning)
+                Chip("Any label", false, {}, opensMenu = true)
+                Chip("panels", true, {}, onRemove = {})
+            }
+            Line {
+                Chip("Base color", true, {}, Ditto.colors.primary)
+                Chip("Emissive", true, {}, Ditto.colors.axisX)
+                Chip("Roughness", false, {}, Ditto.colors.tertiary)
+                Chip("Wetness", true, {}, Ditto.colors.axisZ, onRemove = {}, onDot = {})
+            }
         }
     },
     "Keycap" to Sample(60) {
@@ -109,6 +117,16 @@ internal val ACTIONS: Map<String, Sample> = mapOf(
             TooltipBody("Undo", listOf("Ctrl", "Z"))
             RichTooltipBody("Fillet", "Rounds the picked edges.", listOf("F"), 260.dp, null)
         }
+    },
+    "MenuSetting" to Sample(220) {
+        MenuBody(
+            listOf(
+                MenuItem("Proportional edit", checked = true), MenuItem("Connected only"), MenuLine,
+                MenuSetting("Radius") { NumberField(25.0, {}, "Radius", unit = Measure.Centimetres, limits = Limits(0.0, 100.0)) },
+                MenuSetting("Falloff") { SelectField(listOf(Option("Smooth", "Smooth")), "Smooth", {}, "Falloff") },
+            ),
+            {}, least = 250.dp,
+        )
     },
     "Menu" to Sample(330) {
         MenuBody(

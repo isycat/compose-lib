@@ -15,6 +15,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -25,6 +26,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
@@ -147,6 +149,32 @@ class FieldsTest {
         }
     }
 
+    /** Across the whole field it goes from the least to the most, and the same way always multiplies by the same. */
+    @Test
+    fun aWideRangeIsDraggedByWhatItMultiplies() {
+        fun after(from: Double, limits: Limits): Double {
+            var value by mutableStateOf(from)
+            shown({ NumberField(value, { value = it }, "Width", Modifier.width(150.dp), limits = limits) }) {
+                onNodeWithContentDescription("Width").performMouseInput {
+                    moveTo(center)
+                    press()
+                    repeat(10) { moveBy(Offset(4f, 0f)) }
+                    release()
+                }
+                waitForIdle()
+            }
+            return value
+        }
+        val wide = Limits(0.01, 100.0, logarithmic = true)
+        val small = after(0.1, wide) / 0.1
+        val large = after(10.0, wide) / 10.0
+        assertTrue(small > 2 && large in small * 0.9..small * 1.1, "$small, $large")
+        assertEquals(100.0, after(90.0, wide))
+        // With nothing to multiply from, it is straight.
+        assertEquals(after(10.0, Limits(0.0, 100.0)), after(10.0, Limits(0.0, 100.0, logarithmic = true)))
+        assertEquals(0.5f, wide.filled(1.0))
+    }
+
     /** What is around takes a press at once, or a later movement, in either pass: the number stays as it was, and is not entered. */
     @Test
     fun aGestureOfWhatIsAroundLeavesTheNumber() {
@@ -257,6 +285,21 @@ class FieldsTest {
             onNodeWithContentDescription("Falloff").performKeyInput { pressKey(Key.DirectionDown) }
             waitForIdle()
             assertEquals(2, chosen)
+        }
+    }
+
+    @Test
+    fun aLineStandsBetweenTheGroupsOfASelect() {
+        var chosen by mutableStateOf(0)
+        val blends = listOf(Option(0, "Normal"), Option(1, "Darken", line = true), Option(2, "Multiply"), Option(3, "Lighten", line = true))
+        shown({ SelectField(blends, chosen, { chosen = it }, "Blend", Modifier.width(150.dp), placeholder = "none") }) {
+            onNodeWithContentDescription("Blend").performClick()
+            waitForIdle()
+            fun top(name: String) = onNodeWithText(name).fetchSemanticsNode().positionInRoot.y
+            assertTrue(top("Lighten") - top("Multiply") > top("Multiply") - top("Darken"), "no line over Lighten")
+            onNodeWithText("Lighten").performClick()
+            waitForIdle()
+            assertEquals(3, chosen)
         }
     }
 
@@ -378,6 +421,17 @@ class FieldsTest {
             box().performMouseInput { click(Offset(8f, height / 2f)) }
             waitForIdle()
             assertEquals(listOf("seat"), gone)
+        }
+    }
+
+    @Test
+    fun aPictureStandsInAReferenceOnlyWhereItPoints() {
+        var value by mutableStateOf<String?>("Steel")
+        shown({ ReferenceField(value, {}, "Material", { Box(Modifier.testTag("ball")) }, Modifier.width(200.dp)) }) {
+            onNodeWithTag("ball", useUnmergedTree = true).assertExists()
+            value = null
+            waitForIdle()
+            onNodeWithTag("ball", useUnmergedTree = true).assertDoesNotExist()
         }
     }
 }
