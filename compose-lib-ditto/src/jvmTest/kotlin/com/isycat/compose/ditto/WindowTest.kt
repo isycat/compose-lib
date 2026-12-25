@@ -1,7 +1,9 @@
 package com.isycat.compose.ditto
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -15,6 +17,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -80,6 +83,64 @@ class WindowTest {
             onNodeWithText("In a").assertIsDisplayed()
             onNodeWithText("Panel c").performClick()
             onNodeWithText("In c").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun panelsMayStartFoldedAndGoBackToThat() {
+        val places = PanelPlaces(listOf("a"), listOf("c"), folded = setOf("c"), wide = mapOf(Edge.Right to 316.dp))
+        assertEquals(316.dp, places.width(Edge.Right))
+        places.show("c")
+        assertEquals(false, places.slots.single { "c" in it.keys }.folded)
+        places.putBack()
+        assertEquals(true, places.slots.single { "c" in it.keys }.folded)
+    }
+
+    @Test
+    fun aSideIsTakenByWhatIsDockedThereAlone() {
+        val places = places()
+        assertTrue(places.docked(Edge.Left, listOf("a")))
+        assertEquals(false, places.docked(Edge.Right, listOf("a")))
+        places.land(listOf("a"), Landing.Free(androidx.compose.ui.unit.DpOffset(40.dp, 50.dp)))
+        assertEquals(false, places.docked(Edge.Left, listOf("a")))
+        places.hidden = true
+        assertEquals(false, places.docked(Edge.Left, listOf("b")))
+    }
+
+    @Test
+    fun shortPanelsLeaveTheirRoomToTheOnesAbove() {
+        val tall = PanelSpec("a", "Panel a") { Box(Modifier.size(10.dp, 500.dp).testTag("tall")) }
+        val short = listOf("b", "c").map { key -> PanelSpec(key, "Panel $key") { Text("In $key") } }
+        shown({ PanelArea(PanelPlaces(listOf("a", "b", "c"), emptyList()), listOf(tall) + short) }) {
+            assertTrue(onNodeWithText("Panel b").getBoundsInRoot().top > 500.dp)
+            onNodeWithText("In c").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun aBlankPlaceKeepsThePressFromTheView() {
+        var under = 0
+        val blank = PanelSpec("a", "Panel a", scrolls = false) { Box(Modifier.size(10.dp, 200.dp)) }
+        shown({
+            Box(Modifier.fillMaxSize().clickable { under++ })
+            PanelArea(places(), listOf(blank))
+        }) {
+            onNodeWithTag("room").performMouseInput { click(Offset(150f, 150f)) }
+            assertEquals(0, under)
+            onNodeWithTag("room").performMouseInput { click(Offset(600f, 150f)) }
+            assertEquals(1, under)
+        }
+    }
+
+    @Test
+    fun aToolsMenuOpensOnARightPressAndStays() {
+        var set = 0
+        val tool = Tool("Mask", DittoIcons.Close, { listOf(MenuItem("Invert") { set++ }) }) {}
+        shown({ ToolButton(tool, Modifier.testTag("tool")) }) {
+            onNodeWithTag("tool").performMouseInput { rightClick() }
+            onNodeWithText("Invert").performClick()
+            assertEquals(1, set)
+            onNodeWithText("Invert").assertDoesNotExist()
         }
     }
 

@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.shadow.DropShadowPainter
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.invalidateDraw
@@ -164,7 +165,7 @@ public enum class Floating(internal val radius: Dp, internal val elevation: Elev
 
 /**
  * The ground, line, corners and shadow of everything that floats, and the only place any of them is drawn. What is
- * laid on it is told so ([Ditto.ground]) by [FloatingContent].
+ * laid on it is told so ([Ditto.ground]) by [FloatingContent]. Its blank places keep the pointer from what is under it.
  */
 public fun Modifier.floating(kind: Floating, shape: Shape = RoundedCornerShape(kind.radius)): Modifier = composed {
     val colors = Ditto.colors
@@ -179,9 +180,13 @@ public fun Modifier.floating(kind: Floating, shape: Shape = RoundedCornerShape(k
                 .clip(shape)
                 .then(if (backdrop != null) Modifier.blurredBehind(backdrop, colors.glass) else Modifier)
                 .background(if (backdrop != null) colors.dialog else colors.glass)
+                .keepsPointer()
         },
     )
 }
+
+/** Takes part in every pointer event, and uses none: without it a press on a blank place would go to what lies under it. */
+private fun Modifier.keepsPointer() = pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
 
 /** Tells what lies on a floating surface so, for the fills that depend on it. */
 @Composable
