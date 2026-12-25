@@ -27,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
@@ -87,20 +88,29 @@ public fun PageButton(text: String, onClick: () -> Unit, modifier: Modifier = Mo
 private fun SizedButton(
     text: String, onClick: () -> Unit, modifier: Modifier, kind: ButtonKind, icon: ImageVector?, enabled: Boolean, busy: Boolean, tip: String, large: Boolean,
 ) {
+    Tooltip(tip, modifier) {
+        ButtonFace(text, kind, icon, busy, large) { shape, source, ground -> pressable(shape, enabled, source = source, ground = ground, onClick = onClick) }
+    }
+}
+
+/** A button as it is drawn, [press] making it one: it is given the shape it has now, what it is to tell of its presses, and its ground. */
+@Composable
+internal fun ButtonFace(
+    text: String, kind: ButtonKind, icon: ImageVector? = null, busy: Boolean = false, large: Boolean = false,
+    press: Modifier.(shape: Shape, source: MutableInteractionSource, ground: Color) -> Modifier,
+) {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val height = if (large) 40.dp else Ditto.sizes.button
     // The pill squares its corners while pressed, on the spring.
     val radius by animateDpAsState(if (kind.filled && !pressed) height / 2 else 8.dp, settle())
     val shape = RoundedCornerShape(radius)
-    Tooltip(tip, modifier) {
-        Box(
-            Modifier.height(height).pressable(shape, enabled, source = source, ground = kind.ground(), onClick = onClick)
-                .insideLine(1.dp, if (kind == ButtonKind.Danger) Ditto.colors.error else Color.Transparent, shape)
-                .padding(horizontal = if (large) 16.dp else Ditto.sizes.buttonPadding),
-            Alignment.Center,
-        ) { ButtonLabel(text, icon, kind, busy, large) }
-    }
+    Box(
+        Modifier.height(height).press(shape, source, kind.ground())
+            .insideLine(1.dp, if (kind == ButtonKind.Danger) Ditto.colors.error else Color.Transparent, shape)
+            .padding(horizontal = if (large) 16.dp else Ditto.sizes.buttonPadding),
+        Alignment.Center,
+    ) { ButtonLabel(text, icon, kind, busy, large) }
 }
 
 @Composable

@@ -1,6 +1,9 @@
 package com.isycat.compose.ditto
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -60,6 +63,7 @@ internal val ACTIONS: Map<String, Sample> = mapOf(
                 Chip("Clashes", false, {}, icon = DittoIcons.Warning)
                 Chip("Any label", false, {}, opensMenu = true)
                 Chip("panels", true, {}, onRemove = {})
+                Chip("Mic muted", true, {}, icon = MIC_OFF, tone = Tone.Failed)
             }
             Line {
                 Chip("Base color", true, {}, Ditto.colors.primary)
@@ -67,6 +71,17 @@ internal val ACTIONS: Map<String, Sample> = mapOf(
                 Chip("Roughness", false, {}, Ditto.colors.tertiary)
                 Chip("Wetness", true, {}, Ditto.colors.axisZ, onRemove = {}, onDot = {})
             }
+        }
+    },
+    "PressPad" to Sample(320) {
+        @Composable fun tried(pad: String, limit: Int, marks: List<Int>, said: String) = Column(Modifier.width(408.dp), Arrangement.spacedBy(8.dp)) {
+            PressPad(pad, {}, {})
+            TimeRuler(limit, 1200, "How long it was held", marks = marks)
+            Text(said, style = Ditto.type.small, color = Ditto.colors.tertiary)
+        }
+        Rows(24) {
+            tried("Press and hold the pad", 200, listOf(120), "Tap · 120 ms")
+            tried("Tap here once or twice", 300, listOf(0, 220), "Double tap")
         }
     },
     "Keycap" to Sample(60) {
@@ -156,3 +171,6 @@ internal val ACTIONS: Map<String, Sample> = mapOf(
         SuggestionList(offers + List(20) { offer("onMore$it") }, 1, {}, width = 460.dp, most = 12, typed = "on", code = true, foot = "2 of 25")
     },
 )
+
+/** A program's own icon. */
+private val MIC_OFF = DittoIcons.symbol("M658-381q-10-8-11-20t7-22q10.89-16.84 17.89-35.97T682-498q2-13 10.68-22 8.67-9 21.5-9 12.82 0 21.32 9.07 8.5 9.08 6.5 21.93-4 30.21-14 59.1-10 28.9-28 53.9-8 10-19.94 11-11.93 1-22.06-7ZM461-586Zm2.94-294q42.06 0 71.56 29.46T565-779v226q0 15-9.32 22.5t-20.5 7.5q-11.18 0-20.68-7.94T505-554v-225q0-17.42-12-29.21T464-820q-17 0-29 11.79T423-779v83q0 15-9.32 22.5t-20.5 7.5q-11.18 0-20.68-7.68-9.5-7.69-9.5-22.32v-83q0-42.08 29.44-71.54Q421.88-880 463.94-880ZM434-150v-106q-96-11-166.5-77.5T186-498q-2-12.85 6.59-21.93 8.6-9.07 21.5-9.07 12.91 0 21.35 8.91 8.45 8.92 10.56 22.09 12 81 75 132.5T464.15-314q37.85 0 72.96-12.34Q572.22-338.67 601-361l43 43q-31 26-69.01 41.57Q536.97-260.86 494-256v106q0 12.75-8.68 21.37-8.67 8.63-21.5 8.63-12.82 0-21.32-8.63-8.5-8.62-8.5-21.37Zm378 76L55-831q-8-8-8-19t8-19q8-8 19-8t19 8l757 757q8 8 8 19t-8 19q-8 8-19 8t-19-8Z")

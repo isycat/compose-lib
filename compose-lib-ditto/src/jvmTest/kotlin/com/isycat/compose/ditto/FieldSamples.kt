@@ -124,12 +124,13 @@ internal val FIELDS: Map<String, Sample> = mapOf(
             PathField("D:/projects/parts/2026/bearings/large/bearing-block-with-seat.step", {}, {}, "File", Modifier.width(260.dp))
         }
     },
-    "ReferenceField" to Sample(264) {
+    "ReferenceField" to Sample(320) {
         Rows {
             Said("Holds two edges", 240.dp) { ReferenceField(listOf(Reference("Edge 1", DittoIcons.Tune), Reference("Edge 2")), false, {}, {}, "Edges", "Pick edges", counted = { "$it edges" }) }
             Said("With a picture", 240.dp) { ReferenceField("Brushed steel", {}, "Material", { Box(Modifier.background(Color(0xFF8A93A6))) }, onClear = {}) }
             Said("Picking", 240.dp) { ReferenceField(emptyList(), true, {}, {}, "Faces", "Pick faces") }
             Said("Gone", 240.dp) { ReferenceField(listOf(Reference("Seat", gone = "It was deleted")), false, {}, {}, "Element", "Pick an element") }
+            Said("One thing, from the program’s own picker", 240.dp) { ReferenceField("Oak, oiled", {}, "Finish") }
         }
     },
     "ColourField" to Sample(272) {
@@ -159,6 +160,12 @@ internal val FIELDS: Map<String, Sample> = mapOf(
     },
     "TagField" to Sample(74) { TagField(listOf("panels", "ux"), {}, "Tags", Modifier.width(360.dp)) },
     "TextArea" to Sample(120) { TextArea("Two bolts were too few.\nFour holds the seat flat.", {}, "Note", Modifier.width(360.dp)) },
+    "CodeEditor" to Sample(602, 918) {
+        Rows {
+            CodeEditor(RUST, {}, "lamp.rs", Modifier.height(430.dp), syntax = ::rustSyntax)
+            CodeEditor(RUST, {}, "Longer than its room", Modifier.height(120.dp), syntax = ::rustSyntax)
+        }
+    },
     "InlineEdit" to Sample(74) {
         Row(Modifier.width(300.dp).height(Ditto.sizes.row).background(Ditto.colors.primaryContainer, RoundedCornerShape(8.dp)).padding(start = 28.dp, end = 6.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
             Icon(DittoIcons.Tune, null, size = 14.dp)
@@ -203,3 +210,21 @@ internal val FIELDS: Map<String, Sample> = mapOf(
         }
     },
 )
+
+/** A little Rust, with something of most kinds in it. */
+internal val RUST = """
+//! How bright a lamp is, and when it goes out.
+use super::*;
+
+pub fn dimmed(lamp: &mut Lamp, by: u8) {
+    let level = lamp.level.saturating_sub(by);
+    if level == 0 {
+        lamp.lit = false;
+    }
+    lamp.level = level;
+}
+
+pub fn named(lamp: &Lamp) -> String {
+    format!("Lamp {}", lamp.number)
+}
+""".trim('\n')

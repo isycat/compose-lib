@@ -88,7 +88,7 @@ private fun PointingField(
         trail = {
             if (onGo != null) FieldButton(DittoIcons.ArrowForward, goes, onClick = onGo)
             if (onClear != null && value != null) FieldButton(DittoIcons.Close, Ditto.words.clear, onClick = onClear)
-            Icon(DittoIcons.KeyboardArrowDown, null, size = Ditto.sizes.smallIcon, tint = quiet)
+            Icon(DittoIcons.KeyboardArrowDown, null, size = if (Ditto.touch) 20.dp else 14.dp, tint = quiet)
         },
     ) { Text(value ?: placeholder, Modifier.weight(1f), color = if (value == null) quiet else Ditto.colors.onSurface) }
 }
