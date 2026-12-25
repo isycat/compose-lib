@@ -48,9 +48,11 @@ internal class Lines(private val measurer: TextMeasurer, private val direction: 
     fun of(text: AnnotatedString, style: TextStyle, density: Density, room: Int = Constraints.Infinity, direction: LayoutDirection = this.direction): TextLayoutResult {
         askedFor++
         val asked = Asked(text, style, room, density.density, density.fontScale, direction)
-        // Taken out and put back last, so the ones long unused are the first to go.
+        // Taken out and put back last, so the ones long unused are the first to go. A line keeps the density it was laid out
+        // with, and [density] is often the part that draws, which holds its whole page: the line gets the numbers alone.
         val laid = made.remove(asked) ?: measurer.measure(
-            text, style, TextOverflow.Ellipsis, softWrap = false, maxLines = 1, constraints = Constraints(maxWidth = room), layoutDirection = direction, density = density, skipCache = true,
+            text, style, TextOverflow.Ellipsis, softWrap = false, maxLines = 1, constraints = Constraints(maxWidth = room), layoutDirection = direction,
+            density = Density(density.density, density.fontScale), skipCache = true,
         ).also { laidOut++ }
         made[asked] = laid
         if (made.size > MOST) made.remove(made.keys.first())
