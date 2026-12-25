@@ -6,6 +6,9 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -13,6 +16,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -25,7 +29,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -41,34 +47,94 @@ import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 /** How far the content fades out at an edge with more past it, which a lit row is kept clear of. */
 internal val FADE = 40.dp
 
+/** How an area shows that there is more: a [Fade] with an arrow at its edges, or a [Bar], a [Scrollbar] over its right edge. */
+public enum class ScrollKind { Fade, Bar }
+
+/** Above how many heights of the area what it scrolls has a bar, under how many the fade again, and above how many rows. */
+private const val BAR_HEIGHTS = 3
+private const val FADE_HEIGHTS = 2
+private const val BAR_ROWS = 200
+
+/** How long, in milliseconds, nothing scrolls before the person has done scrolling. */
+private const val REST = 200L
+
+/** Whether what is [content] long, seen [viewport] at a time, of [rows] rows (0 where it has none) has a bar, where it [had] one or not. */
+internal fun barred(had: Boolean, content: Float, viewport: Float, rows: Int): Boolean = when {
+    viewport <= 0f -> had
+    rows > BAR_ROWS || content > viewport * BAR_HEIGHTS -> true
+    else -> had && content >= viewport * FADE_HEIGHTS
+}
+
+/** What [state] scrolls, and of how many rows; null for a state that does not say. */
+@Composable
+private fun scrolledOf(state: ScrollableState): Pair<Scrolled, () -> Int>? = when (state) {
+    is ScrollState -> scrolled(state) to { 0 }
+    is LazyListState -> scrolled(state) to { state.layoutInfo.totalItemsCount }
+    is LazyGridState -> scrolled(state).let { it to it::rows }
+    else -> null
+}
+
 /**
- * Says there is more above or below what [state] scrolls: the content itself fades out there into whatever lies behind
- * it, under an arrow that scrolls on when pressed. The hint paints no ground of its own.
+ * Says there is more above or below what [state] scrolls. What ends soon fades out there itself into whatever lies behind
+ * it, under an arrow that scrolls on when pressed; the hint paints no ground of its own. What is longer than 3 heights, or
+ * 200 rows, has a [Scrollbar] over its right edge instead. Which of the two is decided as the area opens; it changes past
+ * those marks, back to the fade only under 2 heights, and never while the person scrolls. [kind] fixes it. By touch it is the
+ * fade, however long: a finger scrolls anywhere, and a bar would stand in its way.
  */
 @Composable
-public fun ScrollHints(state: ScrollableState, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+public fun ScrollHints(state: ScrollableState, modifier: Modifier = Modifier, kind: ScrollKind? = null, content: @Composable BoxScope.() -> Unit) {
     // Nothing is measured before the first frame, and a state then says there is more to come: no hint flashes up for it.
     var measured by remember { mutableStateOf(false) }
-    LaunchedEffect(state) { withFrameNanos { measured = true } }
+    val of = scrolledOf(state)
+    val source = remember { MutableInteractionSource() }
+    val pointed by source.collectIsHoveredAsState()
+    // A button or finger down, as on the bar's thumb: between two moves nothing scrolls, and yet the person does.
+    var pressed by remember { mutableStateOf(false) }
+    var long by remember(state) { mutableStateOf(false) }
+    val nowOf by rememberUpdatedState(of)
+    LaunchedEffect(state) {
+        withFrameNanos { }
+        snapshotFlow {
+            val (scrolled, rows) = nowOf ?: return@snapshotFlow Triple(false, 0f, true)
+            val bar = if (pressed || state.isScrollInProgress) long else barred(long, scrolled.content, scrolled.viewport, rows())
+            Triple(bar, scrolled.offset, scrolled.viewport > 0f)
+        }.collectLatest { (bar, _, known) ->
+            if (!known) return@collectLatest
+            // At once as it opens; later once what scrolls has rested, as between two turns of the wheel it is not in progress.
+            if (measured && bar != long) delay(REST)
+            long = bar
+            measured = true
+        }
+    }
+    val bar = of != null && (kind ?: if (long && !Ditto.touch) ScrollKind.Bar else ScrollKind.Fade) == ScrollKind.Bar
     // Read as the hints are drawn, not as they are composed: fading in or out composes nothing again.
-    val above = animateFloatAsState(if (measured && state.canScrollBackward) 1f else 0f, tween(Ditto.motion.fast))
-    val below = animateFloatAsState(if (measured && state.canScrollForward) 1f else 0f, tween(Ditto.motion.fast))
+    val above = animateFloatAsState(if (measured && !bar && state.canScrollBackward) 1f else 0f, tween(Ditto.motion.fast))
+    val below = animateFloatAsState(if (measured && !bar && state.canScrollForward) 1f else 0f, tween(Ditto.motion.fast))
     val scope = rememberCoroutineScope()
     val step = with(LocalDensity.current) { 240.dp.toPx() }
-    Box(modifier) {
+    Box(
+        modifier.hoverable(source).pointerInput(Unit) {
+            awaitPointerEventScope { while (true) pressed = awaitPointerEvent(PointerEventPass.Initial).changes.any { it.pressed } }
+        },
+    ) {
         Box(
             Modifier.drawWithContent {
-                val up = above.value
-                val down = below.value
+                // The fade goes at once as a bar comes: never both.
+                val up = if (bar) 0f else above.value
+                val down = if (bar) 0f else below.value
                 if (up == 0f && down == 0f) return@drawWithContent drawContent()
                 // Only what fades is drawn apart, to whole pixels: the rest, most of a long list, as it is.
                 val fade = FADE.toPx().coerceAtMost(size.height / 2).roundToInt().toFloat()
@@ -97,16 +163,29 @@ public fun ScrollHints(state: ScrollableState, modifier: Modifier = Modifier, co
                 Icon(icon, null, size = 24.dp, tint = Ditto.colors.onSurfaceVariant)
             }
         }
-        arrow(DittoIcons.KeyboardArrowUp, above, Alignment.TopCenter, -step)
-        arrow(DittoIcons.KeyboardArrowDown, below, Alignment.BottomCenter, step)
+        if (bar) Box(Modifier.matchParentSize(), Alignment.TopEnd) { Scrollbar(of!!.first, pointed = pointed) }
+        else {
+            arrow(DittoIcons.KeyboardArrowUp, above, Alignment.TopCenter, -step)
+            arrow(DittoIcons.KeyboardArrowDown, below, Alignment.BottomCenter, step)
+        }
     }
 }
 
-/** A column that scrolls with its [ScrollHints]. */
+/** As it was in 1.0.2, for programs compiled against that. */
+@Deprecated("Has kind", level = DeprecationLevel.HIDDEN)
 @Composable
-public fun ScrollColumn(modifier: Modifier = Modifier, state: ScrollState = rememberScrollState(), content: @Composable ColumnScope.() -> Unit) {
-    CompositionLocalProvider(LocalScroll provides state) { ScrollHints(state, modifier) { Column(Modifier.verticalScroll(state), content = content) } }
+public fun ScrollHints(state: ScrollableState, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit): Unit = ScrollHints(state, modifier, null, content)
+
+/** A column that scrolls with its [ScrollHints], a fade or a bar as they decide or [kind] says. */
+@Composable
+public fun ScrollColumn(modifier: Modifier = Modifier, state: ScrollState = rememberScrollState(), kind: ScrollKind? = null, content: @Composable ColumnScope.() -> Unit) {
+    CompositionLocalProvider(LocalScroll provides state) { ScrollHints(state, modifier, kind) { Column(Modifier.verticalScroll(state), content = content) } }
 }
+
+/** As it was in 1.0.2, for programs compiled against that. */
+@Deprecated("Has kind", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun ScrollColumn(modifier: Modifier = Modifier, state: ScrollState = rememberScrollState(), content: @Composable ColumnScope.() -> Unit): Unit = ScrollColumn(modifier, state, null, content)
 
 /**
  * Scrolls until the row at [index] shows whole: one near an edge by what is missing of it, one further away to the
