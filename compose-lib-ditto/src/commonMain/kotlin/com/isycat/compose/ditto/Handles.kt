@@ -40,7 +40,9 @@ public class MoveHandle(key: Any, at: Vec3, axes: List<Vec3> = Vec3.XYZ, public 
 
 /** Turns a thing about its own [axes]; or [about] one line that was picked. With a [centre] a ball where they meet turns it as the view faces. */
 @Stable
-public class RotateRings(key: Any, at: Vec3, axes: List<Vec3> = Vec3.XYZ, public val about: Vec3? = null, public val centre: Boolean = false) : Handle(key, at) {
+public class RotateRings(key: Any, at: Vec3, axes: List<Vec3> = Vec3.XYZ, public val about: Vec3? = null, public val centre: Boolean) : Handle(key, at) {
+    public constructor(key: Any, at: Vec3, axes: List<Vec3> = Vec3.XYZ, about: Vec3? = null) : this(key, at, axes, about, centre = false)
+
     override val axes: List<Vec3> = if (about == null) axes.map { it.unit } else listOf(about.unit)
 }
 
