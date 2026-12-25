@@ -131,7 +131,7 @@ private fun Foldable(
             Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
         ) {
             if (sub) FoldArrow(open)
-            if (icon != null) Icon(icon, null, size = 14.dp, tint = Ditto.colors.onSurfaceVariant)
+            if (icon != null) Icon(icon, null, size = if (sub) 14.dp else Ditto.sizes.smallIcon, tint = Ditto.colors.onSurfaceVariant)
             lead?.invoke()
             Text(name, Modifier.weight(1f), if (sub) Ditto.type.caption else Ditto.type.heading, if (sub) Ditto.colors.onSurfaceVariant else Ditto.colors.onSurface)
             if (!open && summary.isNotEmpty()) Text(summary, style = Ditto.type.caption, color = Ditto.colors.onSurfaceVariant)

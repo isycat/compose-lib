@@ -52,7 +52,7 @@ internal val ACTIONS: Map<String, Sample> = mapOf(
         }
     },
     "ViewSwitch" to Sample(74) { ViewSwitch(listOf(Choice(0, "Live"), Choice(1, "Source"), Choice(2, "Split")), 0, {}) },
-    "Chip" to Sample(112) {
+    "Chip" to Sample(130) {
         Rows {
             Line {
                 Chip("Mine", true, {})

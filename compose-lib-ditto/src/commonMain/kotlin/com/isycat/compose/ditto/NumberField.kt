@@ -90,7 +90,7 @@ public class Limits(
     public val fills: Boolean = true,
     /**
      * For a wide range, as 0.01 to 100: dragging the same way multiplies the number by the same amount, so the small ones
-     * are as easy to reach as the large. Needs a [min] above 0; else it is straight.
+     * are as easy to reach as the large. Needs a [min] above 0; else it is straight, as a [Slider] always is.
      */
     public val logarithmic: Boolean,
 ) {
