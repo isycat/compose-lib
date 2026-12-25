@@ -99,7 +99,7 @@ internal fun Modifier.blurredBehind(backdrop: Backdrop, over: Color, ground: Col
         within = backdrop.holds(it)
     }.drawWithCache {
         if (size.isEmpty()) return@drawWithCache onDrawBehind { }
-        val blur = Blur(size, BLUR.toPx(), over)
+        val blur = Blur(size, BLUR.toPx(), over, density.toInt().coerceAtLeast(1))
         onDrawBehind {
             if (within) {
                 drawRect(ground)
@@ -117,24 +117,30 @@ internal fun Modifier.blurredBehind(backdrop: Backdrop, over: Color, ground: Col
 
 /**
  * A blur of [radius] with [over] on it, for something of [size] that is drawn smaller by [across] and [down]. Only a
- * quarter of its width and height is blurred, which looks the same and takes a small part of the time without a graphics card.
+ * quarter of its width and height is blurred, of [fine] pixels to a dp still less, which looks the same and takes a small
+ * part of the time without a graphics card.
  */
-private class Blur(size: Size, radius: Float, over: Color) {
-    private val wide = ceil(size.width / SMALLER).toInt().coerceAtLeast(1)
-    private val high = ceil(size.height / SMALLER).toInt().coerceAtLeast(1)
+private class Blur(size: Size, radius: Float, over: Color, fine: Int) {
+    private val wide = ceil(size.width / (SMALLER * fine)).toInt()
+    private val high = ceil(size.height / (SMALLER * fine)).toInt()
 
-    // Drawn at half its size and halved once more: each pixel is then the mean of those it stands for, and text keeps its weight.
+    // Drawn at twice the size that is blurred, and halved: each pixel is then the mean of those it stands for, and text keeps its weight.
     val across = wide * 2 / size.width
     val down = high * 2 / size.height
 
     val effect: RenderEffect = run {
-        val halved = ImageFilter.makeMatrixTransform(Matrix33.makeScale(0.5f, 0.5f), SamplingMode.LINEAR, null)
+        val halved = scaled(0.5f, 0.5f, SamplingMode.LINEAR, null)
         // Compose's own blurs deviate by so much of their radius.
         val deviation = radius * 0.57735f + 0.5f
         val blurred = ImageFilter.makeBlur(deviation * across / 2, deviation * down / 2, FilterTileMode.CLAMP, halved, IRect.makeWH(wide, high))
         val filled = ImageFilter.makeColorFilter(ColorFilter.makeBlend(over.toArgb(), BlendMode.SRC_OVER), blurred, null)
-        ImageFilter.makeMatrixTransform(Matrix33.makeScale(2 / across, 2 / down), SamplingMode.LINEAR, filled).asComposeRenderEffect()
+        // Enlarged smoothly only to half its size, as that is what takes a processor longest, and then by doubling its pixels:
+        // two beside each other hardly differ any more. The offset of nothing keeps the two from being made into one.
+        val smooth = ImageFilter.makeOffset(0f, 0f, scaled(2f, 2f, SamplingMode.LINEAR, filled), IRect.makeWH(wide * 2, high * 2))
+        scaled(1 / across, 1 / down, SamplingMode.DEFAULT, smooth).asComposeRenderEffect()
     }
+
+    private fun scaled(across: Float, down: Float, sampling: SamplingMode, input: ImageFilter?) = ImageFilter.makeMatrixTransform(Matrix33.makeScale(across, down), sampling, input)
 }
 
 private const val SMALLER = 4
