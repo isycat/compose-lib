@@ -20,6 +20,7 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
@@ -195,6 +196,40 @@ class FieldsTest {
             }
             waitForIdle()
             assertEquals(emptyList<Double>() to 5.0, kept to value)
+        }
+    }
+
+    /** Undone, refused, or held to what it was: typed in again, a number begins from its value, not from what was typed last. */
+    @Test
+    fun aNumberIsTypedInAgainFromItsValue() {
+        for (takes in listOf<(Double) -> Double>({ it }, { 2.0 })) {
+            var value by mutableStateOf(2.0)
+            shown({ NumberField(value, { value = takes(it) }, "Width", Modifier.width(150.dp)) }) {
+                box().performClick()
+                box().performTextReplacement("5")
+                box().performKeyInput { pressKey(Key.Enter) }
+                waitForIdle()
+                assertEquals(takes(5.0), value)
+                value = 2.0
+                waitForIdle()
+                box().performClick()
+                waitForIdle()
+                onNode(hasSetTextAction()).assertTextEquals("2")
+            }
+        }
+    }
+
+    /** One the program does not take, and stays as it was. */
+    @Test
+    fun aTextNotTakenGoesBackToItsValue() {
+        val asked = mutableListOf<String>()
+        shown({ Field("Bore", { asked += it }, "Name", Modifier.width(150.dp)) }) {
+            box().performClick()
+            box().performTextReplacement("Shaft")
+            box().performKeyInput { pressKey(Key.Enter) }
+            waitForIdle()
+            assertEquals(listOf("Shaft"), asked)
+            box().assertTextEquals("Bore")
         }
     }
 

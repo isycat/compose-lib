@@ -112,6 +112,8 @@ internal class Typing(private val focus: FocusManager) {
         }
         typed = false
         wrong = null
+        // What is shown now is what was typed: a program that then says another value, the one before too, is heard.
+        given = field.text
         keep(field.text)
         return true
     }
