@@ -61,10 +61,12 @@ import kotlin.math.pow
 import kotlin.math.roundToLong
 
 /** Something on a track, by its [key]: a moment where [to] is null, a clip where it is not. */
+@Stable
 public class Moment(public val key: Any, public val at: Double, public val to: Double? = null, public val name: String = "", public val color: Color = Color.Unspecified) {
     internal val end get() = to ?: at
 }
 
+@Stable
 public class Track(public val key: Any, public val name: String, public val moments: List<Moment>)
 
 /** What becomes of a timeline's moments; each but a scrub is one undo step. */
