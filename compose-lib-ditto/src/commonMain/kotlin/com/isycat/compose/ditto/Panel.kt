@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -151,8 +152,10 @@ internal fun PanelFrame(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val line = Ditto.colors.outlineVariant
-    Box(if (docked == null) modifier.floating(Floating.Panel) else modifier.background(Ditto.colors.glass)) {
-        FloatingContent {
+    val around = remember { PanelAround() }
+    val placed = modifier.tellsWhere(around)
+    Box(if (docked == null) placed.floating(Floating.Panel) else placed.background(Ditto.colors.glass)) {
+        PanelContent(around) {
             Column(Modifier.fillMaxWidth()) {
                 ContextMenu(menu) {
                     Row(
@@ -185,6 +188,11 @@ internal fun PanelFrame(
         }
     }
 }
+
+/** What floats in a panel that stands where [around] says. */
+@Composable
+private fun PanelContent(around: PanelAround, content: @Composable () -> Unit) =
+    CompositionLocalProvider(LocalPanelAround provides around) { FloatingContent(content) }
 
 @Composable
 private fun PanelBody(content: @Composable ColumnScope.() -> Unit) =
@@ -242,8 +250,9 @@ public fun OneOffPanel(
 ) {
     val keys = remember { FocusRequester() }
     LaunchedEffect(Unit) { keys.requestFocus() }
+    val around = remember { PanelAround() }
     Box(
-        modifier.floating(Floating.OneOff).onKeyEvent {
+        modifier.tellsWhere(around).floating(Floating.OneOff).onKeyEvent {
             if (it.type != KeyEventType.KeyDown) return@onKeyEvent false
             when (it.key) {
                 Key.Enter, Key.NumPadEnter -> enabled.also { can -> if (can) onMain() }
@@ -252,7 +261,7 @@ public fun OneOffPanel(
             }
         }.focusRequester(keys).focusProperties { canFocus = true }.focusTarget(),
     ) {
-        FloatingContent {
+        PanelContent(around) {
             Column(Modifier.fillMaxWidth()) {
                 Row(Modifier.fillMaxWidth().height(if (Ditto.touch) 48.dp else 36.dp).padding(horizontal = Ditto.sizes.padding), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                     if (icon != null) Icon(icon, null, size = Ditto.sizes.smallIcon)
