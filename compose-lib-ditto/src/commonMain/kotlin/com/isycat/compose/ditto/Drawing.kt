@@ -8,6 +8,7 @@ import androidx.compose.foundation.interaction.FocusInteraction
 import androidx.compose.foundation.interaction.HoverInteraction
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -46,6 +47,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.invalidateDraw
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
@@ -60,6 +65,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlin.math.ceil
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 
 /** Text in the theme's own style and colour, on one line and cut at its end unless [lines] says otherwise. */
@@ -97,6 +103,14 @@ public fun Text(
 /** [icon] in the text's colour. Its [label] is what a screen reader says, null where words beside it say the same. */
 @Composable
 public fun Icon(icon: ImageVector, label: String?, modifier: Modifier = Modifier, size: Dp = Ditto.sizes.icon, tint: Color = Ditto.quietInk) {
+    val pictures = LocalIconPictures.current
+    if (pictures != null && tint != Color.Unspecified && remember(icon) { IconPictures.holds(icon) }) {
+        val named = if (label == null) modifier.size(size) else modifier.size(size).semantics {
+            contentDescription = label
+            role = Role.Image
+        }
+        return Spacer(named.then(Pictured(icon, tint, pictures)))
+    }
     Image(icon, label, modifier.size(size), colorFilter = if (tint == Color.Unspecified) null else ColorFilter.tint(tint))
 }
 
@@ -110,7 +124,8 @@ internal class StateLayer(private val colors: DittoColors) : IndicationNodeFacto
         private var hovers = 0
         private var presses = 0
         override fun onAttach() {
-            coroutineScope.launch {
+            // Listens at once: a turn of the dispatcher for each is felt where a window opens with hundreds.
+            coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
                 source.interactions.collect {
                     when (it) {
                         is HoverInteraction.Enter -> hovers++
