@@ -310,6 +310,29 @@ class FrameTest {
     }
 
     @Test
+    fun aPageBeginsWithSettingsWithoutANameAndAHeadingHoldsAnAction() {
+        fun page(vararg sections: SettingsSection) = SettingsPage("View", "View page", DittoIcons.Tune, sections.toList(), onReset = { said += "reset" }, changed = true)
+        val fog = Setting("Fog") {}
+        val plain = page(SettingsSection("", listOf(fog)), SettingsSection("Shading", listOf(Setting("Grid") {})))
+        var shown by mutableStateOf(plain)
+        shown({ Preferences(listOf(shown), "View", {}) }) {
+            // Its name stands in the list alone, and what follows the unnamed settings is lit.
+            onAllNodesWithText("View page").assertCountEquals(1)
+            onAllNodesWithText("Shading")[0].assertIsSelected()
+            val row = onNodeWithText("Fog").getUnclippedBoundsInRoot()
+            val reset = onNodeWithText("Reset this page").getUnclippedBoundsInRoot()
+            assertTrue(reset.top < row.bottom && reset.left > row.right, "The page is put back from its first line")
+
+            shown = page(SettingsSection("Bar", listOf(fog), action = { Button("Add one", { said += "add" }) }), SettingsSection("Menu"))
+            waitForIdle()
+            onNodeWithText("Add one").performClick()
+            onNodeWithText("Reset this page").performClick()
+            assertEquals(listOf("add", "reset"), said)
+            assertTrue(onNodeWithText("Reset this page").getUnclippedBoundsInRoot().bottom <= onNodeWithText("Add one").getUnclippedBoundsInRoot().top)
+        }
+    }
+
+    @Test
     fun aPageOfCommandsKeepsItsOwnTopAndNamesEachGroupOnce() {
         fun command(name: String, group: String = "") = Setting(name, group = group, row = { Text(name) })
         val page = SettingsPage(
