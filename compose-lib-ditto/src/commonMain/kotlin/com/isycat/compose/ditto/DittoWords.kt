@@ -168,5 +168,7 @@ public open class DittoWords {
     public open fun unfold(what: String): String = "Unfold $what"
     public open fun show(what: String): String = "Show $what"
     public open fun hide(what: String): String = "Hide $what"
+    public open fun lock(what: String): String = "Lock $what"
+    public open fun unlock(what: String): String = "Unlock $what"
     public open fun moreWays(what: String): String = "More ways to ${what.replaceFirstChar { it.lowercase() }}"
 }
