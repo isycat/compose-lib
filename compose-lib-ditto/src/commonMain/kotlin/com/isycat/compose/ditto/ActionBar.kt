@@ -55,10 +55,14 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
-/** A tool of an [ActionBar]: [on] while it is the one in hand. */
+/**
+ * A tool of an [ActionBar]: [on] while it is the one in hand. [menu] is what a hold opens where that is more than a
+ * [family]: what the tool can be set to, or do besides.
+ */
 public class Tool(
     public val name: String,
     public val icon: ImageVector,
+    public val menu: (() -> List<MenuEntry>)?,
     public val keys: List<String> = emptyList(),
     public val on: Boolean = false,
     public val enabled: Boolean = true,
@@ -72,7 +76,11 @@ public class Tool(
     /** An operation's own colour. */
     public val color: Color = Color.Unspecified,
     public val onPick: () -> Unit,
-)
+) {
+    public constructor(
+        name: String, icon: ImageVector, keys: List<String> = emptyList(), on: Boolean = false, enabled: Boolean = true, why: String = "", family: List<Tool> = emptyList(), color: Color = Color.Unspecified, onPick: () -> Unit,
+    ) : this(name, icon, null, keys, on, enabled, why, family, color, onPick)
+}
 
 /** Where an [ActionBar] stands: docked at an edge of the view, or where it was let go. A program keeps [saved]. */
 @Stable
@@ -149,7 +157,7 @@ public fun ActionBar(groups: List<List<Tool>>, place: BarPlace, modifier: Modifi
     }
 }
 
-private fun entriesOf(tool: Tool): List<MenuEntry> = (tool.family.ifEmpty { listOf(tool) }).map { MenuItem(it.name, it.icon, it.keys.joinToString("+"), it.on, it.enabled, it.why, iconColor = it.color, onClick = it.onPick) }
+private fun entriesOf(tool: Tool): List<MenuEntry> = (tool.family.ifEmpty { listOf(tool) }).map { MenuItem(it.name, it.icon, it.keys.joinToString("+"), it.on, it.enabled, it.why, submenu = it.menu, iconColor = it.color, onClick = it.onPick) }
 
 @Composable
 private fun Bar(groups: List<List<Tool>>, more: List<MenuEntry>, upright: Boolean, end: (@Composable () -> Unit)?, place: BarPlace, stood: () -> Offset, view: () -> Pair<Int, Int>, onCarry: (Offset?) -> Unit) {
@@ -223,11 +231,12 @@ private fun Grip(upright: Boolean, place: BarPlace, stood: () -> Offset, view: (
 
 /**
  * A tool's button. A press picks it; with a [Tool.family] it has the corner triangle, and holding it 280 ms, a right
- * press, its corner, or Alt with Down opens the family [side] of it. A hold may slide to one of them and let go there.
+ * press, its corner, or Alt with Down opens the family [side] of it. A hold may slide to one of them and let go there. A
+ * [Tool.menu] opens in the same ways and stays open.
  */
 @Composable
 public fun ToolButton(tool: Tool, modifier: Modifier = Modifier, side: Side = Side.Above) {
-    val held = tool.family.size > 1
+    val held = tool.family.size > 1 || tool.menu != null
     var open by remember { mutableStateOf(false) }
     var under by remember { mutableStateOf(-1) }
     var button by remember { mutableStateOf<LayoutCoordinates?>(null) }
@@ -286,7 +295,8 @@ public fun ToolButton(tool: Tool, modifier: Modifier = Modifier, side: Side = Si
         IconButton(
             tool.icon, if (tool.enabled || tool.why.isEmpty()) tool.name else "${tool.name}: ${tool.why}", tool.onPick, size = IconSize.Tool, keys = tool.keys, on = tool.on || open, enabled = tool.enabled, opensMenu = held, tint = tool.color, tipSide = side,
         )
-        if (open) {
+        if (open && tool.menu != null) Menu({ open = false }, side, Along.Start, 10.dp, entries = tool.menu)
+        else if (open) {
             val gap = with(LocalDensity.current) { 10.dp.roundToPx() }
             Layer(remember(side, gap) { Beside(side, Along.Start, gap) }, { open = false }, focusable = true) {
                 HoldMenu(tool, Modifier.onGloballyPositioned { menu = it }, under) { open = false }
