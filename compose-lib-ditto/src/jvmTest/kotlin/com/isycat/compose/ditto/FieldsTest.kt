@@ -15,6 +15,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
@@ -74,9 +75,10 @@ class FieldsTest {
         var text by mutableStateOf("")
         shown({ SearchField(text, { text = it }, "Find", Modifier.width(200.dp), focused = true) }) {
             box().performTextInput("oak")
-            onNodeWithContentDescription("Clear").performClick()
+            onNodeWithContentDescription("Clear").performMouseInput { click() }
             waitForIdle()
             assertEquals("", text)
+            box().assertIsFocused()
             box().performTextInput("ash")
             assertEquals("ash", text)
             box().performKeyInput { pressKey(Key.Escape) }
