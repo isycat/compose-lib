@@ -17,13 +17,17 @@ pluginManagement {
 
 dependencyResolutionManagement {
     repositories {
+        // isycat's libraries (compose-kmp, Compose for every target) come from isycat's repository alone, and nothing else
+        // is asked of it.
+        exclusiveContent {
+            forRepository { maven("https://repo.isycat.com") }
+            filter { includeGroupAndSubgroups("com.isycat") }
+        }
         google()
         mavenCentral()
         // maven("https://maven.datlag.dev")
         maven("https://jogamp.org/deployment/maven/")
         maven("https://jitpack.io")
-        // Compose for the native desktops JetBrains does not publish (compose-kmp).
-        maven("https://repo.isycat.com") { content { includeGroupAndSubgroups("com.isycat") } }
     }
 }
 

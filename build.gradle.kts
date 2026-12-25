@@ -9,13 +9,6 @@ plugins {
 group = "com.isycat.compose"
 version = findProperty("version")?.toString()?.takeIf { it.isNotBlank() && it != "unspecified" } ?: "1.0.2-SNAPSHOT"
 
-repositories {
-    mavenCentral()
-    google()
-    // maven("https://maven.datlag.dev")
-    maven("https://jogamp.org/deployment/maven/")
-}
-
 // The components (commonMain) run wherever Compose does: the desktop (jvm) and the browser (wasmJs). What only a
 // desktop has (the embedded browser, speech, the native file dialogs and the Windows integrations) is in jvmMain.
 kotlin {
