@@ -91,7 +91,8 @@ private fun scrolledOf(state: ScrollableState): Pair<Scrolled, () -> Int>? = whe
  * Says there is more above or below what [state] scrolls. What ends soon fades out there itself into whatever lies behind
  * it, under an arrow that scrolls on when pressed; the hint paints no ground of its own. What is longer than 3 heights, or
  * 200 rows, has a [Scrollbar] over its right edge instead. Which of the two is decided as the area opens; it changes past
- * those marks, back to the fade only under 2 heights, and never while the person scrolls. [kind] fixes it.
+ * those marks, back to the fade only under 2 heights, and never while the person scrolls. [kind] fixes it. By touch it is the
+ * fade, however long: a finger scrolls anywhere, and a bar would stand in its way.
  */
 @Composable
 public fun ScrollHints(state: ScrollableState, modifier: Modifier = Modifier, kind: ScrollKind? = null, content: @Composable BoxScope.() -> Unit) {
@@ -118,7 +119,7 @@ public fun ScrollHints(state: ScrollableState, modifier: Modifier = Modifier, ki
             measured = true
         }
     }
-    val bar = of != null && (kind ?: if (long) ScrollKind.Bar else ScrollKind.Fade) == ScrollKind.Bar
+    val bar = of != null && (kind ?: if (long && !Ditto.touch) ScrollKind.Bar else ScrollKind.Fade) == ScrollKind.Bar
     // Read as the hints are drawn, not as they are composed: fading in or out composes nothing again.
     val above = animateFloatAsState(if (measured && !bar && state.canScrollBackward) 1f else 0f, tween(Ditto.motion.fast))
     val below = animateFloatAsState(if (measured && !bar && state.canScrollForward) 1f else 0f, tween(Ditto.motion.fast))
@@ -170,11 +171,21 @@ public fun ScrollHints(state: ScrollableState, modifier: Modifier = Modifier, ki
     }
 }
 
+/** As it was in 1.0.2, for programs compiled against that. */
+@Deprecated("Has kind", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun ScrollHints(state: ScrollableState, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit): Unit = ScrollHints(state, modifier, null, content)
+
 /** A column that scrolls with its [ScrollHints], a fade or a bar as they decide or [kind] says. */
 @Composable
 public fun ScrollColumn(modifier: Modifier = Modifier, state: ScrollState = rememberScrollState(), kind: ScrollKind? = null, content: @Composable ColumnScope.() -> Unit) {
     CompositionLocalProvider(LocalScroll provides state) { ScrollHints(state, modifier, kind) { Column(Modifier.verticalScroll(state), content = content) } }
 }
+
+/** As it was in 1.0.2, for programs compiled against that. */
+@Deprecated("Has kind", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun ScrollColumn(modifier: Modifier = Modifier, state: ScrollState = rememberScrollState(), content: @Composable ColumnScope.() -> Unit): Unit = ScrollColumn(modifier, state, null, content)
 
 /**
  * Scrolls until the row at [index] shows whole: one near an edge by what is missing of it, one further away to the

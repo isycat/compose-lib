@@ -14,6 +14,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
 internal val LISTS: Map<String, Sample> = mapOf(
+    "ScrollHints" to Sample(290) {
+        Line(16) {
+            for ((name, count) in listOf("Ends soon" to 12, "Long" to 60)) Panel(name, Modifier.width(260.dp).height(250.dp)) {
+                val items = List(count) { TreeItem(it, "Part ${it + 1}", 0, icon = DittoIcons.CropSquare, hidden = it == 1) }
+                Tree(items, setOf(2), {})
+            }
+        }
+    },
     "TreeRow" to Sample(270) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             val colors = Ditto.colors

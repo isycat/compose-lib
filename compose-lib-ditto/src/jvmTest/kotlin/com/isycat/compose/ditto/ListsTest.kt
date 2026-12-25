@@ -309,6 +309,13 @@ class ListsTest {
     }
 
     @Test
+    fun byTouchALongListKeepsTheFade() = shown({
+        DittoTheme(Scheme.Dark, touch = true, reduceMotion = true) { Rows(40, touched) }
+    }) { assertFalse(laneTakesThePress(said, touched)) }
+
+    private val touched = LazyListState()
+
+    @Test
     fun anAppFixesTheFadeOrTheBar() {
         for ((count, kind) in listOf(12 to ScrollKind.Bar, 40 to ScrollKind.Fade)) {
             val list = LazyListState()
