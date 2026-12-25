@@ -152,7 +152,20 @@ public fun Modifier.outerShadow(elevation: Elevation, shape: Shape): Modifier = 
 }
 
 private fun Modifier.outerShadow(elevation: Elevation, shape: Shape, share: Float, kept: Shadows?): Modifier =
-    outside(shape, elevation.shadows.map { shadowOf(it.blur.dp, Color.Black.copy(alpha = it.alpha * share), DpOffset(0.dp, it.down.dp)) }, kept)
+    outside(shape, elevation.shadows(share), kept)
+
+/** Its shadows, with [share] of their strength. */
+internal fun Elevation.shadows(share: Float): List<Shadow> = shadows.map { shadowOf(it.blur.dp, Color.Black.copy(alpha = it.alpha * share), DpOffset(0.dp, it.down.dp)) }
+
+/** Past three deviations nothing of a blur is left, and Compose's is 0.577 of the radius. */
+internal fun Density.reachOf(shadow: Shadow): Int = ceil(shadow.radius.toPx() * 0.577f * 3).toInt() + 2
+
+/** The radii of [shape]'s corners at [size]; null where it is more than a rectangle with those. */
+internal fun DrawScope.corners(shape: Shape, size: Size): List<CornerRadius>? = when (val outline = shape.createOutline(size, layoutDirection, this)) {
+    is Outline.Rounded -> outline.roundRect.run { listOf(topLeftCornerRadius, topRightCornerRadius, bottomLeftCornerRadius, bottomRightCornerRadius) }
+    is Outline.Rectangle -> listOf(CornerRadius.Zero)
+    is Outline.Generic -> null
+}
 
 /**
  * Shadows blurred once and kept, for whatever has the same corners: Compose's painter blurs the whole of one again each
@@ -166,8 +179,7 @@ internal class Shadows {
 
     /** Draws [shadow] of a caster of [shape], as large as what is drawn on. */
     fun draw(on: DrawScope, shape: Shape, shadow: Shadow) = with(on) {
-        // Past three deviations nothing of a blur is left, and Compose's is 0.577 of the radius.
-        val reach = ceil(shadow.radius.toPx() * 0.577f * 3).toInt() + 2
+        val reach = reachOf(shadow)
         val corners = corners(shape, size)
         val whole = IntSize(size.width.roundToInt(), size.height.roundToInt())
         // A size between two pixels, or a shape of its own, is drawn as it is.
@@ -184,13 +196,6 @@ internal class Shadows {
                 image, IntOffset(x.from, y.from), IntSize(x.length, y.length), IntOffset(x.to, y.to), IntSize(x.drawn, y.drawn), colorFilter = tint, filterQuality = FilterQuality.None,
             )
         }
-    }
-
-    /** The radii of [shape]'s corners at [size]; null where it is more than a rectangle with those. */
-    private fun DrawScope.corners(shape: Shape, size: Size): List<CornerRadius>? = when (val outline = shape.createOutline(size, layoutDirection, this)) {
-        is Outline.Rounded -> outline.roundRect.run { listOf(topLeftCornerRadius, topRightCornerRadius, bottomLeftCornerRadius, bottomRightCornerRadius) }
-        is Outline.Rectangle -> listOf(CornerRadius.Zero)
-        is Outline.Generic -> null
     }
 
     private class Piece(val from: Int, val length: Int, val to: Int, val drawn: Int)
@@ -257,9 +262,12 @@ public fun Modifier.floating(kind: Floating, shape: Shape = RoundedCornerShape(k
     val oneOff = kind == Floating.OneOff
     val kept = LocalShadows.current
     val backdrop = LocalBackdrop.current.takeIf { kind == Floating.Dialog && LocalBlurDialogs.current && colors.dialog.alpha < 1f }
+    // Only the largest of them: the others are drawn for little, and would each keep a picture.
+    val pictures = LocalPictures.current.takeIf { kind == Floating.Dialog && backdrop == null }
     then(
-        remember(kind, shape, colors, backdrop, kept) {
-            Modifier
+        remember(kind, shape, colors, backdrop, kept, pictures) {
+            if (pictures != null && kept != null) Modifier.surface(shape, kind.elevation, shadowShare(colors), colors.line, colors.glass, kept, pictures).clip(shape).keepsPointer()
+            else Modifier
                 .outerShadow(kind.elevation, shape, shadowShare(colors), kept)
                 .then(if (oneOff) Modifier.glow(colors.primary, shape, kept) else Modifier)
                 .drawOutsideLine(shape, if (oneOff) 2.dp else 1.dp, if (oneOff) colors.lineTool else colors.line)
