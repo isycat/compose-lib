@@ -233,7 +233,11 @@ public fun SearchField(
         trail = {
             trail()
             if (working) LoadingMark(size = 14.dp, atOnce = true)
-            if (text.isNotEmpty()) FieldButton(DittoIcons.Close, Ditto.words.clear) { typing.replace("") }
+            // The press took the keyboard to the cross, which goes with the text.
+            if (text.isNotEmpty()) FieldButton(DittoIcons.Close, Ditto.words.clear) {
+                typing.requester.requestFocus()
+                typing.replace("")
+            }
         },
     ) {
         TypedText(
