@@ -154,7 +154,10 @@ internal fun QuickSearchBox(
     var typed by remember { mutableStateOf(TextFieldValue(asked, TextRange(asked.length))) }
     val query = typed.text
     var chosen by remember { mutableIntStateOf(0) }
-    val found = remember(find, quick, query) { if (query.isBlank()) quick + find(query) else find(query) }
+    fun finds(query: String) = if (query.isBlank()) quick + find(query) else find(query)
+    val found = remember(find, quick, query) { finds(query) }
+    /** What the text finds as it is now: keys come faster than frames where a view is slow, and [found] is the last frame's. */
+    fun current() = if (typed.text == query) found else finds(typed.text)
     val list = rememberLazyListState()
     val keys = remember { FocusRequester() }
     LaunchedEffect(Unit) { keys.requestFocus() }
@@ -168,7 +171,8 @@ internal fun QuickSearchBox(
         item.run()
     }
     fun move(by: Int) {
-        if (found.isNotEmpty()) chosen = (chosen + by).mod(found.size)
+        val now = current()
+        if (now.isNotEmpty()) chosen = (chosen + by).mod(now.size)
     }
     Box(
         modifier.widthIn(max = 600.dp).fillMaxWidth().floating(Floating.Dialog).onPreviewKeyEvent {
@@ -176,13 +180,13 @@ internal fun QuickSearchBox(
             when (it.key) {
                 Key.DirectionDown -> move(1)
                 Key.DirectionUp -> move(-1)
-                Key.PageDown -> chosen = (chosen + ROWS).coerceAtMost(found.lastIndex).coerceAtLeast(0)
+                Key.PageDown -> chosen = (chosen + ROWS).coerceAtMost(current().lastIndex).coerceAtLeast(0)
                 Key.PageUp -> chosen = (chosen - ROWS).coerceAtLeast(0)
-                Key.Enter, Key.NumPadEnter -> found.getOrNull(chosen)?.let(::run)
-                Key.Escape -> if (query.isEmpty()) onClose() else typed = TextFieldValue("").also { chosen = 0 }
+                Key.Enter, Key.NumPadEnter -> current().getOrNull(chosen)?.let(::run)
+                Key.Escape -> if (typed.text.isEmpty()) onClose() else typed = TextFieldValue("").also { chosen = 0 }
                 else -> {
                     val number = DIGITS.indexOfFirst { digit -> it.key in digit }
-                    val item = if (query.isEmpty() && number >= 0) quick.getOrNull(number) else null
+                    val item = if (typed.text.isEmpty() && number >= 0) quick.getOrNull(number) else null
                     if (item == null) return@onPreviewKeyEvent onPreviewKey(it)
                     run(item)
                 }
@@ -200,7 +204,7 @@ internal fun QuickSearchBox(
                         BasicTextField(
                             typed,
                             {
-                                if (it.text != query) chosen = 0
+                                if (it.text != typed.text) chosen = 0
                                 typed = it
                             },
                             Modifier.fillMaxWidth().then(if (tag == null) Modifier else Modifier.testTag(tag)).focusRequester(keys).semantics { contentDescription = placeholder }, textStyle = style.copy(color = Ditto.colors.onSurface), singleLine = true,
