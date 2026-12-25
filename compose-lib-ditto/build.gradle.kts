@@ -17,7 +17,10 @@ val skiko = "0.156.1"
 kotlin {
     jvmToolchain(21)
     explicitApi()
-    jvm()
+    jvm {
+        // Lambdas as classes of their own, which a program's class archive keeps: linked at each start, they hold up its first window.
+        compilerOptions { freeCompilerArgs.addAll("-Xlambdas=class", "-Xsam-conversions=class") }
+    }
     @OptIn(org.jetbrains.kotlin.gradle.ExperimentalWasmDsl::class)
     wasmJs { browser { testTask { enabled = false } } }
     // macOS on Compose's own publication, Linux and Windows on compose-kmp's.

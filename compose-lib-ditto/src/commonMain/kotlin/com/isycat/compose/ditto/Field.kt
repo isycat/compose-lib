@@ -227,6 +227,8 @@ public fun SearchField(
     if (focused) LaunchedEffect(Unit) { typing.requester.requestFocus() }
     val source = remember { MutableInteractionSource() }
     val pointed by source.collectIsHoveredAsState()
+    // Not the text itself: what stands round it is then not composed again at each letter.
+    val empty = text.isEmpty()
     FieldFrame(
         ringOf(false, typing.focused, pointed), modifier, side = Ditto.sizes.fieldPadding + 2.dp, end = 4.dp,
         lead = { Icon(DittoIcons.Search, null, size = if (Ditto.touch) 20.dp else 14.dp, tint = Ditto.colors.onSurfaceVariant) },
@@ -234,7 +236,7 @@ public fun SearchField(
             trail()
             if (working) LoadingMark(size = 14.dp, atOnce = true)
             // The press took the keyboard to the cross, which goes with the text.
-            if (text.isNotEmpty()) FieldButton(DittoIcons.Close, Ditto.words.clear) {
+            if (!empty) FieldButton(DittoIcons.Close, Ditto.words.clear) {
                 typing.requester.requestFocus()
                 typing.replace("")
             }

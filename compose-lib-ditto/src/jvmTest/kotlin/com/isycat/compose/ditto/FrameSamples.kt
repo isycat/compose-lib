@@ -88,6 +88,19 @@ internal val FRAME: Map<String, Sample> = mapOf(
             ), "general", {},
         )
     },
+    "SettingsSection" to Sample(400) {
+        Preferences(
+            listOf(
+                SettingsPage("view", "View", DittoIcons.Tune, listOf(
+                    SettingsSection("", listOf(
+                        Setting("Interface size") { ButtonGroup(listOf(Choice(90, "90%"), Choice(100, "100%"), Choice(125, "125%")), 125, {}) },
+                        Setting("Blur dialog backgrounds") { Switch(true, {}, "Blur dialog backgrounds") },
+                    )),
+                    SettingsSection("Channels", listOf(Setting("Base color") { Switch(true, {}, "Base color") }), action = { Button("Add channel", {}, icon = DittoIcons.Add) }),
+                ), onReset = {}, changed = true),
+            ), "view", {},
+        )
+    },
     "StartPage" to Sample(560) {
         Column {
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) { listOf("Page" to Diagrams.Page, "Card sheet" to Diagrams.Cards, "Mailer" to Diagrams.Mailer, "From spreadsheet" to Diagrams.SheetToCards).forEach { (name, drawing) -> DiagramTile(name, drawing, {}, chosen = name == "Mailer") } }

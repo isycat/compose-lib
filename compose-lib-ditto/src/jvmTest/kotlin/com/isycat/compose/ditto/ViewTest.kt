@@ -18,6 +18,7 @@ import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlin.test.Test
@@ -119,6 +120,31 @@ class ViewTest {
         assertEquals(0.0, abs(last.turned) % 5)
         assertTrue(abs(last.turned) > 500, "${last.turned}")
         assertTrue(last.turned > 0, "${last.turned}")
+    }
+
+    @Test
+    fun theBallAmongTheRingsTurnsAsTheViewFaces() = shown({ View(RotateRings(0, Vec3.Zero, centre = true)) }) {
+        mouse {
+            moveTo(Offset(204f, 200f))
+            press()
+            moveTo(Offset(240f, 200f))
+            moveTo(Offset(200f, 240f))
+            release()
+        }
+        assertEquals(HandlePart.Centre, drags.last().part)
+        assertEquals(90.0, abs(drags.last().turned))
+        assertEquals(Vec3.Zero, drags.last().by)
+    }
+
+    @Test
+    fun aViewWithItsOwnPointerAsksWhatIsUnderIt() = with(Density(2f)) {
+        val twice = ParallelSight(Turn.looking(Vec3.Y), Offset(200f, 200f), 2.0)
+        val aside = ParallelSight(turned(145.0, 28.0), Offset(200f, 200f), 2.0)
+        val move = MoveHandle("move", Vec3.Zero)
+        assertEquals(move to HandlePart.Arrow(0), handleAt(listOf(move), twice, Offset(200f + 170f + 16f, 200f)))
+        assertEquals(null, handleAt(listOf(move), twice, Offset(200f + 170f + 20f, 200f)))
+        assertEquals(HandlePart.Centre, handleAt(listOf(RotateRings(0, Vec3.Zero, centre = true)), aside, Offset(200f, 200f))?.second)
+        assertEquals(null, handleAt(listOf(RotateRings(0, Vec3.Zero)), aside, Offset(200f, 200f)))
     }
 
     @Test
