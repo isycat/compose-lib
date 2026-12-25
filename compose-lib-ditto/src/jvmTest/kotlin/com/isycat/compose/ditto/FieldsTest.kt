@@ -42,6 +42,7 @@ import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Popup
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -450,6 +451,21 @@ class FieldsTest {
             waitForIdle()
             val field = onNodeWithContentDescription("Strength and light").getBoundsInRoot()
             assertEquals(onNodeWithTag("panel").getBoundsInRoot().left - 10.dp - 12.dp, field.right)
+        }
+    }
+
+    /** A dialog opened from a panel is no part of it. */
+    @Test
+    fun aColoursPickerInADialogOpensBesideItsField() {
+        shown({
+            Panel("Material", Modifier.padding(start = 100.dp).width(288.dp)) {
+                Popup { Box(Modifier.padding(start = 400.dp).width(288.dp).floating(Floating.Dialog)) { FloatingContent { ColourField(Paint.Solid(Color.Red), {}, "Base colour") } } }
+            }
+        }) {
+            onNodeWithContentDescription("Base colour").performClick()
+            waitForIdle()
+            val field = onNodeWithContentDescription("Strength and light").getBoundsInRoot()
+            assertEquals(onNodeWithContentDescription("Base colour").getBoundsInRoot().left - 10.dp - 12.dp, field.right)
         }
     }
 }

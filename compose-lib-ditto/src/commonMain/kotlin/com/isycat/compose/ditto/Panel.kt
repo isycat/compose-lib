@@ -192,7 +192,7 @@ internal fun PanelFrame(
 /** What floats in a panel that stands where [around] says. */
 @Composable
 private fun PanelContent(around: PanelAround, content: @Composable () -> Unit) =
-    CompositionLocalProvider(LocalPanelAround provides around) { FloatingContent(content) }
+    FloatingContent { CompositionLocalProvider(LocalPanelAround provides around, content) }
 
 @Composable
 private fun PanelBody(content: @Composable ColumnScope.() -> Unit) =
