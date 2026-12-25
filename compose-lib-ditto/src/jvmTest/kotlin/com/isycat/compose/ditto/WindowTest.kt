@@ -1,10 +1,13 @@
 package com.isycat.compose.ditto
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -15,13 +18,16 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.rightClick
 import androidx.compose.ui.test.runComposeUiTest
@@ -84,6 +90,98 @@ class WindowTest {
     }
 
     @Test
+    fun panelsMayStartFoldedAndGoBackToThat() {
+        val places = PanelPlaces(listOf("a"), listOf("c"), folded = setOf("c"), wide = mapOf(Edge.Right to 316.dp))
+        assertEquals(316.dp, places.width(Edge.Right))
+        places.show("c")
+        assertEquals(false, places.slots.single { "c" in it.keys }.folded)
+        places.putBack()
+        assertEquals(true, places.slots.single { "c" in it.keys }.folded)
+    }
+
+    @Test
+    fun aSideIsTakenByWhatIsDockedThereAlone() {
+        val places = places()
+        assertTrue(places.docked(Edge.Left, listOf("a")))
+        assertEquals(false, places.docked(Edge.Right, listOf("a")))
+        places.land(listOf("a"), Landing.Free(androidx.compose.ui.unit.DpOffset(40.dp, 50.dp)))
+        assertEquals(false, places.docked(Edge.Left, listOf("a")))
+        places.hidden = true
+        assertEquals(false, places.docked(Edge.Left, listOf("b")))
+    }
+
+    @Test
+    fun shortPanelsLeaveTheirRoomToTheOnesAbove() {
+        val tall = PanelSpec("a", "Panel a") { Box(Modifier.size(10.dp, 500.dp).testTag("tall")) }
+        val short = listOf("b", "c").map { key -> PanelSpec(key, "Panel $key") { Text("In $key") } }
+        shown({ PanelArea(PanelPlaces(listOf("a", "b", "c"), emptyList()), listOf(tall) + short) }) {
+            assertTrue(onNodeWithText("Panel b").getBoundsInRoot().top > 500.dp)
+            onNodeWithText("In c").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun aBlankPlaceKeepsThePressFromTheView() {
+        var under = 0
+        val blank = PanelSpec("a", "Panel a", scrolls = false) { Box(Modifier.size(10.dp, 200.dp)) }
+        shown({
+            Box(Modifier.fillMaxSize().clickable { under++ })
+            PanelArea(places(), listOf(blank))
+        }) {
+            onNodeWithTag("room").performMouseInput { click(Offset(150f, 150f)) }
+            assertEquals(0, under)
+            onNodeWithTag("room").performMouseInput { click(Offset(600f, 150f)) }
+            assertEquals(1, under)
+        }
+    }
+
+    @Test
+    fun aToolsMenuOpensOnARightPressAndStays() {
+        var set = 0
+        val tool = Tool("Mask", DittoIcons.Close, { listOf(MenuItem("Invert") { set++ }) }) {}
+        shown({ ToolButton(tool, Modifier.testTag("tool")) }) {
+            onNodeWithTag("tool").performMouseInput { rightClick() }
+            onNodeWithText("Invert").performClick()
+            assertEquals(1, set)
+            onNodeWithText("Invert").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun aSettingInAMenuIsSetWithoutClosingIt() {
+        var radius by mutableStateOf(24.0)
+        var curve by mutableStateOf("Smooth")
+        var ran = 0
+        val menu = {
+            listOf(
+                MenuItem("Remove") { ran++ },
+                MenuSetting("Radius") { NumberField(radius, { radius = it }, "Radius", Modifier.testTag("radius")) },
+                MenuSetting("Falloff") { SelectField(listOf("Smooth", "Sharp").map { Option(it, it) }, curve, { curve = it }, "Falloff") },
+            )
+        }
+        shown({ ToolButton(Tool("Move", DittoIcons.Close, menu) {}, Modifier.testTag("tool")) }) {
+            onNodeWithTag("tool").performMouseInput { rightClick() }
+            onNodeWithContentDescription("Falloff").performClick()
+            onNodeWithText("Sharp").performClick()
+            assertEquals("Sharp", curve)
+            onNodeWithText("Remove").assertIsDisplayed()
+            onNodeWithTag("radius").performClick()
+            // The keys are the field's while it is typed in, not the menu's: R would light Remove, and Enter run it.
+            onNode(isFocused()).performTextReplacement("40")
+            onNode(isFocused()).performKeyInput {
+                pressKey(Key.R)
+                pressKey(Key.Enter)
+            }
+            assertEquals(40.0, radius)
+            assertEquals(0, ran)
+            onNodeWithText("Remove").assertIsDisplayed()
+            onNodeWithText("Remove").performClick()
+            assertEquals(1, ran)
+            onNodeWithText("Radius").assertDoesNotExist()
+        }
+    }
+
+    @Test
     fun whatIsSavedComesBackAndUnknownPanelsAreLeftOut() {
         val places = places()
         places.land(listOf("a"), Landing.Onto("c"))
@@ -116,6 +214,35 @@ class WindowTest {
             onNodeWithContentDescription("Three").assertDoesNotExist()
             onNodeWithContentDescription("More").performClick()
             onNodeWithText("Three").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun aPersonArrangesTheToolsOfAStockByDragging() {
+        val bar = mutableStateListOf("One", "Two", "Three")
+        val all = listOf("One", "Two", "Three", "Four", "Five")
+        val picked = mutableListOf<String>()
+        shown({
+            val stock = ToolStock("More tools", all.filter { it !in bar }.map { tool(it) { picked += it } }, "Drop here", "All are on the bar", menu = { listOf(MenuItem("Reset")) }) { tool, before ->
+                bar -= tool.name
+                if (before != null) bar.add(before, tool.name)
+            }
+            ActionBar(listOf(bar.map { tool(it) { picked += it } }, listOf(tool("Other"))), BarPlace("Top|0|0"), stock)
+        }) {
+            fun middle(name: String) = onNodeWithContentDescription(name).getBoundsInRoot().let { Offset((it.left.value + it.right.value) / 2, (it.top.value + it.bottom.value) / 2) }
+            drag(middle("One"), middle("Two"), middle("Two") + Offset(6f, 0f))
+            assertEquals(listOf("Two", "One", "Three"), bar.toList())
+            drag(middle("Two"), middle("One"), middle("More tools"))
+            assertEquals(listOf("One", "Three"), bar.toList(), "let go on More, it leaves the bar")
+            assertEquals(emptyList(), picked, "a tool that was carried was not pressed")
+            onNodeWithContentDescription("One").performClick()
+            onNodeWithContentDescription("More tools").performClick()
+            onNodeWithText("Reset").assertIsDisplayed()
+            val four = onNodeWithText("Four").getBoundsInRoot()
+            drag(Offset(four.left.value + 8, (four.top.value + four.bottom.value) / 2), middle("Three"), middle("Three") - Offset(6f, 0f))
+            assertEquals(listOf("One", "Four", "Three"), bar.toList(), "dragged out of More, it stands where it is let go")
+            onNodeWithText("Reset").assertDoesNotExist()
+            assertEquals(listOf("One"), picked)
         }
     }
 
