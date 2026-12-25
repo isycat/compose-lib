@@ -30,6 +30,8 @@ import kotlin.test.assertTrue
 class ViewTest {
     private val drags = mutableListOf<HandleDrag>()
     private val said = mutableListOf<String>()
+    /** Whether what the handles stand in takes each movement for its own. */
+    private var taken = false
     private val actions = object : HandleActions {
         override fun onDrag(drag: HandleDrag) { drags += drag }
         override fun onDrop(drag: HandleDrag) { drags += drag; said += "drop" }
@@ -38,7 +40,7 @@ class ViewTest {
     }
 
     private fun shown(content: @Composable () -> Unit, test: ComposeUiTest.() -> Unit) = runComposeUiTest {
-        setContent { DittoTheme(Scheme.Dark, touch = false, reduceMotion = true) { Box(Modifier.size(400.dp).testTag("room").focusable()) { content() } } }
+        setContent { DittoTheme(Scheme.Dark, touch = false, reduceMotion = true) { Box(Modifier.size(400.dp).testTag("room").focusable().takesMoves { taken }) { content() } } }
         test()
     }
 
@@ -137,6 +139,22 @@ class ViewTest {
         mouse { moveTo(Offset(320f, 200f)); release() }
         assertEquals(far, drags.size)
         assertEquals(listOf("back"), said)
+    }
+
+    @Test
+    fun whatIsAroundTakesADragBack() = shown({ View(MoveHandle(0, Vec3.Zero)) }) {
+        mouse { moveTo(Offset(250f, 200f)); press(); moveTo(Offset(252f, 200f)) }
+        taken = true
+        mouse { moveTo(Offset(290f, 200f)); release() }
+        assertEquals(emptyList(), said)
+        taken = false
+        mouse { moveTo(Offset(250f, 200f)); press(); moveTo(Offset(290f, 200f)) }
+        taken = true
+        mouse { moveTo(Offset(320f, 200f)); release() }
+        assertEquals(listOf("back"), said)
+        taken = false
+        mouse { drag(Offset(250f, 200f), Offset(290f, 200f)) }
+        assertEquals(listOf("back", "drop"), said)
     }
 
     @Test

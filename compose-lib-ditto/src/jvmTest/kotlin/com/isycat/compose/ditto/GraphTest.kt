@@ -37,6 +37,8 @@ class GraphTest {
     )
     private val wired = listOf(Wire(Socket("A", "out"), Socket("B", "in")))
     private val look = GraphLook(Offset(50f, 50f))
+    /** Whether what the canvas stands in takes each movement for its own. */
+    private var taken = false
 
     private val actions = object : GraphActions {
         override fun onChoose(nodes: Set<Any>) { said += "choose ${nodes.joinToString("")}" }
@@ -53,7 +55,7 @@ class GraphTest {
     private fun shown(wires: List<Wire> = wired, chosen: Set<Any> = emptySet(), test: ComposeUiTest.() -> Unit) = runComposeUiTest {
         setContent {
             DittoTheme(Scheme.Dark, touch = false, reduceMotion = true) {
-                Box(Modifier.size(700.dp, 500.dp).testTag("room").focusable()) {
+                Box(Modifier.size(700.dp, 500.dp).testTag("room").focusable().takesMoves { taken }) {
                     NodeGraph(nodes, wires, chosen, actions, look = look, menu = { _, node, wire -> listOf(MenuItem("On ${node ?: if (wire != null) "wire" else "ground"}")) })
                 }
             }
@@ -112,6 +114,18 @@ class GraphTest {
         assertEquals(listOf("choose A", "move A 0,200"), said)
         mouse { drag(Offset(200f, 260f), Offset(230f, 90f)) }
         assertEquals("insert C", said.last())
+    }
+
+    /** Neither moved, nor taken for a press that chooses A alone or nothing. */
+    @Test
+    fun whatIsAroundTakesADragOrAPress() = shown(chosen = setOf("A", "B")) {
+        for (from in listOf(Offset(80f, 60f), Offset(20f, 20f), outA)) for (gone in listOf(2f, 40f)) {
+            mouse { moveTo(from); press(); moveTo(from + Offset(gone, 0f)) }
+            taken = true
+            mouse { moveTo(from + Offset(60f, 0f)); release() }
+            taken = false
+            assertEquals(emptyList(), said, "$from after $gone")
+        }
     }
 
     @Test
