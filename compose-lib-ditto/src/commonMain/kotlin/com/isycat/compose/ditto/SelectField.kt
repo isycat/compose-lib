@@ -214,7 +214,8 @@ internal fun PressedField(
             }
             if (open) {
                 val away = with(density) { gap.dp.roundToPx() }
-                Layer(remember(side, away) { Beside(side, Along.Start, away) }, { open = false }, focusable = true) {
+                val panel = LocalPanelAround.current.takeIf { side == Side.Left }
+                Layer(remember(side, away, panel) { Beside(side, Along.Start, away, clear = panel) }, { open = false }, focusable = true) {
                     opened(with(density) { width.toDp() }) { open = false }
                 }
             }

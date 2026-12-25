@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -12,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -23,6 +25,7 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -432,6 +435,21 @@ class FieldsTest {
             value = null
             waitForIdle()
             onNodeWithTag("ball", useUnmergedTree = true).assertDoesNotExist()
+        }
+    }
+
+    /** Beside its field alone it would lie over the names of the panel's other values. */
+    @Test
+    fun aColoursPickerOpensClearOfThePanelItIsIn() {
+        shown({
+            Panel("Material", Modifier.padding(start = 500.dp).width(288.dp).testTag("panel")) {
+                PropertyRow("Base colour") { ColourField(Paint.Solid(Color.Red), {}, "Base colour", Modifier.weight(1f)) }
+            }
+        }) {
+            onNodeWithContentDescription("Base colour").performClick()
+            waitForIdle()
+            val field = onNodeWithContentDescription("Strength and light").getBoundsInRoot()
+            assertEquals(onNodeWithTag("panel").getBoundsInRoot().left - 10.dp - 12.dp, field.right)
         }
     }
 }
