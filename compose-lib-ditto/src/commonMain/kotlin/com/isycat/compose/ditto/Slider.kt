@@ -76,6 +76,7 @@ public fun Slider(
     val haptics = LocalHapticFeedback.current
     val live by rememberUpdatedState(onLive)
     val set by rememberUpdatedState(onSet)
+    val now by rememberUpdatedState(value)
     val source = remember { MutableInteractionSource() }
     val handle = if (small) SMALL_HANDLE else HANDLE
     fun stepped(by: Double) = set(writtenNumber((value + by * step).coerceIn(limits.min, limits.max), 9).toDouble())
@@ -108,7 +109,8 @@ public fun Slider(
                     awaitEachGesture {
                         val down = awaitFirstDown()
                         val room = size.width - handle.toPx()
-                        var at = held
+                        val first = now
+                        var at: Double? = null
                         fun move(x: Float) {
                             val raw = limits.min + (limits.max - limits.min) * ((x - handle.toPx() / 2) / room).coerceIn(0f, 1f)
                             val stop = stops.minByOrNull { abs(it - raw) }?.takeIf { abs(it - raw) / (limits.max - limits.min) * room < 10.dp.toPx() }
@@ -122,11 +124,12 @@ public fun Slider(
                         try {
                             down.consume()
                             move(down.position.x)
-                            drag(down.id) {
+                            val whole = drag(down.id) {
                                 it.consume()
                                 move(it.position.x)
                             }
-                            at?.let(set)
+                            // Where what is around took the drag for its own, it never was the slider's.
+                            at?.let { if (whole) set(it) else live(first) }
                         } finally {
                             held = null
                         }

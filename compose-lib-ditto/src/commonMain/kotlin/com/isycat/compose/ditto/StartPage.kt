@@ -187,10 +187,13 @@ public fun StartPage(
     val page = remember { FocusRequester() }
     LaunchedEffect(Unit) { page.requestFocus() }
     fun fits(text: String) = query.isEmpty() || matchScore(text, query) != null
-    val documents = recent.filter { fits(it.name) }
-    val groups = presets.map { group -> PresetGroup(group.name, group.presets.filter { fits(it.name) }) }.filter { it.presets.isNotEmpty() }
+    fun documentsFound() = recent.filter { fits(it.name) }
+    fun groupsFound() = presets.map { group -> PresetGroup(group.name, group.presets.filter { fits(it.name) }) }.filter { it.presets.isNotEmpty() }
+    val documents = documentsFound()
+    val groups = groupsFound()
+    // Enter may come before what was typed is drawn: it opens what the words find now, not what the last frame showed.
     fun openFirst() {
-        documents.firstOrNull { !it.missing }?.onOpen?.invoke() ?: groups.firstOrNull()?.presets?.first()?.onOpen?.invoke()
+        documentsFound().firstOrNull { !it.missing }?.onOpen?.invoke() ?: groupsFound().firstOrNull()?.presets?.first()?.onOpen?.invoke()
     }
     Box(
         modifier.fillMaxSize().background(Ditto.colors.surface).clipToBounds().onKeyEvent { event ->

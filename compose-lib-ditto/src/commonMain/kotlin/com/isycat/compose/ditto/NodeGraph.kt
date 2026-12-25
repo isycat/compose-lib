@@ -333,7 +333,7 @@ private fun List<Wire>.wireAt(canvas: Canvas, point: Offset) = lastOrNull { canv
 
 /**
  * Follows [down] until it is let go, once it has gone 4: [each] hears where it is. [end] hears whether it was let go
- * rather than taken back by Escape; whether it went anywhere is what comes back.
+ * rather than taken back by Escape. What comes back is whether it was more than a press: it went somewhere, or what is around took it.
  */
 private suspend fun AwaitPointerEventScope.follow(canvas: Canvas, escapes: Escapes, down: PointerInputChange, each: (Offset, PointerEvent) -> Unit, end: () -> Unit): Boolean {
     var far = false
@@ -346,6 +346,7 @@ private suspend fun AwaitPointerEventScope.follow(canvas: Canvas, escapes: Escap
         while (true) {
             val event = awaitPointerEvent(PointerEventPass.Initial)
             val change = event.changes.firstOrNull { it.id == down.id } ?: break
+            if (change.isConsumed) return true
             change.consume()
             if (!far && (change.position - down.position).getDistance() > 4.dp.toPx()) {
                 far = true
