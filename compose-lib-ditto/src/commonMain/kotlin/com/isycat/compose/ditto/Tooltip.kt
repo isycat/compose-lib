@@ -1,8 +1,5 @@
 package com.isycat.compose.ditto
 
-import androidx.compose.foundation.hoverable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,26 +11,37 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.FocusEventModifierNode
+import androidx.compose.ui.focus.FocusState
 import androidx.compose.ui.input.InputMode
-import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyInputModifierNode
+import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.ObserverModifierNode
+import androidx.compose.ui.node.PointerInputModifierNode
 import androidx.compose.ui.node.UnplacedAwareModifierNode
+import androidx.compose.ui.node.currentValueOf
+import androidx.compose.ui.node.observeReads
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlin.time.TimeSource
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * Names [content] while the pointer rests on it or the keys are on it: [text] in at most six words, and its [keys].
@@ -131,43 +139,10 @@ private var lastClosed: TimeSource.Monotonic.ValueTimeMark? = null
 
 @Composable
 internal fun Tipped(modifier: Modifier, side: Side, warmed: Boolean, shows: Boolean, wait: Long = DittoMotion.TIP, tip: @Composable () -> Unit, content: @Composable () -> Unit) {
-    val source = remember { MutableInteractionSource() }
-    val hovered by source.collectIsHoveredAsState()
-    var focused by remember { mutableStateOf(false) }
-    var put by remember { mutableStateOf(false) }
-    var open by remember { mutableStateOf(false) }
-    // No longer placed, as in a document behind another: it then hears nothing of the pointer going.
-    var gone by remember { mutableStateOf(false) }
-    val byKeys = LocalInputModeManager.current.inputMode == InputMode.Keyboard
-    val wanted = shows && !put && !gone && (hovered || focused && byKeys)
-    LaunchedEffect(hovered) { if (!hovered) put = false }
-    LaunchedEffect(wanted) {
-        if (!wanted) {
-            open = false
-            return@LaunchedEffect
-        }
-        val warm = warmed && lastClosed?.let { it.elapsedNow().inWholeMilliseconds < DittoMotion.TIP_WARM_FOR } == true
-        delay(if (warm) DittoMotion.TIP_WARM else wait)
-        open = true
-    }
-    Box(
-        modifier
-            .then(Unplaced { gone = true })
-            .hoverable(source)
-            .onFocusChanged { focused = it.hasFocus }
-            .onPreviewKeyEvent { put = true; false }
-            .pointerInput(Unit) {
-                awaitPointerEventScope {
-                    while (true) when (awaitPointerEvent(PointerEventPass.Initial).type) {
-                        PointerEventType.Press -> put = true
-                        PointerEventType.Enter, PointerEventType.Move -> gone = false
-                    }
-                }
-            },
-        propagateMinConstraints = true,
-    ) {
+    val open = remember { mutableStateOf(false) }
+    Box(modifier.then(Rests(open, shows, warmed, wait)), propagateMinConstraints = true) {
         content()
-        if (open) {
+        if (open.value) {
             DisposableEffect(Unit) { onDispose { lastClosed = TimeSource.Monotonic.markNow() } }
             val gap = with(LocalDensity.current) { 8.dp.roundToPx() }
             Layer(remember(side, gap) { Beside(side, Along.Middle, gap, gap) }) { tip() }
@@ -175,14 +150,99 @@ internal fun Tipped(modifier: Modifier, side: Side, warmed: Boolean, shows: Bool
     }
 }
 
-/** Calls [then] as what it is on stops being placed. */
-private data class Unplaced(val then: () -> Unit) : ModifierNodeElement<UnplacedNode>() {
-    override fun create() = UnplacedNode(then)
-    override fun update(node: UnplacedNode) {
-        node.then = then
+/**
+ * Opens a tooltip as the pointer or the keys rest on what it is on. One node of its own hears all it takes, since nearly
+ * every control has one and few ever open.
+ */
+private data class Rests(val open: MutableState<Boolean>, val shows: Boolean, val warmed: Boolean, val wait: Long) : ModifierNodeElement<RestsNode>() {
+    override fun create() = RestsNode(open, shows, warmed, wait)
+    override fun update(node: RestsNode) {
+        node.shows = shows
+        node.warmed = warmed
+        node.wait = wait
+        node.look()
     }
 }
 
-private class UnplacedNode(var then: () -> Unit) : Modifier.Node(), UnplacedAwareModifierNode {
-    override fun onUnplaced() = then()
+private class RestsNode(private val open: MutableState<Boolean>, var shows: Boolean, var warmed: Boolean, var wait: Long) : Modifier.Node(),
+    PointerInputModifierNode, FocusEventModifierNode, KeyInputModifierNode, UnplacedAwareModifierNode, CompositionLocalConsumerModifierNode, ObserverModifierNode {
+    private var hovered = false
+    private var focused = false
+    private var byKeys = false
+
+    /** Put away by a press or a key, until the pointer has left. */
+    private var put = false
+
+    /** No longer placed, as in a document behind another: it then hears nothing of the pointer going. */
+    private var gone = false
+    private var opening: Job? = null
+
+    fun look() {
+        val wanted = shows && !put && !gone && (hovered || focused && byKeys)
+        if (!wanted) {
+            opening?.cancel()
+            opening = null
+            open.value = false
+        } else if (opening == null) opening = coroutineScope.launch {
+            val warm = warmed && lastClosed?.let { it.elapsedNow().inWholeMilliseconds < DittoMotion.TIP_WARM_FOR } == true
+            delay(if (warm) DittoMotion.TIP_WARM else wait)
+            open.value = true
+        }
+    }
+
+    private fun left() {
+        hovered = false
+        put = false
+        look()
+    }
+
+    override fun onPointerEvent(pointerEvent: PointerEvent, pass: PointerEventPass, bounds: IntSize) {
+        if (pass != PointerEventPass.Initial) return
+        when (pointerEvent.type) {
+            PointerEventType.Press -> put = true
+            PointerEventType.Enter -> {
+                hovered = true
+                gone = false
+            }
+            PointerEventType.Move -> gone = false
+            PointerEventType.Exit -> return left()
+            else -> return
+        }
+        look()
+    }
+
+    override fun onCancelPointerInput() = left()
+
+    override fun onFocusEvent(focusState: FocusState) {
+        if (focused == focusState.hasFocus) return
+        focused = focusState.hasFocus
+        if (focused) onObservedReadsChanged() else look()
+    }
+
+    override fun onObservedReadsChanged() {
+        if (!focused) return
+        observeReads { byKeys = currentValueOf(LocalInputModeManager).inputMode == InputMode.Keyboard }
+        look()
+    }
+
+    override fun onPreKeyEvent(event: KeyEvent): Boolean {
+        put = true
+        look()
+        return false
+    }
+
+    override fun onKeyEvent(event: KeyEvent): Boolean = false
+
+    override fun onUnplaced() {
+        gone = true
+        look()
+    }
+
+    override fun onDetach() {
+        hovered = false
+        focused = false
+        put = false
+        opening = null
+        open.value = false
+    }
 }
