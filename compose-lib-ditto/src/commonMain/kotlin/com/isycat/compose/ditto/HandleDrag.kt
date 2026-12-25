@@ -127,7 +127,7 @@ public fun Modifier.handles(handles: List<Handle>, sight: () -> Sight?, actions:
                 if (event.changes.none { it.pressed }) lit = under(change.position)?.let { (handle, part) -> handle.key to part }
                 return@awaitEachGesture
             }
-            if (change.type == PointerType.Mouse && !event.buttons.isPrimaryPressed) return@awaitEachGesture
+            if (change.isConsumed || change.type == PointerType.Mouse && !event.buttons.isPrimaryPressed) return@awaitEachGesture
             val (handle, part) = under(change.position) ?: return@awaitEachGesture
             val from = checkNotNull(seen())
             change.consume()
@@ -144,6 +144,7 @@ public fun Modifier.handles(handles: List<Handle>, sight: () -> Sight?, actions:
                 while (true) {
                     val next = awaitPointerEvent(PointerEventPass.Initial)
                     val moved = next.changes.firstOrNull { it.id == change.id } ?: break
+                    if (moved.isConsumed) break
                     moved.consume()
                     val far = (moved.position - change.position).getDistance() > DEAD_ZONE.toPx()
                     if (last == null && far && !over) escapes.add(back)
