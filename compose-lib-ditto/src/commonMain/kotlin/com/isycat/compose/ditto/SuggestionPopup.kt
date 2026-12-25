@@ -208,8 +208,12 @@ private fun OfferBox(rows: OfferRows, modifier: Modifier, width: Dp, code: Boole
     }
 }
 
-/** [text] in its digits, one by one, and what stands between them. */
-private fun byDigits(text: String): List<String> = buildList {
+/**
+ * [text] in its digits, one by one, and what stands between them, to be drawn from left to right.
+ * None where that order may not hold or a sign may belong to the digit before it, as in Arabic, Hebrew and emoji: such a text is laid out whole.
+ */
+internal fun byDigits(text: String): List<String> = buildList {
+    if (!text.all { it < '\u0300' || it in '\u2010'..'\u2027' || it in '\u2190'..'\u2BFF' }) return@buildList
     var from = 0
     for (at in 1..text.length) if (at == text.length || text[at] in '0'..'9' || text[from] in '0'..'9') {
         add(text.substring(from, at))
@@ -236,10 +240,10 @@ private fun OfferFoot(rows: OfferRows) {
             .drawBehind {
                 val rtl = layoutDirection == LayoutDirection.Rtl
                 // By its digits and what stands between them: an arrow changes a number, and nothing is laid out again for it.
-                val parts = if (rtl) emptyList() else byDigits(rows.foot).map { lines.of(if (it[0] in '0'..'9') AnnotatedString(it) else signs.on(it), style, this) }
+                val parts = if (rtl) emptyList() else byDigits(rows.foot).map { lines.of(if (it[0] in '0'..'9') AnnotatedString(it) else signs.on(it), style, this, direction = layoutDirection) }
                 val ends = parts.runningFold(0f) { at, part -> at + part.getHorizontalPosition(part.layoutInput.text.length, true) }
-                if (!rtl && ends.last() <= size.width) parts.forEachIndexed { at, part -> drawText(part, color, Offset(ends[at], 0f)) }
-                else lines.within(size.width.toInt(), signs.on(rows.foot), style, this).let { drawText(it, color, Offset(if (rtl) size.width - it.size.width else 0f, 0f)) }
+                if (parts.isNotEmpty() && ends.last() <= size.width) parts.forEachIndexed { at, part -> drawText(part, color, Offset(ends[at], 0f)) }
+                else lines.within(size.width.toInt(), signs.on(rows.foot), style, this, layoutDirection).let { drawText(it, color, Offset(if (rtl) size.width - it.size.width else 0f, 0f)) }
             },
     )
 }
@@ -529,8 +533,8 @@ private fun DrawScope.draw(offer: Suggestion, size: Size, typed: String, lit: Bo
     val hits = matched(offer.text, typed).orEmpty()
     val lit = if (lit) main else colors.primary
     val each = if (hits.isEmpty()) 0f else ink.each(offer.text, this)
-    val plain = if (hits.isEmpty() || each > 0f) ink.lines.of(AnnotatedString(offer.text), ink.name, this).takeIf { it.size.width <= most } else null
-    val named = plain ?: ink.lines.within(most, marked(offer.text, hits, lit), ink.name, this)
+    val plain = if (hits.isEmpty() || each > 0f) ink.lines.of(AnnotatedString(offer.text), ink.name, this, direction = layoutDirection).takeIf { it.size.width <= most } else null
+    val named = plain ?: ink.lines.within(most, marked(offer.text, hits, lit), ink.name, this, layoutDirection)
     if (plain == null || hits.isEmpty()) line(named, main, from)
     else {
         // The letters found are drawn bold in place of the plain ones, so a letter typed lays out no name again.
@@ -545,7 +549,7 @@ private fun DrawScope.draw(offer: Suggestion, size: Size, typed: String, lit: Bo
         for (run in found) drawText(ink.lines.of(AnnotatedString(offer.text.substring(run)), ink.found, this), lit, Offset(start + each * run.first, top))
     }
     val room = (wide - from - named.size.width - gap).toInt()
-    if (offer.detail.isNotEmpty() && room > 0) ink.lines.within(room, AnnotatedString(offer.detail), ink.detail, this).let { line(it, quiet, wide - it.size.width) }
+    if (offer.detail.isNotEmpty() && room > 0) ink.lines.within(room, AnnotatedString(offer.detail), ink.detail, this, layoutDirection).let { line(it, quiet, wide - it.size.width) }
 }
 
 private val ROW_RADIUS = 12.dp
