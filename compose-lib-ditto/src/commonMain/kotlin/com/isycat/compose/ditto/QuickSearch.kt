@@ -46,6 +46,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
@@ -306,14 +307,14 @@ private fun SearchRow(item: SearchItem, query: String, lit: Boolean, number: Int
         if (number != null) Keycap(number.toString())
         val tint = if (item.iconColor != Color.Unspecified) item.iconColor else quiet
         if (item.mark.isNotEmpty()) Box(Modifier.size(16.dp).background(tint.copy(alpha = 0.22f), RoundedCornerShape(4.dp)), Alignment.Center) {
-            Text(item.mark, style = Ditto.type.caption.copy(fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold), color = tint)
+            Line(AnnotatedString(item.mark), style = Ditto.type.caption.copy(fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold), color = tint)
         } else if (item.icon != null) Icon(item.icon, null, size = Ditto.sizes.smallIcon, tint = tint)
         Row(Modifier.weight(1f), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-            Text(found(item.name, query, at = item.matched), Modifier.weight(1f, fill = false), color = ink)
-            if (item.detail.isNotEmpty()) Text(item.detail, Modifier.weight(1f, fill = false), Ditto.type.caption, quiet)
+            Line(found(item.name, query, at = item.matched), Modifier.weight(1f, fill = false), color = ink)
+            if (item.detail.isNotEmpty()) Line(AnnotatedString(item.detail), Modifier.weight(1f, fill = false), Ditto.type.caption, quiet)
         }
-        if (item.kind.isNotEmpty()) Text(item.kind, style = Ditto.type.caption, color = quiet)
-        if (item.keys.isNotEmpty()) Text(item.keys, style = Ditto.type.caption, color = quiet)
+        if (item.kind.isNotEmpty()) Line(AnnotatedString(item.kind), style = Ditto.type.caption, color = quiet)
+        if (item.keys.isNotEmpty()) Line(AnnotatedString(item.keys), style = Ditto.type.caption, color = quiet)
     }
 }
 

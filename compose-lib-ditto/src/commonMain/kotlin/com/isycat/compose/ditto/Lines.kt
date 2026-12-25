@@ -2,16 +2,28 @@ package com.isycat.compose.ditto
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ProvidableCompositionLocal
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.constrain
 
 /**
  * Single lines of text, each laid out once for all that show the same: a panel of numbers that change as time goes on
@@ -57,4 +69,21 @@ internal val LocalLines: ProvidableCompositionLocal<Lines?> = staticCompositionL
 internal fun rememberLines(): Lines {
     val measurer = rememberTextMeasurer(0)
     return remember(measurer) { Lines(measurer) }
+}
+
+/**
+ * [text] as [Text] shows it on one line, drawn from the theme's [Lines]: for rows that show other things at each letter
+ * typed, most of which stood in another row a moment ago.
+ */
+@Composable
+internal fun Line(text: AnnotatedString, modifier: Modifier = Modifier, style: TextStyle = Ditto.type.body, color: Color = Ditto.ink) {
+    val lines = LocalLines.current ?: rememberLines()
+    val signs = LocalSigns.current
+    val drawn = remember(text, signs) { signs?.drawn(text) ?: text }
+    var laid by remember { mutableStateOf<TextLayoutResult?>(null, referentialEqualityPolicy()) }
+    Layout(modifier.drawBehind { laid?.let { drawText(it, color) } }.semantics { this[SemanticsProperties.Text] = listOf(text) }) { _, room ->
+        val line = lines.within(room.maxWidth, drawn, style, this)
+        laid = line
+        room.constrain(line.size).let { layout(it.width, it.height) {} }
+    }
 }
