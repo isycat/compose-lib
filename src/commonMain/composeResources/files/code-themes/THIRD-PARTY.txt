@@ -14,6 +14,9 @@ Colour themes bundled with compose-lib's code themes, as moonshine-ide carries t
       Dracula.LICENSE.txt.
   Ayu-dark.json
       Ayu Dark, 1.5.0 (ayu-theme/vscode-ayu), MIT, Copyright (c) 2016 Ike Kurghinyan; the licence is Ayu.LICENSE.txt.
+  Tokyo-Night.json
+      Tokyo Night, 1.1.2 (enkia/tokyo-night-vscode-theme), MIT, Copyright (c) 2018-present Enkia, without its line of
+      maintainers' addresses; the licence is Tokyo-Night.LICENSE.txt.
   Darcula*.xml, Default*.xml, IslandsDark.xml, IntelliJComposeColorScheme*.xml, Markdown*.xml, YAMLDarcula.xml
       IntelliJ IDEA's colour schemes, Apache License 2.0; see NOTICE.txt and Apache-2.0.txt.
   green.vscode-settings.jsonc, matcha.vscode-settings.jsonc, isycat.vscode-settings.jsonc, isycat.icls

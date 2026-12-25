@@ -4,10 +4,10 @@ import androidx.compose.ui.graphics.Color
 import com.isycat.compose.resources.Res
 
 /**
- * The code themes to choose among, as moonshine's IDE offers them: those it carries (GitHub Dark Default, One Dark Pro,
- * Dracula, Ayu Dark, moonshine Dark, IntelliJ IDEA's and VS Code's default dark themes, Leaf, Matcha, isycat and isycat
- * VS Code), the scheme the person's JetBrains IDE uses (on the desktop), and themes imported from files. A theme is made
- * when it is chosen, from bundled files or the person's own.
+ * The code themes to choose among, as moonshine's IDE offers them: those it carries (GitHub Dark Default, One Dark
+ * Pro, Dracula, Ayu Dark, Tokyo Night, moonshine Dark, IntelliJ IDEA's and VS Code's default dark themes, Leaf,
+ * Matcha, isycat and isycat VS Code), the scheme the person's JetBrains IDE uses (on the desktop), and themes imported
+ * from files. A theme is made when it is chosen, from bundled files or the person's own.
  */
 object CodeThemes {
     /** A theme to choose: what names it where a choice is kept, what it is called, where it comes from, and how it is made. */
@@ -31,6 +31,7 @@ object CodeThemes {
         packaged(ONE_DARK_PRO_ID, "One Dark Pro", "One Dark Pro", "OneDark-Pro.json"),
         packaged("moonshine:dracula", "Dracula", "Dracula Theme", "Dracula.json"),
         packaged("moonshine:ayu-dark", "Ayu Dark", "Ayu", "Ayu-dark.json"),
+        packaged("moonshine:tokyo-night", "Tokyo Night", "Tokyo Night", "Tokyo-Night.json"),
         Choice("moonshine:dark", MOONSHINE_DARK_NAME, "moonshine") { MOONSHINE_DARK },
         Choice(ISLANDS_DARK_ID, "Islands Dark", "IntelliJ IDEA's default") { JetBrainsSchemes.islandsDark() },
         Choice(VS_CODE_DEFAULT_ID, VsCodeThemes.DEFAULT_THEME, "VS Code's default") {

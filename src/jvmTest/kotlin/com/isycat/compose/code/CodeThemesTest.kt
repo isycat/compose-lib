@@ -15,8 +15,8 @@ class CodeThemesTest {
     fun theThemesAreMoonshinesWithTheirNamesAndSources() {
         assertEquals(
             listOf(
-                "GitHub Dark Default", "One Dark Pro", "Dracula", "Ayu Dark", "moonshine Dark", "Islands Dark", "Dark 2026",
-                "Leaf", "Matcha", "isycat", "isycat VS Code",
+                "GitHub Dark Default", "One Dark Pro", "Dracula", "Ayu Dark", "Tokyo Night", "moonshine Dark", "Islands Dark",
+                "Dark 2026", "Leaf", "Matcha", "isycat", "isycat VS Code",
             ),
             CodeThemes.builtIn.map { it.label },
         )
@@ -40,6 +40,15 @@ class CodeThemesTest {
         val theme = CodeThemes.builtIn.first().load()
         assertEquals(color("#0d1117"), theme.palette.background)
         assertEquals(color("#ff7b72"), theme.style(KotlinKeys.CONTROL_KEYWORD).foreground)
+    }
+
+    @Test
+    fun tokyoNightIsItsNightVariant() = runBlocking {
+        val theme = CodeThemes.builtIn.single { it.label == "Tokyo Night" }.load()
+        assertEquals(color("#1a1b26"), theme.palette.background)
+        assertEquals(color("#a9b1d6"), theme.palette.foreground)
+        assertEquals(color("#9ece6a"), theme.style(KotlinKeys.STRING).foreground)
+        assertEquals(color("#bb9af7"), theme.style(KotlinKeys.CONTROL_KEYWORD).foreground)
     }
 
     @Test
