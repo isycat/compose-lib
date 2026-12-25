@@ -19,12 +19,14 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.rightClick
 import androidx.compose.ui.test.runComposeUiTest
@@ -141,6 +143,40 @@ class WindowTest {
             onNodeWithText("Invert").performClick()
             assertEquals(1, set)
             onNodeWithText("Invert").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun aSettingInAMenuIsSetWithoutClosingIt() {
+        var radius by mutableStateOf(24.0)
+        var curve by mutableStateOf("Smooth")
+        var ran = 0
+        val menu = {
+            listOf(
+                MenuItem("Remove") { ran++ },
+                MenuSetting("Radius") { NumberField(radius, { radius = it }, "Radius", Modifier.testTag("radius")) },
+                MenuSetting("Falloff") { SelectField(listOf("Smooth", "Sharp").map { Option(it, it) }, curve, { curve = it }, "Falloff") },
+            )
+        }
+        shown({ ToolButton(Tool("Move", DittoIcons.Close, menu) {}, Modifier.testTag("tool")) }) {
+            onNodeWithTag("tool").performMouseInput { rightClick() }
+            onNodeWithContentDescription("Falloff").performClick()
+            onNodeWithText("Sharp").performClick()
+            assertEquals("Sharp", curve)
+            onNodeWithText("Remove").assertIsDisplayed()
+            onNodeWithTag("radius").performClick()
+            // The keys are the field's while it is typed in, not the menu's: R would light Remove, and Enter run it.
+            onNode(isFocused()).performTextReplacement("40")
+            onNode(isFocused()).performKeyInput {
+                pressKey(Key.R)
+                pressKey(Key.Enter)
+            }
+            assertEquals(40.0, radius)
+            assertEquals(0, ran)
+            onNodeWithText("Remove").assertIsDisplayed()
+            onNodeWithText("Remove").performClick()
+            assertEquals(1, ran)
+            onNodeWithText("Radius").assertDoesNotExist()
         }
     }
 
