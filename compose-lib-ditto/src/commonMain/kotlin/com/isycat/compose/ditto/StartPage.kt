@@ -259,7 +259,7 @@ private fun Begins(action: StartAction, main: Boolean) {
         Icon(action.icon, null, size = 20.dp, tint = if (main) ink else Ditto.colors.primary)
         Column(Modifier.weight(1f), Arrangement.spacedBy(1.dp)) {
             Text(action.name, style = Ditto.type.page.copy(fontWeight = FontWeight.SemiBold), color = ink)
-            if (action.about.isNotEmpty()) Text(action.about, style = Ditto.type.caption, color = ink.copy(alpha = 0.8f))
+            if (action.about.isNotEmpty()) Text(action.about, style = Ditto.type.caption, color = ink.copy(alpha = 0.8f), lines = 3)
         }
         if (!Ditto.touch) Keycaps(action.keys)
     }
