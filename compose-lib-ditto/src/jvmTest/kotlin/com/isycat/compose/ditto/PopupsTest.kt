@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.semantics.SemanticsActions
@@ -25,6 +26,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -113,6 +115,37 @@ class PopupsTest {
             onNodeWithTag("field").performTextInput("z")
             onNodeWithText("No Lanz").assertIsDisplayed()
             assertEquals(listOf("F5"), said.distinct())
+        }
+    }
+
+    /** A program that holds the state opens it on one of its things, says which is chosen as a text is typed, and sets both as its own search goes on. */
+    @Test
+    fun aProgramHoldsWhatQuickSearchHasTypedAndChosen() {
+        val names = List(40) { "Row $it" }
+        val state = SearchState(first = { query -> if (query == "3") 2 else 0 }).apply { chosen = 30 }
+        shown({ QuickSearch(state, { query -> names.filter { query in it }.map { SearchItem(it, mark = "f", iconColor = Color.Red, depth = 1, matched = listOf(0)) { said += it } } }, {}) }) {
+            onNodeWithText("Row 30").assertIsDisplayed()
+            onNode(hasSetTextAction()).performTextInput("3")
+            assertEquals("3" to 2, state.query to state.chosen)
+            onNode(hasSetTextAction()).performTextInput("9")
+            state.type(TextFieldValue(""))
+            state.chosen = 25
+            waitForIdle()
+            onNodeWithText("Row 25").assertIsDisplayed()
+            onNode(hasSetTextAction()).performTextInput("3")
+            state.chosen = 1
+            onNode(hasSetTextAction()).performKeyInput { pressKey(Key.Enter) }
+            assertEquals(listOf("Row 13"), said)
+        }
+    }
+
+    /** The text it opens with, selected, is typed over. */
+    @Test
+    fun aSelectedTextIsTypedOver() {
+        val state = SearchState("Lamp", selected = true)
+        shown({ QuickSearch(state, { emptyList() }, {}) }) {
+            onNode(hasSetTextAction()).performTextInput("n")
+            assertEquals("n", state.query)
         }
     }
 

@@ -255,11 +255,11 @@ public fun SearchField(
     }
 }
 
-/** [text] with the letters of [query] found in it bold and in the accent, or in [color]. */
+/** [text] with the letters of [query] found in it, or those at [at], bold and in the accent, or in [color]. */
 @Composable
-internal fun found(text: String, query: String, color: Color = Ditto.colors.primary): AnnotatedString {
+internal fun found(text: String, query: String, color: Color = Ditto.colors.primary, at: List<Int>? = null): AnnotatedString {
     val style = SpanStyle(color = color, fontWeight = FontWeight.Bold)
-    val hits = remember(text, query) { matched(text, query).orEmpty() }
+    val hits = at ?: remember(text, query) { matched(text, query).orEmpty() }
     return buildAnnotatedString {
         append(text)
         // Letters side by side in one style: one for each would have the text set in as many pieces.
