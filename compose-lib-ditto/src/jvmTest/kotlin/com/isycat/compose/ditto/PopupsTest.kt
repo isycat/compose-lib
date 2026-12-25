@@ -26,11 +26,13 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** What dialogs, quick search and the date picker do with the keys and presses they get. */
 @OptIn(ExperimentalTestApi::class)
@@ -100,6 +102,29 @@ class PopupsTest {
     }
 
     /** A program with an index of its own finds by it, says what it finds nothing by, and hears the keys the search has no use for. */
+    /** What a letter costs in quick search, counted: the lines laid out, of which each row has up to four. */
+    @Test
+    fun aLetterTypedInQuickSearchLaysOutOnlyTheNamesItMarks() {
+        val items = List(60) { SearchItem("Select part $it", "Command", keys = "Ctrl $it", detail = "Edit menu $it") {} }
+        val state = SearchState()
+        lateinit var lines: Lines
+        shown({
+            lines = LocalLines.current!!
+            QuickSearch(state, { query -> ranked(items, query, null) }, {})
+        }) {
+            fun laidOut(typed: String): Int {
+                waitForIdle()
+                val before = lines.laidOut
+                state.type(TextFieldValue(typed, TextRange(typed.length)))
+                waitForIdle()
+                return lines.laidOut - before
+            }
+            laidOut("s")
+            for (typed in listOf("se", "sel")) laidOut(typed).let { assertTrue(it in 1..16, "$it lines laid out for $typed") }
+            assertEquals(0, laidOut("se"), "a letter taken back")
+        }
+    }
+
     @Test
     fun quickSearchFindsByAProgramsOwnIndex() {
         shown({
