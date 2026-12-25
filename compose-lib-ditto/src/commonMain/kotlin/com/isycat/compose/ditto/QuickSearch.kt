@@ -57,6 +57,7 @@ import kotlinx.coroutines.flow.first
  * One thing [QuickSearch] finds and [run]s: a command, whose name starts with its verb, or a thing, file or setting. In
  * code a kind has a [mark] for an icon, as in the suggestions, both in [iconColor].
  */
+@Stable
 public class SearchItem(
     public val name: String,
     /** What it is or where it lives: “Preferences”, “Environment”, a command's menu. */

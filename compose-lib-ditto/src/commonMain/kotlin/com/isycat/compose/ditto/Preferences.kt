@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
 /** One setting: its [name], a line of help, which its name's tooltip says, and the control that applies it at once. */
+@Stable
 public class Setting(
     public val name: String,
     public val about: String = "",
@@ -65,6 +66,7 @@ public class Setting(
 )
 
 /** Settings that belong together, and below them, where it has any, a list or table of the person's own ([more]). */
+@Stable
 public class SettingsSection(
     public val name: String,
     public val settings: List<Setting> = emptyList(),

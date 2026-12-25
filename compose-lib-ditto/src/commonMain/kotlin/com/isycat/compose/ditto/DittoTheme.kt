@@ -194,7 +194,9 @@ public fun DittoTheme(
         LocalIndication provides StateLayer(colors),
         LocalTextSelectionColors provides TextSelectionColors(colors.primary, colors.primary.copy(alpha = 0.4f)),
         LocalEscapes provides escapes,
-        LocalLines provides rememberLines(),
+        // Those of the theme round it, so what opens in one of its own finds the lines and shadows it had before.
+        LocalLines provides (LocalLines.current ?: rememberLines()),
+        LocalShadows provides (LocalShadows.current ?: remember { Shadows() }),
     ) {
         Box(
             Modifier.onPreviewKeyEvent { it.type == KeyEventType.KeyDown && it.key == Key.Escape && escapes.escape() },

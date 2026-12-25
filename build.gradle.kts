@@ -9,13 +9,6 @@ plugins {
 group = "com.isycat.compose"
 version = findProperty("version")?.toString()?.takeIf { it.isNotBlank() && it != "unspecified" } ?: "1.0.2-SNAPSHOT"
 
-repositories {
-    mavenCentral()
-    google()
-    // maven("https://maven.datlag.dev")
-    maven("https://jogamp.org/deployment/maven/")
-}
-
 // The components (commonMain) run wherever Compose does: the desktop (jvm) and the browser (wasmJs). What only a
 // desktop has (the embedded browser, speech, the native file dialogs and the Windows integrations) is in jvmMain.
 kotlin {
@@ -49,7 +42,8 @@ kotlin {
             implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.12.0")
         }
         jvmMain.dependencies {
-            implementation(compose.desktop.currentOs)
+            // For every system alike: a program names the library of the systems it runs on (compose.desktop.currentOs).
+            implementation(compose.desktop.common)
 
             // Embedded browser
             implementation("io.github.kevinnzou:compose-webview-multiplatform:2.0.3")
@@ -63,6 +57,8 @@ kotlin {
         }
         jvmTest.dependencies {
             implementation(kotlin("test"))
+            // Skia's native code for the system the tests run on.
+            runtimeOnly(compose.desktop.currentOs)
             // runComposeUiTest: drive real components (clicks, right-clicks, popups) in tests.
             @OptIn(org.jetbrains.compose.ExperimentalComposeLibrary::class)
             implementation(compose.uiTest)

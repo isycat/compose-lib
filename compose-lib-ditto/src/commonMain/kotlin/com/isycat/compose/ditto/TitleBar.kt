@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -113,7 +114,14 @@ public class History(
     public val redoTag: String? = null,
 )
 
-/** A [TitleBar]'s menu where the program opens it itself too, by a key or a tour. */
+/**
+ * A [TitleBar]'s menu where the program opens it itself too, by a key or a tour.
+ *
+ * [Stable], as is every public class whose file has top-level properties too: on the web Compose otherwise reads whether
+ * it is from a value that is only set as the first of those properties is used, so that a composition after that takes
+ * what the one before remembered for something else, and the page stops.
+ */
+@Stable
 public class TitleMenu(
     public val open: Boolean,
     public val onOpen: (Boolean) -> Unit,
