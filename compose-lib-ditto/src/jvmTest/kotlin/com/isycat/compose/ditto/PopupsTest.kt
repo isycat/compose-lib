@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
@@ -23,6 +24,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -78,6 +80,20 @@ class PopupsTest {
             onNode(hasSetTextAction()).performKeyInput { pressKey(Key.Enter) }
             assertEquals(listOf("closed", "Export"), said)
             assertEquals("1|Export", use.saved)
+        }
+    }
+
+    /** Where a view is slow, whole words are typed between two frames: Enter runs what they find, never what the last frame listed. */
+    @Test
+    fun quickSearchRunsWhatIsTypedBeforeItIsDrawn() {
+        shown({ QuickSearch(items("Extrude", "Export", "Fit to window"), { said += "closed" }) }) {
+            val field = onNode(hasSetTextAction())
+            field.performKeyInput { pressKey(Key.DirectionDown) }
+            val type = checkNotNull(field.fetchSemanticsNode().config[SemanticsActions.SetText].action)
+            mainClock.autoAdvance = false
+            runOnUiThread { type(AnnotatedString("fit")) }
+            field.performKeyInput { keyDown(Key.Enter) }
+            assertEquals(listOf("closed", "Fit to window"), said)
         }
     }
 
