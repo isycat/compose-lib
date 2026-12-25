@@ -166,9 +166,13 @@ public fun ColourPicker(
         held = to
         onLive(to.color(alpha))
     }
+    val start = {
+        val (was, alpha) = held to color.alpha
+        { change(was, alpha) }
+    }
     var way by remember { mutableStateOf(0) }
     Column(modifier.width(216.dp), Arrangement.spacedBy(6.dp)) {
-        Pad(Ditto.words.brightness, Modifier.fillMaxWidth().height(96.dp), RoundedCornerShape(4.dp), { x, y -> change(held.copy(strength = x, light = 1 - y)) }, {
+        Pad(Ditto.words.brightness, Modifier.fillMaxWidth().height(96.dp), RoundedCornerShape(4.dp), start, { x, y -> change(held.copy(strength = x, light = 1 - y)) }, {
             change(held.copy(strength = (held.strength + it.x * 0.01f).coerceIn(0f, 1f), light = (held.light - it.y * 0.01f).coerceIn(0f, 1f)))
         }) {
             drawRect(Brush.horizontalGradient(listOf(Color.White, Color.hsv(held.hue, 1f, 1f))))
@@ -178,11 +182,11 @@ public fun ColourPicker(
             drawCircle(held.color(1f), 7.dp.toPx(), at)
             drawCircle(Color.White, 7.dp.toPx(), at, style = Stroke(2.dp.toPx()))
         }
-        Pad(Ditto.words.hue, Modifier.fillMaxWidth().height(12.dp), CircleShape, { x, _ -> change(held.copy(hue = x * 360)) }, { change(held.copy(hue = (held.hue + it.x * 3.6f).coerceIn(0f, 360f))) }) {
+        Pad(Ditto.words.hue, Modifier.fillMaxWidth().height(12.dp), CircleShape, start, { x, _ -> change(held.copy(hue = x * 360)) }, { change(held.copy(hue = (held.hue + it.x * 3.6f).coerceIn(0f, 360f))) }) {
             drawRect(Brush.horizontalGradient((0..6).map { Color.hsv(it * 60f % 360, 1f, 1f) }))
             mark(held.hue / 360)
         }
-        if (opacity) Pad(Ditto.words.opacity, Modifier.fillMaxWidth().height(12.dp), CircleShape, { x, _ -> change(held, x) }, { change(held, (color.alpha + it.x * 0.01f).coerceIn(0f, 1f)) }) {
+        if (opacity) Pad(Ditto.words.opacity, Modifier.fillMaxWidth().height(12.dp), CircleShape, start, { x, _ -> change(held, x) }, { change(held, (color.alpha + it.x * 0.01f).coerceIn(0f, 1f)) }) {
             checker(4.dp.toPx())
             drawRect(Brush.horizontalGradient(listOf(held.color(0f), held.color(1f))))
             mark(color.alpha)
@@ -219,10 +223,12 @@ private fun DrawScope.mark(share: Float) {
     drawCircle(Color.White, 5.dp.toPx(), Offset(x, size.height / 2), style = Stroke(2.dp.toPx()))
 }
 
-/** Something dragged about in: [onMove] hears where the pointer is, 0 to 1 each way, and [onStep] the arrows, ten at a time with Shift. */
+/** Something dragged about in: [onMove] hears where the pointer is, 0 to 1 each way, and [onStep] the arrows, ten at a time with Shift. [start]
+ * comes first, and gives what puts all back where the drag turns out to be for what is around. */
 @Composable
-private fun Pad(name: String, modifier: Modifier, shape: Shape, onMove: (Float, Float) -> Unit, onStep: (Offset) -> Unit, draw: DrawScope.() -> Unit) {
+private fun Pad(name: String, modifier: Modifier, shape: Shape, start: () -> () -> Unit, onMove: (Float, Float) -> Unit, onStep: (Offset) -> Unit, draw: DrawScope.() -> Unit) {
     val move by rememberUpdatedState(onMove)
+    val begin by rememberUpdatedState(start)
     val source = remember { MutableInteractionSource() }
     Canvas(
         modifier.focusRing(shape, source).semantics { contentDescription = name }.onKeyEvent {
@@ -240,11 +246,13 @@ private fun Pad(name: String, modifier: Modifier, shape: Shape, onMove: (Float, 
                 val down = awaitFirstDown()
                 fun at(place: Offset) = move((place.x / size.width).coerceIn(0f, 1f), (place.y / size.height).coerceIn(0f, 1f))
                 down.consume()
+                val back = begin()
                 at(down.position)
-                drag(down.id) {
+                val whole = drag(down.id) {
                     it.consume()
                     at(it.position)
                 }
+                if (!whole) back()
             }
         },
     ) {

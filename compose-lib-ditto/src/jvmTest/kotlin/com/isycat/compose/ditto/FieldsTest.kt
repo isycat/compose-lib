@@ -1,5 +1,6 @@
 package com.isycat.compose.ditto
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -12,6 +13,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -27,6 +30,7 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.test.withKeyDown
@@ -139,6 +143,58 @@ class FieldsTest {
             assertTrue(live.size > 1, "$live")
             assertEquals(1, kept.size)
             assertTrue(value > 10.0)
+        }
+    }
+
+    /** What is around takes a press at once, or a later movement, in either pass: the number stays as it was, and is not entered. */
+    @Test
+    fun aGestureOfWhatIsAroundLeavesTheNumber() {
+        for (pass in listOf(PointerEventPass.Initial, PointerEventPass.Main)) for (from in 0..8) {
+            // In the Main pass what the field drags is used already, so only what comes before the drag can be taken.
+            if (pass == PointerEventPass.Main && from !in 1..1) continue
+            var value by mutableStateOf(10.0)
+            val kept = mutableListOf<Double>()
+            var shownLive = 10.0
+            val around = Modifier.pointerInput(Unit) {
+                awaitPointerEventScope {
+                    var heard = -1
+                    while (true) {
+                        val event = awaitPointerEvent(pass)
+                        if (event.changes.any { it.pressed }) heard++
+                        if (heard >= from) event.changes.forEach { it.consume() }
+                    }
+                }
+            }
+            shown({ Box(around) { NumberField(value, { value = it; kept += it }, "Width", Modifier.width(150.dp), onLive = { shownLive = it }) } }) {
+                onNodeWithContentDescription("Width").performTouchInput {
+                    down(center)
+                    moveBy(Offset(2f, 0f))
+                    repeat(10) { moveBy(Offset(8f, 0f)) }
+                    up()
+                }
+                waitForIdle()
+                assertEquals(emptyList<Double>() to 10.0, kept to shownLive, "$pass from $from")
+                onNode(hasSetTextAction()).assertDoesNotExist()
+            }
+        }
+    }
+
+    @Test
+    fun aSliderDraggedByWhatIsAroundGoesBack() {
+        var value by mutableStateOf(5.0)
+        val kept = mutableListOf<Double>()
+        var moves = 0
+        val around = Modifier.pointerInput(Unit) {
+            awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { if (it.pressed && it.previousPressed && ++moves > 3) it.consume() } }
+        }
+        shown({ Box(around) { Slider(value, { value = it; kept += it }, Limits(0.0, 10.0), "Wear", "", Modifier.width(200.dp), onLive = { value = it }) } }) {
+            onNodeWithContentDescription("Wear").performTouchInput {
+                down(centerLeft)
+                repeat(8) { moveBy(Offset(4f, 0f)) }
+                up()
+            }
+            waitForIdle()
+            assertEquals(emptyList<Double>() to 5.0, kept to value)
         }
     }
 

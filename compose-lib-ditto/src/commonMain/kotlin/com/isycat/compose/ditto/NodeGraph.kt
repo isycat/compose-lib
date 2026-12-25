@@ -346,6 +346,7 @@ private suspend fun AwaitPointerEventScope.follow(canvas: Canvas, escapes: Escap
         while (true) {
             val event = awaitPointerEvent(PointerEventPass.Initial)
             val change = event.changes.firstOrNull { it.id == down.id } ?: break
+            if (change.isConsumed) break
             change.consume()
             if (!far && (change.position - down.position).getDistance() > 4.dp.toPx()) {
                 far = true

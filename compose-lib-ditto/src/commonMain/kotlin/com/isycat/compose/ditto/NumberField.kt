@@ -239,7 +239,8 @@ internal fun NumberBox(
     val sumNow by rememberUpdatedState(sum)
     val dragging = if (!drags) Modifier else Modifier.pointerInput(typing) {
         awaitEachGesture {
-            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            // One that what is around has taken already is not the field's: a node picked up, a canvas zoomed with two fingers.
+            val down = awaitFirstDown(requireUnconsumed = true, pass = PointerEventPass.Initial)
             // Typed in, a press is the text's, to put the caret down; one on a control at the end is that control's.
             if (typing.focused || down.position.x > size.width - trailing || down.type == PointerType.Mouse && !currentEvent.buttons.isPrimaryPressed) return@awaitEachGesture
             down.consume()
@@ -255,6 +256,17 @@ internal fun NumberBox(
                     val event = awaitPointerEvent(PointerEventPass.Initial)
                     val pointer = event.changes.firstOrNull { it.id == down.id } ?: break
                     val moved = pointer.position.x - pointer.previousPosition.x
+                    val across = pointer.position.x - down.position.x
+                    // Until it is a drag, what is around may still make the movement its own, in whichever pass it hears it.
+                    if (!pointer.isConsumed && !on && !escaped && pointer.pressed && abs(across) <= slop) awaitPointerEvent(PointerEventPass.Final)
+                    if (pointer.isConsumed) {
+                        if (on) {
+                            on = false
+                            dragged = null
+                            back()
+                        }
+                        break
+                    }
                     pointer.consume()
                     if (escaped) {
                         if (on) {
@@ -279,7 +291,6 @@ internal fun NumberBox(
                         break
                     }
                     gone += if (event.keyboardModifiers.isShiftPressed) moved / 10 else moved
-                    val across = pointer.position.x - down.position.x
                     if (!on && abs(across) > slop) {
                         on = true
                         // It counts from where it began to be a drag.
