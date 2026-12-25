@@ -18,6 +18,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -229,6 +230,8 @@ public fun SearchField(
     val pointed by source.collectIsHoveredAsState()
     // Not the text itself: what stands round it is then not composed again at each letter.
     val empty = text.isEmpty()
+    val given = rememberUpdatedState(text)
+    val heard = rememberUpdatedState(onText)
     FieldFrame(
         ringOf(false, typing.focused, pointed), modifier, side = Ditto.sizes.fieldPadding + 2.dp, end = 4.dp,
         lead = { Icon(DittoIcons.Search, null, size = if (Ditto.touch) 20.dp else 14.dp, tint = Ditto.colors.onSurfaceVariant) },
@@ -243,7 +246,7 @@ public fun SearchField(
         },
     ) {
         TypedText(
-            typing, text, placeholder, {}, Modifier.weight(1f), onDraft = { if (it != null) onText(it) }, placeholder = placeholder, source = source, onEscape = onEscape,
+            typing, given.value, placeholder, {}, Modifier.weight(1f), onDraft = { if (it != null) heard.value(it) }, placeholder = placeholder, source = source, onEscape = onEscape,
             onKey = { event ->
                 if (onKey(event)) true else when (event.key) {
                     Key.DirectionDown -> true.also { onDown() }
