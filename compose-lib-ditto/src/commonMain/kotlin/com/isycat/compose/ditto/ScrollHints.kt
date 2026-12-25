@@ -111,7 +111,8 @@ public fun ScrollHints(state: ScrollableState, modifier: Modifier = Modifier, ki
         snapshotFlow {
             val (scrolled, rows) = nowOf ?: return@snapshotFlow Triple(false, 0f, true)
             val bar = if (pressed || state.isScrollInProgress) long else barred(long, scrolled.content, scrolled.viewport, rows())
-            Triple(bar, scrolled.offset, scrolled.viewport > 0f)
+            // Where it is scrolled to tells only whether it rests, which matters only while one is to become the other.
+            Triple(bar, if (bar == long) 0f else scrolled.offset, scrolled.viewport > 0f)
         }.collectLatest { (bar, _, known) ->
             if (!known) return@collectLatest
             // At once as it opens; later once what scrolls has rested, as between two turns of the wheel it is not in progress.
