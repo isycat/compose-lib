@@ -40,10 +40,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -218,7 +220,7 @@ private fun PageBody(page: SettingsPage, view: PageView, modifier: Modifier) {
 
 /**
  * [sections] one under another in a page's column, which [view] follows, each under its [heading]. Where the first of
- * several has none, [corner] stands at the end of its first setting. [underTop], they scroll out of sight a little below
+ * several has none, [corner] stands at the end of its first setting, or over it where there is little room. [underTop], they scroll out of sight a little below
  * what stands still over them, fading out there rather than cut off.
  */
 @Composable
@@ -239,16 +241,28 @@ private fun Sections(
                         .onFocusChanged { if (it.hasFocus) view.focused = at else if (view.focused == at) view.focused = -1 },
                 ) {
                     heading(at, section)
-                    if (at == 0 && corner != null && section.name.isEmpty() && sections.size > 1) Box(Modifier.widthIn(max = RESET_END).fillMaxWidth()) {
-                        Column { Settings(section) }
-                        Box(Modifier.align(Alignment.TopEnd)) { corner() }
-                    } else Settings(section)
+                    if (at == 0 && corner != null && section.name.isEmpty() && sections.size > 1) Cornered(corner) { Settings(section) } else Settings(section)
                     section.more?.invoke(this)
                 }
             }
         }
     }
     Scrollbar(scrolled(view.scroll), Modifier.align(Alignment.CenterEnd))
+}
+
+/** [content] with [corner] at its top right, in a room of its own there; or on a line over it, where both would be cramped. */
+@Composable
+private fun Cornered(corner: @Composable () -> Unit, content: @Composable () -> Unit) = Layout(
+    { Box { corner() }; Column { content() } }, Modifier.widthIn(max = RESET_END).fillMaxWidth(),
+) { (first, second), room ->
+    val end = first.measure(Constraints(maxWidth = room.maxWidth))
+    val beside = room.maxWidth >= RESET_END.roundToPx()
+    val rows = second.measure(Constraints(maxWidth = if (beside && end.width > 0) room.maxWidth - end.width - 16.dp.roundToPx() else room.maxWidth))
+    val down = if (beside || end.height == 0) 0 else end.height + 10.dp.roundToPx()
+    layout(room.maxWidth, maxOf(end.height, down + rows.height)) {
+        end.placeRelative(room.maxWidth - end.width, 0)
+        rows.placeRelative(0, down)
+    }
 }
 
 /** Between a page's top, which stands still, and what scrolls below it. */
