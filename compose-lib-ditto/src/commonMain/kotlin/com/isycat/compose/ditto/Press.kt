@@ -53,7 +53,7 @@ internal fun Modifier.choosable(shape: Shape, chosen: Boolean, enabled: Boolean 
 internal fun Modifier.switchable(shape: Shape, on: Boolean, enabled: Boolean = true, role: Role = Role.Checkbox, ground: Color = Color.Transparent, onChange: (Boolean) -> Unit): Modifier =
     pressed(shape, enabled, null, ground) { own -> toggleable(on, own, LocalIndication.current, enabled, role, onChange) }
 
-private fun Modifier.pressed(
+internal fun Modifier.pressed(
     shape: Shape,
     enabled: Boolean,
     given: MutableInteractionSource?,

@@ -123,11 +123,12 @@ internal val FIELDS: Map<String, Sample> = mapOf(
             PathField("D:/projects/parts/2026/bearings/large/bearing-block-with-seat.step", {}, {}, "File", Modifier.width(260.dp))
         }
     },
-    "ReferenceField" to Sample(210) {
+    "ReferenceField" to Sample(290) {
         Rows {
             Said("Holds two edges", 240.dp) { ReferenceField(listOf(Reference("Edge 1", DittoIcons.Tune), Reference("Edge 2")), false, {}, {}, "Edges", "Pick edges", counted = { "$it edges" }) }
             Said("Picking", 240.dp) { ReferenceField(emptyList(), true, {}, {}, "Faces", "Pick faces") }
             Said("Gone", 240.dp) { ReferenceField(listOf(Reference("Seat", gone = "It was deleted")), false, {}, {}, "Element", "Pick an element") }
+            Said("One thing, from the program’s own picker", 240.dp) { ReferenceField("Alt+F23", {}, "Tap") }
         }
     },
     "ColourField" to Sample(272) {
@@ -157,6 +158,12 @@ internal val FIELDS: Map<String, Sample> = mapOf(
     },
     "TagField" to Sample(74) { TagField(listOf("panels", "ux"), {}, "Tags", Modifier.width(360.dp)) },
     "TextArea" to Sample(120) { TextArea("Two bolts were too few.\nFour holds the seat flat.", {}, "Note", Modifier.width(360.dp)) },
+    "CodeEditor" to Sample(602, 918) {
+        Rows {
+            CodeEditor(GAME_MODE, {}, "game_mode.rs", Modifier.height(430.dp), syntax = ::rustSyntax)
+            CodeEditor(GAME_MODE, {}, "Longer than its room", Modifier.height(120.dp), syntax = ::rustSyntax)
+        }
+    },
     "InlineEdit" to Sample(74) {
         Row(Modifier.width(300.dp).height(Ditto.sizes.row).background(Ditto.colors.primaryContainer, RoundedCornerShape(8.dp)).padding(start = 28.dp, end = 6.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
             Icon(DittoIcons.Tune, null, size = 14.dp)
@@ -201,3 +208,22 @@ internal val FIELDS: Map<String, Sample> = mapOf(
         }
     },
 )
+
+/** dittoKEYS' own, as its Firmware IDE opens it. */
+internal val GAME_MODE = """
+//! Game mode follows the PC’s Num Lock.
+use super::*;
+
+pub fn changed(state: &mut Game, locks: u8) {
+    if state.follow {
+        state.active = locks & 1 != 0;
+    }
+}
+
+pub fn key(state: &Game, code: u16) -> u16 {
+    if state.swap && !state.active && code == F1 {
+        return state.target;
+    }
+    code
+}
+""".trim('\n')

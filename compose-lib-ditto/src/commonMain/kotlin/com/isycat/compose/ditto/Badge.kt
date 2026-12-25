@@ -31,15 +31,7 @@ public enum class Tone {
 /** A small [word] about something's state. It cannot be pressed: what can is a [Chip]. */
 @Composable
 public fun Badge(word: String, modifier: Modifier = Modifier, tone: Tone = Tone.Quiet, icon: ImageVector? = null) {
-    val colors = Ditto.colors
-    val (ground, ink) = when (tone) {
-        Tone.Quiet -> Ditto.tile to colors.onSurfaceVariant
-        Tone.Chosen -> colors.primaryContainer to colors.onPrimaryContainer
-        Tone.Good -> colors.successContainer to colors.success
-        Tone.Warning -> colors.warningContainer to colors.onWarningContainer
-        Tone.Failed -> colors.errorContainer to colors.onErrorContainer
-        Tone.Outside -> colors.tertiaryContainer to colors.onTertiaryContainer
-    }
+    val (ground, ink) = tone.fill()
     Row(modifier.height(20.dp).background(ground, CircleShape).padding(horizontal = 8.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
         if (icon != null) Icon(icon, null, size = 12.dp, tint = ink)
         Text(word, style = Ditto.type.caption.copy(fontWeight = FontWeight.SemiBold), color = ink)
@@ -76,4 +68,15 @@ internal fun Tone.ink(): Color = when (this) {
     Tone.Warning -> Ditto.colors.warning
     Tone.Failed -> Ditto.colors.error
     Tone.Outside -> Ditto.colors.tertiary
+}
+
+/** The ground of what is filled in this tone, and the colour of what stands on it. */
+@Composable
+internal fun Tone.fill(): Pair<Color, Color> = when (this) {
+    Tone.Quiet -> Ditto.tile to Ditto.colors.onSurfaceVariant
+    Tone.Chosen -> Ditto.colors.primaryContainer to Ditto.colors.onPrimaryContainer
+    Tone.Good -> Ditto.colors.successContainer to Ditto.colors.success
+    Tone.Warning -> Ditto.colors.warningContainer to Ditto.colors.onWarningContainer
+    Tone.Failed -> Ditto.colors.errorContainer to Ditto.colors.onErrorContainer
+    Tone.Outside -> Ditto.colors.tertiaryContainer to Ditto.colors.onTertiaryContainer
 }

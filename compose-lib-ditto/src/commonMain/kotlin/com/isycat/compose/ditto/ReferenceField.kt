@@ -18,6 +18,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.dp
 
 /**
  * What a value points at, such as another thing of the document or a file of the project, by its [icon] and name: [value],
@@ -56,7 +57,7 @@ public fun ReferenceField(
         trail = {
             if (onGo != null) FieldButton(DittoIcons.ArrowForward, goes, onClick = onGo)
             if (onClear != null && value != null) FieldButton(DittoIcons.Close, Ditto.words.clear, onClick = onClear)
-            Icon(DittoIcons.KeyboardArrowDown, null, size = Ditto.sizes.smallIcon, tint = quiet)
+            Icon(DittoIcons.KeyboardArrowDown, null, size = if (Ditto.touch) 20.dp else 14.dp, tint = quiet)
         },
     ) { Text(value ?: placeholder, Modifier.weight(1f), color = if (value == null) quiet else Ditto.colors.onSurface) }
 }

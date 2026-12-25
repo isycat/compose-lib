@@ -22,7 +22,8 @@ import androidx.compose.ui.unit.dp
 /**
  * A small toggle, filter or tag, of which several can be on. It keeps an outline while off, as nothing lies behind it.
  * [dot] is a colour of its own, [opensMenu] gives it an arrow, and [onRemove] a cross at its end. With [onDot]
- * the dot presses by itself, to choose another colour, named [dotName].
+ * the dot presses by itself, to choose another colour, named [dotName]. [tone] is what it is filled in while on: where
+ * being on is worth a warning or has cut something off, as a muted microphone has, it says so.
  */
 @Composable
 public fun Chip(
@@ -37,16 +38,17 @@ public fun Chip(
     onRemove: (() -> Unit)? = null,
     onDot: (() -> Unit)? = null,
     dotName: String = Ditto.words.colour,
+    tone: Tone = Tone.Chosen,
 ) {
     val height = if (Ditto.touch) 40.dp else Ditto.sizes.control
-    ChipFace(text, on, height, modifier, icon, dot, opensMenu, onRemove, onDot = onDot, dotName = dotName, pressed = Modifier.switchable(CHIP, on, enabled, ground = if (on) Ditto.colors.secondaryContainer else Color.Transparent, onChange = onChange))
+    ChipFace(text, on, height, modifier, icon, dot, opensMenu, onRemove, onDot = onDot, dotName = dotName, pressed = Modifier.switchable(CHIP, on, enabled, ground = if (on) tone.fill().first else Color.Transparent, onChange = onChange), tone = tone)
 }
 
 private val CHIP = RoundedCornerShape(8.dp)
 
 @Composable
-internal fun ChipFace(text: String, on: Boolean, height: Dp, modifier: Modifier, icon: ImageVector?, dot: Color, opensMenu: Boolean, onRemove: (() -> Unit)?, pressed: Modifier, side: Dp = if (Ditto.touch) 16.dp else 10.dp, onDot: (() -> Unit)? = null, dotName: String = "") {
-    val ink = if (on) Ditto.colors.onSecondaryContainer else Ditto.ink
+internal fun ChipFace(text: String, on: Boolean, height: Dp, modifier: Modifier, icon: ImageVector?, dot: Color, opensMenu: Boolean, onRemove: (() -> Unit)?, pressed: Modifier, side: Dp = if (Ditto.touch) 16.dp else 10.dp, onDot: (() -> Unit)? = null, dotName: String = "", tone: Tone = Tone.Chosen) {
+    val ink = if (on) tone.fill().second else Ditto.ink
     Row(
         modifier.height(height).then(pressed).insideLine(1.dp, if (on) Color.Transparent else Ditto.colors.outlineVariant, CHIP)
             .padding(start = side, end = if (onRemove != null) 4.dp else side),
