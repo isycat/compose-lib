@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -63,6 +62,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.isycat.compose.ditto.PointerMoves
+import com.isycat.compose.ditto.rememberPointerMoves
 
 /**
  * One thing a [CommandPalette] finds, and what choosing it does. [detail] says where it lives (a command's menu, an
@@ -218,6 +219,7 @@ fun CommandPalette(
     val results = state.results
     val list = rememberLazyListState()
     val focus = remember { FocusRequester() }
+    val mouse = rememberPointerMoves()
     fun run(item: PaletteItem) {
         if (!item.enabled) return
         dismiss()
@@ -242,7 +244,7 @@ fun CommandPalette(
         val colors = MaterialTheme.colorScheme
         val outerShadows = LocalOuterShadows.current
         Surface(
-            modifier = Modifier.width(width).onPreviewKeyEvent { event ->
+            modifier = Modifier.width(width).then(mouse.over).onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 when (event.key) {
                     Key.Escape -> true.also { dismiss() }
@@ -283,7 +285,7 @@ fun CommandPalette(
                                 // The quick items are set off from the rest by a line under the last of them.
                                 val last = state.query.isBlank() && index == state.quick.lastIndex && index < results.lastIndex
                                 Column {
-                                    PaletteRow(item, state.query, index == state.chosen, state.numberOf(index), numbered = numberColumn, onPoint = { state.choose(index) }) {
+                                    PaletteRow(item, state.query, index == state.chosen, state.numberOf(index), numbered = numberColumn, mouse, onPoint = { state.choose(index) }) {
                                         run(item)
                                     }
                                     if (last) HorizontalDivider(Modifier.padding(horizontal = 12.dp, vertical = 2.dp), color = colors.outlineVariant)
@@ -334,15 +336,14 @@ private fun PaletteRow(
     chosen: Boolean,
     number: Int?,
     numbered: Boolean,
+    mouse: PointerMoves,
     onPoint: () -> Unit,
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val hover = remember { MutableInteractionSource() }
-    val hovered by hover.collectIsHoveredAsState()
-    LaunchedEffect(hovered) { if (hovered) onPoint() }
     Row(
-        Modifier.fillMaxWidth().height(ROW)
+        Modifier.fillMaxWidth().height(ROW).then(mouse.row(onPoint))
             .background(if (chosen) colors.secondaryContainer else Color.Transparent)
             .hoverable(hover)
             .clickable(hover, indication = null, enabled = item.enabled, onClick = onClick)

@@ -3,10 +3,15 @@ package com.isycat.compose.ditto
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -21,6 +26,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pressKey
@@ -31,6 +37,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -99,6 +106,34 @@ class PopupsTest {
             field.performKeyInput { keyDown(Key.Enter) }
             assertEquals(listOf("closed", "Fit to window"), said)
         }
+    }
+
+    /** Opened, typed in or stepped through under a mouse at rest, quick search keeps the row its keys chose; the mouse chooses as it moves. */
+    @Test
+    fun aRestingMouseChoosesNothingInQuickSearch() = runComposeUiTest {
+        var open by mutableStateOf(false)
+        val names = List(40) { "Row $it" }.toTypedArray()
+        val state = SearchState()
+        setContent {
+            DittoTheme(Scheme.Dark, touch = false, reduceMotion = true) {
+                Box(Modifier.size(900.dp, 700.dp).testTag("window")) { if (open) QuickSearch(state, { query -> ranked(items(*names), query, null) }, {}) }
+            }
+        }
+        fun mouse(y: Float) = onNodeWithTag("window").performMouseInput { moveTo(Offset(450f, y)) }.also { waitForIdle() }
+        mouse(300f)
+        open = true
+        waitForIdle()
+        assertEquals(0, state.chosen, "as it opens")
+        onNode(hasSetTextAction()).performTextInput("1")
+        waitForIdle()
+        assertEquals(0, state.chosen, "as a letter is typed")
+        onNode(hasSetTextAction()).performTextReplacement("")
+        repeat(20) { onNode(hasSetTextAction()).performKeyInput { pressKey(Key.DirectionDown) } }
+        waitForIdle()
+        assertEquals(20, state.chosen, "as the list moves on under it")
+        mouse(301f)
+        mouse(302f)
+        assertNotEquals(20, state.chosen, "moved, it chooses the row it is on")
     }
 
     /** What a letter costs in quick search, counted: the lines laid out, of which each row has up to four. */

@@ -41,7 +41,6 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -216,6 +215,7 @@ internal fun QuickSearchBox(
     /** What the text finds as it is now: keys come faster than frames where a view is slow, and [found] is the last frame's. */
     fun current() = if (state.query == query) found else finds(state.query)
     val list = rememberLazyListState()
+    val mouse = rememberPointerMoves()
     val keys = remember { FocusRequester() }
     LaunchedEffect(Unit) { keys.requestFocus() }
     LaunchedEffect(chosen, found) {
@@ -234,7 +234,7 @@ internal fun QuickSearchBox(
         if (now.isNotEmpty()) state.chosen = (state.chosen + by).mod(now.size)
     }
     Box(
-        modifier.widthIn(max = 600.dp).fillMaxWidth().floating(Floating.Dialog).onPreviewKeyEvent {
+        modifier.widthIn(max = 600.dp).fillMaxWidth().then(mouse.over).floating(Floating.Dialog).onPreviewKeyEvent {
             if (it.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
             when (it.key) {
                 Key.DirectionDown -> move(1)
@@ -273,7 +273,7 @@ internal fun QuickSearchBox(
                         itemsIndexed(found) { at, item ->
                             val numbered = query.isBlank() && at < quick.size
                             Column {
-                                SearchRow(item, query, at == chosen, if (!numbered || at > 9) null else (at + 1) % 10, { state.chosen = at }) { run(item) }
+                                SearchRow(item, query, at == chosen, if (!numbered || at > 9) null else (at + 1) % 10, mouse, { state.chosen = at }) { run(item) }
                                 if (numbered && at == quick.lastIndex && at < found.lastIndex) Spacer(Modifier.padding(horizontal = 12.dp, vertical = 3.dp).fillMaxWidth().height(1.dp).background(Ditto.colors.outlineVariant))
                             }
                         }
@@ -295,12 +295,12 @@ internal fun QuickSearchBox(
 }
 
 @Composable
-private fun SearchRow(item: SearchItem, query: String, lit: Boolean, number: Int?, onPoint: () -> Unit, onClick: () -> Unit) {
+private fun SearchRow(item: SearchItem, query: String, lit: Boolean, number: Int?, mouse: PointerMoves, onPoint: () -> Unit, onClick: () -> Unit) {
     val ink = if (lit) Ditto.colors.onPrimaryContainer else Ditto.colors.onSurface
     val quiet = if (lit) ink else Ditto.colors.onSurfaceVariant
     val shape = RoundedCornerShape(12.dp)
     Row(
-        Modifier.fillMaxWidth().height(ROW).pointerInput(Unit) { awaitPointerEventScope { while (true) if (awaitPointerEvent().type == PointerEventType.Move) onPoint() } }
+        Modifier.fillMaxWidth().height(ROW).then(mouse.row(onPoint))
             .pressable(shape, ground = if (lit) Ditto.colors.primaryContainer else Color.Transparent, onClick = onClick).padding(start = 12.dp + 16.dp * item.depth, end = 12.dp),
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) {

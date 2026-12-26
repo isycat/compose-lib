@@ -1,20 +1,27 @@
 package com.isycat.compose.components
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
@@ -80,6 +87,25 @@ class CommandPaletteTest {
         onNodeWithTag(COMMAND_PALETTE_FIELD).performKeyInput { pressKey(Key.Escape) }
         waitForIdle()
         assertTrue(!open, "Escape closes the palette")
+    }
+
+    @Test
+    fun aRestingMouseChoosesNothingAndAMovingOneTheRowItIsOn() = runSkikoComposeUiTest {
+        var open by mutableStateOf(false)
+        setContent { MaterialTheme { Box(Modifier.fillMaxSize().testTag("window")) { if (open) CommandPalette(items, onDismiss = { open = false }) } } }
+        fun mouse(y: Float) = onNodeWithTag("window").performMouseInput { moveTo(Offset(width / 2f, y)) }.also { waitForIdle() }
+        // On the third row.
+        mouse(240f)
+        open = true
+        waitForIdle()
+        onNodeWithTag(COMMAND_PALETTE_FIELD).performKeyInput { pressKey(Key.Enter) }
+        assertEquals(listOf("New part"), ran)
+        open = true
+        waitForIdle()
+        mouse(241f)
+        mouse(242f)
+        onNodeWithTag(COMMAND_PALETTE_FIELD).performKeyInput { pressKey(Key.Enter) }
+        assertNotEquals("New part", ran.last())
     }
 
     @Test
