@@ -86,7 +86,7 @@ public fun ColourField(
 ) {
     val color = (paint as? Paint.Solid)?.color
     val text = when (paint) {
-        is Paint.Solid -> hexOf(paint.color, opacity)
+        is Paint.Solid -> hexOf(paint.color, opacity && paint.color.alpha < 1f)
         Paint.None -> Ditto.words.none
         Paint.Mixed -> ""
     }

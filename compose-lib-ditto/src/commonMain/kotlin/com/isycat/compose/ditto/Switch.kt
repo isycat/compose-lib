@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -65,17 +66,22 @@ public fun Checkbox(on: Boolean?, onChange: (Boolean) -> Unit, name: String, mod
     Box(modifier.semantics { contentDescription = name }.switchable(TICK_BOX, on == true, enabled, onChange = onChange)) { TickBox(on) }
 }
 
-/** A [Checkbox] with its name beside it, all of which presses. */
+/** A [Checkbox] with its name beside it, all of which presses. Before the name may stand a [dot] in the colour of what it marks, as a layer's. */
 @Composable
-public fun CheckRow(text: String, on: Boolean?, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+public fun CheckRow(text: String, on: Boolean?, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, dot: Color = Color.Unspecified) {
     Row(
         modifier.heightIn(min = Ditto.sizes.row).switchable(RoundedCornerShape(4.dp), on == true, enabled, onChange = onChange).padding(end = 4.dp),
         Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
     ) {
         TickBox(on)
+        if (dot != Color.Unspecified) Box(Modifier.padding(horizontal = 4.dp).size(8.dp).background(dot, CircleShape))
         Text(text)
     }
 }
+
+@Deprecated("Kept for programs built against 1.0.8", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun CheckRow(text: String, on: Boolean?, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true): Unit = CheckRow(text, on, onChange, modifier, enabled, Color.Unspecified)
 
 @Composable
 private fun TickBox(on: Boolean?) {

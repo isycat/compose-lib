@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
@@ -26,8 +27,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * What the program is: its [mark], its name, a [line] on what it is for and its [version], which [onCopy] puts on the clipboard
- * with the name. The mark lies behind it once more, large and faint, running off the corner.
+ * What the program is: its [mark], its name, a [line] on what it is for, its [version] and under that what else a bug report
+ * needs ([facts]: graphics, Java), each by its name. [onCopy] puts them on the clipboard with the program's name. The mark lies behind it once more, large and faint, running off the corner.
  */
 @Composable
 public fun About(
@@ -40,6 +41,7 @@ public fun About(
     onCopy: (() -> Unit)? = null,
     /** The name as the program writes it, in place of plain text. */
     wordmark: (@Composable () -> Unit)? = null,
+    facts: List<Pair<String, String>> = emptyList(),
 ) {
     DialogFrame("", onClose, modifier.width(480.dp), closes = true, onEnter = onClose) {
         Box(Modifier.fillMaxWidth()) {
@@ -51,12 +53,22 @@ public fun About(
                 Spacer(Modifier.height(14.dp))
                 if (wordmark != null) wordmark() else Text(name, Modifier.semantics { heading() }, Ditto.type.headline.copy(fontSize = 40.sp, lineHeight = 48.sp), Ditto.colors.onSurface)
                 Text(line, style = Ditto.type.page, color = Ditto.colors.onSurfaceVariant, lines = 4)
-                Row(Modifier.fillMaxWidth().padding(top = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(Ditto.words.version, Modifier.width(72.dp), Ditto.type.caption, Ditto.colors.onSurfaceVariant)
-                    Text(version, Modifier.weight(1f), Ditto.type.caption, Ditto.colors.onSurface)
+                Row(Modifier.fillMaxWidth().padding(top = 24.dp), verticalAlignment = if (facts.isEmpty()) Alignment.CenterVertically else Alignment.Bottom) {
+                    Column(Modifier.weight(1f)) {
+                        for ((what, says) in listOf(Ditto.words.version to version) + facts) Row(Modifier.heightIn(min = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(what, Modifier.width(72.dp), Ditto.type.caption, Ditto.colors.onSurfaceVariant)
+                            Text(says, Modifier.weight(1f), Ditto.type.caption, Ditto.colors.onSurface, lines = 2)
+                        }
+                    }
                     if (onCopy != null) IconButton(DittoIcons.ContentCopy, Ditto.words.copyAbout, onCopy)
                 }
             }
         }
     }
 }
+
+@Deprecated("Kept for programs built against 1.0.8", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun About(
+    name: String, line: String, version: String, mark: Painter, onClose: () -> Unit, modifier: Modifier = Modifier, onCopy: (() -> Unit)? = null, wordmark: (@Composable () -> Unit)? = null,
+): Unit = About(name, line, version, mark, onClose, modifier, onCopy, wordmark, emptyList())

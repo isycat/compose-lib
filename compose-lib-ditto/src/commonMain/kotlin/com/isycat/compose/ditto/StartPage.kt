@@ -62,6 +62,7 @@ import androidx.compose.ui.input.key.utf16CodePoint
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
@@ -158,8 +159,16 @@ public class RecentDocument(
     public val menu: () -> List<MenuEntry> = { emptyList() },
     public val onOpen: () -> Unit,
     public val icon: ImageVector = DittoIcons.FolderOpen,
+    /** Stands under the name of one with a picture, where that tells it apart, as its kind. The search finds it by this too. */
+    public val line: String = "",
     public val picture: (@Composable () -> Unit)? = null,
-)
+) {
+    @Deprecated("Kept for programs built against 1.0.8", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        name: String, path: String, missing: Boolean = false, onFind: () -> Unit = {}, onRemove: (() -> Unit)? = null, menu: () -> List<MenuEntry> = { emptyList() }, onOpen: () -> Unit,
+        icon: ImageVector = DittoIcons.FolderOpen, picture: (@Composable () -> Unit)? = null,
+    ) : this(name, path, missing, onFind, onRemove, menu, onOpen, icon, "", picture)
+}
 
 /** Something to start from. */
 public class Preset(
@@ -183,7 +192,8 @@ public class PresetGroup(public val name: String, public val presets: List<Prese
  * Where a program opens, and where something new begins inside one: at the left its [mark], its name, a [line] on what it is
  * for and up to three [actions], then what more it has there ([side]); at the right the [recent] documents under
  * [recentName], the [presets], and the program's own cards ([below]). Typing anywhere filters both, and
- * Enter opens the first. A preset that has settings opens them in a panel [beside] the tiles.
+ * Enter opens the first. A preset that has settings opens them in a panel [beside] the tiles. Many groups of them stand side by
+ * side under one [presetsName], each with a small name of its own; without it each has a large one.
  */
 @Composable
 public fun StartPage(
@@ -204,13 +214,14 @@ public fun StartPage(
     side: (@Composable ColumnScope.() -> Unit)? = null,
     below: (@Composable ColumnScope.() -> Unit)? = null,
     beside: (@Composable () -> Unit)? = null,
+    presetsName: String = "",
 ) {
     var query by remember { mutableStateOf("") }
     var typing by remember { mutableStateOf(false) }
     val page = remember { FocusRequester() }
     LaunchedEffect(Unit) { page.requestFocus() }
     fun fits(text: String) = query.isEmpty() || matchScore(text, query) != null
-    fun documentsFound() = recent.filter { fits(it.name) }
+    fun documentsFound() = recent.filter { fits(it.name) || it.line.isNotEmpty() && fits(it.line) }
     fun groupsFound() = presets.map { group -> PresetGroup(group.name, group.presets.filter { fits(it.name) || it.line.isNotEmpty() && fits(it.line) }) }.filter { it.presets.isNotEmpty() }
     val documents = documentsFound()
     val groups = groupsFound()
@@ -254,7 +265,7 @@ public fun StartPage(
                     if (pictured.isNotEmpty() && plain.isNotEmpty()) Spacer(Modifier.height(16.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { plain.forEach { PlainDocument(it) } }
                     if (documents.isEmpty() && (query.isEmpty() || groups.isEmpty())) Text(if (query.isEmpty()) Ditto.words.nothingRecent else Ditto.words.nothingByThatName, color = Ditto.colors.onSurfaceVariant)
-                    groups.forEach { Presets(it) }
+                    if (presetsName.isEmpty()) groups.forEach { Presets(it) } else if (groups.isNotEmpty()) PresetsTogether(presetsName, groups)
                     below?.invoke(this)
                 }
                 if (beside != null) Box(Modifier.align(Alignment.TopEnd).padding(16.dp)) { beside() }
@@ -264,10 +275,37 @@ public fun StartPage(
     }
 }
 
+@Deprecated("Kept for programs built against 1.0.8", level = DeprecationLevel.HIDDEN)
 @Composable
-private fun ColumnScope.Presets(group: PresetGroup) {
-    Text(group.name, Modifier.padding(top = 32.dp, bottom = 14.dp).semantics { heading() }, Ditto.type.headline, Ditto.colors.onSurface)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+public fun StartPage(
+    name: String, line: String, mark: Painter, actions: List<StartAction>, recent: List<RecentDocument>, presets: List<PresetGroup>, modifier: Modifier = Modifier, wordmark: (@Composable () -> Unit)? = null,
+    foot: String = "", recentName: String = Ditto.words.recent, search: String? = Ditto.words.search, side: (@Composable ColumnScope.() -> Unit)? = null, below: (@Composable ColumnScope.() -> Unit)? = null,
+    beside: (@Composable () -> Unit)? = null,
+): Unit = StartPage(name, line, mark, actions, recent, presets, modifier, wordmark, foot, recentName, search, side, below, beside, "")
+
+@Composable
+private fun Presets(group: PresetGroup) {
+    PageHeading(group.name)
+    Tiles(group, 16.dp)
+}
+
+@Composable
+private fun PresetsTogether(name: String, groups: List<PresetGroup>) {
+    PageHeading(name)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(28.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
+        for (group in groups) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (group.name.isNotEmpty()) Text(group.name, Modifier.semantics { heading() }, Ditto.type.heading, Ditto.colors.primary)
+            Tiles(group, 12.dp)
+        }
+    }
+}
+
+@Composable
+private fun PageHeading(name: String) = Text(name, Modifier.padding(top = 32.dp, bottom = 14.dp).semantics { heading() }, Ditto.type.headline, Ditto.colors.onSurface)
+
+@Composable
+private fun Tiles(group: PresetGroup, apart: Dp) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(apart), verticalArrangement = Arrangement.spacedBy(apart)) {
         group.presets.forEach { DiagramTile(it.name, it.drawing, it.onOpen, chosen = it.chosen, tip = it.about, line = it.line) }
     }
 }
@@ -330,7 +368,10 @@ private fun Document(document: RecentDocument) {
         ContextMenu({ entriesOf(document, words) }) {
             Column(Modifier.width(232.dp).pressable(shape, enabled = !document.missing, ground = Ditto.colors.card, onClick = document.onOpen)) {
                 Box(Modifier.fillMaxWidth().height(130.dp).background(Ditto.colors.surfaceContainer), Alignment.Center) { document.picture?.invoke() }
-                Text(document.name, Modifier.padding(horizontal = 14.dp, vertical = 10.dp), Ditto.type.body.copy(fontWeight = FontWeight.SemiBold), Ditto.colors.onSurface)
+                Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), Arrangement.spacedBy(2.dp)) {
+                    Text(document.name, style = Ditto.type.body.copy(fontWeight = FontWeight.SemiBold), color = Ditto.colors.onSurface)
+                    if (document.line.isNotEmpty()) Text(document.line, style = Ditto.type.caption, color = Ditto.colors.onSurfaceVariant)
+                }
             }
             if (document.missing) Row(Modifier.width(232.dp).height(130.dp), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) { WaysBack(document) }
         }

@@ -22,7 +22,9 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.unit.Density
@@ -97,6 +99,23 @@ class BackdropTest {
             assertTrue(apart(before, after) > 8, "$what shows")
             assertEquals(0, apart(after, fresh), what)
         }
+    }
+
+    /** The shade under a dialog dims what it blurs too: over a white page it is no lighter than the shaded page lets it be. */
+    @Test
+    fun aDialogOverWhiteIsAsDarkAsTheShadeMakesIt() {
+        var wanted = Color.Unspecified
+        val picture = Shown(1f) {
+            DittoTheme(Scheme.Dark, touch = false, reduceMotion = true) {
+                wanted = Ditto.colors.dialog.compositeOver(Ditto.colors.scrim.compositeOver(Color.White))
+                DialogLayer(Modifier.size(500.dp, 320.dp), { DialogFrame("", {}) { Box(Modifier.size(300.dp, 200.dp)) } }) { Box(Modifier.fillMaxSize().background(Color.White)) }
+            }
+        }.run {
+            repeat(30) { picture() }
+            picture().also { close() }
+        }
+        val off = apart(intArrayOf(picture[160 * 500 + 250]), intArrayOf(wanted.toArgb()))
+        assertTrue(off <= 2, "$off off")
     }
 
     /** Blurred small, it looks as it does blurred at its full size, up to its edges. */

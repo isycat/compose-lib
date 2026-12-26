@@ -123,7 +123,7 @@ public fun Field(
 @Composable
 public fun ReadValue(value: String, modifier: Modifier = Modifier, unit: String = "") {
     Box(modifier.heightIn(min = Ditto.sizes.control), contentAlignment = Alignment.CenterStart) {
-        Text(UnitDrawn(unit, Ditto.colors.onSurfaceVariant, Ditto.type.body.fontSize * 0.9f, written = unit.isEmpty()).filter(AnnotatedString(value)).text)
+        Text(UnitDrawn(unit, Ditto.colors.onSurfaceVariant, Ditto.type.body.fontSize * 0.9f, written = true).filter(AnnotatedString(value)).text)
     }
 }
 

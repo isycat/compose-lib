@@ -117,6 +117,18 @@ internal val FRAME: Map<String, Sample> = mapOf(
     "About" to Sample(400) {
         About("dittoCAD", "Precise parts, from sketch to solid", "0.9.4", rememberVectorPainter(DittoIcons.Home), {}, onCopy = {})
     },
+    "AboutFacts" to Sample(460) {
+        About("moonshine", "Example line on what it is for", "0.9.4", rememberVectorPainter(DittoIcons.Home), {}, onCopy = {}, facts = listOf("Graphics" to "Example card", "Java" to "Example version", "Kotlin" to "Example version"))
+    },
+    "StartPagePresets" to Sample(900) {
+        fun group(name: String, vararg presets: Pair<String, String>) = PresetGroup(name, presets.map { (preset, line) -> Preset(preset, Diagrams.Page, line = line) {} })
+        StartPage(
+            "dittoPRINT", "Pages, cards, stickers and folded boxes, to print and cut.", rememberVectorPainter(DittoIcons.JoinInner), emptyList(),
+            listOf(RecentDocument("Example page", "", line = "Page", onOpen = {}) { Diagrams.Page.Drawn() }),
+            listOf(group("Pages", "Page" to "A4, 210 × 297 mm"), group("Labels", "Address labels" to "63.5 × 38.1 mm"), group("Cards", "Card sheet" to "63 × 88 mm, 9 on A4", "Tarot sheet" to "70 × 120 mm, 4 on A4")),
+            presetsName = "New from a preset",
+        )
+    },
     "FirstRun" to Sample(400) {
         val tools = listOf(Tool("Sketch", DittoIcons.Edit) {}, Tool("Measure", DittoIcons.Straighten) {})
         val more = listOf(Tool("Hide", DittoIcons.VisibilityOff) {}, Tool("Delete", DittoIcons.Delete) {})

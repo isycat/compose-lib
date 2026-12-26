@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -128,55 +129,57 @@ public fun DialogFrame(
             .padding(if (touch) 0.dp else 16.dp),
         if (touch) Alignment.BottomCenter else Alignment.Center,
     ) {
-        Box(
-            Modifier.offset { IntOffset(by.x.roundToInt(), by.y.roundToInt()) }.onSizeChanged { size = it }.graphicsLayer {
-                val scale = 0.96f + 0.04f * opened.value
-                scaleX = scale
-                scaleY = scale
-            }.onKeyEvent {
-                if (it.type != KeyEventType.KeyDown) return@onKeyEvent false
-                when (it.key) {
-                    Key.Enter, Key.NumPadEnter -> onEnter()
-                    Key.Escape -> onClose()
-                    else -> return@onKeyEvent false
-                }
-                true
-            }.focusProperties {
-                // Tab goes round in it, and a field that lets go of the keyboard leaves it to the dialog.
-                onExit = { if (requestedFocusDirection == FocusDirection.Exit) keys.requestFocus() else cancelFocusChange() }
-            }.focusGroup().focusRequester(keys).focusTarget()
-                .floating(Floating.Dialog, if (touch) RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp) else RoundedCornerShape(18.dp))
-                .then(if (touch) Modifier.fillMaxWidth() else modifier.widthIn(max = 1400.dp)),
-        ) {
-            FloatingContent {
-                // With no title, what it holds begins at its top, under the cross.
-                if (title.isEmpty()) Box {
-                    Column(content = content)
-                    if (closes) Box(Modifier.align(Alignment.TopEnd).padding(14.dp)) { IconButton(DittoIcons.Close, Ditto.words.close, onClose) }
-                } else Column {
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 56.dp).then(
-                            if (touch) Modifier else Modifier.pointerInput(Unit) {
-                                detectDragGestures { change, moved ->
-                                    change.consume()
-                                    // Its heading stays where it can be taken hold of again.
-                                    val far = Offset((room.width - size.width) / 2f, (room.height - size.height) / 2f)
-                                    by = Offset((by.x + moved.x).coerceIn(-far.x.coerceAtLeast(0f), far.x.coerceAtLeast(0f)), (by.y + moved.y).coerceIn(-far.y.coerceAtLeast(0f), far.y.coerceAtLeast(0f)))
-                                }
-                            },
-                        ).padding(start = 24.dp, end = 14.dp, top = 12.dp, bottom = 8.dp),
-                        Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
-                    ) {
-                        if (mark != null) Box(Modifier.padding(end = 4.dp)) { mark() }
-                        Column(Modifier.weight(1f)) {
-                            Text(title, style = Ditto.type.headline, color = Ditto.colors.onSurface, lines = 3)
-                            if (under.isNotEmpty()) Text(under, color = Ditto.colors.onSurfaceVariant)
-                        }
-                        heading()
-                        if (closes) IconButton(DittoIcons.Close, Ditto.words.close, onClose)
+        CompositionLocalProvider(LocalShade provides Ditto.colors.scrim) {
+            Box(
+                Modifier.offset { IntOffset(by.x.roundToInt(), by.y.roundToInt()) }.onSizeChanged { size = it }.graphicsLayer {
+                    val scale = 0.96f + 0.04f * opened.value
+                    scaleX = scale
+                    scaleY = scale
+                }.onKeyEvent {
+                    if (it.type != KeyEventType.KeyDown) return@onKeyEvent false
+                    when (it.key) {
+                        Key.Enter, Key.NumPadEnter -> onEnter()
+                        Key.Escape -> onClose()
+                        else -> return@onKeyEvent false
                     }
-                    content()
-                    if (foot != null) Box(Modifier.fillMaxWidth().padding(start = 24.dp, end = 20.dp, top = 12.dp, bottom = 20.dp)) { foot() }
+                    true
+                }.focusProperties {
+                    // Tab goes round in it, and a field that lets go of the keyboard leaves it to the dialog.
+                    onExit = { if (requestedFocusDirection == FocusDirection.Exit) keys.requestFocus() else cancelFocusChange() }
+                }.focusGroup().focusRequester(keys).focusTarget()
+                    .floating(Floating.Dialog, if (touch) RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp) else RoundedCornerShape(18.dp))
+                    .then(if (touch) Modifier.fillMaxWidth() else modifier.widthIn(max = 1400.dp)),
+            ) {
+                FloatingContent {
+                    // With no title, what it holds begins at its top, under the cross.
+                    if (title.isEmpty()) Box {
+                        Column(content = content)
+                        if (closes) Box(Modifier.align(Alignment.TopEnd).padding(14.dp)) { IconButton(DittoIcons.Close, Ditto.words.close, onClose) }
+                    } else Column {
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 56.dp).then(
+                                if (touch) Modifier else Modifier.pointerInput(Unit) {
+                                    detectDragGestures { change, moved ->
+                                        change.consume()
+                                        // Its heading stays where it can be taken hold of again.
+                                        val far = Offset((room.width - size.width) / 2f, (room.height - size.height) / 2f)
+                                        by = Offset((by.x + moved.x).coerceIn(-far.x.coerceAtLeast(0f), far.x.coerceAtLeast(0f)), (by.y + moved.y).coerceIn(-far.y.coerceAtLeast(0f), far.y.coerceAtLeast(0f)))
+                                    }
+                                },
+                            ).padding(start = 24.dp, end = 14.dp, top = 12.dp, bottom = 8.dp),
+                            Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+                        ) {
+                            if (mark != null) Box(Modifier.padding(end = 4.dp)) { mark() }
+                            Column(Modifier.weight(1f)) {
+                                Text(title, style = Ditto.type.headline, color = Ditto.colors.onSurface, lines = 3)
+                                if (under.isNotEmpty()) Text(under, color = Ditto.colors.onSurfaceVariant)
+                            }
+                            heading()
+                            if (closes) IconButton(DittoIcons.Close, Ditto.words.close, onClose)
+                        }
+                        content()
+                        if (foot != null) Box(Modifier.fillMaxWidth().padding(start = 24.dp, end = 20.dp, top = 12.dp, bottom = 20.dp)) { foot() }
+                    }
                 }
             }
         }

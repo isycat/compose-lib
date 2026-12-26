@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -196,11 +197,14 @@ public fun QuickSearch(
     tag: String? = null,
     onPreviewKey: (KeyEvent) -> Boolean = { false },
 ) {
+    val shade = if (shades) Ditto.colors.scrim.copy(alpha = Ditto.colors.scrim.alpha / 2) else Color.Transparent
     Box(
-        modifier.fillMaxSize().shade(if (shades) Ditto.colors.scrim.copy(alpha = Ditto.colors.scrim.alpha / 2) else Color.Transparent).pointerInput(Unit) { detectTapGestures { onClose() } }
+        modifier.fillMaxSize().shade(shade).pointerInput(Unit) { detectTapGestures { onClose() } }
             .padding(start = 16.dp, end = 16.dp, top = if (Ditto.touch) 16.dp else 80.dp, bottom = 16.dp),
         Alignment.TopCenter,
-    ) { QuickSearchBox(find, onClose, Modifier.pointerInput(Unit) { detectTapGestures {} }, quick, use, placeholder, state, nothing, tag, onPreviewKey) }
+    ) {
+        CompositionLocalProvider(LocalShade provides shade) { QuickSearchBox(find, onClose, Modifier.pointerInput(Unit) { detectTapGestures {} }, quick, use, placeholder, state, nothing, tag, onPreviewKey) }
+    }
 }
 
 @Composable

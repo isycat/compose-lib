@@ -109,6 +109,7 @@ internal val ACTIONS: Map<String, Sample> = mapOf(
             CheckRow("3 of 5", null, {})
             CheckRow("Outline", true, {})
             CheckRow("Bore", false, {})
+            CheckRow("Cut", true, {}, dot = Ditto.colors.error)
         }
     },
     "ModeSelector" to Sample(80) { ModeSelector(listOf("Edit", "Sculpt", "Paint", "UV", "Rig", "Nodes").map { Mode(it, it) }, "Edit", {}) },

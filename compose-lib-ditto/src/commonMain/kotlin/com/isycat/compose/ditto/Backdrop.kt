@@ -18,6 +18,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RenderEffect
 import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.GraphicsLayer
@@ -47,6 +48,9 @@ internal class Backdrop(val layer: GraphicsLayer) {
 }
 
 internal val LocalBackdrop = compositionLocalOf<Backdrop?> { null }
+
+/** What shades the window under a dialog: it lies on what the dialog blurs, and so dims that too. */
+internal val LocalShade = compositionLocalOf { Color.Transparent }
 
 /**
  * Holds a window's [content] and, over it, its [dialogs], which blur what they lie on. Dialogs are drawn here and not
@@ -88,10 +92,10 @@ private fun Modifier.keptIn(backdrop: Backdrop) = onGloballyPositioned {
 }
 
 /**
- * Fills this with what lies behind it, blurred, and [over] on that; on [ground] where this is itself part of it.
+ * Fills this with what lies behind it under its [shade], blurred, and [over] on that; on [ground] where this is itself part of it.
  * It is blurred again in each frame, since what scrolls or plays there on a layer of its own tells nobody that it changed.
  */
-internal fun Modifier.blurredBehind(backdrop: Backdrop, over: Color, ground: Color): Modifier = composed {
+internal fun Modifier.blurredBehind(backdrop: Backdrop, over: Color, ground: Color, shade: Color): Modifier = composed {
     var at by remember { mutableStateOf(Offset.Zero) }
     var within by remember { mutableStateOf(true) }
     val blurred = rememberGraphicsLayer()
@@ -100,7 +104,7 @@ internal fun Modifier.blurredBehind(backdrop: Backdrop, over: Color, ground: Col
         within = backdrop.holds(it)
     }.drawWithCache {
         if (size.isEmpty()) return@drawWithCache onDrawBehind { }
-        val blur = Blur(size, BLUR.toPx(), over, density.toInt().coerceAtLeast(1))
+        val blur = Blur(size, BLUR.toPx(), over.compositeOver(shade), density.toInt().coerceAtLeast(1))
         onDrawBehind {
             if (within) {
                 drawRect(ground)

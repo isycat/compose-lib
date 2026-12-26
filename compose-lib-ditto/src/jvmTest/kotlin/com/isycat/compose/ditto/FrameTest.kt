@@ -31,6 +31,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onAllNodesWithText
@@ -432,8 +433,18 @@ class FrameTest {
     }
 
     @Test
+    fun groupsOfPresetsStandSideBySideUnderOneName() {
+        val groups by lazy { listOf("Pages" to listOf("Page"), "Labels" to listOf("Address labels", "Stickers")).map { (name, presets) -> PresetGroup(name, presets.map { Preset(it, Diagrams.Page) {} }) } }
+        shown({ Box(Modifier.requiredWidth(1000.dp)) { StartPage("ditto", "", rememberVectorPainter(DittoIcons.Home), emptyList(), emptyList(), groups, presetsName = "New from a preset") } }) {
+            onNodeWithText("New from a preset").assertExists()
+            assertEquals(onNodeWithText("Pages").getBoundsInRoot().top, onNodeWithText("Labels").getBoundsInRoot().top)
+        }
+    }
+
+    @Test
     fun aPresetIsFoundByTheLineUnderItsName() {
-        val presets = listOf("Mailer" to "FEFCO 0427", "Slotted box" to "FEFCO 0201").map { (name, line) -> Preset(name, Diagrams.Mailer, line = line) { said += name } }
+        // Its drawings need Compose, which the test starts.
+        val presets by lazy { listOf("Mailer" to "FEFCO 0427", "Slotted box" to "FEFCO 0201").map { (name, line) -> Preset(name, Diagrams.Mailer, line = line) { said += name } } }
         shown({ StartPage("ditto", "", rememberVectorPainter(DittoIcons.Home), emptyList(), emptyList(), listOf(PresetGroup("Boxes", presets)), Modifier.testTag("page")) }) {
             onNodeWithText("FEFCO 0427").assertExists()
             onNodeWithTag("page").performKeyInput { listOf(Key.Zero, Key.Two, Key.Zero).forEach { pressKey(it) } }
