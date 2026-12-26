@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
@@ -63,6 +64,7 @@ import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -130,6 +132,15 @@ public class MenuNote(public val text: String) : MenuEntry
  */
 @Stable
 public class MenuSetting(public val text: String, public val width: Dp = 110.dp, public val value: @Composable () -> Unit) : MenuEntry
+
+/**
+ * A program's own [content] among the choices, as wide as the menu, where a [MenuSetting] does not do: settings that are
+ * each turned on by a box, a button that clears them. Using it leaves the menu open.
+ */
+@Stable
+public class MenuPart(public val content: @Composable () -> Unit) : MenuEntry {
+    internal var tall: Int = 0
+}
 
 /** A menu under the place it is called from, [gap] clear of it. */
 @Composable
@@ -330,9 +341,10 @@ private fun MenuAside(entry: MenuEntry) {
         is MenuSetting -> Row(
             Modifier.fillMaxWidth().height(settingRow()).padding(start = 12.dp, end = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
         ) {
-            Text(entry.text, Modifier.weight(1f))
+            Text(entry.text, Modifier.weight(1f), color = Ditto.colors.onSurfaceVariant)
             Box(Modifier.width(entry.width), propagateMinConstraints = true) { entry.value() }
         }
+        is MenuPart -> Box(Modifier.onSizeChanged { entry.tall = it.height }.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) { entry.content() }
         is MenuHeading -> Text(entry.text, Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 4.dp), Ditto.type.caption.copy(fontWeight = FontWeight.SemiBold), Ditto.colors.onSurfaceVariant)
         is MenuNote -> Text(entry.text, Modifier.padding(start = 8.dp, end = 8.dp, bottom = 4.dp), lines = 3)
         MenuLine -> Spacer(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 3.dp).height(1.dp).background(Ditto.colors.outlineVariant))
@@ -343,6 +355,8 @@ private fun MenuAside(entry: MenuEntry) {
 /** The keys of the menu a submenu opened from, which has the keyboard for both: the submenu's own while they are [within] it. */
 internal class SubmenuKeys {
     var within by mutableStateOf(false)
+    /** While a field in the submenu is typed in, which only a popup that takes the keyboard lets it be. */
+    var typed by mutableStateOf(false)
     var take: (KeyEvent) -> Boolean = { false }
     var enter: () -> Unit = {}
 }
@@ -473,7 +487,7 @@ internal fun MenuBody(
             withFrameNanos { }
             return@LaunchedEffect rows.reveal(at, density)
         }
-        val from = with(density) { entries.take(at).fold(0.dp) { sum, entry -> sum + if (entry is MenuItem) row else if (entry is MenuLine) 7.dp else if (entry is MenuSetting) settingRow else 28.dp }.roundToPx() }
+        val from = with(density) { entries.take(at).fold(0.dp) { sum, entry -> sum + if (entry is MenuItem) row else if (entry is MenuLine) 7.dp else if (entry is MenuSetting) settingRow else if (entry is MenuPart) entry.tall.toDp() else 28.dp }.roundToPx() }
         val end = from + with(density) { row.roundToPx() }
         withFrameNanos { }
         scroll.reveal(from, end, with(density) { FADE.roundToPx() })
@@ -494,8 +508,12 @@ internal fun MenuBody(
                 },
                 onDone, onRow(entry),
             ) { run(entry, index) }
-            is MenuSetting -> Box(
-                Modifier.onFocusChanged { setting = it.hasFocus }.pointerInput(index) {
+            is MenuSetting, is MenuPart -> Box(
+                Modifier.onFocusChanged {
+                    if (setting == it.hasFocus) return@onFocusChanged
+                    setting = it.hasFocus
+                    handed?.typed = it.hasFocus
+                }.pointerInput(index) {
                     awaitPointerEventScope {
                         while (true) if (awaitPointerEvent().type == PointerEventType.Move && at != index) {
                             inner.within = false
@@ -588,7 +606,8 @@ private fun MenuRow(
             }
             if (open && item.submenu != null) {
                 val lift = with(LocalDensity.current) { PADDING.roundToPx() }
-                Layer(remember(lift) { BesideRow(lift) }, onFold) {
+                DisposableEffect(inner) { onDispose { inner?.typed = false } }
+                Layer(remember(lift) { BesideRow(lift) }, onFold, focusable = inner?.typed == true) {
                     MenuBody(item.submenu.invoke(), onDone, onLeave = onFold, letters = letters, opened = opened, handed = inner)
                 }
             }

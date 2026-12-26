@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -217,6 +218,48 @@ class WindowTest {
             onNodeWithText("Remove").performClick()
             assertEquals(1, ran)
             onNodeWithText("Radius").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun aProgramsOwnPartOfASubmenuIsUsedWithoutClosingIt() {
+        var snow by mutableStateOf(0.2)
+        var on by mutableStateOf(false)
+        val part = MenuPart {
+            Column {
+                CheckRow("Snowfall", on, { on = it })
+                if (on) NumberField(snow, { snow = it }, "Snow", Modifier.testTag("snow"))
+            }
+        }
+        shown({ ToolButton(Tool("View", DittoIcons.Close, { listOf(MenuItem("Season", submenu = { listOf(part) }), MenuItem("Stats")) }) {}, Modifier.testTag("tool")) }) {
+            onNodeWithTag("tool").performMouseInput { rightClick() }
+            onNodeWithText("Season").performClick()
+            onNodeWithText("Snowfall").performClick()
+            assertTrue(on)
+            onNodeWithTag("snow").performClick()
+            onNode(isFocused() and hasSetTextAction()).performTextReplacement("0.5")
+            onNode(isFocused() and hasSetTextAction()).performKeyInput { pressKey(Key.Enter) }
+            assertEquals(0.5, snow)
+            onNodeWithText("Snowfall").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun aNarrowViewBarPutsItsLastGroupsIntoOneMenu() {
+        var wide by mutableStateOf(400.dp)
+        val said = mutableListOf<String>()
+        fun group(vararg names: String) = ViewBarGroup({ names.map { MenuItem(it) { said += it } } }) { names.forEach { IconButton(DittoIcons.Edit, it, { said += it }) } }
+        shown({ Box(Modifier.width(wide)) { ViewBar(listOf(group("Move", "Turn"), group("Snap"), group("Brush"))) { IconButton(DittoIcons.Search, "Help", {}) } } }) {
+            onNodeWithContentDescription("Brush").performClick()
+            onNodeWithContentDescription("More").assertDoesNotExist()
+            wide = 160.dp
+            waitForIdle()
+            onNodeWithContentDescription("Brush").assertDoesNotExist()
+            onNodeWithContentDescription("Move").assertIsDisplayed()
+            onNodeWithContentDescription("Help").assertIsDisplayed()
+            onNodeWithContentDescription("More").performClick()
+            onNodeWithText("Brush").performClick()
+            assertEquals(listOf("Brush", "Brush"), said)
         }
     }
 

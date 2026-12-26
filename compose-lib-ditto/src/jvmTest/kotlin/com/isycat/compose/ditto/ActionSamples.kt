@@ -1,9 +1,13 @@
 package com.isycat.compose.ditto
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -132,6 +136,35 @@ internal val ACTIONS: Map<String, Sample> = mapOf(
             ),
             {}, least = 250.dp,
         )
+    },
+    "MenuPart" to Sample(280) {
+        MenuBody(
+            listOf(
+                MenuPart {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        listOf("Season" to 3.0, "Snowfall" to 0.5, "Sunshine" to null).forEach { (name, value) ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                CheckRow(name, value != null, {}, Modifier.width(104.dp))
+                                if (value == null) Text("as the environment has it", style = Ditto.type.small, color = Ditto.colors.onSurfaceVariant) else NumberField(value, {}, name, Modifier.weight(1f))
+                            }
+                        }
+                        Button("Clear", {}, Modifier.align(Alignment.End))
+                    }
+                },
+            ),
+            {}, least = 300.dp,
+        )
+    },
+    "ViewBar" to Sample(130) {
+        val tools = ViewBarGroup({ emptyList() }) {
+            IconButton(DittoIcons.Edit, "Move", {}, on = true)
+            IconButton(DittoIcons.Search, "Turn", {})
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(420.dp, 170.dp).forEach { wide ->
+                ViewBar(listOf(tools, tools, tools), Modifier.width(wide).background(Ditto.colors.surfaceContainer)) { IconButton(DittoIcons.Info, "Help", {}) }
+            }
+        }
     },
     "Menu" to Sample(330) {
         MenuBody(
