@@ -127,7 +127,7 @@ public class MenuHeading(public val text: String) : MenuEntry
 public class MenuNote(public val text: String) : MenuEntry
 
 /**
- * Sets something beside the choices, by [text] with its [value], a field of a panel, [width] wide after it: the radius
+ * Sets something beside the choices, by [text] with its [value], a field of a panel, at least [width] wide after it: the radius
  * of the tool whose menu it is. Using it leaves the menu open, and while the keyboard is in it the menu has only Escape.
  */
 @Stable
@@ -338,11 +338,9 @@ private suspend fun ScrollState.reveal(from: Int, to: Int, fade: Int) {
 @Composable
 private fun MenuAside(entry: MenuEntry) {
     when (entry) {
-        is MenuSetting -> Row(
-            Modifier.fillMaxWidth().height(settingRow()).padding(start = 12.dp, end = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
-        ) {
-            Text(entry.text, Modifier.weight(1f), color = Ditto.colors.onSurfaceVariant)
-            Box(Modifier.width(entry.width), propagateMinConstraints = true) { entry.value() }
+        is MenuSetting -> Row(Modifier.fillMaxWidth().height(settingRow()).padding(start = 12.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(entry.text, Modifier.width(Ditto.sizes.label).padding(end = 8.dp), color = Ditto.colors.onSurfaceVariant)
+            Box(Modifier.weight(1f).widthIn(min = entry.width), propagateMinConstraints = true) { entry.value() }
         }
         is MenuPart -> Box(Modifier.onSizeChanged { entry.tall = it.height }.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) { entry.content() }
         is MenuHeading -> Text(entry.text, Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 4.dp), Ditto.type.caption.copy(fontWeight = FontWeight.SemiBold), Ditto.colors.onSurfaceVariant)
@@ -363,9 +361,9 @@ internal class SubmenuKeys {
 
 private val PADDING = 4.dp
 
-/** A field with 4 over and under it. */
+/** As high as the rows round it. */
 @Composable
-private fun settingRow(): Dp = Ditto.sizes.control + 8.dp
+private fun settingRow(): Dp = Ditto.sizes.menuRow
 
 private val ROW = RoundedCornerShape(12.dp)
 
@@ -600,7 +598,7 @@ private fun MenuRow(
                 Text(item.text, if (item.detail.isEmpty()) Modifier.weight(1f) else Modifier, item.font?.let { Ditto.type.body.copy(fontFamily = it) } ?: Ditto.type.body, ink)
                 if (item.detail.isNotEmpty()) Text(item.detail, Modifier.weight(1f), Ditto.type.small, quiet)
                 if (item.keys.isNotEmpty()) Text(item.keys, Modifier.padding(start = 12.dp), Ditto.type.small, quiet)
-                if (item.submenu != null) Icon(DittoIcons.ArrowRight, null, size = 18.dp, tint = quiet)
+                if (item.submenu != null) Icon(DittoIcons.ArrowRight, null, size = 18.dp, tint = ink)
                 if (item.unsaved) Unsaved(ink)
                 item.onClose?.let { IconButton(DittoIcons.Close, Ditto.words.close(item.text), it, size = IconSize.Small, tint = quiet) }
             }

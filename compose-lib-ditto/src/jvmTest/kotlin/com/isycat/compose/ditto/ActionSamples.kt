@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -127,12 +128,14 @@ internal val ACTIONS: Map<String, Sample> = mapOf(
             RichTooltipBody("Fillet", "Rounds the picked edges.", listOf("F"), 260.dp, null)
         }
     },
-    "MenuSetting" to Sample(220) {
+    "MenuSetting" to Sample(270) {
         MenuBody(
             listOf(
                 MenuItem("Proportional edit", checked = true), MenuItem("Connected only"), MenuLine,
                 MenuSetting("Radius") { NumberField(25.0, {}, "Radius", unit = Measure.Centimetres, limits = Limits(0.0, 100.0)) },
-                MenuSetting("Falloff") { SelectField(listOf(Option("Smooth", "Smooth")), "Smooth", {}, "Falloff") },
+                MenuSetting("Falloff") { SelectField(listOf(Option("Smooth", "Smooth", DittoIcons.Edit)), "Smooth", {}, "Falloff") },
+                MenuSetting("Time of day") { NumberField(8.5, {}, "Time of day", unit = Measure("h", Kind.Time, 3600.0), say = { "08:30" }, typed = "8:30") },
+                MenuItem("More", submenu = { emptyList() }),
             ),
             {}, least = 250.dp,
         )
@@ -154,6 +157,24 @@ internal val ACTIONS: Map<String, Sample> = mapOf(
             ),
             {}, least = 300.dp,
         )
+    },
+    "ViewTools" to Sample(170) {
+        val tools = ViewBarGroup({ emptyList() }) {
+            IconButton(DittoIcons.Edit, "Move", {}, on = true)
+            IconButton(DittoIcons.Search, "Turn", {})
+        }
+        val snaps = ViewBarGroup({ emptyList() }) {
+            SnapField(DittoIcons.Link, DittoIcons.Edit, "0.5 m", true, {}, "Step", "Snap") { emptyList() }
+            SnapField(DittoIcons.Link, DittoIcons.Search, "15°", false, {}, "Step", "Snap") { emptyList() }
+        }
+        val menus = ViewBarGroup({ emptyList() }) {
+            MenuButton("Brushes", DittoIcons.Edit) { emptyList() }
+            MenuButton("Previewing winter", DittoIcons.Visibility, on = true) { emptyList() }
+        }
+        Column {
+            ViewBar(listOf(tools, snaps, menus), Modifier.background(Ditto.colors.surfaceContainer)) { CountButton(DittoIcons.Info, 2, "2 playing", entries = { emptyList() }) }
+            Row(Modifier.background(Color(0xFF8877AA)).padding(16.dp)) { ViewFigures(listOf("60 fps", "16.60 ms, 16.4 to 16.9", "CPU 2.40 ms · GPU 5.90 ms")) }
+        }
     },
     "ViewBar" to Sample(130) {
         val tools = ViewBarGroup({ emptyList() }) {

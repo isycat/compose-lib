@@ -264,6 +264,19 @@ class WindowTest {
     }
 
     @Test
+    fun aSnapFieldTurnsItsMagnetAndPicksItsStep() {
+        var on by mutableStateOf(false)
+        var step by mutableStateOf("1 m")
+        shown({ SnapField(DittoIcons.Link, DittoIcons.Edit, step, on, { on = it }, "Step", "Snap") { listOf("1 m", "2 m").map { MenuItem(it, checked = it == step) { step = it } } } }) {
+            onNodeWithContentDescription("Snap").performClick()
+            onNodeWithContentDescription("Step: 1 m").performClick()
+            onNodeWithText("2 m").performClick()
+            assertEquals(true to "2 m", on to step)
+            onNodeWithText("1 m").assertDoesNotExist()
+        }
+    }
+
+    @Test
     fun whatIsSavedComesBackAndUnknownPanelsAreLeftOut() {
         val places = places()
         places.land(listOf("a"), Landing.Onto("c"))

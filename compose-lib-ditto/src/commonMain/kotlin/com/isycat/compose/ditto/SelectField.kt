@@ -60,11 +60,17 @@ public class Option<T>(
     public val font: FontFamily? = null,
     public val enabled: Boolean = true,
     /** A line stands over it in the list: where a group without a name begins. */
-    public val line: Boolean,
+    public val line: Boolean = false,
+    /** A colour the icon has of its own, as a kind of file's. */
+    public val iconColor: Color,
 ) {
     public constructor(
+        value: T, name: String, icon: ImageVector? = null, detail: String = "", group: String = "", picture: (@Composable () -> Unit)? = null, font: FontFamily? = null, enabled: Boolean = true, line: Boolean,
+    ) : this(value, name, icon, detail, group, picture, font, enabled, line, Color.Unspecified)
+
+    public constructor(
         value: T, name: String, icon: ImageVector? = null, detail: String = "", group: String = "", picture: (@Composable () -> Unit)? = null, font: FontFamily? = null, enabled: Boolean = true,
-    ) : this(value, name, icon, detail, group, picture, font, enabled, line = false)
+    ) : this(value, name, icon, detail, group, picture, font, enabled, false, Color.Unspecified)
 }
 
 /**
@@ -99,6 +105,7 @@ public fun <T> SelectField(
     val now = options.firstOrNull { it.value == chosen }
     PressedField(
         name, now?.name.orEmpty(), modifier, enabled, error, icon ?: now?.icon,
+        iconInk = if (now == null) Ditto.colors.onSurfaceVariant else if (icon == null && now.iconColor != Color.Unspecified) now.iconColor else Ditto.colors.onSurface,
         picture = now?.picture, font = now?.font, placeholder = placeholder,
         onKey = { key, letter ->
             val at = options.indexOf(now)
@@ -126,7 +133,7 @@ public fun <T> SelectField(
                 }
                 add(
                     MenuItem(
-                        option.name, option.icon, option.detail, checked = option.value == chosen, enabled = option.enabled, picture = option.picture, font = option.font,
+                        option.name, option.icon, option.detail, checked = option.value == chosen, enabled = option.enabled, picture = option.picture, font = option.font, iconColor = option.iconColor,
                         onLit = onPreview?.let { show -> { show(option.value) } }, onClick = { onChoose(option.value) },
                     ),
                 )
@@ -198,6 +205,8 @@ internal fun PressedField(
     enabled: Boolean,
     error: String?,
     icon: ImageVector? = null,
+    /** The [icon]'s, where it is of the value chosen: then as small as the arrow. */
+    iconInk: Color? = null,
     picture: (@Composable () -> Unit)? = null,
     font: FontFamily? = null,
     placeholder: String = "",
@@ -233,7 +242,7 @@ internal fun PressedField(
                 ground = ground ?: Ditto.colors.well,
                 lead = {
                     if (picture != null) picture()
-                    if (icon != null) Icon(icon, null, size = Ditto.sizes.smallIcon, tint = Ditto.colors.onSurfaceVariant)
+                    if (icon != null) Icon(icon, null, size = if (iconInk == null) Ditto.sizes.smallIcon else if (Ditto.touch) 20.dp else 14.dp, tint = iconInk ?: Ditto.colors.onSurfaceVariant)
                 },
                 trail = {
                     trail()

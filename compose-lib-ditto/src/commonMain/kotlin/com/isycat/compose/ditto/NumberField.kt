@@ -210,7 +210,6 @@ internal fun NumberBox(
 ) {
     val source = remember { MutableInteractionSource() }
     val pointed by source.collectIsHoveredAsState()
-    val behind = unit?.symbol?.takeUnless { written || typed != null && !typing.focused }.orEmpty()
     fun said(number: Double) = say(number) + if (written && unit != null) (if (unit.symbol.first().isLetter()) " " else "") + unit.symbol else ""
     fun held(number: Double) = (if (decimals == 0) number.roundToInt().toDouble() else number).let { limits?.hold(it) ?: it }
 
@@ -220,6 +219,9 @@ internal fun NumberBox(
     var draft by remember { mutableStateOf<String?>(null) }
     val shown = dragged ?: value
     val text = if (sum != null && dragged == null) sum else if (typed != null && typing.focused) typed else shown?.let(::said).orEmpty()
+
+    // A number said in words says its unit too, or has none: "Never", "5 minutes"; "08:30" has it.
+    val behind = unit?.symbol?.takeUnless { written || typed != null && !typing.focused && text.any(Char::isLetter) }.orEmpty()
 
     val latest by rememberUpdatedState(value)
     val live by rememberUpdatedState { number: Double ->
