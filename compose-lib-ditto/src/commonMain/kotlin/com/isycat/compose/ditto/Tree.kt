@@ -66,7 +66,7 @@ public class TreeItem<K>(
     public val name: String,
     /** Takes it out, by the cross that its row has under the pointer and always by touch; without, a row has none. */
     public val onRemove: (() -> Unit)?,
-    /** Whether it is locked, or null where it cannot be: its row has a lock, faint while it is not. */
+    /** Whether it is locked, or null where it cannot be: its row has a lock, faint while it is not, and shows its eye at all times. */
     public val locked: Boolean?,
     /** Locks it, or unlocks it, by that lock. */
     public val onLock: (Boolean) -> Unit,
@@ -282,7 +282,7 @@ internal class Jump {
     }
 }
 
-/** How much of an open lock is seen: enough to find it, and less than what is locked. */
+/** How much is seen of the lock of a row that is not locked: enough to find it, and less than of one that is. */
 private const val UNLOCKED = 0.45f
 
 /** What the rows of a [Tree] do, as the tree last had it: read only as something is done, never as a row is drawn. */
@@ -370,13 +370,13 @@ private fun <K> TreeRow(item: TreeItem<K>, chosen: Boolean, above: Boolean, belo
                 }
                 if (item.wrong.isNotEmpty()) Icon(DittoIcons.Error, null, size = Ditto.sizes.smallIcon, tint = colors.error)
                 if (item.locked != null) IconButton(
-                    if (item.locked) DittoIcons.Lock else DittoIcons.LockOpenRight, if (item.locked) Ditto.words.unlock(item.name) else Ditto.words.lock(item.name), { item.onLock(!item.locked) },
-                    Modifier.alpha(if (item.locked) 1f else UNLOCKED), size = IconSize.Small,
+                    DittoIcons.Lock, if (item.locked) Ditto.words.unlock(item.name) else Ditto.words.lock(item.name), { item.onLock(!item.locked) },
+                    Modifier.alpha(if (item.locked) 1f else UNLOCKED), size = IconSize.Small, tint = if (item.locked) colors.primary else Color.Unspecified,
                 )
                 if (item.hidden != null) {
                     val seen by rememberUpdatedState(item)
                     Box(Modifier.size(if (Ditto.touch) 40.dp else 24.dp).pointerInput(Unit) { awaitPointerEventScope { while (true) if (awaitPointerEvent().type == PointerEventType.Enter) acts.onEye(seen) } }) {
-                        if (hovered || item.hidden || Ditto.touch) IconButton(if (item.hidden) DittoIcons.VisibilityOff else DittoIcons.Visibility, if (item.hidden) Ditto.words.show(item.name) else Ditto.words.hide(item.name), { acts.onHide(item) }, size = IconSize.Small)
+                        if (hovered || item.hidden || item.locked != null || Ditto.touch) IconButton(if (item.hidden) DittoIcons.VisibilityOff else DittoIcons.Visibility, if (item.hidden) Ditto.words.show(item.name) else Ditto.words.hide(item.name), { acts.onHide(item) }, size = IconSize.Small)
                     }
                 }
                 // Its room is kept, so that the detail does not move as the pointer comes.
