@@ -29,6 +29,7 @@ import androidx.compose.ui.test.MouseButton
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -36,6 +37,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.test.withKeyDown
@@ -149,6 +151,46 @@ class ListsTest {
         shown({ Tree(rows, chosen, { chosen = it }) }) {
             onNodeWithContentDescription("Hide Alpha").assertDoesNotExist()
             onNodeWithContentDescription("Hide Beta").assertExists()
+        }
+    }
+
+    /** On a wide touch screen: the buttons that come under a pointer are on the chosen row, and a long press is a right press. */
+    @Test
+    fun aFingerReachesWhatAMouseDoes() {
+        val asked = mutableListOf<String>()
+        val rows = listOf(TreeItem("a", "Alpha", onRemove = {}, hidden = false), TreeItem("b", "Beta", onRemove = {}, hidden = false))
+        shown({ ContextMenu({ asked += "around"; emptyList() }) { Tree(rows, chosen, { chosen = it }, menu = { asked += it; listOf(MenuItem("Rename $it")) }) } }) {
+            onNodeWithText("Beta").performTouchInput { click() }
+            waitForIdle()
+            assertEquals(setOf("b"), chosen)
+            onNodeWithContentDescription("Hide Beta").assertExists()
+            onNodeWithContentDescription("Remove Beta").assertExists()
+            onNodeWithContentDescription("Hide Alpha").assertDoesNotExist()
+            onNodeWithText("Alpha").performTouchInput { longClick() }
+            waitForIdle()
+            onNodeWithText("Rename a").assertExists()
+            assertEquals(listOf("a"), asked.distinct(), "only the row's own menu")
+            assertEquals(setOf("a"), chosen, "the menu speaks of its row")
+        }
+    }
+
+    @Test
+    fun aFingerThatRestsOnAButtonOpensItsMenuAndDoesNotPressIt() {
+        val heard = mutableListOf<String>()
+        shown({ ContextMenu({ listOf(MenuItem("Copy")) }) { Button("Send", { heard += "sent" }) } }) {
+            onNodeWithText("Send").performTouchInput {
+                down(center)
+                moveBy(Offset(60f, 0f))
+                advanceEventTime(800)
+                up()
+            }
+            waitForIdle()
+            onNodeWithText("Copy").assertDoesNotExist()
+            heard.clear()
+            onNodeWithText("Send").performTouchInput { longClick() }
+            waitForIdle()
+            onNodeWithText("Copy").assertExists()
+            assertEquals(emptyList(), heard)
         }
     }
 

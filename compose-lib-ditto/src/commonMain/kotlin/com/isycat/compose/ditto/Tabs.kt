@@ -173,12 +173,11 @@ public fun Tabs(set: TabSet, modifier: Modifier = Modifier) {
     // Read by the drag, which may be let go before its last move was drawn.
     var held by remember { mutableStateOf<Pulled?>(null) }
     val escapes = LocalEscapes.current
-    val touch = Ditto.touch
     fun rectOf(key: Any): Rect? {
         val from = row?.takeIf { it.isAttached } ?: return null
         return placed[key]?.takeIf { it.isAttached }?.let { from.localBoundingBoxOf(it, clipBounds = false) }
     }
-    val takes = if (set.onMove == null && set.onTear == null) Modifier else Modifier.pointerInput(touch) {
+    val takes = if (set.onMove == null && set.onTear == null) Modifier else Modifier.pointerInput(Unit) {
         var from: Any? = null
         carries(escapes, within = true, { by, press ->
             val key = from ?: now.tabs.firstOrNull { !it.fixed && rectOf(it.key)?.contains(press) == true }?.key ?: return@carries
@@ -194,7 +193,7 @@ public fun Tabs(set: TabSet, modifier: Modifier = Modifier) {
             val stood = held?.stood ?: rectOf(key)?.topLeft ?: return@carries
             held = Pulled(key, stood, at, press, off, to)
             pulled = held
-        }, byTouch = touch) { kept ->
+        }, rests = true) { kept ->
             val end = held
             from = null
             held = null

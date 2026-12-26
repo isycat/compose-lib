@@ -5,14 +5,15 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException
 import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.unit.dp
 
 /**
- * Lifts what the pointer took hold of once it has gone 8, or [byTouch] once it has rested 280 ms, and hears how far it has gone from there. [onEnd] says
+ * Lifts what the pointer took hold of once it has gone 8, or, where [rests], a finger once it has rested 280 ms, and hears how far it has gone from there. [onEnd] says
  * whether it was let go, rather than taken back by Escape.
  */
-internal suspend fun PointerInputScope.carries(escapes: Escapes, within: Boolean, onMove: (by: Offset, press: Offset) -> Unit, byTouch: Boolean = false, onEnd: (kept: Boolean) -> Unit) = awaitEachGesture {
+internal suspend fun PointerInputScope.carries(escapes: Escapes, within: Boolean, onMove: (by: Offset, press: Offset) -> Unit, rests: Boolean = false, onEnd: (kept: Boolean) -> Unit) = awaitEachGesture {
     val down = awaitFirstDown(requireUnconsumed = !within)
     var by = Offset.Zero
     var lifted = false
@@ -22,7 +23,7 @@ internal suspend fun PointerInputScope.carries(escapes: Escapes, within: Boolean
         onEnd(false)
     }
     try {
-        if (byTouch) {
+        if (rests && down.type == PointerType.Touch) {
             // Moving sooner scrolls what it lies in.
             val rested = try {
                 withTimeout(DittoMotion.HOLD) {

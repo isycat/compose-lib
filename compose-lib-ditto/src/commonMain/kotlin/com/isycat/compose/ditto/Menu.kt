@@ -23,9 +23,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -51,7 +53,13 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.utf16CodePoint
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerId
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onPlaced
@@ -144,15 +152,24 @@ public fun Menu(
 
 /**
  * [content] with a menu at the pointer on a right press. [entries] are asked for as it opens; none opens nothing. A
- * right press never cancels anything.
+ * right press never cancels anything. A finger that rests half a second does the same as it is let go, and presses nothing.
  */
 @Composable
 public fun ContextMenu(entries: () -> List<MenuEntry>, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     var at by remember { mutableStateOf<IntOffset?>(null) }
+    val around = LocalRested.current
+    val rested = remember(around) { Rested(around) }
     Box(
-        modifier.pointerInput(Unit) {
+        modifier.pointerInput(rested) {
             awaitEachGesture {
                 val event = awaitPointerEvent()
+                val finger = event.changes.first()
+                if (event.type == PointerEventType.Press && finger.type == PointerType.Touch) {
+                    // Heard before what lies around it, which leaves the finger to it.
+                    around?.leave(finger.id)
+                    if (restsUntilLetGo(finger) && rested.left != finger.id) at = finger.position.round()
+                    return@awaitEachGesture
+                }
                 if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed && event.changes.none { it.isConsumed }) {
                     event.changes.forEach { it.consume() }
                     at = event.changes.first().position.round()
@@ -161,12 +178,48 @@ public fun ContextMenu(entries: () -> List<MenuEntry>, modifier: Modifier = Modi
         },
         propagateMinConstraints = true,
     ) {
-        content()
+        CompositionLocalProvider(LocalRested provides rested, content = content)
         at?.let { point ->
             val shown = remember(point) { entries() }
             if (shown.isEmpty()) at = null else MenuPopup(remember(point) { AtPoint(point) }, { at = null }, { shown }, 200.dp, Int.MAX_VALUE) { at = null }
         }
     }
+}
+
+/** Which finger a [ContextMenu] has left to one that lies in it, and so do those [around] it. */
+private class Rested(private val around: Rested?) {
+    var left: PointerId? = null
+        private set
+
+    fun leave(finger: PointerId) {
+        left = finger
+        around?.leave(finger)
+    }
+}
+
+private val LocalRested = compositionLocalOf<Rested?> { null }
+
+/** Whether [finger] rests where it came down for as long as a long press takes, and is then let go there. What it lies on does not hear it let go. */
+private suspend fun AwaitPointerEventScope.restsUntilLetGo(finger: PointerInputChange): Boolean {
+    val rests = try {
+        withTimeout(viewConfiguration.longPressTimeoutMillis) {
+            while (true) {
+                val event = awaitPointerEvent()
+                val change = event.changes.firstOrNull { it.id == finger.id } ?: break
+                if (event.changes.size > 1 || !change.pressed || change.isConsumed || (change.position - finger.position).getDistance() > viewConfiguration.touchSlop) break
+            }
+            false
+        }
+    } catch (_: PointerEventTimeoutCancellationException) {
+        true
+    }
+    while (rests) {
+        val event = awaitPointerEvent(PointerEventPass.Initial)
+        val change = event.changes.firstOrNull { it.id == finger.id } ?: break
+        if (event.changes.size > 1 || (change.position - finger.position).getDistance() > viewConfiguration.touchSlop) break
+        if (!change.pressed) return true.also { change.consume() }
+    }
+    return false
 }
 
 /** A [Menu] where [place] says, for a program that hears the press itself. A choice made calls [onDone] in place of [onClose]. */

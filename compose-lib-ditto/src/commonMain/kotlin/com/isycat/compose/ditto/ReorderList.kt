@@ -117,7 +117,6 @@ internal fun <K : Any> OrderedRows(
     val scroll: ScrollableState? = lazy ?: LocalScroll.current
     val scope = rememberCoroutineScope()
     val settling = Ditto.motion.standard
-    val touch = Ditto.touch
     fun rectOf(key: K): Rect? {
         val from = list?.takeIf { it.isAttached } ?: return null
         return placed[key]?.takeIf { it.isAttached }?.let { from.localBoundingBoxOf(it, clipBounds = false) }
@@ -139,7 +138,7 @@ internal fun <K : Any> OrderedRows(
         val stays = moved.size == 1 && (drop.at == moved[0] || drop.where == Drop.Where.After && now.getOrNull(now.indexOf(drop.at) + 1) == moved[0] && deep(drop.at) == deep(moved[0]))
         return if (stays) null else drop
     }
-    val takes = if (onMove == null) Modifier else Modifier.pointerInput(touch) {
+    val takes = if (onMove == null) Modifier else Modifier.pointerInput(Unit) {
         var from: K? = null
         carries(escapes, within = true, { by, press ->
             if (from == null) from = now.firstOrNull { rectOf(it)?.contains(press) == true }
@@ -152,7 +151,7 @@ internal fun <K : Any> OrderedRows(
             val over = if (stood.width <= CARRIED.toPx()) 0f else (press.x - stood.left - CARRIED.toPx() + 24.dp.toPx()).coerceAtLeast(0f)
             held = Lifted(keys, key, stood, stood.topLeft + by + Offset(over, 0f), press + by, drop, refused)
             lifted = held
-        }, byTouch = touch) { kept ->
+        }, rests = true) { kept ->
             val end = held
             from = null
             held = null
