@@ -128,7 +128,7 @@ private class PageView(val scroll: ScrollState) {
  * one under its name, and the page itself, in one column. Everything applies at once. The pages every program has come
  * first, in the same order.
  *
- * The search shows the matching settings of every page together.
+ * The search shows the matching settings of every page together, those with its words in their names first.
  */
 @Composable
 public fun Preferences(
@@ -149,11 +149,12 @@ public fun Preferences(
     val inView by remember(view) { derivedStateOf { view.inView(sections) } }
     val scope = rememberCoroutineScope()
     Row(modifier.fillMaxSize()) {
-        Column(Modifier.width(220.dp).fillMaxHeight().background(Ditto.colors.surfaceLow).padding(horizontal = 12.dp, vertical = 16.dp)) {
-            SearchField(sought, ::seek, Ditto.words.searchSettings, Modifier.fillMaxWidth().padding(bottom = 10.dp))
+        Column(Modifier.width(220.dp).fillMaxHeight().background(Ditto.colors.surfaceLow).padding(start = LIST_SIDE, top = 16.dp, bottom = 16.dp)) {
+            SearchField(sought, ::seek, Ditto.words.searchSettings, Modifier.fillMaxWidth().padding(end = LIST_SIDE, bottom = 10.dp))
             Box(Modifier.weight(1f)) {
                 val list = rememberScrollState()
-                Column(Modifier.fillMaxSize().verticalScroll(list), Arrangement.spacedBy(2.dp)) {
+                // The bar's lane is the room beside the rows, never over the lit one.
+                Column(Modifier.fillMaxSize().verticalScroll(list).padding(end = LIST_SIDE), Arrangement.spacedBy(2.dp)) {
                     @Composable
                     fun Names(of: List<SettingsPage>, depth: Int) {
                         for (each in of) {
@@ -177,7 +178,7 @@ public fun Preferences(
                 }
                 Scrollbar(scrolled(list), Modifier.align(Alignment.CenterEnd))
             }
-            if (foot.isNotEmpty()) Text(foot, Modifier.padding(start = 10.dp, end = 10.dp, top = 8.dp), Ditto.type.caption, Ditto.colors.onSurfaceVariant, lines = 3)
+            if (foot.isNotEmpty()) Text(foot, Modifier.padding(start = 10.dp, end = 10.dp + LIST_SIDE, top = 8.dp), Ditto.type.caption, Ditto.colors.onSurfaceVariant, lines = 3)
         }
         val place = Modifier.weight(1f).fillMaxHeight()
         if (sought.isNotEmpty()) Found(every, sought, view, place) {
@@ -298,17 +299,50 @@ private fun SettingPiece(setting: Setting, first: Boolean, last: Boolean) {
     }
 }
 
+/**
+ * How well [query] finds a setting, best first: its words whole in the name, at the start of a word there, inside one, in
+ * its other words or its help, or only its letters in the name one after another; null where it does not.
+ */
+internal fun Setting.foundBy(query: String): FoundBy? {
+    val sought = query.trim()
+    var best: FoundBy? = null
+    var at = name.indexOf(sought, ignoreCase = true)
+    while (at >= 0 && best != FoundBy.Word) {
+        val end = at + sought.length
+        val starts = at == 0 || !name[at - 1].isLetterOrDigit()
+        val here = if (!starts) FoundBy.Inside else if (end == name.length || !name[end].isLetterOrDigit()) FoundBy.Word else FoundBy.WordStart
+        if (best == null || here < best) best = here
+        at = name.indexOf(sought, at + 1, ignoreCase = true)
+    }
+    return best ?: when {
+        (others + about).any { it.contains(sought, ignoreCase = true) } -> FoundBy.OtherWords
+        matchScore(name, sought) != null -> FoundBy.Letters
+        else -> null
+    }
+}
+
+/** How a setting is found, the best first ([foundBy]). */
+internal enum class FoundBy { Word, WordStart, Inside, OtherWords, Letters }
+
+/** The settings of [section] that [query] finds, best first, those of one group together; and how well the best is found. */
+private fun hitsIn(section: SettingsSection, query: String): Pair<List<Setting>, FoundBy>? {
+    val hits = section.settings.mapNotNull { setting -> setting.foundBy(query)?.let { setting to it } }
+    if (hits.isEmpty()) return null
+    val groups = hits.groupBy { it.first.group }.values.map { group -> group.sortedBy { it.second } }.sortedBy { it.first().second }
+    return groups.flatten().map { it.first } to groups.first().first().second
+}
+
 @Composable
 private fun Found(pages: List<SettingsPage>, query: String, view: PageView, modifier: Modifier, onOpen: (key: String) -> Unit) {
     val found = pages.flatMap { page ->
         page.sections.mapNotNull { section ->
-            val hits = section.settings.filter { setting -> matchScore(setting.name, query) != null || (setting.others + setting.about).any { it.contains(query, ignoreCase = true) } }
+            val hits = hitsIn(section, query)
             // A table of the person's own has no settings to match: its section's name finds it.
             val more = section.more.takeIf { section.settings.isEmpty() && section.name.ifEmpty { page.name }.contains(query, ignoreCase = true) }
             val name = if (section.name.isEmpty() || page.sections.size == 1) page.name else "${page.name}, ${section.name.replaceFirstChar { it.lowercase() }}"
-            if (hits.isEmpty() && more == null) null else SettingsSection(name, hits, section.list, more)
+            if (hits == null && more == null) null else SettingsSection(name, hits?.first.orEmpty(), section.list, more) to (hits?.second ?: FoundBy.Inside)
         }
-    }
+    }.sortedBy { it.second }.map { it.first }
     // A page with a layout of its own is opened, as nothing of it can be shown here.
     val whole = pages.filter { it.content != null && (it.name.contains(query, ignoreCase = true) || it.about.contains(query, ignoreCase = true)) }
     Sections(view, modifier, found, before = {
@@ -349,6 +383,9 @@ private fun SectionName(name: String, inView: Boolean, depth: Int, onGo: () -> U
 }
 
 private val COLUMN = 760.dp
+
+/** Beside the rows of the list of pages, as wide as a [Scrollbar]'s lane, which stands there. */
+private val LIST_SIDE = 12.dp
 
 /** Where the button that puts a page back ends, nearer its fields than the column does. */
 private val RESET_END = 640.dp

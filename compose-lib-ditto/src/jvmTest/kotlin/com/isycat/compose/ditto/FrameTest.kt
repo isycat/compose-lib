@@ -281,6 +281,38 @@ class FrameTest {
         }
     }
 
+    /** The words sought stand first, whatever page they are on, and a name that only has their letters last. */
+    @Test
+    fun theSearchOfPreferencesHasTheWordsItselfFirst() {
+        fun page(key: String, vararg names: String) = SettingsPage(key, key, DittoIcons.Tune, listOf(SettingsSection("Section of $key", names.map { Setting(it) {} })))
+        val pages = listOf(
+            page("Keyboard", "Select to the document start"), page("Look", "Panels", "Subthemes", "Themed icons"),
+            page("Code", "Import a theme", "Font"), SettingsPage("Help", "Help", DittoIcons.Tune, listOf(SettingsSection("", listOf(Setting("Colours", about = "Of the theme") {})))),
+        )
+        shown({ Preferences(pages, "Keyboard", {}, query = "Theme ") }) {
+            val tops = listOf("Import a theme", "Themed icons", "Subthemes", "Colours", "Select to the document start").map { onNodeWithText(it).getUnclippedBoundsInRoot().top }
+            assertEquals(tops.sorted(), tops)
+            onNodeWithText("Font").assertDoesNotExist()
+            onNodeWithText("Panels").assertDoesNotExist()
+        }
+    }
+
+    /** The bar of a long list of pages has a lane beside the rows: the lit one ends before it, as wide as with no bar. */
+    @Test
+    fun theBarOfTheListOfPreferencesStandsBesideItsRows() {
+        val pages = List(40) { SettingsPage("page $it", "Page $it", DittoIcons.Tune, listOf(SettingsSection("", listOf(Setting("Setting $it") {})))) }
+        shown({ Preferences(pages, "page 0", {}) }) {
+            val row = onAllNodesWithText("Page 0")[0].getUnclippedBoundsInRoot()
+            assertEquals(208.dp, row.right, "the lit row's end")
+            fun offset() = onNodeWithText("Page 39").getUnclippedBoundsInRoot().top
+            val before = offset()
+            // Its lane takes the press, at the list's edge, and goes there.
+            onNodeWithTag("room").performMouseInput { click(Offset(214f, 600f)) }
+            waitForIdle()
+            assertTrue(offset() < before - 100.dp, "${offset()} from $before")
+        }
+    }
+
     @Test
     fun theListOfPreferencesMarksTheSectionOfTheFocusedControlAndHoldsPagesUnderPages() {
         fun section(name: String) = SettingsSection(name, listOf(Setting("$name path") { Field("", {}, name, Modifier.testTag("$name field")) }))
