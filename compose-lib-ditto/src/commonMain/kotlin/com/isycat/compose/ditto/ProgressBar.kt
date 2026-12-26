@@ -24,7 +24,7 @@ import androidx.compose.ui.unit.dp
 /** How far along something is: [share] of it, 0 to 1, where that is really known, or null, and then the bar runs. */
 @Composable
 public fun ProgressBar(share: Float?, modifier: Modifier = Modifier) {
-    val track = Ditto.colors.primaryContainer
+    val track = Ditto.colors.track
     val bar = Ditto.colors.primary
     val told by animateFloatAsState(share?.coerceIn(0f, 1f) ?: 0f, tween(Ditto.motion.standard))
     // Without motion a bar that runs stands still, in its middle.

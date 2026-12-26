@@ -12,7 +12,7 @@ public data class DittoColors(
     public val primary: Color,
     /** Text and icons on primary. */
     public val onPrimary: Color,
-    /** The active tool, the lit row in a popup, the filled part of a number field. The same as [secondaryContainer]: everything chosen has one colour. */
+    /** The active tool, the lit row in a popup. The same as [secondaryContainer]: everything chosen has one colour. */
     public val primaryContainer: Color,
     /** Text and icons on primaryContainer. */
     public val onPrimaryContainer: Color,
@@ -144,12 +144,18 @@ public data class DittoColors(
     public val glow: Color,
 )
 
+/** What is selected, in the dark scheme. */
+private val Selected = Color(0xFF4A3A6E)
+
+/** The standard's `track`: fills of what is not selected, such as a switch that is off or how far along a field is. Greyer than [Selected] in the dark scheme, elsewhere the same as [DittoColors.primaryContainer]. */
+internal val DittoColors.track: Color get() = if (primaryContainer == Selected) Color(0xFF37364B) else primaryContainer
+
 public val DarkColors: DittoColors = DittoColors(
     primary = Color(0xFFBCB1F1),
     onPrimary = Color(0xFF1F1650),
-    primaryContainer = Color(0xFF37364B),
+    primaryContainer = Selected,
     onPrimaryContainer = Color(0xFFE4DDFF),
-    secondaryContainer = Color(0xFF37364B),
+    secondaryContainer = Selected,
     onSecondaryContainer = Color(0xFFE4DDFF),
     tertiary = Color(0xFF9FD0E0),
     tertiaryContainer = Color(0xFF1E4652),

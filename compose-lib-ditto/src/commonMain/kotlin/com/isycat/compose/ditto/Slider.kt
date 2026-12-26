@@ -137,7 +137,7 @@ public fun Slider(
                 },
         ) {
             fun share(of: Double) = ((of - limits.min) / (limits.max - limits.min)).toFloat().coerceIn(0f, 1f)
-            track(share(shown), share(from), small, colors.primary, colors.primaryContainer)
+            track(share(shown), share(from), small, colors.primary, colors.track)
         }
         Text(reading, Modifier.width(if (small) 44.dp else 56.dp), Ditto.type.page, align = TextAlign.Start)
     }

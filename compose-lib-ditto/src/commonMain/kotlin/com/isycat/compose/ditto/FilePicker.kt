@@ -530,6 +530,7 @@ private fun FileRow(picking: Picking, browser: FileBrowser, disk: Disk, entry: F
     val dim = entry.hidden || picking.work == FileWork.Directory && !entry.directory
     val ink = if (chosen) colors.onSecondaryContainer else if (dim) colors.onSurfaceVariant else colors.onSurface
     val quiet = Ditto.type.caption.copy(fontFeatureSettings = "tnum")
+    val beside = if (chosen) ink else colors.onSurfaceVariant
     val shape = RoundedCornerShape(Ditto.sizes.fieldRadius)
     Row(
         Modifier.fillMaxWidth().height(Ditto.sizes.row).semantics { selected = chosen }.hoverable(source).clip(shape)
@@ -558,8 +559,8 @@ private fun FileRow(picking: Picking, browser: FileBrowser, disk: Disk, entry: F
                 picking.part = PickerPart.Search
             }, Modifier.weight(1f), file = !entry.directory, check = { name -> disk.refuses(name.trim())?.let { Refusal(it) } })
         } else Text(entry.name, Modifier.weight(1f), color = ink)
-        Text(entry.modified?.let(disk::written).orEmpty(), Modifier.width(DATE), quiet, colors.onSurfaceVariant)
-        Text(if (entry.directory) "" else entry.size?.let(::fileSize).orEmpty(), Modifier.width(SIZE), quiet, colors.onSurfaceVariant, align = TextAlign.End)
+        Text(entry.modified?.let(disk::written).orEmpty(), Modifier.width(DATE), quiet, beside)
+        Text(if (entry.directory) "" else entry.size?.let(::fileSize).orEmpty(), Modifier.width(SIZE), quiet, beside, align = TextAlign.End)
     }
 }
 

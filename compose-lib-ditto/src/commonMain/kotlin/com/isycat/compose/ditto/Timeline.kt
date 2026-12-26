@@ -332,7 +332,7 @@ private fun DrawScope.moment(x: Float, to: Float?, middle: Float, moment: Moment
     }
     val tall = 24.dp.toPx()
     val (at, size) = Offset(x, middle - tall / 2) to Size(to - x, tall)
-    drawRoundRect(moment.color.takeIf { it != Color.Unspecified }?.copy(alpha = 0.6f) ?: colors.secondaryContainer, at, size, CornerRadius(6.dp.toPx()))
+    drawRoundRect(moment.color.takeIf { it != Color.Unspecified }?.copy(alpha = 0.6f) ?: colors.track, at, size, CornerRadius(6.dp.toPx()))
     if (lit) drawRoundRect(colors.primary, at + Offset(1.dp.toPx(), 1.dp.toPx()), Size(size.width - 2.dp.toPx(), tall - 2.dp.toPx()), CornerRadius(5.dp.toPx()), Stroke(2.dp.toPx()))
     val room = (size.width - 16.dp.toPx()).toInt()
     if (moment.name.isEmpty() || room < 12.dp.toPx()) return

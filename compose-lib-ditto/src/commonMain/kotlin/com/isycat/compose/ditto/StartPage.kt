@@ -96,7 +96,7 @@ public class Diagram(draw: Pen.() -> Unit) {
     public fun Drawn(modifier: Modifier = Modifier) {
         val line = Ditto.colors.onSurfaceVariant
         val accent = Ditto.colors.primary
-        val fill = Ditto.colors.primaryContainer
+        val fill = Ditto.colors.track
         Canvas(modifier.size(96.dp, 72.dp)) {
             scale(size.width / 96f, size.height / 72f, Offset.Zero) {
                 for (mark in marks) {

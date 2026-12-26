@@ -66,7 +66,7 @@ public fun TagField(tags: List<String>, onTags: (List<String>) -> Unit, name: St
                 tags.forEachIndexed { at, tag ->
                     ChipFace(
                         tag, true, height, Modifier.alpha(if (twice == tag) 0.4f else 1f), null, Color.Unspecified, opensMenu = false, onRemove = { onTags(tags - tag) },
-                        pressed = Modifier.background(Ditto.colors.secondaryContainer, CHIP).insideLine(1.dp, if (at == chosen) Ditto.colors.primary else Color.Transparent, CHIP),
+                        pressed = Modifier.background(Ditto.colors.track, CHIP).insideLine(1.dp, if (at == chosen) Ditto.colors.primary else Color.Transparent, CHIP),
                         side = 6.dp,
                     )
                 }
