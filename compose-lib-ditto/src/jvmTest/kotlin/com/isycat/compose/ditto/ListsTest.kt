@@ -143,6 +143,15 @@ class ListsTest {
         }
     }
 
+    @Test
+    fun aRowThatCanBeLockedShowsItsEyeWithoutThePointerToo() {
+        val rows = listOf(TreeItem("a", "Alpha", onRemove = null, hidden = false), TreeItem("b", "Beta", onRemove = null, locked = false, onLock = {}, hidden = false))
+        shown({ Tree(rows, chosen, { chosen = it }) }) {
+            onNodeWithContentDescription("Hide Alpha").assertDoesNotExist()
+            onNodeWithContentDescription("Hide Beta").assertExists()
+        }
+    }
+
     /** A tree of files as a program shows one: a press opens, and the program says whose name is typed. */
     private var naming by mutableStateOf<String?>(null)
 
