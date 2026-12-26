@@ -160,7 +160,7 @@ public class TabPlaces {
  */
 @Composable
 public fun Tabs(set: TabSet, modifier: Modifier = Modifier) {
-    val height = titleBarHeight
+    val height = if (Ditto.touch) 48.dp else 40.dp
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
     val style = Ditto.type.label
@@ -254,28 +254,13 @@ private fun Tab(tab: DocumentTab, set: TabSet, modifier: Modifier) {
     val hovered by source.collectIsHoveredAsState()
     val seen = remember { BringIntoViewRequester() }
     val keep by rememberUpdatedState { set.onKeep(tab.key) }
-    val clipboard = LocalClipboardManager.current
-    val words = Ditto.words
     LaunchedEffect(front) { if (front) seen.bringIntoView() }
-    fun entries(): List<MenuEntry> = buildList {
-        val at = set.tabs.indexOf(tab)
-        if (tab.onClose != null) add(MenuItem(words.close, keys = if (front) set.closeKeys else "", onClick = tab.onClose))
-        val others = set.tabs.filter { it !== tab && it.onClose != null }
-        if (others.isNotEmpty()) add(MenuItem(words.closeOthers) { others.forEach { it.onClose?.invoke() } })
-        val right = set.tabs.drop(at + 1).filter { it.onClose != null }
-        if (right.isNotEmpty()) add(MenuItem(words.closeRight) { right.forEach { it.onClose?.invoke() } })
-        add(MenuLine)
-        if (tab.path.isNotEmpty()) add(MenuItem(words.copyPath) { clipboard.setText(AnnotatedString(tab.path)) })
-        if (tab.onReveal != null) add(MenuItem(words.reveal, onClick = tab.onReveal))
-        else if (tab.whyNoReveal.isNotEmpty()) add(MenuItem(words.reveal, enabled = false, why = tab.whyNoReveal))
-        add(MenuLine)
-        addAll(tab.menu())
-    }
+    val entries = tabEntries(tab, set)
     val filled = front && set.look == TabLook.Filled
     val ink = if (!front) colors.onSurfaceVariant else if (filled) colors.onSurface else colors.accentText
     val ground = if (set.ground == Color.Unspecified) colors.surface else set.ground
     Tooltip(tab.tip(), modifier) {
-        ContextMenu(::entries) {
+        ContextMenu(entries) {
             Box(
                 Modifier.fillMaxHeight().bringIntoViewRequester(seen).hoverable(source).middlePressed(tab.onClose)
                     .then(if (!tab.passing) Modifier else Modifier.pointerInput(Unit) {
@@ -295,11 +280,34 @@ private fun Tab(tab: DocumentTab, set: TabSet, modifier: Modifier) {
                     .drawBehind { if (filled) drawRect(colors.primary, size = Size(2.dp.toPx(), size.height)) },
             ) {
                 TabFace(tab, tab.placed(set), ink) {
-                    if (tab.unsaved && !(hovered && tab.onClose != null)) Box(Modifier.size(8.dp).background(ink, CircleShape))
-                    else if (tab.onClose != null && (front || hovered)) IconButton(DittoIcons.Close, words.close(tab.name), tab.onClose, size = IconSize.Small)
+                    if (tab.unsaved && !(hovered && tab.onClose != null)) Unsaved(ink)
+                    else if (tab.onClose != null && (front || hovered)) IconButton(DittoIcons.Close, Ditto.words.close(tab.name), tab.onClose, size = IconSize.Small)
                 }
                 if (front && !filled) Box(Modifier.align(Alignment.BottomCenter).lineUnder(colors.primary, inset = 12.dp))
             }
+        }
+    }
+}
+
+/** What a right press on [tab] offers. */
+@Composable
+internal fun tabEntries(tab: DocumentTab, set: TabSet): () -> List<MenuEntry> {
+    val clipboard = LocalClipboardManager.current
+    val words = Ditto.words
+    return {
+        buildList {
+            val at = set.tabs.indexOf(tab)
+            if (tab.onClose != null) add(MenuItem(words.close, keys = if (tab.key == set.front) set.closeKeys else "", onClick = tab.onClose))
+            val others = set.tabs.filter { it !== tab && it.onClose != null }
+            if (others.isNotEmpty()) add(MenuItem(words.closeOthers) { others.forEach { it.onClose?.invoke() } })
+            val right = set.tabs.drop(at + 1).filter { it.onClose != null }
+            if (right.isNotEmpty()) add(MenuItem(words.closeRight) { right.forEach { it.onClose?.invoke() } })
+            add(MenuLine)
+            if (tab.path.isNotEmpty()) add(MenuItem(words.copyPath) { clipboard.setText(AnnotatedString(tab.path)) })
+            if (tab.onReveal != null) add(MenuItem(words.reveal, onClick = tab.onReveal))
+            else if (tab.whyNoReveal.isNotEmpty()) add(MenuItem(words.reveal, enabled = false, why = tab.whyNoReveal))
+            add(MenuLine)
+            addAll(tab.menu())
         }
     }
 }
@@ -332,7 +340,7 @@ private fun TabFace(tab: DocumentTab, directory: String, ink: Color, end: @Compo
 private fun TextStyle.of(tab: DocumentTab) = if (tab.passing) copy(fontStyle = FontStyle.Italic) else this
 
 /** Where [this] lies, while another tab of [set] goes by the same name. */
-private fun DocumentTab.placed(set: TabSet): String = if (directory.isNotEmpty() && set.tabs.any { it !== this && it.name == name }) directory else ""
+internal fun DocumentTab.placed(set: TabSet): String = if (directory.isNotEmpty() && set.tabs.any { it !== this && it.name == name }) directory else ""
 
 private fun DocumentTab.naturalWidth(directory: String, style: TextStyle, measurer: TextMeasurer, density: Density): Dp {
     if (iconOnly) return if (onClose == null) SIDE * 2 + ICON else SIDE + ICON + 4.dp + END + 6.dp

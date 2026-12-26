@@ -136,6 +136,10 @@ public class TitleMenu(
  * search it has, undo and redo with their histories, and the window's own buttons.
  *
  * As the window narrows the name goes first, then the search becomes an icon, then the tabs get narrower and scroll.
+ *
+ * Under 600 wide ([DittoTheme]'s `touch`) it holds the mark, the menu, the open document's name and the search as an icon.
+ * The name opens the list of the tabs, home is the menu's first entry, and the [history] and the [actions] are not in it:
+ * the program gives them to a [BottomBar].
  */
 @Composable
 public fun TitleBar(
@@ -200,7 +204,10 @@ public fun TitleBar(
     val owned = if (window?.handlesCaption == true && !waiting) Modifier.takesPresses(window) else Modifier
     val ownedButtons = if (window?.handlesCaption == true) Modifier.takesPresses(window) else Modifier
     val drawsButtons = window != null && window.systemButtons == 0.dp
-    BoxWithConstraints(modifier.fillMaxWidth().height(titleBarHeight).background(Ditto.colors.surfaceContainer).onGloballyPositioned { own.bar = it }.then(moves)) {
+    BoxWithConstraints(modifier.fillMaxWidth().height(titleBarHeight).background(if (Ditto.touch) Ditto.colors.surface else Ditto.colors.surfaceContainer).onGloballyPositioned { own.bar = it }.then(moves)) {
+        if (Ditto.touch) return@BoxWithConstraints PhoneTitle(name, mark, markTint, window, menu, menuState, onHome, atHome, tabs, onSearch, searchKeys, doors, owned) {
+            if (window != null && drawsButtons) WindowButtons(window, ownedButtons.onGloballyPositioned { own.buttons = it })
+        }.also { window?.TopEdge() }
         val sides = (window?.systemButtons ?: 0.dp) + 4.dp + (if (mark != null) 36.dp else 16.dp) + button * listOf(menu, onHome).count { it != null } + 8.dp +
             (if (history != null) (button + IconSize.Small.box()) * 2 + 8.dp else 0.dp) + (if (drawsButtons) window.buttonWidth * 3 else 0.dp)
         val wished = sides + if (tabs != null) wishedWidth(tabs) else 0.dp
@@ -212,14 +219,7 @@ public fun TitleBar(
                 if (mark != null) Image(mark, if (nameShows) null else name.text, Modifier.size(20.dp), colorFilter = if (markTint == Color.Unspecified) null else ColorFilter.tint(markTint))
                 if (nameShows) BasicText(name, Modifier.widthIn(max = MOST_NAME), style.copy(color = Ditto.colors.onSurface), overflow = TextOverflow.Ellipsis, maxLines = 1)
             }
-            if (menu != null) {
-                var opened by remember { mutableStateOf(false) }
-                val state = menuState ?: TitleMenu(opened, { opened = it })
-                Box(owned) {
-                    IconButton(DittoIcons.Menu, Ditto.words.menu, { state.onOpen(!state.open) }, doors, on = state.open)
-                    if (state.open) Menu({ state.onOpen(false) }, letters = state.letters, tag = state.tag, opened = state.opened, entries = menu)
-                }
-            }
+            if (menu != null) TitleMenuButton(menuState, doors, owned, IconSize.Normal, menu)
             if (onHome != null) IconButton(DittoIcons.Home, Ditto.words.home, onHome, owned, keys = homeKeys, on = atHome)
             Spacer(Modifier.width(4.dp))
             // What the tabs leave is where the window is dragged by.
@@ -232,19 +232,33 @@ public fun TitleBar(
                 HistorySteps(DittoIcons.Undo, Ditto.words.undo, history.undoName, Ditto.words.undoHistory, history.undo, history.undoKeys, history.undoTag, history.onUndo)
                 HistorySteps(DittoIcons.Redo, Ditto.words.redo, history.redoName, Ditto.words.redoHistory, history.redo, history.redoKeys, history.redoTag, history.onRedo)
             }
-            if (window != null && drawsButtons) Row(ownedButtons.onGloballyPositioned { own.buttons = it }) {
-                WindowButton(window, DittoIcons.Remove, Ditto.words.minimise, onClick = window::minimise)
-                WindowButton(window, if (window.maximised) DittoIcons.FilterNone else DittoIcons.CropSquare, if (window.maximised) Ditto.words.putBack else Ditto.words.maximise, 14.dp, onClick = window::toggleMaximised)
-                WindowButton(window, DittoIcons.Close, Ditto.words.close, closes = true, onClick = window::close)
-            }
+            if (window != null && drawsButtons) WindowButtons(window, ownedButtons.onGloballyPositioned { own.buttons = it })
         }
         window?.TopEdge()
     }
 }
 
-/** How tall a [TitleBar] and a row of [Tabs] is. */
+/** Opens the [menu], by the program's own [given] state where it opens it itself too. */
+@Composable
+internal fun TitleMenuButton(given: TitleMenu?, doors: Modifier, owned: Modifier, size: IconSize, menu: () -> List<MenuEntry>) {
+    var opened by remember { mutableStateOf(false) }
+    val state = given ?: TitleMenu(opened, { opened = it })
+    Box(owned) {
+        IconButton(DittoIcons.Menu, Ditto.words.menu, { state.onOpen(!state.open) }, doors, size, on = state.open)
+        if (state.open) Menu({ state.onOpen(false) }, letters = state.letters, tag = state.tag, opened = state.opened, entries = menu)
+    }
+}
+
+@Composable
+private fun WindowButtons(window: TitleWindow, modifier: Modifier) = Row(modifier) {
+    WindowButton(window, DittoIcons.Remove, Ditto.words.minimise, onClick = window::minimise)
+    WindowButton(window, if (window.maximised) DittoIcons.FilterNone else DittoIcons.CropSquare, if (window.maximised) Ditto.words.putBack else Ditto.words.maximise, 14.dp, onClick = window::toggleMaximised)
+    WindowButton(window, DittoIcons.Close, Ditto.words.close, closes = true, onClick = window::close)
+}
+
+/** How tall a [TitleBar] is. */
 public val titleBarHeight: Dp
-    @Composable get() = if (Ditto.touch) 48.dp else 40.dp
+    @Composable get() = if (Ditto.touch) 56.dp else 40.dp
 
 private class OwnButtons {
     var bar: LayoutCoordinates? = null
@@ -344,7 +358,7 @@ private val SEARCH = 260.dp
 private val MOST_NAME = 320.dp
 
 /** Kept free between the tabs and the search, to take hold of the window by. */
-private val DRAG = 48.dp
+internal val DRAG = 48.dp
 
 /** The red Windows gives a close button under the pointer. */
 private val CLOSE_RED = Color(0xFFC42B1C)

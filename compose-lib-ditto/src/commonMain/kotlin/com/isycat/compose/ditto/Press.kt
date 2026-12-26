@@ -3,6 +3,7 @@ package com.isycat.compose.ditto
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.selection.selectable
@@ -44,6 +45,10 @@ public fun Modifier.pressable(
     ground: Color = Color.Transparent,
     onClick: () -> Unit,
 ): Modifier = pressed(shape, enabled, source, ground) { own -> clickable(own, LocalIndication.current, enabled, null, role, onClick) }
+
+/** [pressable] where a long press does something else, which [holds] names. */
+internal fun Modifier.holdable(shape: Shape, enabled: Boolean, ground: Color, holds: String, onHold: () -> Unit, onClick: () -> Unit): Modifier =
+    pressed(shape, enabled, null, ground) { own -> combinedClickable(own, LocalIndication.current, enabled, role = Role.Button, onLongClickLabel = holds, onLongClick = onHold, onClick = onClick) }
 
 /** [pressable] for one of several, of which one is chosen. */
 internal fun Modifier.choosable(shape: Shape, chosen: Boolean, enabled: Boolean = true, role: Role = Role.RadioButton, ground: Color = Color.Transparent, onClick: () -> Unit): Modifier =

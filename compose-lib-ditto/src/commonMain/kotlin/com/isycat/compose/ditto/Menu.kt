@@ -109,7 +109,11 @@ public class MenuItem(
     /** Its text in a face of its own, as a list of fonts shows them. */
     public val font: FontFamily? = null,
     public val onClick: () -> Unit = {},
-) : MenuEntry
+) : MenuEntry {
+    /** Closes what the row stands for, by a cross at its end that leaves the menu open. */
+    internal var onClose: (() -> Unit)? = null
+    internal var unsaved = false
+}
 
 /** Parts one group from the next. Never two in a row, and none at either end: the menu sees to it. */
 public object MenuLine : MenuEntry
@@ -579,6 +583,8 @@ private fun MenuRow(
                 if (item.detail.isNotEmpty()) Text(item.detail, Modifier.weight(1f), Ditto.type.small, quiet)
                 if (item.keys.isNotEmpty()) Text(item.keys, Modifier.padding(start = 12.dp), Ditto.type.small, quiet)
                 if (item.submenu != null) Icon(DittoIcons.ArrowRight, null, size = 18.dp, tint = quiet)
+                if (item.unsaved) Unsaved(ink)
+                item.onClose?.let { IconButton(DittoIcons.Close, Ditto.words.close(item.text), it, size = IconSize.Small, tint = quiet) }
             }
             if (open && item.submenu != null) {
                 val lift = with(LocalDensity.current) { PADDING.roundToPx() }

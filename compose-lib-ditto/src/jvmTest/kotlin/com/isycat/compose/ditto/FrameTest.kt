@@ -2,6 +2,7 @@ package com.isycat.compose.ditto
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,6 +35,7 @@ import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -42,6 +44,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.rightClick
@@ -221,6 +224,36 @@ class FrameTest {
             onNodeWithContentDescription("Undo history").performClick()
             onNodeWithText("Extrude").performClick()
             assertEquals(listOf("undo 2"), said)
+        }
+    }
+
+    @Test
+    fun aNarrowWindowListsItsDocumentsUnderTheNameOfTheOneInFront() {
+        var open by mutableStateOf(listOf("Gearbox", "Hinge"))
+        shown({
+            DittoTheme(Scheme.Dark, touch = true, reduceMotion = true) {
+                Column(Modifier.width(390.dp).height(600.dp)) {
+                    TitleBar(
+                        "ditto", menu = { listOf(MenuItem("Save") { said += "save" }) }, onHome = { said += "home" }, onSearch = { said += "search" },
+                        tabs = TabSet(open.map { DocumentTab(it, it, DittoIcons.ViewInAr) { open = open - it } }, "Gearbox", { said += "front $it" }, onAdd = { said += "new" }),
+                    )
+                    Box(Modifier.weight(1f))
+                    BottomBar(History(listOf("Fillet", "Extrude", "Sketch"), emptyList(), onUndo = { said += "undo $it" }, onRedo = {}))
+                }
+            }
+        }) {
+            onNodeWithText("ditto").assertDoesNotExist()
+            onNodeWithContentDescription("Open documents").performClick()
+            onNodeWithContentDescription("Close Hinge").performClick()
+            assertEquals(listOf("Gearbox"), open)
+            onNodeWithText("New").performClick()
+            onNodeWithContentDescription("Close Gearbox").assertDoesNotExist()
+            onNodeWithContentDescription("Menu").performClick()
+            onNodeWithText("Start").performClick()
+            onNodeWithContentDescription("Undo Fillet").performClick()
+            onNodeWithContentDescription("Undo Fillet").performTouchInput { longClick() }
+            onNodeWithText("Extrude").performClick()
+            assertEquals(listOf("new", "home", "undo 1", "undo 2"), said)
         }
     }
 

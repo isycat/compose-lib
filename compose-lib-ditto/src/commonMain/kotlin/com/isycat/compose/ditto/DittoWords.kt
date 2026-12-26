@@ -96,6 +96,8 @@ public open class DittoWords {
     public open val fileOrder: String get() = "In its own order"
     public open val allColumns: String get() = "All columns"
     public open val newTab: String get() = "New tab"
+    public open val openDocuments: String get() = "Open documents"
+    public open val newDocument: String get() = "New"
     public open val closeOthers: String get() = "Close others"
     public open val closeRight: String get() = "Close to the right"
     public open val copyPath: String get() = "Copy path"

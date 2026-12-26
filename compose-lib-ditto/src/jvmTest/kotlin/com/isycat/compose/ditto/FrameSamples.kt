@@ -52,6 +52,15 @@ internal val FRAME: Map<String, Sample> = mapOf(
             Bar(460)
         }
     },
+    "PhoneBar" to Sample(420) {
+        DittoTheme(Scheme.Dark, touch = true) {
+            Column(Modifier.width(390.dp).height(400.dp).background(Ditto.colors.surface)) {
+                TitleBar("dittoCAD", mark = rememberVectorPainter(DittoIcons.JoinInner), menu = { emptyList() }, onHome = {}, tabs = openTabs(), onSearch = {})
+                Box(Modifier.weight(1f))
+                BottomBar(History(listOf("Extrude"), emptyList(), onUndo = {}, onRedo = {}))
+            }
+        }
+    },
     "StatusLine" to Sample(110) {
         Column(Modifier.width(640.dp), Arrangement.spacedBy(12.dp)) {
             StatusLine(listOf(Fact("No problems", state = Tone.Good), Fact("fields")), listOf(Fact("23:63", 40.dp), Fact("UTF-8"), Fact("Kotlin")))
