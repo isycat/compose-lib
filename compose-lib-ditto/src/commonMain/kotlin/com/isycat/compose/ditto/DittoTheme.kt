@@ -58,7 +58,7 @@ public class DittoType internal constructor(public val fonts: DittoFonts, privat
     public val code: TextStyle = style(13, 20, family = fonts.code)
 }
 
-/** One size for each part, and one for touch. A part takes no height from the app that uses it. */
+/** One size for each part, and one for narrow windows, as on a phone. A part takes no height from the app that uses it. */
 public enum class DittoSizes(
     /** A button's height. */
     public val button: Dp,
@@ -169,6 +169,9 @@ public object Ditto {
  *
  * [colors] are the [scheme]'s, but in a program that still has some of its own. [blurDialogs] is Preferences' "Blur
  * dialog backgrounds": off, dialogs take the panels' ground.
+ *
+ * [touch] gives every part its larger size, for a window under 600 wide, whatever points at it. A program asks once, as it
+ * opens. At the smaller size a finger still has 48 to press: what is drawn does not grow for it.
  */
 @Composable
 public fun DittoTheme(

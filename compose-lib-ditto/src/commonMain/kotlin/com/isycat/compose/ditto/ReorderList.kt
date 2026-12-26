@@ -148,7 +148,9 @@ internal fun <K : Any> OrderedRows(
             val keys = if (key in picked) now.filter { it in picked } else listOf(key)
             val drop = dropAt(press.y + by.y, keys)
             val refused = drop?.let { may(keys, it) }
-            held = Lifted(keys, key, stood, stood.topLeft + by, press + by, drop, refused)
+            // Cut short, a row held beyond its new end comes to the pointer.
+            val over = if (stood.width <= CARRIED.toPx()) 0f else (press.x - stood.left - CARRIED.toPx() + 24.dp.toPx()).coerceAtLeast(0f)
+            held = Lifted(keys, key, stood, stood.topLeft + by + Offset(over, 0f), press + by, drop, refused)
             lifted = held
         }, byTouch = touch) { kept ->
             val end = held
@@ -220,7 +222,7 @@ internal fun <K : Any> OrderedRows(
                 Column(Modifier.clearAndSetSemantics {}, Arrangement.spacedBy(4.dp)) {
                     Box {
                         val shape = RoundedCornerShape(8.dp)
-                        Box(Modifier.width(with(density) { up.stood.width.toDp() }).outerShadow(Elevation.Popup, shape).clip(shape).background(Ditto.colors.surfaceBright)) { row(rows.indexOf(up.by), up.by) }
+                        Box(Modifier.width(with(density) { up.stood.width.toDp().coerceAtMost(CARRIED) }).outerShadow(Elevation.Popup, shape).clip(shape).background(Ditto.colors.surfaceHighest)) { row(rows.indexOf(up.by), up.by) }
                         if (up.keys.size > 1) CountBadge(up.keys.size, Modifier.align(Alignment.TopEnd).offset(6.dp, (-6).dp))
                     }
                     if (!up.refused.isNullOrEmpty()) Box(Modifier.padding(start = 12.dp)) { TooltipBody(up.refused, emptyList()) }
@@ -229,6 +231,9 @@ internal fun <K : Any> OrderedRows(
         }
     }
 }
+
+/** How wide a row is at most while it is carried, so that it does not cover the list. */
+private val CARRIED = 480.dp
 
 /** How long something rests over a folded row before that opens. */
 private const val REST = 600L
