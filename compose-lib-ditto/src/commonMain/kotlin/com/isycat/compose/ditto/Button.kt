@@ -62,6 +62,8 @@ public enum class ButtonKind {
 /**
  * Something that happens when pressed, named by its verb and as wide as its [text]. While its work runs ([busy]) it
  * keeps its width and turns the loading mark; pressing it then asks to stop. Where it cannot be pressed, [tip] says why.
+ * Where the icon alone wouldn't tell, it takes a [picture] in its place, as a sample of the line it makes, and it shows the
+ * [keys] that press it where they are what is worked with.
  */
 @Composable
 public fun Button(
@@ -73,6 +75,14 @@ public fun Button(
     enabled: Boolean = true,
     busy: Boolean = false,
     tip: String = "",
+    keys: List<String> = emptyList(),
+    picture: (@Composable () -> Unit)? = null,
+): Unit = SizedButton(text, onClick, modifier, kind, icon, enabled, busy, tip, large = false, keys, picture)
+
+@Deprecated("Kept for programs built against 1.0.8", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun Button(
+    text: String, onClick: () -> Unit, modifier: Modifier = Modifier, kind: ButtonKind = ButtonKind.Plain, icon: ImageVector? = null, enabled: Boolean = true, busy: Boolean = false, tip: String = "",
 ): Unit = SizedButton(text, onClick, modifier, kind, icon, enabled, busy, tip, large = false)
 
 /**
@@ -85,7 +95,8 @@ public fun PageButton(text: String, onClick: () -> Unit, modifier: Modifier = Mo
 
 @Composable
 private fun SizedButton(
-    text: String, onClick: () -> Unit, modifier: Modifier, kind: ButtonKind, icon: ImageVector?, enabled: Boolean, busy: Boolean, tip: String, large: Boolean,
+    text: String, onClick: () -> Unit, modifier: Modifier, kind: ButtonKind, icon: ImageVector?, enabled: Boolean, busy: Boolean, tip: String, large: Boolean, keys: List<String> = emptyList(),
+    picture: (@Composable () -> Unit)? = null,
 ) {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
@@ -99,7 +110,14 @@ private fun SizedButton(
                 .insideLine(1.dp, if (kind == ButtonKind.Danger) Ditto.colors.error else Color.Transparent, shape)
                 .padding(horizontal = if (large) 16.dp else Ditto.sizes.buttonPadding),
             Alignment.Center,
-        ) { ButtonLabel(text, icon, kind, busy, large) }
+        ) {
+            if (keys.isEmpty() && picture == null) ButtonLabel(text, icon, kind, busy, large)
+            else Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                picture?.invoke()
+                ButtonLabel(text, if (picture == null) icon else null, kind, busy, large)
+                if (keys.isNotEmpty() && !Ditto.touch) Keycaps(keys)
+            }
+        }
     }
 }
 

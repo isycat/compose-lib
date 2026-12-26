@@ -1,5 +1,8 @@
 package com.isycat.compose.ditto
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -25,6 +28,7 @@ internal val ACTIONS: Map<String, Sample> = mapOf(
                 Button("Export", {}, kind = ButtonKind.Main, icon = DittoIcons.Download, busy = true)
             }
             PageButton("Export", {}, icon = DittoIcons.Download)
+            Button("Cut", {}, keys = listOf("C"), picture = { Box(Modifier.width(18.dp).height(2.dp).background(Ditto.colors.error)) })
         }
     },
     "IconButton" to Sample(76) {
