@@ -11,9 +11,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
@@ -94,7 +96,7 @@ private fun <K> Piece(item: ListItem<K>, shape: Shape, lit: Boolean, onPick: () 
                     Text(item.name, color = if (off) colors.onSurfaceVariant else if (lit) colors.onSecondaryContainer else colors.onSurface)
                     if (item.about.isNotEmpty()) Text(item.about, Modifier.padding(bottom = 6.dp), Ditto.type.caption, quiet, lines = 2)
                 }
-                if (item.field != null) Row(Modifier.weight(0.6f), Arrangement.spacedBy(6.dp), Alignment.CenterVertically, item.field)
+                if (item.field != null) Row(Modifier.weight(0.6f), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { OnPiece(lit) { item.field.invoke(this) } }
                 if (item.value.isNotEmpty()) Text(item.value, style = Ditto.type.caption, color = quiet)
                 if (item.on != null) Switch(item.on, onSwitch, item.name)
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -102,7 +104,15 @@ private fun <K> Piece(item: ListItem<K>, shape: Shape, lit: Boolean, onPick: () 
                     if (onRemove != null) IconButton(DittoIcons.Close, Ditto.words.remove(item.name), onRemove, size = IconSize.Small)
                 }
             }
-            if (item.settings != null) Unfolding(lit) { PropertyRows(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 12.dp), content = item.settings) }
+            if (item.settings != null) Unfolding(lit) {
+                OnPiece(lit) { PropertyRows(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 12.dp), content = item.settings) }
+            }
         }
     }
+}
+
+/** What a program puts on a piece: its text and icons take the lit piece's colour, the quiet ones too. */
+@Composable
+private fun OnPiece(lit: Boolean, content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalInk provides if (lit) Ditto.colors.onSecondaryContainer else Color.Unspecified, content = content)
 }

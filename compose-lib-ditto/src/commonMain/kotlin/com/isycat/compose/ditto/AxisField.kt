@@ -12,18 +12,21 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/** One of the numbers of an [AxisField] or a [PairField]; see [NumberField], which each of them is. */
+/** One of the numbers of an [AxisField], a [PairField] or a [TripleField]; see [NumberField], which each of them is. */
 public class Part(
     public val value: Double?,
     public val onSet: (Double) -> Unit,
@@ -76,6 +79,29 @@ public fun PairField(
     }
 }
 
+/**
+ * Three numbers that belong together but have no axis: width, height and depth. Small grey letters ([words]) mark them, and
+ * they stand closer than others do, so that all three go beside the [name] in a panel, which gives up what it can of its
+ * column for them. With no room even then they stand on the line under it.
+ */
+@Composable
+public fun TripleField(
+    name: String, words: Triple<String, String, String>, first: Part, second: Part, third: Part, modifier: Modifier = Modifier, unit: Measure? = null, step: Double = 1.0, decimals: Int = 2, written: Boolean = false,
+    enabled: Boolean = true,
+) {
+    val label: @Composable () -> Unit = {
+        Box(Modifier.height(Ditto.sizes.control).padding(end = 4.dp), Alignment.CenterStart) { RowName(name) }
+    }
+    InOneRow(label, LocalLabelColumn.current?.width ?: Ditto.sizes.label, 4.dp, 3, modifier) { at ->
+        val part = listOf(first, second, third)[at]
+        val word = words.toList()[at]
+        NumberBox(
+            rememberTyping(), part.value, part.onSet, "$name $word", Modifier, unit, part.onLive, part.limits, step, decimals, part.sum, part.onSum, written, LocalMaths.current, Color.Unspecified, word,
+            placeholder = "", steppers = false, enabled = enabled, error = part.error, gap = 4.dp, side = 6.dp,
+        )
+    }
+}
+
 /** A least and a most in one row, named Range: either may be null, and then reads “min” or “max”. A blank takes it away. */
 @Composable
 public fun RangeField(
@@ -98,8 +124,8 @@ private fun Folding(name: String, parts: List<Part>, modifier: Modifier, field: 
             Modifier.widthIn(min = column).height(height).pressable(RoundedCornerShape(4.dp)) { open = !open }.semantics { contentDescription = says }.padding(end = 4.dp),
             Arrangement.spacedBy(1.dp), Alignment.CenterVertically,
         ) {
-            Text(name, color = Ditto.colors.onSurfaceVariant)
-            Icon(if (open) DittoIcons.KeyboardArrowDown else DittoIcons.KeyboardArrowRight, null, size = 14.dp, tint = Ditto.colors.onSurfaceVariant)
+            Text(name, color = Ditto.quietInk)
+            Icon(if (open) DittoIcons.KeyboardArrowDown else DittoIcons.KeyboardArrowRight, null, size = 14.dp)
         }
     }
     if (open) {
@@ -109,18 +135,30 @@ private fun Folding(name: String, parts: List<Part>, modifier: Modifier, field: 
         }
         return
     }
-    // As dittoCAD's FoldedXyz: beside the name where all fit, else on the line under it, else a line for each.
+    InOneRow(label, column, 6.dp, parts.size, modifier) { at -> field(at, parts[at], Modifier) }
+}
+
+/**
+ * As dittoCAD's FoldedXyz: [count] fields [apart] beside the [label] where all fit, else on the line under it, else a line
+ * for each. A label narrower than its [column] fills it where there is room, and gives it up where there is not.
+ */
+@Composable
+private fun InOneRow(label: @Composable () -> Unit, column: Dp, apart: Dp, count: Int, modifier: Modifier, field: @Composable (Int) -> Unit) {
+    // While one is typed in they stay as they stand, whatever is typed: a field must not leave from under its caret.
+    val kept = remember { Kept() }
     Layout({
         label()
-        parts.forEachIndexed { at, part -> field(at, part, Modifier) }
-    }, modifier.fillMaxWidth()) { measurables, constraints ->
-        val gap = 6.dp.roundToPx()
+        repeat(count) { field(it) }
+    }, modifier.fillMaxWidth().onFocusChanged { kept.typing = it.hasFocus }) { measurables, constraints ->
+        val gap = apart.roundToPx()
         val under = 4.dp.roundToPx()
         val room = constraints.maxWidth
-        val named = measurables.first().measure(Constraints(maxWidth = room))
         val boxes = measurables.drop(1)
-        val needs = boxes.map { it.maxIntrinsicWidth(Constraints.Infinity) }
+        val needs = kept.needs?.takeIf { kept.typing && it.size == boxes.size } ?: boxes.map { it.maxIntrinsicWidth(Constraints.Infinity) }.also { kept.needs = it }
         val together = needs.sum() + gap * (needs.size - 1)
+        val own = measurables.first().maxIntrinsicWidth(Constraints.Infinity)
+        val least = maxOf(own, minOf(column.roundToPx(), room - together))
+        val named = measurables.first().measure(Constraints(minWidth = minOf(least, room), maxWidth = room))
         fun line(width: Int, which: List<Int>): List<Int> {
             // Alike where all fit alike, else each as wide as it needs with what is left shared out.
             val each = (width - gap * (which.size - 1)) / which.size
@@ -150,6 +188,11 @@ private fun Folding(name: String, parts: List<Part>, modifier: Modifier, field: 
             }
         }
     }
+}
+
+private class Kept {
+    var typing = false
+    var needs: List<Int>? = null
 }
 
 /** An axis, or a plane by the axis it is square to. A lone axis letter never names a plane. */

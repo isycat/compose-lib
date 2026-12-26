@@ -83,6 +83,12 @@ internal val FIELDS: Map<String, Sample> = mapOf(
             Ground(210.dp) { AxisField("Location", Part(120.25, {}), Part(-1200.5, {}), Part(12.0, {}), unit = cm) }
         }
     },
+    "TripleField" to Sample(280) {
+        Ground(284.dp) {
+            TripleField("Inside", Triple("W", "H", "D"), Part(200.0, {}), Part(52.0, {}), Part(148.0, {}), unit = Measure.Millimetres)
+            TripleField("Outside of it", Triple("W", "H", "D"), Part(1207.5, {}), Part(57.0, {}), Part(1153.0, {}), unit = Measure.Millimetres)
+        }
+    },
     "AxisChoice" to Sample(110) {
         Line(16) {
             Ground(260.dp) { PropertyRow("Axis") { AxisChoice(Axis.Z, {}, fill = true) } }

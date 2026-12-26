@@ -97,7 +97,7 @@ public fun PropertyRow(
     }
     val end: @Composable RowScope.() -> Unit = {
         value()
-        if (changed != null) FieldButton(DittoIcons.Undo, "${Ditto.words.backToDefault}: $changed", onClick = onBack)
+        if (changed != null) FieldButton(DittoIcons.Undo, "${Ditto.words.backToDefault}: $changed", tint = Ditto.quietInk, onClick = onBack)
     }
     Column(modifier.fillMaxWidth()) {
         if (Ditto.touch) {
@@ -107,7 +107,7 @@ public fun PropertyRow(
             NameCell(name) { named(if (wraps) Modifier.height(Ditto.sizes.control).wrapContentHeight() else Modifier) }
             Row(Modifier.weight(1f), Arrangement.spacedBy(6.dp), Alignment.CenterVertically, end)
         }
-        if (about.isNotEmpty()) Text(about, Modifier.padding(top = 2.dp, bottom = 2.dp), Ditto.type.caption, Ditto.colors.onSurfaceVariant, lines = 6)
+        if (about.isNotEmpty()) Text(about, Modifier.padding(top = 2.dp, bottom = 2.dp), Ditto.type.caption, Ditto.quietInk, lines = 6)
     }
 }
 
@@ -128,11 +128,11 @@ public fun SwitchRow(
                 NameCell(name) { RowName(name, changed != null) }
                 Row(Modifier.weight(1f), Arrangement.spacedBy(6.dp), Alignment.CenterVertically, value)
             }
-            if (changed != null) FieldButton(DittoIcons.Undo, "${Ditto.words.backToDefault}: $changed", onClick = onBack)
+            if (changed != null) FieldButton(DittoIcons.Undo, "${Ditto.words.backToDefault}: $changed", tint = Ditto.quietInk, onClick = onBack)
             // Dimmed once, by the row where the row is what is pressed.
             Switch(on, onChange, name, enabled = enabled || value == null)
         }
-        if (about.isNotEmpty()) Text(about, Modifier.padding(top = 2.dp, bottom = 2.dp), Ditto.type.caption, Ditto.colors.onSurfaceVariant, lines = 6)
+        if (about.isNotEmpty()) Text(about, Modifier.padding(top = 2.dp, bottom = 2.dp), Ditto.type.caption, Ditto.quietInk, lines = 6)
     }
 }
 
@@ -144,7 +144,7 @@ internal fun RowName(name: String, changed: Boolean = false, tip: String = "", m
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             // On a page the button back after its value says so alone.
             if (changed && !onPage) ChangedDot()
-            Text(name, color = if (onPage) Ditto.colors.onSurface else Ditto.colors.onSurfaceVariant, lines = if (onPage) 2 else 1, onLayout = { it: TextLayoutResult -> cut = it.hasVisualOverflow })
+            Text(name, color = if (onPage) Ditto.ink else Ditto.quietInk, lines = if (onPage) 2 else 1, onLayout = { it: TextLayoutResult -> cut = it.hasVisualOverflow })
         }
     }
 }

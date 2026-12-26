@@ -469,7 +469,7 @@ private class Resting(
 @Composable
 private fun RestingNumber(text: String, quietly: Boolean, unit: String, written: Boolean, style: TextStyle, look: Resting, modifier: Modifier, pressed: Modifier) {
     val quiet = Ditto.colors.onSurfaceVariant
-    val ink = if (quietly) quiet else Ditto.ink
+    val ink = if (quietly) quiet else Ditto.colors.onSurface
     val lines = LocalLines.current ?: rememberLines()
     // Drawn as the text field would, so that nothing moves as the keyboard comes.
     val whole = remember(text, quietly, unit, written, style, quiet) {

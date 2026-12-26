@@ -65,6 +65,25 @@ class FieldsTest {
     private fun ComposeUiTest.box(): SemanticsNodeInteraction = onNode(hasSetTextAction() or hasContentDescription("Width"))
 
     @Test
+    fun threeLetteredNumbersFitBesideTheirNameAndStayThereWhileTyped() {
+        var width by mutableStateOf(200.0)
+        val mm = Measure.Millimetres
+        // A panel 308 wide, with 12 at its sides.
+        shown({ Box(Modifier.width(284.dp)) { TripleField("Inside", Triple("W", "H", "D"), Part(width, { width = it }), Part(52.0, {}), Part(148.0, {}), unit = mm) } }) {
+            fun top(word: String) = onNodeWithContentDescription("Inside $word").getBoundsInRoot()
+            val wide = listOf("W", "H", "D").map { top(it) }
+            assertEquals(1, wide.map { it.top }.toSet().size)
+            assertTrue(wide.all { it.top < 14.dp }, "beside the name: $wide")
+            onNodeWithContentDescription("Inside W").performClick()
+            onNodeWithContentDescription("Inside W").performTextReplacement("200 + 1000000")
+            waitForIdle()
+            assertEquals(wide[0].top, top("W").top)
+            onNodeWithContentDescription("Inside W").performKeyInput { pressKey(Key.Enter) }
+            assertEquals(1000200.0, width)
+        }
+    }
+
+    @Test
     fun aSumIsWorkedOutAndKeptOnce() {
         var value by mutableStateOf(12.5)
         val kept = mutableListOf<Double>()

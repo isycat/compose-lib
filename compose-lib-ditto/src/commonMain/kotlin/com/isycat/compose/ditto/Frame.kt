@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -81,9 +82,12 @@ internal fun FieldFrame(
             Modifier.fillMaxWidth().padding(start = if (measured) side + 3.dp else side, end = end),
             Arrangement.spacedBy(gap), if (lines) Alignment.Top else Alignment.CenterVertically,
         ) {
-            lead()
-            content()
-            trail()
+            // On a ground of its own, it is not coloured by the row it stands in.
+            CompositionLocalProvider(LocalInk provides Color.Unspecified) {
+                lead()
+                content()
+                trail()
+            }
         }
         Box(Modifier.matchParentSize().insideLine(width, line, shape))
     }
