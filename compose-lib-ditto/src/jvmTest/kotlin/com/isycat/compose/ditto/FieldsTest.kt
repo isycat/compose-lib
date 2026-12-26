@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -24,12 +25,14 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -47,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 /** What the fields do when they are typed in, dragged and pressed. */
@@ -400,6 +404,40 @@ class FieldsTest {
             runOnUiThread { type(AnnotatedString("font k")) }
             field.performKeyInput { keyDown(Key.Enter) }
             assertEquals(10, chosen)
+        }
+    }
+
+    /** Thousands of fonts: only the rows in view are there, the keys and letters go about all of them, and filters narrow them. */
+    @Test
+    fun aLongListOfChoicesDrawsOnlyWhatIsInView() {
+        var chosen by mutableStateOf(1500)
+        var even by mutableStateOf(false)
+        val drawn = mutableSetOf<Int>()
+        val fonts = List(2000) { at -> Option(at, "Font $at", picture = { SideEffect { drawn += at } }) }
+        shown({
+            SelectField(
+                fonts, chosen, { chosen = it }, "Font", Modifier.width(150.dp),
+                filters = { Chip("Even", even, { even = it }) }, passes = { !even || it % 2 == 0 },
+            )
+        }) {
+            onNodeWithContentDescription("Font").performClick()
+            waitForIdle()
+            assertTrue(drawn.size < 60, "${drawn.size} rows drawn")
+            onAllNodesWithText("Font 1500")[1].assertIsDisplayed()
+            repeat(20) { onNode(hasSetTextAction()).performKeyInput { pressKey(Key.DirectionDown) } }
+            waitForIdle()
+            onNodeWithText("Font 1520").assertIsDisplayed()
+            onNodeWithText("Even").performClick()
+            waitForIdle()
+            onNodeWithText("Font 1501").assertDoesNotExist()
+            // The press left the keys with the search.
+            onNode(hasSetTextAction()).assertIsFocused().performTextInput("199")
+            waitForIdle()
+            onNodeWithText("Font 1990").assertIsDisplayed()
+            onNodeWithText("Font 1991").assertDoesNotExist()
+            onNode(hasSetTextAction()).performKeyInput { pressKey(Key.Enter) }
+            assertEquals(0, chosen % 2)
+            assertNotEquals(1500, chosen)
         }
     }
 

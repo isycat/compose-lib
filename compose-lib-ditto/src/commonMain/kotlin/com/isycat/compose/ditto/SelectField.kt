@@ -4,7 +4,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -28,8 +31,11 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.utf16CodePoint
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
@@ -68,6 +74,9 @@ public class Option<T>(
  *
  * [onPreview] hears the option lit while the list is open, to show it before it is chosen, and null as it closes
  * without a choice. [actions] (“New”, “Load from file…”) stand last, after a line.
+ *
+ * [filters] stand between the search and the list, to narrow it by more than its words: chips for the kinds of font, a
+ * switch for those on this computer. The list has the options that [passes] lets through; the field knows them all.
  */
 @Composable
 public fun <T> SelectField(
@@ -84,6 +93,8 @@ public fun <T> SelectField(
     actions: List<MenuItem> = emptyList(),
     /** Stands before what is chosen, whichever it is, to say what it is a choice of. */
     icon: ImageVector? = null,
+    filters: (@Composable ColumnScope.() -> Unit)? = null,
+    passes: (T) -> Boolean = { true },
 ) {
     val now = options.firstOrNull { it.value == chosen }
     PressedField(
@@ -102,7 +113,7 @@ public fun <T> SelectField(
         },
     ) { width, close ->
         var query by remember { mutableStateOf("") }
-        fun matching() = if (query.isBlank()) options else options.mapNotNull { option -> matchScore(option.name, query)?.let { option to it } }.sortedByDescending { it.second }.map { it.first }
+        fun matching() = options.filter { passes(it.value) }.let { all -> if (query.isBlank()) all else all.mapNotNull { option -> matchScore(option.name, query)?.let { option to it } }.sortedByDescending { it.second }.map { it.first } }
         val asked = query
         val shown = matching()
         val entries = buildList<MenuEntry> {
@@ -128,16 +139,20 @@ public fun <T> SelectField(
         }
         val at = entries.indexOfFirst { it is MenuItem && it.checked }
         val keys = remember { FocusRequester() }
-        val searched = options.size > MOST_UNSEARCHED
+        val searched = filters != null || options.size > MOST_UNSEARCHED
+        val finder = remember { FocusRequester() }
+        // As wide as all of them ask for, whatever is found among them.
+        val all = remember { entries }
+        val least = maxOf(width, if (all.size > ALL_DRAWN) widestOf(all) else 0.dp, if (filters != null) FILTERED else 0.dp)
         if (!searched) LaunchedEffect(Unit) { keys.requestFocus() }
         MenuBody(
-            entries, close, Modifier.focusRequester(keys), least = width, most = 12, lit = if (query.isBlank()) at else 0,
+            entries, close, Modifier.focusRequester(keys), least = least, most = 12, lit = if (query.isBlank()) at else 0,
             onLeave = {
                 onPreview?.invoke(null)
                 close()
             },
             head = if (!searched) null else { taken ->
-                SearchField(query, { query = it }, search, Modifier.fillMaxWidth().padding(bottom = 4.dp), focused = true, onKey = { event ->
+                SearchField(query, { query = it }, search, Modifier.fillMaxWidth().padding(bottom = 4.dp).focusRequester(finder), focused = true, onKey = { event ->
                     // Enter may come before what was typed is drawn: it takes what the words find now, not what the last frame listed.
                     if (query != asked && event.type == KeyEventType.KeyDown && (event.key == Key.Enter || event.key == Key.NumPadEnter)) {
                         matching().firstOrNull()?.takeIf { it.enabled }?.let {
@@ -149,12 +164,30 @@ public fun <T> SelectField(
                         taken(event)
                     }
                 })
+                if (filters != null) Column(
+                    Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 4.dp).pointerInput(Unit) {
+                        // A press on one leaves the keys with the search.
+                        awaitPointerEventScope { while (true) if (awaitPointerEvent(PointerEventPass.Final).type == PointerEventType.Release) finder.requestFocus() }
+                    },
+                    Arrangement.spacedBy(6.dp), content = filters,
+                )
             },
         )
     }
 }
 
+/** As it was in 1.0.8, for programs compiled against that. */
+@Deprecated("Has filters and passes", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun <T> SelectField(
+    options: List<Option<T>>, chosen: T?, onChoose: (T) -> Unit, name: String, modifier: Modifier = Modifier, placeholder: String = "", enabled: Boolean = true, error: String? = null,
+    onPreview: ((T?) -> Unit)? = null, search: String = Ditto.words.search, actions: List<MenuItem> = emptyList(), icon: ImageVector? = null,
+): Unit = SelectField(options, chosen, onChoose, name, modifier, placeholder, enabled, error, onPreview, search, actions, icon, null, { true })
+
 private const val MOST_UNSEARCHED = 12
+
+/** How wide a list with filters is at least, so that chips stand several to a line. */
+private val FILTERED = 344.dp
 
 /** A field that is pressed rather than typed in, with what it opens under it: it has the arrow, and the ring while that is open. */
 @Composable

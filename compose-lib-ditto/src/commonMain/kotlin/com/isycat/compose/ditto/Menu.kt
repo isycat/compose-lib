@@ -16,6 +16,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -55,8 +58,10 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
@@ -397,59 +402,92 @@ internal fun MenuBody(
         }
         LaunchedEffect(handed) { if (handed.within && at < 0) step(-1, 1) }
     }
+    val long = most != Int.MAX_VALUE && entries.size > ALL_DRAWN
     val scroll = rememberScrollState()
+    // Another list, as after a letter typed, begins at its own lit row.
+    val rows = remember(entries.size) { LazyListState((at - most / 2).coerceAtLeast(0)) }
     val density = LocalDensity.current
     val row = Ditto.sizes.menuRow
     val settingRow = settingRow()
     // What the keys light is brought into view; what the pointer lights is there already.
     LaunchedEffect(keyedAt) {
         if (at < 0) return@LaunchedEffect
+        if (long) {
+            withFrameNanos { }
+            return@LaunchedEffect rows.reveal(at, density)
+        }
         val from = with(density) { entries.take(at).fold(0.dp) { sum, entry -> sum + if (entry is MenuItem) row else if (entry is MenuLine) 7.dp else if (entry is MenuSetting) settingRow else 28.dp }.roundToPx() }
         val end = from + with(density) { row.roundToPx() }
         withFrameNanos { }
         scroll.reveal(from, end, with(density) { FADE.roundToPx() })
     }
+    @Composable
+    fun Entry(index: Int, entry: MenuEntry) {
+        when (entry) {
+            is MenuItem -> MenuRow(
+                entry, index == at || index == open || through && index < at, index == open, inner,
+                tag?.let { "$it:${entries.take(index).count { row -> row is MenuItem }}" }, letters, opened.drop(1).takeIf { index == openedAt }.orEmpty(),
+                onLight = {
+                    inner.within = false
+                    light(index)
+                },
+                onFold = {
+                    inner.within = false
+                    open = -1
+                },
+                onDone, onRow(entry),
+            ) { run(entry, index) }
+            is MenuSetting -> Box(
+                Modifier.onFocusChanged { setting = it.hasFocus }.pointerInput(index) {
+                    awaitPointerEventScope {
+                        while (true) if (awaitPointerEvent().type == PointerEventType.Move && at != index) {
+                            inner.within = false
+                            light(index)
+                        }
+                    }
+                },
+            ) { MenuAside(entry) }
+            else -> MenuAside(entry)
+        }
+    }
     FloatingContent {
         Column(
-            modifier.floating(Floating.Menu).widthIn(min = least).width(IntrinsicSize.Max).padding(PADDING)
+            modifier.floating(Floating.Menu).widthIn(min = least).then(if (long) Modifier.width(maxOf(least, widestOf(entries))) else Modifier.width(IntrinsicSize.Max)).padding(PADDING)
                 .onKeyEvent(::keyed)
                 .then(if (head == null) Modifier.focusable() else Modifier),
         ) {
             head?.invoke(::keyed)
             val height = if (most == Int.MAX_VALUE) Dp.Unspecified else Ditto.sizes.menuRow * most
-            ScrollHints(scroll) {
+            if (long) ScrollHints(rows) {
+                // The bar has a lane beside the rows.
+                LazyColumn(Modifier.heightIn(max = height).fillMaxWidth().padding(end = if (Ditto.touch) 0.dp else 12.dp), rows) {
+                    itemsIndexed(entries, contentType = { _, entry -> entry::class }) { index, entry -> Entry(index, entry) }
+                }
+            } else ScrollHints(scroll) {
                 Column(Modifier.heightIn(max = height).fillMaxWidth().verticalScroll(scroll)) {
-                    entries.forEachIndexed { index, entry ->
-                        when (entry) {
-                            is MenuItem -> MenuRow(
-                                entry, index == at || index == open || through && index < at, index == open, inner,
-                                tag?.let { "$it:${entries.take(index).count { row -> row is MenuItem }}" }, letters, opened.drop(1).takeIf { index == openedAt }.orEmpty(),
-                                onLight = {
-                                    inner.within = false
-                                    light(index)
-                                },
-                                onFold = {
-                                    inner.within = false
-                                    open = -1
-                                },
-                                onDone, onRow(entry),
-                            ) { run(entry, index) }
-                            is MenuSetting -> Box(
-                                Modifier.onFocusChanged { setting = it.hasFocus }.pointerInput(index) {
-                                    awaitPointerEventScope {
-                                        while (true) if (awaitPointerEvent().type == PointerEventType.Move && at != index) {
-                                            inner.within = false
-                                            light(index)
-                                        }
-                                    }
-                                },
-                            ) { MenuAside(entry) }
-                            else -> MenuAside(entry)
-                        }
-                    }
+                    entries.forEachIndexed { index, entry -> Entry(index, entry) }
                 }
             }
         }
+    }
+}
+
+/** How many entries a menu that scrolls has all drawn; of more, only those in view are. */
+internal const val ALL_DRAWN = 60
+
+/** How wide a menu of many [entries] is, as its rows are not all there to be measured: the longest few tell. */
+@Composable
+internal fun widestOf(entries: List<MenuEntry>): Dp {
+    val measurer = rememberTextMeasurer()
+    val (body, small) = Ditto.type.body to Ditto.type.small
+    val density = LocalDensity.current
+    val icon = Ditto.sizes.smallIcon
+    val lane = if (Ditto.touch) 0.dp else 12.dp
+    return remember(entries, body, small, density, icon, lane) {
+        fun wide(text: String, style: TextStyle, beside: Dp) = if (text.isEmpty()) 0.dp else with(density) { measurer.measure(text, style, maxLines = 1).size.width.toDp() } + beside
+        entries.filterIsInstance<MenuItem>().sortedByDescending { it.text.length + it.detail.length + it.keys.length }.take(8).maxOfOrNull {
+            wide(it.text, body, if (it.icon != null || it.picture != null || it.checked) icon + 12.dp else 0.dp) + wide(it.detail, small, 12.dp) + wide(it.keys, small, 24.dp) + if (it.submenu != null) 30.dp else 0.dp
+        }?.plus(24.dp + PADDING * 2 + lane + 1.dp) ?: 0.dp
     }
 }
 
