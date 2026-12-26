@@ -109,13 +109,21 @@ public class Diagram(draw: Pen.() -> Unit) {
     }
 }
 
-/** A preset in a grid of them: its [drawing] and its name. A press opens it, or with [chosen] picks it, for a panel beside the tiles. */
+/**
+ * A preset in a grid of them: its [drawing] and its name. A press opens it, or with [chosen] picks it, for a panel beside
+ * the tiles. [line] stands quietly under the name where it tells presets apart, as a code or a size.
+ */
+@Composable
+public fun DiagramTile(name: String, drawing: Diagram, onClick: () -> Unit, modifier: Modifier = Modifier, chosen: Boolean = false, tip: String = "", line: String = ""): Unit =
+    Tile(name, onClick, modifier, chosen, tip, line) { drawing.Drawn() }
+
+@Deprecated("Kept for programs built against 1.0.8", level = DeprecationLevel.HIDDEN)
 @Composable
 public fun DiagramTile(name: String, drawing: Diagram, onClick: () -> Unit, modifier: Modifier = Modifier, chosen: Boolean = false, tip: String = ""): Unit =
-    Tile(name, onClick, modifier, chosen, tip) { drawing.Drawn() }
+    DiagramTile(name, drawing, onClick, modifier, chosen, tip, "")
 
 @Composable
-private fun Tile(name: String, onClick: () -> Unit, modifier: Modifier, chosen: Boolean, tip: String, picture: @Composable () -> Unit) {
+private fun Tile(name: String, onClick: () -> Unit, modifier: Modifier, chosen: Boolean, tip: String, line: String, picture: @Composable () -> Unit) {
     val shape = RoundedCornerShape(14.dp)
     Tooltip(tip, modifier) {
         Column(Modifier.width(128.dp), Arrangement.spacedBy(8.dp)) {
@@ -124,7 +132,10 @@ private fun Tile(name: String, onClick: () -> Unit, modifier: Modifier, chosen: 
                     .border(if (chosen) 2.dp else 1.dp, if (chosen) Ditto.colors.primary else Ditto.colors.line, shape),
                 Alignment.Center,
             ) { picture() }
-            Text(name, Modifier.padding(start = 4.dp), Ditto.type.body.copy(fontWeight = FontWeight.SemiBold), Ditto.colors.onSurface, lines = 2)
+            Column(Modifier.padding(start = 4.dp)) {
+                Text(name, style = Ditto.type.body.copy(fontWeight = FontWeight.SemiBold), color = Ditto.colors.onSurface, lines = 2)
+                if (line.isNotEmpty()) Text(line, style = Ditto.type.caption, color = Ditto.colors.onSurfaceVariant)
+            }
         }
     }
 }
@@ -151,7 +162,19 @@ public class RecentDocument(
 )
 
 /** Something to start from. */
-public class Preset(public val name: String, public val drawing: Diagram, public val about: String = "", public val chosen: Boolean = false, public val onOpen: () -> Unit)
+public class Preset(
+    public val name: String,
+    public val drawing: Diagram,
+    /** Its tooltip. */
+    public val about: String = "",
+    public val chosen: Boolean = false,
+    /** Stands under its name where that tells it apart, as a code or a size. The search finds it by this too. */
+    public val line: String = "",
+    public val onOpen: () -> Unit,
+) {
+    @Deprecated("Kept for programs built against 1.0.8", level = DeprecationLevel.HIDDEN)
+    public constructor(name: String, drawing: Diagram, about: String = "", chosen: Boolean = false, onOpen: () -> Unit) : this(name, drawing, about, chosen, "", onOpen)
+}
 
 /** [presets] under a [name] of their own: samples, kinds of box. */
 public class PresetGroup(public val name: String, public val presets: List<Preset>)
@@ -188,7 +211,7 @@ public fun StartPage(
     LaunchedEffect(Unit) { page.requestFocus() }
     fun fits(text: String) = query.isEmpty() || matchScore(text, query) != null
     fun documentsFound() = recent.filter { fits(it.name) }
-    fun groupsFound() = presets.map { group -> PresetGroup(group.name, group.presets.filter { fits(it.name) }) }.filter { it.presets.isNotEmpty() }
+    fun groupsFound() = presets.map { group -> PresetGroup(group.name, group.presets.filter { fits(it.name) || it.line.isNotEmpty() && fits(it.line) }) }.filter { it.presets.isNotEmpty() }
     val documents = documentsFound()
     val groups = groupsFound()
     // Enter may come before what was typed is drawn: it opens what the words find now, not what the last frame showed.
@@ -245,7 +268,7 @@ public fun StartPage(
 private fun ColumnScope.Presets(group: PresetGroup) {
     Text(group.name, Modifier.padding(top = 32.dp, bottom = 14.dp).semantics { heading() }, Ditto.type.headline, Ditto.colors.onSurface)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        group.presets.forEach { DiagramTile(it.name, it.drawing, it.onOpen, chosen = it.chosen, tip = it.about) }
+        group.presets.forEach { DiagramTile(it.name, it.drawing, it.onOpen, chosen = it.chosen, tip = it.about, line = it.line) }
     }
 }
 

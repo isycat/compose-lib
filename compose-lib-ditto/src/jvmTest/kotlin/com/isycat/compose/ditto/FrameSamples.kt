@@ -103,7 +103,7 @@ internal val FRAME: Map<String, Sample> = mapOf(
     },
     "StartPage" to Sample(560) {
         Column {
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) { listOf("Page" to Diagrams.Page, "Card sheet" to Diagrams.Cards, "Mailer" to Diagrams.Mailer, "From spreadsheet" to Diagrams.SheetToCards).forEach { (name, drawing) -> DiagramTile(name, drawing, {}, chosen = name == "Mailer") } }
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) { listOf("Page" to Diagrams.Page, "Card sheet" to Diagrams.Cards, "Mailer" to Diagrams.Mailer, "From spreadsheet" to Diagrams.SheetToCards).forEach { (name, drawing) -> DiagramTile(name, drawing, {}, chosen = name == "Mailer", line = if (name == "Mailer") "FEFCO 0427" else "") } }
             Box(Modifier.padding(top = 12.dp).weight(1f)) {
                 StartPage(
                     "dittoCAD", "Parts, assemblies and drawings, made by hand or in code.", rememberVectorPainter(DittoIcons.JoinInner),

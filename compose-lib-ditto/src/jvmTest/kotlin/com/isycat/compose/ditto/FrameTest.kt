@@ -432,6 +432,19 @@ class FrameTest {
     }
 
     @Test
+    fun aPresetIsFoundByTheLineUnderItsName() {
+        val presets = listOf("Mailer" to "FEFCO 0427", "Slotted box" to "FEFCO 0201").map { (name, line) -> Preset(name, Diagrams.Mailer, line = line) { said += name } }
+        shown({ StartPage("ditto", "", rememberVectorPainter(DittoIcons.Home), emptyList(), emptyList(), listOf(PresetGroup("Boxes", presets)), Modifier.testTag("page")) }) {
+            onNodeWithText("FEFCO 0427").assertExists()
+            onNodeWithTag("page").performKeyInput { listOf(Key.Zero, Key.Two, Key.Zero).forEach { pressKey(it) } }
+            waitForIdle()
+            onNodeWithText("Mailer").assertDoesNotExist()
+            onNodeWithTag("page").performKeyInput { pressKey(Key.Enter) }
+            assertEquals(listOf("Slotted box"), said)
+        }
+    }
+
+    @Test
     fun aStartPageOfDirectoriesSaysWhereEachLiesAndSearchesOnceTyped() {
         val recent = listOf("compose-lib", "dittocad").map { name -> RecentDocument(name, "~/w/$name", onOpen = { said += name }) }
         shown({
