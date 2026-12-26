@@ -92,9 +92,16 @@ public class Limits(
      * For a wide range, as 0.01 to 100: dragging the same way multiplies the number by the same amount, so the small ones
      * are as easy to reach as the large. Needs a [min] above 0; else it is straight, as a [Slider] always is.
      */
-    public val logarithmic: Boolean,
+    public val logarithmic: Boolean = false,
+    /**
+     * For a range far wider than what is mostly set, as 0 to 100 m where half a metre counts: the field still fills, but it
+     * drags by its step, as one without limits does, not across its own width.
+     */
+    public val stepped: Boolean,
 ) {
-    public constructor(min: Double, max: Double, soft: Boolean = false, fills: Boolean = true) : this(min, max, soft, fills, logarithmic = false)
+    public constructor(min: Double, max: Double, soft: Boolean = false, fills: Boolean = true, logarithmic: Boolean) : this(min, max, soft, fills, logarithmic, stepped = false)
+
+    public constructor(min: Double, max: Double, soft: Boolean = false, fills: Boolean = true) : this(min, max, soft, fills, logarithmic = false, stepped = false)
 
     internal val bent: Boolean get() = logarithmic && min > 0 && max > min
 
@@ -256,14 +263,14 @@ internal fun NumberBox(
         set(next, (sum?.let { lastNumberChanged(it, whole) }))
     }
 
-    // Dragging: across its own width where it has limits, else 4 dp a step.
+    // Dragging: across its own width where it has limits, unless they are stepped, else 4 dp a step.
     val escapes = LocalEscapes.current
     val density = LocalDensity.current
     var trailing by remember { mutableIntStateOf(0) }
     var width by remember { mutableIntStateOf(1) }
-    val perPixel = if (limits?.fills == true) (limits.max - limits.min) / width else step / with(density) { 4.dp.toPx() }
+    val perPixel = if (limits?.fills == true && !limits.stepped) (limits.max - limits.min) / width else step / with(density) { 4.dp.toPx() }
     val rate by rememberUpdatedState(perPixel)
-    val curve by rememberUpdatedState { from: Double, gone: Float -> limits?.takeIf { it.bent }?.curved(from, gone.toDouble() / width, decimals) }
+    val curve by rememberUpdatedState { from: Double, gone: Float -> limits?.takeIf { it.bent && !it.stepped }?.curved(from, gone.toDouble() / width, decimals) }
     val drags = enabled && value != null && (sum == null || LAST_NUMBER.containsMatchIn(sum))
     val canType by rememberUpdatedState(types)
     val sumNow by rememberUpdatedState(sum)

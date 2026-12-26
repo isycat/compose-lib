@@ -70,6 +70,12 @@ internal val FIELDS: Map<String, Sample> = mapOf(
             }
         }
     },
+    "AssetField" to Sample(130) {
+        Ground(280.dp) {
+            PropertyRow("Model") { ReferenceField("tuft.gltf", {}, "Model", icon = DittoIcons.ViewInAr, onGo = {}, goes = "Show it in the assets", goIcon = DittoIcons.FitScreen, iconColor = Ditto.colors.success) }
+            PropertyRow("Sketch") { ReferenceField("Rim", {}, "Sketch", icon = DittoIcons.CropSquare, onGo = {}, onClear = {}) }
+        }
+    },
     "AxisBack" to Sample(170) {
         Ground(340.dp) { AxisField("Position", Part(1.0, {}), Part(0.0, {}), Part(2.0, {}), unit = Measure.Degrees, changed = "0, 0, 0") }
     },

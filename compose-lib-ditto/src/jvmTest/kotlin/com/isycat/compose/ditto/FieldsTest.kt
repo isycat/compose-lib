@@ -578,4 +578,20 @@ class FieldsTest {
             assertEquals(listOf("back"), said)
         }
     }
+
+    @Test
+    fun aSteppedRangeFillsButDragsByItsStep() {
+        var spacing by mutableStateOf(1.0)
+        runComposeUiTest {
+            setContent { DittoTheme(Scheme.Dark, touch = false, reduceMotion = true) { NumberField(spacing, { spacing = it }, "Spacing", Modifier.width(100.dp), step = 0.1, limits = Limits(0.0, 100.0, stepped = true)) } }
+            onNodeWithContentDescription("Spacing").performMouseInput {
+                moveTo(Offset(20f, 10f))
+                press()
+                repeat(43) { moveBy(Offset(1f, 0f)) }
+                release()
+            }
+            waitForIdle()
+            assertEquals(2.0, spacing)
+        }
+    }
 }

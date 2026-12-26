@@ -109,7 +109,7 @@ private fun <K> Piece(item: ListItem<K>, shape: Shape, lit: Boolean, onPick: () 
                         if (item.about.isNotEmpty()) Text(item.about, Modifier.padding(bottom = 6.dp), Ditto.type.caption, quiet, lines = 2)
                     }
                     if (item.field != null) Row(Modifier.weight(0.6f), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { OnPiece(lit) { item.field.invoke(this) } }
-                    if (item.value.isNotEmpty()) Text(item.value, style = if (item.pickable) Ditto.type.caption else Ditto.type.caption.copy(fontStyle = FontStyle.Italic), color = quiet)
+                    if (item.value.isNotEmpty()) Text(item.value, style = if (item.pickable) Ditto.type.caption else Ditto.type.caption.copy(fontStyle = FontStyle.Italic), color = colors.onSurfaceVariant)
                     if (item.on != null) Switch(item.on, onSwitch, item.name)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (item.hidden != null) IconButton(if (item.hidden) DittoIcons.VisibilityOff else DittoIcons.Visibility, if (item.hidden) Ditto.words.show(item.name) else Ditto.words.hide(item.name), { onHide(!item.hidden) }, size = IconSize.Small)
