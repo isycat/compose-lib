@@ -26,12 +26,18 @@ internal val LISTS: Map<String, Sample> = mapOf(
         Popover(Modifier.width(280.dp)) {
             Tree(
                 listOf(
-                    TreeItem("a", "Lantern", {}, false, {}, icon = DittoIcons.FolderOpen, open = true, hidden = false),
-                    TreeItem("b", "Frame", {}, true, {}, 1, DittoIcons.ViewInAr, hidden = false),
-                    TreeItem("c", "Glass", {}, false, {}, 1, DittoIcons.ViewInAr, hidden = true),
+                    TreeItem("a", "Lantern", icon = DittoIcons.FolderOpen, open = true, hidden = false, onRemove = {}, locked = false),
+                    TreeItem("b", "Frame", 1, DittoIcons.ViewInAr, hidden = false, onRemove = {}, locked = true),
+                    TreeItem("c", "Glass", 1, DittoIcons.ViewInAr, hidden = true, onRemove = {}, locked = false),
                 ),
                 setOf("b"), {},
             )
+        }
+    },
+    "TreeFound" to Sample(190) {
+        Popover(Modifier.width(280.dp)) {
+            fun found(key: Int, name: String, inactive: Boolean = false) = TreeItem(key, name, 1, DittoIcons.ViewInAr, hidden = false, hits = matched(name, "la").orEmpty(), inactive = inactive)
+            Tree(listOf(TreeItem(0, "Courtyard", icon = DittoIcons.FolderOpen, open = true, hidden = false), found(1, "Lantern"), found(2, "Lamp post", inactive = true), found(3, "Plaza")), setOf(3), {})
         }
     },
     "TreeRow" to Sample(270) {

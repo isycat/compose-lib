@@ -101,6 +101,34 @@ class ListsTest {
     }
 
     @Test
+    fun aProgramKeepsItsLettersAndHearsAMiddlePress() {
+        shown({ Tree(tree, chosen, { chosen = it }, onMiddle = { said += "middle $it" }, letters = false) }) {
+            onNodeWithText("Beta").performClick()
+            onNodeWithText("Beta").performKeyInput { pressKey(Key.D) }
+            assertEquals(setOf("b"), chosen)
+            onNodeWithText("Beta").performKeyInput { pressKey(Key.DirectionDown) }
+            assertEquals(setOf("c"), chosen)
+            onNodeWithText("Delta").performMouseInput { click(button = MouseButton.Tertiary) }
+            waitForIdle()
+            assertEquals(listOf("middle d"), said)
+            assertEquals(setOf("c"), chosen)
+        }
+    }
+
+    @Test
+    fun whatCannotBePickedStaysUnpicked() {
+        var picked by mutableStateOf<String?>(null)
+        shown({ ItemList(listOf(ListItem("a", "Grass"), ListItem("b", "Ferns", "No model", pickable = false)), picked, { picked = it }, onRemove = { said += "remove $it" }) }) {
+            onNodeWithText("Ferns").performClick()
+            assertEquals(null, picked)
+            onNodeWithContentDescription("Remove Ferns").performClick()
+            assertEquals(listOf("remove b"), said)
+            onNodeWithText("Grass").performClick()
+            assertEquals("a", picked)
+        }
+    }
+
+    @Test
     fun f2RenamesWhereItStands() {
         shown({ Shown() }) {
             onNodeWithText("Beta").performClick()

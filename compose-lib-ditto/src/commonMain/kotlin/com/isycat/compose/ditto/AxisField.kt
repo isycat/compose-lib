@@ -40,25 +40,37 @@ public class Part(
 /**
  * A point, a turn, a size or a direction: [x], [y] and [z] in one row behind the [name], each known by the colour of its
  * left edge alone. Where they don't fit beside the name they stand on the line under it. A press on the name unfolds a
- * whole row for each, and another folds it again.
+ * whole row for each, and another folds it again. [changed] and [onBack] are as a [PropertyRow]'s.
  */
 @Composable
 public fun AxisField(
     name: String, x: Part, y: Part, z: Part, modifier: Modifier = Modifier, unit: Measure? = null, step: Double = 1.0, decimals: Int = 2, written: Boolean = false, enabled: Boolean = true,
+    changed: String? = null, onBack: () -> Unit = {},
 ) {
-    val colors = Ditto.colors
-    Folding(name, listOf(x, y, z), modifier) { at, part, place ->
-        NumberField(
-            part.value, part.onSet, "$name ${"XYZ"[at]}", place, unit, part.onLive, part.limits, step, decimals, part.sum, part.onSum, written,
-            axis = when (at) {
-                0 -> colors.axisX
-                1 -> colors.axisY
-                else -> colors.axisZ
-            },
-            enabled = enabled, error = part.error,
-        )
+    AxisField(name, modifier, changed, onBack) { axis, place ->
+        val part = when (axis) {
+            Axis.X -> x
+            Axis.Y -> y
+            Axis.Z -> z
+        }
+        NumberField(part.value, part.onSet, "$name ${axis.name}", place, unit, part.onLive, part.limits, step, decimals, part.sum, part.onSum, written, axis = axis.color(), enabled = enabled, error = part.error)
     }
 }
+
+@Deprecated("Kept for programs built against 1.0.9", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun AxisField(
+    name: String, x: Part, y: Part, z: Part, modifier: Modifier = Modifier, unit: Measure? = null, step: Double = 1.0, decimals: Int = 2, written: Boolean = false, enabled: Boolean = true,
+): Unit = AxisField(name, x, y, z, modifier, unit, step, decimals, written, enabled, null)
+
+/**
+ * An [AxisField] of fields that the program makes itself, as where each keeps steps of its own to undo: [field] is given its
+ * axis, whose colour ([Axis.color]) its left edge takes, and the place that it must take. [changed], [onBack], [label] and [tip] are as a [PropertyRow]'s.
+ */
+@Composable
+public fun AxisField(
+    name: String, modifier: Modifier = Modifier, changed: String? = null, onBack: () -> Unit = {}, label: Modifier = Modifier, tip: String = "", field: @Composable (axis: Axis, place: Modifier) -> Unit,
+): Unit = Folding(name, modifier, changed, onBack, label, tip, field)
 
 /**
  * Two numbers that belong together but have no axis: U and V, width and height. Small grey letters ([words]) mark them.
@@ -114,28 +126,36 @@ public fun RangeField(
 }
 
 @Composable
-private fun Folding(name: String, parts: List<Part>, modifier: Modifier, field: @Composable (Int, Part, Modifier) -> Unit) {
+private fun Folding(name: String, modifier: Modifier, changed: String?, onBack: () -> Unit, heading: Modifier, tip: String, field: @Composable (Axis, Modifier) -> Unit) {
     var open by rememberSaveable(name) { mutableStateOf(false) }
     val column = LocalLabelColumn.current?.width ?: Ditto.sizes.label
     val height = Ditto.sizes.control
     val label: @Composable () -> Unit = {
         val says = if (open) Ditto.words.fold(name) else Ditto.words.unfold(name)
-        Row(
-            Modifier.widthIn(min = column).height(height).pressable(RoundedCornerShape(4.dp)) { open = !open }.semantics { contentDescription = says }.padding(end = 4.dp),
-            Arrangement.spacedBy(1.dp), Alignment.CenterVertically,
-        ) {
-            Text(name, color = Ditto.quietInk)
-            Icon(if (open) DittoIcons.KeyboardArrowDown else DittoIcons.KeyboardArrowRight, null, size = 14.dp)
+        Tooltip(tip) {
+            Row(
+                heading.widthIn(min = column).height(height).pressable(RoundedCornerShape(4.dp)) { open = !open }.semantics { contentDescription = says }.padding(end = 4.dp),
+                Arrangement.spacedBy(1.dp), Alignment.CenterVertically,
+            ) {
+                if (changed != null) ChangedDot(Modifier.padding(end = 5.dp))
+                Text(name, color = Ditto.quietInk)
+                Icon(if (open) DittoIcons.KeyboardArrowDown else DittoIcons.KeyboardArrowRight, null, size = 14.dp)
+            }
         }
     }
-    if (open) {
-        Column(modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
+    val back: @Composable () -> Unit = {
+        if (changed != null) Box(Modifier.height(height), Alignment.Center) { FieldButton(DittoIcons.Undo, "${Ditto.words.backToDefault}: $changed", tint = Ditto.quietInk, onClick = onBack) }
+    }
+    if (open) Column(modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
             label()
-            parts.forEachIndexed { at, part -> Box(Modifier.padding(start = if (Ditto.touch) 0.dp else column)) { field(at, part, Modifier.fillMaxWidth()) } }
+            back()
         }
-        return
+        Axis.entries.forEach { axis -> Box(Modifier.padding(start = if (Ditto.touch) 0.dp else column)) { field(axis, Modifier.fillMaxWidth()) } }
+    } else Row(modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
+        InOneRow(label, column, 6.dp, 3, Modifier.weight(1f)) { at -> field(Axis.entries[at], Modifier) }
+        back()
     }
-    InOneRow(label, column, 6.dp, parts.size, modifier) { at -> field(at, parts[at], Modifier) }
 }
 
 /**
@@ -199,8 +219,9 @@ private class Kept {
 public enum class Axis(internal val letter: String, internal val plane: String) {
     X("X", "YZ"), Y("Y", "XZ"), Z("Z", "XY");
 
+    /** Its colour in every program, for what stands for it: a field's edge, an arrow. */
     @Composable
-    internal fun color(): Color = when (this) {
+    public fun color(): Color = when (this) {
         X -> Ditto.colors.axisX
         Y -> Ditto.colors.axisY
         Z -> Ditto.colors.axisZ

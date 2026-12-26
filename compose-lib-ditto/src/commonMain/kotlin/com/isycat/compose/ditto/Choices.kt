@@ -3,9 +3,12 @@ package com.isycat.compose.ditto
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -24,6 +27,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 
@@ -119,11 +123,44 @@ public fun <T> ButtonGroup(choices: List<Choice<T>>, chosen: T, onChoose: (T) ->
     }
 }
 
-/** Left and Right move the choice and apply it at once. */
-private fun <T> Modifier.arrowsMove(choices: List<Choice<T>>, chosen: T, onChoose: (T) -> Unit): Modifier = onKeyEvent { event ->
+/**
+ * What to make or how to cut, each of the [choices] known by its shape: tiles with a large icon over the name, [across] in
+ * a line, of which one is [chosen]. For the head of a tool's panel; where words say as much it is a [SegmentedChoice].
+ */
+@Composable
+public fun <T> ChoiceTiles(choices: List<Choice<T>>, chosen: T, onChoose: (T) -> Unit, modifier: Modifier = Modifier, across: Int = 3) {
+    val style = Ditto.type.small.copy(fontWeight = FontWeight.Medium)
+    Column(modifier.fillMaxWidth().selectableGroup().arrowsMove(choices, chosen, onChoose, across), Arrangement.spacedBy(6.dp)) {
+        choices.chunked(across).forEach { line ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                line.forEach { choice ->
+                    val on = choice.value == chosen
+                    val ink = if (on) Ditto.colors.accentText else Ditto.colors.onSurfaceVariant
+                    Tooltip(choice.tip.ifEmpty { if (choice.iconOnly) choice.name else "" }, Modifier.weight(1f)) {
+                        Column(
+                            Modifier.fillMaxWidth().height(64.dp).choosable(TILE, on, choice.enabled, ground = if (on) Ditto.colors.primaryContainer else Ditto.colors.well) { onChoose(choice.value) }.padding(top = 8.dp, bottom = 6.dp),
+                            Arrangement.SpaceBetween, Alignment.CenterHorizontally,
+                        ) {
+                            choice.icon?.let { Icon(it, choice.name.takeIf { choice.iconOnly }, size = 24.dp, tint = if (choice.color != Color.Unspecified) choice.color else ink) }
+                            if (!choice.iconOnly) Text(choice.name, style = style, color = ink)
+                        }
+                    }
+                }
+                repeat(across - line.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+private val TILE = RoundedCornerShape(10.dp)
+
+/** Left and Right move the choice and apply it at once, and Up and Down where there are lines of them, [across] in each. */
+private fun <T> Modifier.arrowsMove(choices: List<Choice<T>>, chosen: T, onChoose: (T) -> Unit, across: Int = 0): Modifier = onKeyEvent { event ->
     val by = when (event.key) {
         Key.DirectionLeft -> -1
         Key.DirectionRight -> 1
+        Key.DirectionUp -> if (across > 0) -across else return@onKeyEvent false
+        Key.DirectionDown -> if (across > 0) across else return@onKeyEvent false
         else -> return@onKeyEvent false
     }
     if (event.type != KeyEventType.KeyDown) return@onKeyEvent true

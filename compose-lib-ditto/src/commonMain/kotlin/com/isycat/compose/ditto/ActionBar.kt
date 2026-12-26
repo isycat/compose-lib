@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -282,9 +283,27 @@ private fun Grip(upright: Boolean, place: BarPlace, stood: () -> Offset, view: (
 @Composable
 public fun ToolButton(tool: Tool, modifier: Modifier = Modifier, side: Side = Side.Above): Unit = HeldTool(tool, modifier, side, carried = false)
 
+/**
+ * The few tools of a mode, upright at a view's edge with the panel of the one in hand beside it: [groups] of them, parted
+ * by a rule. It stays where the program puts it, so it has no grip, and is slimmer than an [ActionBar].
+ */
+@Composable
+public fun ToolStrip(groups: List<List<Tool>>, modifier: Modifier = Modifier) {
+    FloatingContent {
+        Column(modifier.floating(Floating.Bar, RoundedCornerShape(10.dp)).width(IconSize.Normal.box() + STRIP * 2).padding(STRIP), Arrangement.spacedBy(GAP)) {
+            groups.filter { it.isNotEmpty() }.forEachIndexed { at, group ->
+                if (at > 0) Spacer(Modifier.padding(horizontal = 4.dp, vertical = 3.dp).fillMaxWidth().height(1.dp).background(Ditto.colors.outlineVariant))
+                group.forEach { HeldTool(it, Modifier, Side.Right, carried = false, IconSize.Normal) }
+            }
+        }
+    }
+}
+
+private val STRIP = 4.dp
+
 /** A [ToolButton]. One that is [carried] when the pointer moves is not held then, however long that takes. */
 @Composable
-private fun HeldTool(tool: Tool, modifier: Modifier, side: Side, carried: Boolean) {
+private fun HeldTool(tool: Tool, modifier: Modifier, side: Side, carried: Boolean, box: IconSize = IconSize.Tool) {
     val held = tool.family.size > 1 || tool.menu != null
     var open by remember { mutableStateOf(false) }
     var under by remember { mutableStateOf(-1) }
@@ -345,7 +364,7 @@ private fun HeldTool(tool: Tool, modifier: Modifier, side: Side, carried: Boolea
     }
     Box(modifier.then(holds)) {
         IconButton(
-            tool.icon, if (tool.enabled || tool.why.isEmpty()) tool.name else "${tool.name}: ${tool.why}", tool.onPick, size = IconSize.Tool, keys = tool.keys, on = tool.on || open, enabled = tool.enabled, opensMenu = held, tint = tool.color, tipSide = side,
+            tool.icon, if (tool.enabled || tool.why.isEmpty()) tool.name else "${tool.name}: ${tool.why}", tool.onPick, size = box, keys = tool.keys, on = tool.on || open, enabled = tool.enabled, opensMenu = held, tint = tool.color, tipSide = side,
         )
         if (open && tool.menu != null) Menu({ open = false }, side, Along.Start, 10.dp, entries = tool.menu)
         else if (open) {

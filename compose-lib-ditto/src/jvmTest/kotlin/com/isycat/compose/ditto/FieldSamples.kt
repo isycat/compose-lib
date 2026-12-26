@@ -70,6 +70,9 @@ internal val FIELDS: Map<String, Sample> = mapOf(
             }
         }
     },
+    "AxisBack" to Sample(170) {
+        Ground(340.dp) { AxisField("Position", Part(1.0, {}), Part(0.0, {}), Part(2.0, {}), unit = Measure.Degrees, changed = "0, 0, 0") }
+    },
     "AxisField" to Sample(340) {
         val cm = Measure.Centimetres
         Line(16) {

@@ -549,4 +549,33 @@ class FieldsTest {
             assertEquals(onNodeWithContentDescription("Base colour").getBoundsInRoot().left - 10.dp - 12.dp, field.right)
         }
     }
+
+    @Test
+    fun tilesAreWalkedAcrossAndDown() {
+        var shape by mutableStateOf("A")
+        runComposeUiTest {
+            setContent { DittoTheme(Scheme.Dark, reduceMotion = true) { ChoiceTiles("ABCDE".map { Choice("$it", "Shape $it", enabled = it != 'C') }, shape, { shape = it }) } }
+            onNodeWithText("Shape A").performClick()
+            fun press(key: Key) = onNodeWithText("Shape A").performKeyInput { pressKey(key) }
+            press(Key.DirectionDown)
+            assertEquals("D", shape)
+            press(Key.DirectionDown)
+            assertEquals("D", shape)
+            press(Key.DirectionUp)
+            press(Key.DirectionRight)
+            press(Key.DirectionRight)
+            assertEquals("D", shape)
+        }
+    }
+
+    @Test
+    fun aPointGoesBackAndTakesFieldsOfTheProgram() {
+        val said = mutableListOf<String>()
+        runComposeUiTest {
+            setContent { DittoTheme(Scheme.Dark, reduceMotion = true) { AxisField("Place", changed = "0, 0, 0", onBack = { said += "back" }) { axis, place -> NumberField(1.0, {}, "Place ${axis.name}", place, axis = axis.color()) } } }
+            onNodeWithContentDescription("Place Y").assertExists()
+            onNodeWithContentDescription("0, 0, 0", substring = true).performClick()
+            assertEquals(listOf("back"), said)
+        }
+    }
 }

@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
 
 /** A thing in an [ItemList]. */
@@ -39,7 +40,17 @@ public class ListItem<K>(
     public val field: (@Composable RowScope.() -> Unit)? = null,
     /** Its settings, unfolding inside its own piece while it is picked. Where they open in a [OneOffPanel] instead, leave this out. */
     public val settings: (@Composable ColumnScope.() -> Unit)? = null,
-)
+    /** More about it, in a tooltip. */
+    public val tip: String = "",
+    /** Whether it can be picked. One that cannot, as for want of a model, is quiet and slanted; what else its row has still works. */
+    public val pickable: Boolean = true,
+) {
+    @Deprecated("Kept for programs built against 1.0.9", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        key: K, name: String, value: String = "", icon: ImageVector? = null, picture: (@Composable () -> Unit)? = null, on: Boolean? = null, hidden: Boolean? = null, about: String = "",
+        field: (@Composable RowScope.() -> Unit)? = null, settings: (@Composable ColumnScope.() -> Unit)? = null,
+    ) : this(key, name, value, icon, picture, on, hidden, about, field, settings, "", true)
+}
 
 /**
  * Things of one kind that are picked, switched, removed and put in order: modifiers, layers, bindings, targets. Each is a
@@ -82,26 +93,28 @@ internal fun pieceShape(first: Boolean, last: Boolean, lit: Boolean): Shape {
 @Composable
 private fun <K> Piece(item: ListItem<K>, shape: Shape, lit: Boolean, onPick: () -> Unit, onSwitch: (Boolean) -> Unit, onHide: (Boolean) -> Unit, onRemove: (() -> Unit)?, menu: () -> List<MenuEntry>) {
     val colors = Ditto.colors
-    val off = item.on == false || item.hidden == true
+    val off = item.on == false || item.hidden == true || !item.pickable
     val quiet = if (lit) colors.onSecondaryContainer else colors.onSurfaceVariant
     ContextMenu(menu) {
         Column(Modifier.fillMaxWidth().background(if (lit) colors.secondaryContainer else Ditto.raised, shape)) {
-            Row(
-                Modifier.fillMaxWidth().pressable(shape, onClick = onPick).heightIn(min = Ditto.sizes.item).padding(start = 12.dp, end = 4.dp),
-                Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
-            ) {
-                item.picture?.invoke()
-                if (item.icon != null && item.picture == null) Icon(item.icon, null, size = Ditto.sizes.smallIcon, tint = quiet)
-                Column(if (item.field == null) Modifier.weight(1f) else Modifier.weight(0.4f)) {
-                    Text(item.name, color = if (off) colors.onSurfaceVariant else if (lit) colors.onSecondaryContainer else colors.onSurface)
-                    if (item.about.isNotEmpty()) Text(item.about, Modifier.padding(bottom = 6.dp), Ditto.type.caption, quiet, lines = 2)
-                }
-                if (item.field != null) Row(Modifier.weight(0.6f), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { OnPiece(lit) { item.field.invoke(this) } }
-                if (item.value.isNotEmpty()) Text(item.value, style = Ditto.type.caption, color = quiet)
-                if (item.on != null) Switch(item.on, onSwitch, item.name)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (item.hidden != null) IconButton(if (item.hidden) DittoIcons.VisibilityOff else DittoIcons.Visibility, if (item.hidden) Ditto.words.show(item.name) else Ditto.words.hide(item.name), { onHide(!item.hidden) }, size = IconSize.Small)
-                    if (onRemove != null) IconButton(DittoIcons.Close, Ditto.words.remove(item.name), onRemove, size = IconSize.Small)
+            Tooltip(item.tip) {
+                Row(
+                    Modifier.fillMaxWidth().then(if (item.pickable) Modifier.pressable(shape, onClick = onPick) else Modifier).heightIn(min = Ditto.sizes.item).padding(start = 12.dp, end = 4.dp),
+                    Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+                ) {
+                    item.picture?.invoke()
+                    if (item.icon != null && item.picture == null) Icon(item.icon, null, size = Ditto.sizes.smallIcon, tint = quiet)
+                    Column(if (item.field == null) Modifier.weight(1f) else Modifier.weight(0.4f)) {
+                        Text(item.name, style = if (item.pickable) Ditto.type.body else Ditto.type.body.copy(fontStyle = FontStyle.Italic), color = if (off) colors.onSurfaceVariant else if (lit) colors.onSecondaryContainer else colors.onSurface)
+                        if (item.about.isNotEmpty()) Text(item.about, Modifier.padding(bottom = 6.dp), Ditto.type.caption, quiet, lines = 2)
+                    }
+                    if (item.field != null) Row(Modifier.weight(0.6f), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { OnPiece(lit) { item.field.invoke(this) } }
+                    if (item.value.isNotEmpty()) Text(item.value, style = if (item.pickable) Ditto.type.caption else Ditto.type.caption.copy(fontStyle = FontStyle.Italic), color = quiet)
+                    if (item.on != null) Switch(item.on, onSwitch, item.name)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (item.hidden != null) IconButton(if (item.hidden) DittoIcons.VisibilityOff else DittoIcons.Visibility, if (item.hidden) Ditto.words.show(item.name) else Ditto.words.hide(item.name), { onHide(!item.hidden) }, size = IconSize.Small)
+                        if (onRemove != null) IconButton(DittoIcons.Close, Ditto.words.remove(item.name), onRemove, size = IconSize.Small)
+                    }
                 }
             }
             if (item.settings != null) Unfolding(lit) {

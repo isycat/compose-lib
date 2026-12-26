@@ -64,12 +64,6 @@ import kotlin.time.TimeSource
 public class TreeItem<K>(
     public val key: K,
     public val name: String,
-    /** Takes it out, by the cross that its row has under the pointer, while it is chosen, and always at the larger sizes; without, a row has none. */
-    public val onRemove: (() -> Unit)?,
-    /** Whether it is locked, or null where it cannot be: its row has a lock, faint while it is not, and shows its eye at all times. */
-    public val locked: Boolean?,
-    /** Locks it, or unlocks it, by that lock. */
-    public val onLock: (Boolean) -> Unit,
     /** How many rows it lies within. */
     public val level: Int = 0,
     public val icon: ImageVector? = null,
@@ -90,16 +84,34 @@ public class TreeItem<K>(
     public val marks: List<ImageVector> = emptyList(),
     /** What to call a thing that is only being made, whose row stands where it will be: seen while its name is typed. */
     public val asks: String = "",
+    /** Takes it out, by the cross that its row has under the pointer, while it is chosen, and always at the larger sizes; without, a row has none. */
+    public val onRemove: (() -> Unit)? = null,
+    /** Whether it is locked, or null where it cannot be: its row has a lock, faint while it is not, and shows its eye at all times. */
+    public val locked: Boolean? = null,
+    /** Locks it, or unlocks it, by that lock. */
+    public val onLock: (Boolean) -> Unit = {},
+    /** Where the letters stand in its name that a search found, as [matched] tells them: they are marked. */
+    public val hits: List<Int> = emptyList(),
+    /** It takes no part now, though it is neither hidden nor suppressed: its row is as dim as a hidden one's. */
+    public val inactive: Boolean = false,
 ) {
+    @Deprecated("Kept for programs built against 1.0.9", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        key: K, name: String, onRemove: (() -> Unit)?, locked: Boolean?, onLock: (Boolean) -> Unit, level: Int = 0, icon: ImageVector? = null, color: Color = Color.Unspecified, detail: String = "",
+        open: Boolean? = null, hidden: Boolean? = null, suppressed: Boolean = false, wrong: String = "", troubled: Boolean = false, marks: List<ImageVector> = emptyList(), asks: String = "",
+    ) : this(key, name, level, icon, color, detail, open, hidden, suppressed, wrong, troubled, marks, asks, onRemove, locked, onLock, emptyList(), false)
+
+    @Deprecated("Kept for programs built against 1.0.9", level = DeprecationLevel.HIDDEN)
     public constructor(
         key: K, name: String, level: Int = 0, icon: ImageVector? = null, color: Color = Color.Unspecified, detail: String = "", open: Boolean? = null, hidden: Boolean? = null,
         suppressed: Boolean = false, wrong: String = "", troubled: Boolean = false, marks: List<ImageVector> = emptyList(), asks: String = "",
-    ) : this(key, name, null, null, {}, level, icon, color, detail, open, hidden, suppressed, wrong, troubled, marks, asks)
+    ) : this(key, name, level, icon, color, detail, open, hidden, suppressed, wrong, troubled, marks, asks, null, null, {}, emptyList(), false)
 
+    @Deprecated("Kept for programs built against 1.0.9", level = DeprecationLevel.HIDDEN)
     public constructor(
         key: K, name: String, onRemove: (() -> Unit)?, level: Int = 0, icon: ImageVector? = null, color: Color = Color.Unspecified, detail: String = "", open: Boolean? = null,
         hidden: Boolean? = null, suppressed: Boolean = false, wrong: String = "", troubled: Boolean = false, marks: List<ImageVector> = emptyList(), asks: String = "",
-    ) : this(key, name, onRemove, null, {}, level, icon, color, detail, open, hidden, suppressed, wrong, troubled, marks, asks)
+    ) : this(key, name, level, icon, color, detail, open, hidden, suppressed, wrong, troubled, marks, asks, onRemove, null, {}, emptyList(), false)
 }
 
 /**
@@ -140,6 +152,10 @@ public fun <K : Any> Tree(
      */
     onNaming: ((K?) -> Unit)? = null,
     naming: K? = null,
+    /** Hears a middle press on a row, which chooses nothing, as where it opens the thing in a tab of its own. */
+    onMiddle: ((K) -> Unit)? = null,
+    /** Whether letters typed go to the name that starts so. Without, they are left to a program whose tools they pick. */
+    letters: Boolean = true,
 ) {
     val now by rememberUpdatedState(items)
     val picked by rememberUpdatedState(chosen)
@@ -199,7 +215,7 @@ public fun <K : Any> Tree(
             event.key == Key.Enter || event.key == Key.NumPadEnter -> onEnter(item.key)
             event.key == Key.F2 && onRename != null && onNaming == null -> name(item.key)
             event.key == Key.Spacebar && onPreview != null && jump.idle() -> onPreview(item.key)
-            event.isCtrlPressed || event.isMetaPressed || event.isAltPressed -> return false
+            !letters || event.isCtrlPressed || event.isMetaPressed || event.isAltPressed -> return false
             else -> {
                 val letter = event.utf16CodePoint.takeIf { it >= 32 && it != 127 && it < 0xE000 }?.toChar() ?: return false
                 val found = jump.to(letter, items.map { it.name }, at) ?: return true
@@ -237,6 +253,7 @@ public fun <K : Any> Tree(
         if (!adds && !runs) onPress?.invoke(key)
     }
     acts.onTwice = onEnter
+    acts.onMiddle = onMiddle
     acts.menu = { key ->
         // The menu speaks of what is chosen, so a right press outside it chooses first.
         if (key !in chosen) press(key, adds = false, runs = false)
@@ -260,10 +277,19 @@ public fun <K : Any> Tree(
             onRest = { if (item(it)?.open == false) onOpen(it, true) }, lazy = lazy,
         ) { at, key ->
             val item = items.getOrNull(at) ?: return@OrderedRows
-            TreeRow(item, key in chosen, order.getOrNull(at - 1) in chosen, order.getOrNull(at + 1) in chosen, key == lit, files, renaming = key == renamed, carried = onMove != null, acts)
+            TreeRow(item, key in chosen, order.getOrNull(at - 1) in chosen, order.getOrNull(at + 1) in chosen, key == lit, files, renaming = key == renamed, carried = onMove != null, middle = onMiddle != null, acts)
         }
     }
 }
+
+@Deprecated("Kept for programs built against 1.0.9", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun <K : Any> Tree(
+    items: List<TreeItem<K>>, chosen: Set<K>, onChoose: (Set<K>) -> Unit, modifier: Modifier = Modifier, onOpen: (K, Boolean) -> Unit = { _, _ -> }, onEnter: (K) -> Unit = {},
+    onRename: ((K, String) -> Unit)? = null, onPress: ((K) -> Unit)? = null, onPreview: ((K) -> Unit)? = null, onHide: (Set<K>, hidden: Boolean) -> Unit = { _, _ -> },
+    onMove: ((List<K>, Drop<K>) -> Unit)? = null, refuses: (List<K>, Drop<K>) -> String? = { _, _ -> null }, intoRows: Boolean = true, lit: K? = null, onLight: (K?) -> Unit = {},
+    menu: (K) -> List<MenuEntry> = { emptyList() }, files: Boolean = false, lazy: LazyListState? = null, onNaming: ((K?) -> Unit)? = null, naming: K? = null,
+): Unit = Tree(items, chosen, onChoose, modifier, onOpen, onEnter, onRename, onPress, onPreview, onHide, onMove, refuses, intoRows, lit, onLight, menu, files, lazy, onNaming, naming, null)
 
 /** Letters typed soon after one another, which go to the next name that starts so. */
 internal class Jump {
@@ -296,17 +322,18 @@ private class TreeActs<K> {
     lateinit var onLight: (K?) -> Unit
     lateinit var onPress: (K, adds: Boolean, runs: Boolean) -> Unit
     lateinit var onTwice: (K) -> Unit
+    var onMiddle: ((K) -> Unit)? = null
     lateinit var menu: (K) -> List<MenuEntry>
 }
 
 @Composable
-private fun <K> TreeRow(item: TreeItem<K>, chosen: Boolean, above: Boolean, below: Boolean, lit: Boolean, files: Boolean, renaming: Boolean, carried: Boolean, acts: TreeActs<K>) {
+private fun <K> TreeRow(item: TreeItem<K>, chosen: Boolean, above: Boolean, below: Boolean, lit: Boolean, files: Boolean, renaming: Boolean, carried: Boolean, middle: Boolean, acts: TreeActs<K>) {
     val colors = Ditto.colors
     var hovered by remember { mutableStateOf(false) }
     val round = Ditto.sizes.fieldRadius
     // Chosen rows one under another are one block.
     val shape = if (!chosen) RoundedCornerShape(round) else RoundedCornerShape(if (above) 2.dp else round, if (above) 2.dp else round, if (below) 2.dp else round, if (below) 2.dp else round)
-    val dim = item.hidden == true || item.suppressed
+    val dim = item.hidden == true || item.suppressed || item.inactive
     val ink = if (chosen) colors.onSecondaryContainer else if (dim) colors.onSurfaceVariant else colors.onSurface
     val style = if (item.suppressed) Ditto.type.body.copy(fontStyle = FontStyle.Italic) else Ditto.type.body
     val key by rememberUpdatedState(item.key)
@@ -315,7 +342,7 @@ private fun <K> TreeRow(item: TreeItem<K>, chosen: Boolean, above: Boolean, belo
             Modifier.fillMaxWidth().semantics {
                 role = Role.Button
                 selected = chosen
-            }.then(if (chosen || hovered || lit) Modifier.background(if (chosen) colors.secondaryContainer else colors.stateHover, shape) else Modifier).pointerInput(carried) {
+            }.then(if (chosen || hovered || lit) Modifier.background(if (chosen) colors.secondaryContainer else colors.stateHover, shape) else Modifier).middlePressed(if (middle) ({ acts.onMiddle?.invoke(key) }) else null).pointerInput(carried) {
                 awaitEachGesture {
                     val down = awaitFirstDown()
                     val mouse = down.type == PointerType.Mouse
@@ -362,7 +389,7 @@ private fun <K> TreeRow(item: TreeItem<K>, chosen: Boolean, above: Boolean, belo
                     if (renaming) InlineEdit(item.name, { acts.onName(item.key, it) }, { acts.onRenamed(item, it) }, Modifier.weight(1f), file = files && item.open == null, placeholder = item.asks)
                     else {
                         // The name takes what it needs before the detail gets any.
-                        Text(item.name, style = style, color = ink)
+                        if (item.hits.isEmpty()) Text(item.name, style = style, color = ink) else Text(marked(item.name, item.hits, if (chosen) ink else colors.primary), style = style, color = ink)
                         item.marks.forEach { Icon(it, null, size = 12.dp) }
                         if (item.troubled) Dot(Tone.Failed)
                         if (item.detail.isNotEmpty()) Box(Modifier.weight(1f), Alignment.CenterEnd) { Text(item.detail, style = Ditto.type.caption, color = if (chosen) ink else colors.onSurfaceVariant) }

@@ -176,6 +176,29 @@ internal val ACTIONS: Map<String, Sample> = mapOf(
             Row(Modifier.background(Color(0xFF8877AA)).padding(16.dp)) { ViewFigures(listOf("60 fps", "16.60 ms, 16.4 to 16.9", "CPU 2.40 ms · GPU 5.90 ms")) }
         }
     },
+    "ToolPanes" to Sample(520) {
+        Row(Modifier.padding(8.dp), Arrangement.spacedBy(12.dp)) {
+            val tools = listOf("Select" to DittoIcons.CropSquare, "Block" to DittoIcons.ViewInAr, "Edit" to DittoIcons.Edit, "Clip" to DittoIcons.ContentCut).map { (name, icon) -> Tool(name, icon, on = name == "Block") {} }
+            ToolStrip(listOf(tools.take(1), tools.drop(1)))
+            Panel("Block", Modifier.width(256.dp)) {
+                ChoiceTiles(listOf("Box", "Wedge", "Cylinder", "Arch", "Sphere", "Spike", "Torus", "Stairs").map { Choice(it, it, DittoIcons.ViewInAr) }, "Box", {})
+                ActionRow("Remove corners", DittoIcons.Delete, {})
+                ActionRow("Carve", DittoIcons.ContentCut, {}) { Text("2", style = Ditto.type.small, color = Ditto.colors.onSurfaceVariant) }
+                ActionRow("To the world", DittoIcons.LinkOff, {}, enabled = false)
+                AxisActions("Turn 90°", DittoIcons.Undo, {})
+                AxisActions("Align min", DittoIcons.AlignHorizontalLeft, {})
+            }
+            Column(Modifier.width(280.dp), Arrangement.spacedBy(8.dp)) {
+                ItemList(
+                    listOf(ListItem(0, "Meadow grass", "4 812", DittoIcons.Image), ListItem(1, "Poppies", "236", DittoIcons.Image, tip = "Poppies.foliage"), ListItem(2, "Ferns", "No model", DittoIcons.Image, pickable = false)),
+                    0, {},
+                )
+                Row {
+                    listOf(DittoIcons.AlignHorizontalLeft, DittoIcons.AlignHorizontalCenter, DittoIcons.AlignHorizontalRight, DittoIcons.AlignVerticalTop, DittoIcons.AlignVerticalBottom, DittoIcons.FitScreen).forEach { IconButton(it, "Align", {}) }
+                }
+            }
+        }
+    },
     "ViewBar" to Sample(130) {
         val tools = ViewBarGroup({ emptyList() }) {
             IconButton(DittoIcons.Edit, "Move", {}, on = true)
