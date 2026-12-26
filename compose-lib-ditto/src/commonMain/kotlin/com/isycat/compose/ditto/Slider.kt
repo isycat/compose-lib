@@ -53,7 +53,7 @@ import kotlin.math.round
  * A wide track for a setting felt rather than typed, on pages and phones; a panel has a [NumberField] with limits
  * instead. [reading] is the value as it shows beside the track, always. [onLive] hears it while it moves, [onSet] once
  * it is let go. [stops] pull it in from near by; [from] is where the fill starts, for a setting with a middle. [small]
- * is its size in a popover.
+ * makes its row as high as a panel's or a popover's others, which the handle passes a little above and below.
  */
 @Composable
 public fun Slider(
@@ -78,11 +78,11 @@ public fun Slider(
     val set by rememberUpdatedState(onSet)
     val now by rememberUpdatedState(value)
     val source = remember { MutableInteractionSource() }
-    val handle = if (small) SMALL_HANDLE else HANDLE
+    val handle = HANDLE
     fun stepped(by: Double) = set(writtenNumber((value + by * step).coerceIn(limits.min, limits.max), 9).toDouble())
-    Row(modifier.alpha(if (enabled) 1f else OFF), Arrangement.spacedBy(24.dp), Alignment.CenterVertically) {
+    Row(modifier.alpha(if (enabled) 1f else OFF), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         Canvas(
-            Modifier.weight(1f).height(if (small) 20.dp else 44.dp).focusRing(RoundedCornerShape(8.dp), source)
+            Modifier.weight(1f).height(if (small) Ditto.sizes.control else 44.dp).focusRing(RoundedCornerShape(8.dp), source)
                 .semantics {
                     contentDescription = name
                     progressBarRangeInfo = ProgressBarRangeInfo(shown.toFloat(), limits.min.toFloat()..limits.max.toFloat())
@@ -137,27 +137,19 @@ public fun Slider(
                 },
         ) {
             fun share(of: Double) = ((of - limits.min) / (limits.max - limits.min)).toFloat().coerceIn(0f, 1f)
-            track(share(shown), share(from), small, colors.primary, colors.track)
+            track(share(shown), share(from), colors.primary, colors.track)
         }
-        Text(reading, Modifier.width(if (small) 44.dp else 56.dp), Ditto.type.page, align = TextAlign.Start)
+        Text(reading, Modifier.width(if (small) 44.dp else 56.dp), if (small) Ditto.type.body else Ditto.type.page, align = TextAlign.Start)
     }
 }
 
 private val HANDLE = 4.dp
-private val SMALL_HANDLE = 16.dp
 
-private fun DrawScope.track(at: Float, from: Float, small: Boolean, on: Color, off: Color) {
-    val handle: Dp = if (small) SMALL_HANDLE else HANDLE
+private fun DrawScope.track(at: Float, from: Float, on: Color, off: Color) {
+    val handle: Dp = HANDLE
     val middle = size.height / 2
     val x = handle.toPx() / 2 + (size.width - handle.toPx()) * at
     val start = if (from <= 0f) 0f else handle.toPx() / 2 + (size.width - handle.toPx()) * from
-    if (small) {
-        val height = 6.dp.toPx()
-        drawRoundRect(off, Offset(0f, middle - height / 2), Size(size.width, height), CornerRadius(height / 2))
-        drawRoundRect(on, Offset(minOf(start, x), middle - height / 2), Size(abs(x - start), height), CornerRadius(height / 2))
-        drawCircle(on, handle.toPx() / 2, Offset(x, middle))
-        return
-    }
     val height = 16.dp.toPx()
     val clear = 5.dp.toPx() + handle.toPx() / 2
     val inner = CornerRadius(4.dp.toPx())

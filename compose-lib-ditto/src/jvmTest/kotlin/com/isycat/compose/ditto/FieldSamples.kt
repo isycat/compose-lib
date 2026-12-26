@@ -95,10 +95,13 @@ internal val FIELDS: Map<String, Sample> = mapOf(
             Ground(260.dp) { PropertyRow("Planes") { AxisToggles(setOf(Axis.X, Axis.Z), {}, planes = true, fill = true) } }
         }
     },
-    "Slider" to Sample(84) {
-        Line(24) {
-            Text("Brightness", Modifier.width(80.dp), Ditto.type.page)
-            Slider(70.0, {}, Limits(0.0, 100.0), "Brightness", "70%", Modifier.width(420.dp))
+    "Slider" to Sample(150) {
+        Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            Line(24) {
+                Text("Brightness", Modifier.width(80.dp), Ditto.type.page)
+                Slider(70.0, {}, Limits(0.0, 100.0), "Brightness", "70%", Modifier.width(420.dp))
+            }
+            Ground(268.dp) { Slider(72.0, {}, Limits(0.0, 100.0), "Fold", "72%", small = true) }
         }
     },
     "SelectField" to Sample(270) {

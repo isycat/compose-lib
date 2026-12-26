@@ -147,7 +147,7 @@ internal val CANVAS: Map<String, Sample> = mapOf(
     },
     "Rulers" to Sample(340) {
         Box(Modifier.size(680.dp, 300.dp)) {
-            Rulers(Offset(60f, 60f), 5.2f, Measure.Millimetres, chosen = Rect(20f, 5f, 60f, 30f), pointer = { Offset(480f, 250f) }, guides = listOf(Guide(0, true, 75.0), Guide(1, false, 40.0)))
+            Rulers(Offset(120f, 60f), 5.2f, Measure.Millimetres, chosen = Rect(20f, 5f, 60f, 30f), pointer = { Offset(480f, 250f) }, guides = listOf(Guide(0, true, 75.0), Guide(1, false, 40.0)))
         }
     },
     "Timeline" to Sample(280) {

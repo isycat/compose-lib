@@ -64,7 +64,7 @@ class AlongTest {
     @Test
     fun aGuideIsDraggedOutOfEitherRuler() = rulers {
         mouse { drag(Offset(300f, 10f), Offset(320f, 200f)) }
-        mouse { drag(Offset(10f, 300f), Offset(180f, 310f)) }
+        mouse { drag(Offset(40f, 300f), Offset(180f, 310f)) }
         assertEquals(listOf("add level 50.0", "add upright 40.0"), said)
     }
 
@@ -75,6 +75,13 @@ class AlongTest {
         mouse { drag(Offset(200f, 250f), Offset(10f, 250f)) }
         assertEquals("remove g", said.last())
     }
+
+    @Test
+    fun withThePageOutOfSightTheRulerStaysAtTheViewsEdge() =
+        shown({ Rulers(Offset(-40f, 100f), 2f, Measure.Millimetres, onGuides = guides) }) {
+            mouse { drag(Offset(10f, 300f), Offset(180f, 310f)) }
+            assertEquals(listOf("add upright 110.0"), said)
+        }
 
     @Test
     fun aGuideDroppedOnItsRulerIsNone() = rulers {
