@@ -47,6 +47,12 @@ public fun KeySequence(steps: List<List<String>>, modifier: Modifier = Modifier)
     Row(modifier, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { steps.forEach { Keycaps(it) } }
 }
 
+/** [keys] held together in one line, as a menu writes them: “Ctrl+Shift+S”, and a Mac's signs with nothing between, “⇧⌘S”. */
+internal fun written(keys: List<String>): String =
+    if (keys.size > 1 && keys.dropLast(1).all { it in MAC_MODIFIERS }) keys.joinToString("") else keys.joinToString("+")
+
+private val MAC_MODIFIERS = setOf("⌃", "⌥", "⇧", "⌘")
+
 private val ARROWS: Map<String, () -> ImageVector> = mapOf(
     "Up" to { DittoIcons.ArrowUpward }, "↑" to { DittoIcons.ArrowUpward },
     "Down" to { DittoIcons.ArrowDownward }, "↓" to { DittoIcons.ArrowDownward },

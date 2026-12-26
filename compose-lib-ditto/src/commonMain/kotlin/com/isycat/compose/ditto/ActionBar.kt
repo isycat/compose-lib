@@ -201,7 +201,7 @@ private fun StockedBar(groups: List<List<Tool>>, place: BarPlace, stock: ToolSto
     }
 }
 
-private fun entriesOf(tool: Tool): List<MenuEntry> = (tool.family.ifEmpty { listOf(tool) }).map { MenuItem(it.name, it.icon, it.keys.joinToString("+"), it.on, it.enabled, it.why, submenu = it.menu, iconColor = it.color, onClick = it.onPick) }
+private fun entriesOf(tool: Tool): List<MenuEntry> = (tool.family.ifEmpty { listOf(tool) }).map { MenuItem(it.name, it.icon, written(it.keys), it.on, it.enabled, it.why, submenu = it.menu, iconColor = it.color, onClick = it.onPick) }
 
 @Composable
 private fun Bar(groups: List<List<Tool>>, more: List<MenuEntry>, upright: Boolean, end: (@Composable () -> Unit)?, place: BarPlace, stock: ToolStock?, carrying: ToolCarrying, stood: () -> Offset, view: () -> Pair<Int, Int>, onCarry: (Offset?) -> Unit) {
@@ -361,7 +361,7 @@ private fun HeldTool(tool: Tool, modifier: Modifier, side: Side, carried: Boolea
 @Composable
 internal fun HoldMenu(tool: Tool, modifier: Modifier = Modifier, under: Int = -1, onClose: () -> Unit) {
     MenuBody(
-        tool.family.map { MenuItem(it.name, it.icon, it.keys.joinToString("+"), enabled = it.enabled, why = it.why, iconColor = it.color, onClick = it.onPick) }, onClose, modifier, least = 230.dp,
+        tool.family.map { MenuItem(it.name, it.icon, written(it.keys), enabled = it.enabled, why = it.why, iconColor = it.color, onClick = it.onPick) }, onClose, modifier, least = 230.dp,
         lit = if (under >= 0) under else tool.family.indexOfFirst { it.icon == tool.icon && it.name == tool.name },
     )
 }

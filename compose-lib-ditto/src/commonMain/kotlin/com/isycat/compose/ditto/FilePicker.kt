@@ -349,7 +349,7 @@ private fun Modifier.part(picking: Picking, part: PickerPart, requester: FocusRe
 private fun Tools(picking: Picking, browser: FileBrowser, disk: Disk) {
     val words = Ditto.words
     val search = remember { FocusRequester() }
-    fun keys(mac: String, others: String) = if (onMac) listOf("Cmd", mac) else listOf("Alt", others)
+    fun keys(mac: String, others: String) = if (onMac) listOf("⌘", mac) else listOf("Alt", others)
     Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(start = 14.dp, end = 14.dp, bottom = 8.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
         IconButton(DittoIcons.ArrowBack, words.back, browser::back, keys = keys("[", "←"), enabled = browser.canGoBack)
         IconButton(DittoIcons.ArrowForward, words.forward, browser::forward, keys = keys("]", "→"), enabled = browser.canGoForward)
@@ -358,10 +358,10 @@ private fun Tools(picking: Picking, browser: FileBrowser, disk: Disk) {
         Box(Modifier.width(200.dp).focusRequester(search).focusGroup().part(picking, PickerPart.Search, search)) {
             SearchField(browser.query, browser::search, words.searchDirectory, Modifier.fillMaxWidth())
         }
-        IconButton(DittoIcons.CreateNewFolder, words.newDirectory, picking::make, keys = listOf(if (onMac) "Cmd" else "Ctrl", "Shift", "N"), enabled = browser.directory != null)
+        IconButton(DittoIcons.CreateNewFolder, words.newDirectory, picking::make, keys = if (onMac) listOf("⇧", "⌘", "N") else listOf("Ctrl", "Shift", "N"), enabled = browser.directory != null)
         IconButton(
             if (browser.showHidden) DittoIcons.Visibility else DittoIcons.VisibilityOff, if (browser.showHidden) words.hideHiddenFiles else words.showHiddenFiles, { browser.showHidden = !browser.showHidden },
-            keys = if (onMac) listOf("Cmd", "Shift", ".") else listOf("Ctrl", "H"), on = browser.showHidden,
+            keys = if (onMac) listOf("⇧", "⌘", ".") else listOf("Ctrl", "H"), on = browser.showHidden,
         )
         IconButton(DittoIcons.Refresh, words.readAgain, { picking.later(browser::read) }, keys = listOf("F5"))
     }
