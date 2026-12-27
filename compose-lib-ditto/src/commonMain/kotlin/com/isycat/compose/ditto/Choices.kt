@@ -1,6 +1,11 @@
 package com.isycat.compose.ditto
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,17 +20,25 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
@@ -199,7 +212,13 @@ private fun Shared(modifier: Modifier, fill: Boolean, gap: Int, content: @Compos
  */
 @Composable
 public fun <T> ViewSwitch(views: List<Choice<T>>, shown: T, onShow: (T) -> Unit, modifier: Modifier = Modifier) {
-    Row(modifier.floating(Floating.Bar).height(if (Ditto.touch) 48.dp else 34.dp).padding(horizontal = 6.dp).selectableGroup().arrowsMove(views, shown, onShow), Arrangement.spacedBy(2.dp)) {
+    val source = remember { MutableInteractionSource() }
+    val pointed by source.collectIsHoveredAsState()
+    var within by remember { mutableStateOf(false) }
+    val keyed = within && LocalInputModeManager.current.inputMode == InputMode.Keyboard
+    // At rest it lets what it floats over show through.
+    val strength by animateFloatAsState(if (pointed || keyed || Ditto.touch) 1f else 0.5f, tween(Ditto.motion.fast))
+    Row(modifier.graphicsLayer { alpha = strength }.hoverable(source).onFocusChanged { within = it.hasFocus }.floating(Floating.Bar).height(if (Ditto.touch) 48.dp else 34.dp).padding(horizontal = 6.dp).selectableGroup().arrowsMove(views, shown, onShow), Arrangement.spacedBy(2.dp)) {
         FloatingContent {
             views.forEach { view ->
                 val on = view.value == shown

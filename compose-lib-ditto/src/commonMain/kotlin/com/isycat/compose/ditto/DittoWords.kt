@@ -162,6 +162,8 @@ public open class DittoWords {
     public open fun openThemWith(program: String): String = "Open them with $program"
     public open fun besides(what: String): String = "Beside $what"
     public open fun close(what: String): String = "Close $what"
+    public open fun backTo(what: String): String = "Back to $what"
+    public open val notALight: String get() = "Three numbers, or a colour"
     public open fun jobs(count: Int): String = "$count jobs"
     public open fun inApp(app: String): String = "in $app"
     public open fun unlink(what: String): String = "Unlink from $what"

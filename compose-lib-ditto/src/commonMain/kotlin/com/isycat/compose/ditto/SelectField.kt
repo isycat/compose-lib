@@ -153,7 +153,7 @@ public fun <T> SelectField(
         val least = maxOf(width, if (all.size > ALL_DRAWN) widestOf(all) else 0.dp, if (filters != null) FILTERED else 0.dp)
         if (!searched) LaunchedEffect(Unit) { keys.requestFocus() }
         MenuBody(
-            entries, close, Modifier.focusRequester(keys), least = least, most = 12, lit = if (query.isBlank()) at else 0,
+            entries, close, Modifier.focusRequester(keys), least = least, most = 12, lit = if (query.isBlank()) at else 0, asked = query,
             onLeave = {
                 onPreview?.invoke(null)
                 close()
@@ -217,6 +217,8 @@ internal fun PressedField(
     ground: Color? = null,
     side: Side = Side.Below,
     gap: Int = 4,
+    /** Hears a press in place of opening something. */
+    onPress: (() -> Unit)? = null,
     opened: @Composable (width: Dp, close: () -> Unit) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
@@ -237,7 +239,7 @@ internal fun PressedField(
                 }.onKeyEvent {
                     if (it.type != KeyEventType.KeyDown || open) return@onKeyEvent false
                     onKey(it.key, it.utf16CodePoint.takeIf { code -> code > ' '.code && code < 0xE000 }?.toChar()?.toString())
-                }.then(if (enabled) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier).clickable(source, null, enabled, role = Role.DropdownList) { open = !open },
+                }.then(if (enabled) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier).clickable(source, null, enabled, role = if (onPress == null) Role.DropdownList else Role.Button) { if (onPress != null) onPress() else open = !open },
                 enabled,
                 ground = ground ?: Ditto.colors.well,
                 lead = {

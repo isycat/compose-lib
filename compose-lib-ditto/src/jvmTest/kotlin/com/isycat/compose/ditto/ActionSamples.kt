@@ -85,6 +85,24 @@ internal val ACTIONS: Map<String, Sample> = mapOf(
             Keycaps(listOf("Alt", "4"), refused = true)
         }
     },
+    "KeyTiles" to Sample(100) {
+        Line {
+            KeyCross("W", "A", "S", "D")
+            KeyCross("W", "A", "", "", waits = 2)
+            KeyTile("Space")
+            BackButton("Example environment", {})
+            StateDot("Playing", Tone.Good, small = true)
+        }
+    },
+    "SearchMenu" to Sample(290) {
+        SearchMenu("Find a node", {}, 300.dp) {
+            listOf(
+                MenuHeading("Sources", "Where sound starts"), MenuItem("Noise", DittoIcons.Function, matched = listOf(0..1)), MenuItem("Oscillator", DittoIcons.Mouse, "in"),
+                MenuHeading("Shapes", "What changes it"), MenuItem("Filter", DittoIcons.Gamepad, detail = "low pass"), MenuItem("Envelope", DittoIcons.SwapVert),
+            )
+        }
+    },
+    "ViewFigures" to Sample(90) { ViewFigures(Modifier, listOf(ViewFigure("60 fps"), ViewFigure("5.87 ms", "of 10"), ViewFigure("Grass 1.44 ms", "of 1.2", over = true))) },
     "Badge" to Sample(60) {
         Line {
             Badge("In progress", tone = Tone.Chosen)

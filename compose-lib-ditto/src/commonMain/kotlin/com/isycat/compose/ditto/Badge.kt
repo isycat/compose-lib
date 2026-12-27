@@ -56,12 +56,16 @@ public fun CountBadge(count: Int, modifier: Modifier = Modifier) {
 
 /** A dot with the [word] that says what its colour means. */
 @Composable
-public fun StateDot(word: String, tone: Tone, modifier: Modifier = Modifier, color: Color = Ditto.ink) {
-    Row(modifier, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+public fun StateDot(word: String, tone: Tone, modifier: Modifier = Modifier, color: Color = Ditto.ink, /** In a bar or a line of small print. */ small: Boolean = false) {
+    Row(modifier, Arrangement.spacedBy(if (small) 6.dp else 8.dp), Alignment.CenterVertically) {
         Dot(tone)
-        Text(word, color = color)
+        Text(word, style = if (small) Ditto.type.caption else Ditto.type.body, color = color)
     }
 }
+
+@Deprecated("Kept for programs built against 1.0.9", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun StateDot(word: String, tone: Tone, modifier: Modifier = Modifier, color: Color = Ditto.ink): Unit = StateDot(word, tone, modifier, color, false)
 
 @Composable
 internal fun Dot(tone: Tone, modifier: Modifier = Modifier) {

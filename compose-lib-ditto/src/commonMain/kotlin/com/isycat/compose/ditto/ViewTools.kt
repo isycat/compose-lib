@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -21,10 +22,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -45,6 +53,26 @@ public fun MenuButton(text: String, icon: ImageVector, modifier: Modifier = Modi
             Text(text, style = (if (Ditto.touch) Ditto.type.label else Ditto.type.small).copy(fontWeight = FontWeight.Medium), color = ink)
             Icon(DittoIcons.KeyboardArrowDown, null, size = small(), tint = ink)
         }
+    }
+}
+
+/** The way back from what was opened out of something else, at the start of a [ViewBar]: an arrow and the [name] of that. */
+@Composable
+public fun BackButton(name: String, onBack: () -> Unit, modifier: Modifier = Modifier) {
+    val says = Ditto.words.backTo(name)
+    Row(
+        modifier.height(if (Ditto.touch) 48.dp else 26.dp).pressable(RoundedCornerShape(5.dp), onClick = onBack).clearAndSetSemantics {
+            contentDescription = says
+            role = Role.Button
+            onClick {
+                onBack()
+                true
+            }
+        }.padding(start = 8.dp, end = 6.dp),
+        Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
+    ) {
+        Icon(DittoIcons.ArrowBack, null, size = Ditto.sizes.smallIcon, tint = Ditto.colors.primary)
+        Text(name, style = (if (Ditto.touch) Ditto.type.label else Ditto.type.small).copy(fontWeight = FontWeight.Medium), color = Ditto.colors.onSurface)
     }
 }
 
@@ -91,13 +119,27 @@ public fun SnapField(magnet: ImageVector, icon: ImageVector, step: String, on: B
  * shadow, so that they read on any picture. They take no press.
  */
 @Composable
-public fun ViewFigures(lines: List<String>, modifier: Modifier = Modifier) {
+public fun ViewFigures(lines: List<String>, modifier: Modifier = Modifier): Unit = ViewFigures(modifier, lines.map { ViewFigure(it) })
+
+/** A line of [ViewFigures]: [beside] is quieter, as what it may take at most, and it is coloured once [over] that. */
+@Stable
+public class ViewFigure(public val text: String, public val beside: String = "", public val over: Boolean = false)
+
+/** [ViewFigures] of which some say how much there may be of them. */
+@Composable
+public fun ViewFigures(modifier: Modifier, figures: List<ViewFigure>) {
     val near = shadow(0.9f, 1.dp, 2.dp)
     val wide = shadow(0.55f, 0.dp, 5.dp)
     val style = Ditto.type.caption.copy(color = Color.White, lineHeight = 15.sp, fontFeatureSettings = "tnum")
     Column(modifier) {
-        lines.forEachIndexed { at, line ->
-            val own = if (at == 0) style.copy(fontWeight = FontWeight.SemiBold) else style
+        val over = Ditto.colors.error
+        figures.forEachIndexed { at, figure ->
+            val weight = if (at == 0) style.copy(fontWeight = FontWeight.SemiBold) else style
+            val own = if (figure.over) weight.copy(color = over) else weight
+            val line = if (figure.beside.isEmpty()) AnnotatedString(figure.text) else buildAnnotatedString {
+                append(figure.text)
+                withStyle(SpanStyle(Color.White.copy(alpha = 0.7f), fontWeight = FontWeight.Normal)) { append("  ${figure.beside}") }
+            }
             Box {
                 // A text has one shadow, so the wider one lies under a text of its own.
                 BasicText(line, Modifier.clearAndSetSemantics {}, own.copy(shadow = wide), maxLines = 1, softWrap = false)

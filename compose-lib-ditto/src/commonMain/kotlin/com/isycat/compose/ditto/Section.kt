@@ -135,7 +135,7 @@ private fun Foldable(
             lead?.invoke()
             Text(name, Modifier.weight(1f), if (sub) Ditto.type.caption else Ditto.type.heading, if (sub) Ditto.colors.onSurfaceVariant else Ditto.colors.onSurface)
             if (!open && summary.isNotEmpty()) Text(summary, style = Ditto.type.caption, color = Ditto.colors.onSurfaceVariant)
-            if (!sub) FoldArrow(open, Modifier.alpha(arrow))
+            if (!sub) Icon(if (open) DittoIcons.KeyboardArrowUp else DittoIcons.KeyboardArrowDown, null, Modifier.alpha(arrow), 14.dp, Ditto.colors.onSurfaceVariant)
             actions()
         }
         Unfolding(open) { Column(Modifier.fillMaxWidth().padding(top = Ditto.sizes.gap), Arrangement.spacedBy(Ditto.sizes.gap), content = content) }

@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
@@ -52,6 +53,32 @@ class PopupsTest {
     private val said = mutableListOf<String>()
 
     private fun items(vararg names: String) = names.map { name -> SearchItem(name) { said += name } }
+
+    @Test
+    fun aSearchedMenuRunsWhatIsFoundAndClearsBeforeItCloses() {
+        val said = mutableListOf<String>()
+        val all = listOf("Noise", "Oscillator", "Filter")
+        shown({
+            SearchMenu("Find a node", { said += "close" }, 300.dp) { typed ->
+                listOf(MenuHeading("Nodes", "To add")) + all.filter { typed.lowercase() in it.lowercase() }.map { MenuItem(it) { said += it } }
+            }
+        }) {
+            val field = onNodeWithContentDescription("Find a node")
+            field.assertIsFocused()
+            field.performTextInput("fil")
+            // Before it is drawn: Enter takes what is typed.
+            field.performKeyInput { pressKey(Key.Enter) }
+            assertEquals(listOf("close", "Filter"), said)
+            field.performKeyInput { pressKey(Key.Escape) }
+            waitForIdle()
+            assertEquals(2, said.size)
+            onNodeWithText("Noise").assertExists()
+            field.performKeyInput { pressKey(Key.DirectionDown); pressKey(Key.DirectionDown); pressKey(Key.Enter) }
+            assertEquals("Oscillator", said.last())
+            field.performKeyInput { pressKey(Key.Escape) }
+            assertEquals("close", said.last())
+        }
+    }
 
     @Test
     fun aDialogsKeysRunItsButtonsAlsoFromItsField() {

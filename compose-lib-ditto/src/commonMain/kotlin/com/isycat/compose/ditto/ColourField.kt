@@ -30,13 +30,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -48,6 +51,8 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -83,7 +88,10 @@ public fun ColourField(
     onPipette: (() -> Unit)? = null,
     /** Takes the colour away, where there may be none. */
     onNone: (() -> Unit)? = null,
+    /** Gives a first colour where there is none: the field then has a plus, and a press on it does that. */
+    onAdd: (() -> Unit)? = null,
 ) {
+    val adds = onAdd.takeIf { paint == Paint.None }
     val color = (paint as? Paint.Solid)?.color
     val text = when (paint) {
         is Paint.Solid -> hexOf(paint.color, opacity && paint.color.alpha < 1f)
@@ -92,9 +100,10 @@ public fun ColourField(
     }
     PressedField(
         name, text, modifier, enabled, null,
-        picture = if (paint == Paint.Mixed || filled) null else ({ Swatch(color, 16.dp) }),
+        picture = if (paint == Paint.Mixed || filled) null else ({ Swatch(color, 16.dp, asked = adds != null) }),
         ground = if (filled) color else null,
-        side = Side.Left, gap = 10, arrow = color != null,
+        trail = { if (adds != null) Icon(DittoIcons.Add, null, size = if (Ditto.touch) 20.dp else 14.dp) },
+        side = Side.Left, gap = 10, arrow = color != null, onPress = adds,
     ) { _, _ ->
         var last by remember { mutableStateOf<Color?>(null) }
         DisposableEffect(Unit) { onDispose { last?.let(onSet) } }
@@ -111,17 +120,100 @@ public fun ColourField(
     }
 }
 
-/** [color] on a small square, over a checker where it lets light through; null is no colour, a line across. */
+@Deprecated("Kept for programs built against 1.0.9", level = DeprecationLevel.HIDDEN)
 @Composable
-internal fun Swatch(color: Color?, size: Dp, modifier: Modifier = Modifier) {
+public fun ColourField(
+    paint: Paint, onSet: (Color) -> Unit, name: String, modifier: Modifier = Modifier, onLive: (Color) -> Unit = {}, swatches: List<Color> = emptyList(), opacity: Boolean = false,
+    filled: Boolean = false, enabled: Boolean = true, onPipette: (() -> Unit)? = null, onNone: (() -> Unit)? = null,
+): Unit = ColourField(paint, onSet, name, modifier, onLive, swatches, opacity, filled, enabled, onPipette, onNone, null)
+
+/** The colour of a light: how much of each there is, which is more than 1 where it glows. */
+public data class LightColour(val red: Float, val green: Float, val blue: Float) {
+    /** What the strongest of them is over 1, else 1. */
+    internal val peak: Float get() = maxOf(red, green, blue, 1f)
+
+    /** As it is drawn, no brighter than a screen is. */
+    internal fun drawn(linear: Boolean): Color {
+        val (r, g, b) = listOf(red, green, blue).map { (it / peak).coerceIn(0f, 1f) }
+        return if (linear) Color(r, g, b, 1f, ColorSpaces.LinearSrgb).convert(ColorSpaces.Srgb) else Color(r, g, b)
+    }
+
+    internal companion object {
+        fun of(color: Color, linear: Boolean, peak: Float = 1f): LightColour {
+            val own = if (linear) color.convert(ColorSpaces.LinearSrgb) else color
+            return LightColour(own.red * peak, own.green * peak, own.blue * peak)
+        }
+
+        /** Three numbers, one for all three, or a colour as a [ColourField] takes it. */
+        fun typed(text: String, linear: Boolean): LightColour? {
+            val parts = text.split(',', ' ', ';').filter { it.isNotBlank() }
+            val numbers = parts.mapNotNull { it.toFloatOrNull()?.takeIf { n -> n.isFinite() && n >= 0 } }
+            if (numbers.size == parts.size && (numbers.size == 3 || numbers.size == 1 && parts[0].length < 6)) return LightColour(numbers[0], numbers.getOrElse(1) { numbers[0] }, numbers.getOrElse(2) { numbers[0] })
+            return colourOf(text)?.let { of(it, linear) }
+        }
+    }
+}
+
+/**
+ * The colour of a light, or of anything given by three numbers: a swatch that opens the [ColourPicker], and the numbers to
+ * type, which may be above 1. The picker changes the colour and leaves how bright it is. [linear] says that they are
+ * amounts of light, and not the numbers of a colour as a screen has it.
+ */
+@Composable
+public fun LightColourField(
+    colour: LightColour, onSet: (LightColour) -> Unit, name: String, modifier: Modifier = Modifier, onLive: (LightColour) -> Unit = {}, linear: Boolean = false, swatches: List<Color> = emptyList(),
+    enabled: Boolean = true, decimals: Int = 2, /** Picks a colour from the screen, where the program can. */ onPipette: (() -> Unit)? = null,
+) {
+    val no = Ditto.words.notALight
+    Field(
+        listOf(colour.red, colour.green, colour.blue).joinToString(", ") { writtenNumber(it.toDouble(), decimals) }, { LightColour.typed(it, linear)?.let(onSet) }, name, modifier, enabled = enabled,
+        check = { if (LightColour.typed(it, linear) == null) Refusal(no, true) else null },
+        lead = { LightSwatch(colour, onSet, name, onLive, linear, swatches, enabled, onPipette) },
+    )
+}
+
+@Composable
+private fun LightSwatch(colour: LightColour, onSet: (LightColour) -> Unit, name: String, onLive: (LightColour) -> Unit, linear: Boolean, swatches: List<Color>, enabled: Boolean, onPipette: (() -> Unit)?) {
+    var open by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(4.dp)
+    val away = with(LocalDensity.current) { 10.dp.roundToPx() }
+    val panel = LocalPanelAround.current
+    Box {
+        Swatch(colour.drawn(linear), 16.dp, Modifier.semantics { contentDescription = name }.pressable(shape, enabled, Role.DropdownList) { open = true })
+        if (open) Layer(remember(away, panel) { Beside(Side.Left, Along.Start, away, clear = panel) }, { open = false }, focusable = true) {
+            var last by remember { mutableStateOf<Color?>(null) }
+            val bright = remember { colour.peak }
+            DisposableEffect(Unit) { onDispose { last?.let { onSet(LightColour.of(it, linear, bright)) } } }
+            FloatingContent {
+                ColourPicker(
+                    last ?: colour.drawn(linear),
+                    {
+                        last = it
+                        onLive(LightColour.of(it, linear, bright))
+                    },
+                    Modifier.floating(Floating.Panel).padding(12.dp), swatches, false, onPipette,
+                )
+            }
+        }
+    }
+}
+
+/** [color] on a small square, over a checker where it lets light through; null is no colour: a line across, or a dashed edge where one is to be [asked] for. */
+@Composable
+internal fun Swatch(color: Color?, size: Dp, modifier: Modifier = Modifier, asked: Boolean = false) {
     val line = Ditto.colors.outline
     val shape = RoundedCornerShape(4.dp)
     Spacer(
         modifier.size(size).clip(shape).drawBehind {
-            if (color == null) return@drawBehind drawLine(line, Offset(this.size.width, 0f), Offset(0f, this.size.height), 1.5.dp.toPx())
+            if (color == null && !asked) return@drawBehind drawLine(line, Offset(this.size.width, 0f), Offset(0f, this.size.height), 1.5.dp.toPx())
+            if (color == null) {
+                val edge = 1.5.dp.toPx()
+                val dash = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.dp.toPx()))
+                return@drawBehind drawRoundRect(line, Offset(edge / 2, edge / 2), Size(this.size.width - edge, this.size.height - edge), CornerRadius(4.dp.toPx() - edge / 2), Stroke(edge, pathEffect = dash))
+            }
             if (color.alpha < 1f) checker(4.dp.toPx())
             drawRect(color)
-        }.insideLine(1.dp, if (color == null) line else Ditto.colors.edge, shape),
+        }.then(if (color == null && asked) Modifier else Modifier.insideLine(1.dp, if (color == null) line else Ditto.colors.edge, shape)),
     )
 }
 

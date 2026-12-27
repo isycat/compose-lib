@@ -68,7 +68,10 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -110,8 +113,16 @@ public class MenuItem(
     public val about: String = "",
     /** Its text in a face of its own, as a list of fonts shows them. */
     public val font: FontFamily? = null,
+    /** The parts of its text that what is searched for matched: bold. */
+    public val matched: List<IntRange> = emptyList(),
     public val onClick: () -> Unit = {},
 ) : MenuEntry {
+    @Deprecated("Kept for programs built against 1.0.9", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        text: String, icon: ImageVector? = null, keys: String = "", checked: Boolean = false, enabled: Boolean = true, why: String = "", deletes: Boolean = false, submenu: (() -> List<MenuEntry>)? = null,
+        iconColor: Color = Color.Unspecified, onLit: (() -> Unit)? = null, picture: (@Composable () -> Unit)? = null, detail: String = "", about: String = "", font: FontFamily? = null, onClick: () -> Unit = {},
+    ) : this(text, icon, keys, checked, enabled, why, deletes, submenu, iconColor, onLit, picture, detail, about, font, emptyList(), onClick)
+
     /** Closes what the row stands for, by a cross at its end that leaves the menu open. */
     internal var onClose: (() -> Unit)? = null
     internal var unsaved = false
@@ -120,8 +131,11 @@ public class MenuItem(
 /** Parts one group from the next. Never two in a row, and none at either end: the menu sees to it. */
 public object MenuLine : MenuEntry
 
-/** Names a group of a long menu, such as kinds of node. A menu has no title of its own. */
-public class MenuHeading(public val text: String) : MenuEntry
+/** Names a group of a long menu, such as kinds of node, and [about] says beside it what they are for. A menu has no title of its own. */
+public class MenuHeading(public val text: String, public val about: String = "") : MenuEntry {
+    @Deprecated("Kept for programs built against 1.0.9", level = DeprecationLevel.HIDDEN)
+    public constructor(text: String) : this(text, "")
+}
 
 /** Says more under a [MenuHeading], in up to three lines, as why a choice is asked for. */
 public class MenuNote(public val text: String) : MenuEntry
@@ -313,13 +327,14 @@ public fun MenuChoices(entries: List<MenuEntry>, lit: Int, modifier: Modifier = 
         withFrameNanos { }
         with(density) { scroll.reveal(places[at], places[at] + row.roundToPx(), FADE.roundToPx()) }
     }
+    val mouse = rememberPointerMoves()
     FloatingContent {
-        Box(modifier.floating(Floating.Menu).widthIn(min = least).width(IntrinsicSize.Max).padding(PADDING).focusProperties { canFocus = false }) {
+        Box(modifier.floating(Floating.Menu).then(mouse.over).widthIn(min = least).width(IntrinsicSize.Max).padding(PADDING).focusProperties { canFocus = false }) {
             ScrollHints(scroll) {
                 Column(Modifier.fillMaxWidth().verticalScroll(scroll)) {
                     entries.forEachIndexed { index, entry ->
                         Box(Modifier.onPlaced { places[index] = it.positionInParent().y.toInt() }) {
-                            if (entry is MenuItem) MenuRow(entry, index == at, false, null, null, null, emptyList(), { onLit(items.indexOf(index)) }, {}, {}, Modifier) { if (entry.enabled) entry.onClick() }
+                            if (entry is MenuItem) MenuRow(entry, index == at, false, null, null, null, emptyList(), mouse, { onLit(items.indexOf(index)) }, {}, {}, Modifier) { if (entry.enabled) entry.onClick() }
                             else MenuAside(entry)
                         }
                     }
@@ -343,7 +358,10 @@ private fun MenuAside(entry: MenuEntry) {
             Box(Modifier.weight(1f).widthIn(min = entry.width), propagateMinConstraints = true) { entry.value() }
         }
         is MenuPart -> Box(Modifier.onSizeChanged { entry.tall = it.height }.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) { entry.content() }
-        is MenuHeading -> Text(entry.text, Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 4.dp), Ditto.type.caption.copy(fontWeight = FontWeight.SemiBold), Ditto.colors.onSurfaceVariant)
+        is MenuHeading -> Row(Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 4.dp), Arrangement.spacedBy(8.dp)) {
+            Text(entry.text, style = Ditto.type.caption.copy(fontWeight = FontWeight.SemiBold), color = Ditto.colors.onSurfaceVariant)
+            if (entry.about.isNotEmpty()) Text(entry.about, style = Ditto.type.caption, color = Ditto.colors.onSurfaceVariant)
+        }
         is MenuNote -> Text(entry.text, Modifier.padding(start = 8.dp, end = 8.dp, bottom = 4.dp), lines = 3)
         MenuLine -> Spacer(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 3.dp).height(1.dp).background(Ditto.colors.outlineVariant))
         is MenuItem -> Unit
@@ -388,11 +406,13 @@ internal fun MenuBody(
     head: (@Composable (keys: (KeyEvent) -> Boolean) -> Unit)? = null,
     /** Of a submenu: where the menu it opened from finds its keys. */
     handed: SubmenuKeys? = null,
+    /** What was searched for: another begins again at the [lit] row. */
+    asked: Any? = null,
     /** What else a row does than run, as be carried off. */
     onRow: @Composable (MenuItem) -> Modifier = { Modifier },
 ) {
     val entries = remember(given) { given.grouped() }
-    var at by remember(entries.size) { mutableIntStateOf(if (lit >= 0) lit else entries.indexOfFirst { it is MenuItem && it.checked && most != Int.MAX_VALUE }) }
+    var at by remember(entries.size, asked) { mutableIntStateOf(if (lit >= 0) lit else entries.indexOfFirst { it is MenuItem && it.checked && most != Int.MAX_VALUE }) }
     val openedAt = remember { opened.firstOrNull()?.let { name -> entries.indexOfFirst { it is MenuItem && it.text == name } } ?: -1 }
     var open by remember { mutableIntStateOf(openedAt) }
     var keyedAt by remember { mutableIntStateOf(0) }
@@ -400,6 +420,7 @@ internal fun MenuBody(
     var byKeys by remember { mutableStateOf(false) }
     var setting by remember { mutableStateOf(false) }
     val inner = remember { SubmenuKeys() }
+    val mouse = rememberPointerMoves()
     fun light(to: Int) {
         at = to
         (entries.getOrNull(to) as? MenuItem)?.onLit?.invoke()
@@ -477,7 +498,7 @@ internal fun MenuBody(
     val long = most != Int.MAX_VALUE && entries.size > ALL_DRAWN
     val scroll = rememberScrollState()
     // Another list, as after a letter typed, begins at its own lit row.
-    val rows = remember(entries.size) { LazyListState((at - most / 2).coerceAtLeast(0)) }
+    val rows = remember(entries.size, asked) { LazyListState((at - most / 2).coerceAtLeast(0)) }
     val density = LocalDensity.current
     val row = Ditto.sizes.menuRow
     val settingRow = settingRow()
@@ -499,6 +520,7 @@ internal fun MenuBody(
             is MenuItem -> MenuRow(
                 entry, index == at || index == open || through && index < at, index == open, inner,
                 tag?.let { "$it:${entries.take(index).count { row -> row is MenuItem }}" }, letters, opened.drop(1).takeIf { index == openedAt }.orEmpty(),
+                mouse,
                 onLight = {
                     inner.within = false
                     byKeys = false
@@ -529,7 +551,7 @@ internal fun MenuBody(
     }
     FloatingContent {
         Column(
-            modifier.floating(Floating.Menu).widthIn(min = least).then(if (long) Modifier.width(maxOf(least, widestOf(entries))) else Modifier.width(IntrinsicSize.Max)).padding(PADDING)
+            modifier.floating(Floating.Menu).then(mouse.over).widthIn(min = least).then(if (long) Modifier.width(maxOf(least, widestOf(entries))) else Modifier.width(IntrinsicSize.Max)).padding(PADDING)
                 .onKeyEvent(::keyed)
                 .then(if (head == null) Modifier.focusable() else Modifier),
         ) {
@@ -547,6 +569,12 @@ internal fun MenuBody(
             }
         }
     }
+}
+
+/** [text] with its [parts] bold. */
+internal fun marked(text: String, parts: List<IntRange>): AnnotatedString = buildAnnotatedString {
+    append(text)
+    parts.forEach { addStyle(SpanStyle(fontWeight = FontWeight.Bold), it.first.coerceIn(0, text.length), (it.last + 1).coerceIn(0, text.length)) }
 }
 
 /** How many entries a menu that scrolls has all drawn; of more, only those in view are. */
@@ -580,7 +608,7 @@ private fun List<MenuEntry>.grouped(): List<MenuEntry> = filterIndexed { at, ent
 @Composable
 private fun MenuRow(
     item: MenuItem, lit: Boolean, open: Boolean, inner: SubmenuKeys?, tag: String?, letters: ((List<String>) -> List<Char?>)?, opened: List<String>,
-    onLight: () -> Unit, onFold: () -> Unit, onDone: () -> Unit, modifier: Modifier, told: Boolean? = null, onRun: () -> Unit,
+    mouse: PointerMoves, onLight: () -> Unit, onFold: () -> Unit, onDone: () -> Unit, modifier: Modifier, told: Boolean? = null, onRun: () -> Unit,
 ) {
     val colors = Ditto.colors
     val ink = if (item.deletes) colors.error else if (lit || item.checked) colors.onPrimaryContainer else colors.onSurface
@@ -591,10 +619,8 @@ private fun MenuRow(
             Row(
                 modifier.then(if (tag != null) Modifier.testTag(tag) else Modifier).fillMaxWidth().height(Ditto.sizes.menuRow).alpha(if (item.enabled) 1f else OFF)
                     .background(if (lit && item.enabled || item.checked) colors.primaryContainer else Color.Transparent, ROW)
-                    .pointerInput(item) {
-                        // As the pointer moves over it, not as it lies under a menu that has just opened or scrolled.
-                        awaitPointerEventScope { while (true) if (awaitPointerEvent().type == PointerEventType.Move) onLight() }
-                    }
+                    // As the mouse moves over it, not as it lies under a menu that has just opened, changed or scrolled.
+                    .then(mouse.row(onLight))
                     .then(if (inner == null) Modifier.focusProperties { canFocus = false } else Modifier)
                     .then(if (item.enabled) Modifier.pressable(ROW, onClick = onRun) else Modifier)
                     .padding(horizontal = 12.dp),
@@ -603,7 +629,9 @@ private fun MenuRow(
                 item.picture?.invoke()
                 val icon = item.icon ?: DittoIcons.Check.takeIf { item.checked && item.picture == null }
                 if (icon != null) Icon(icon, null, size = Ditto.sizes.smallIcon, tint = if (item.iconColor != Color.Unspecified) item.iconColor else if (item.deletes) ink else if (lit || item.checked) ink else colors.onSurfaceVariant)
-                Text(item.text, if (item.detail.isEmpty()) Modifier.weight(1f) else Modifier, item.font?.let { Ditto.type.body.copy(fontFamily = it) } ?: Ditto.type.body, ink)
+                val place = if (item.detail.isEmpty()) Modifier.weight(1f) else Modifier
+                val face = item.font?.let { Ditto.type.body.copy(fontFamily = it) } ?: Ditto.type.body
+                if (item.matched.isEmpty()) Text(item.text, place, face, ink) else Text(marked(item.text, item.matched), place, face, ink)
                 if (item.detail.isNotEmpty()) Text(item.detail, Modifier.weight(1f), Ditto.type.small, quiet)
                 if (item.keys.isNotEmpty()) Text(item.keys, Modifier.padding(start = 12.dp), Ditto.type.small, quiet)
                 if (item.submenu != null) Icon(DittoIcons.ArrowRight, null, size = 18.dp, tint = ink)

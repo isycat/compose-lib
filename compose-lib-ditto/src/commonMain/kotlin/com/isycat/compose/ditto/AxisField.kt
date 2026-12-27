@@ -70,7 +70,25 @@ public fun AxisField(
 @Composable
 public fun AxisField(
     name: String, modifier: Modifier = Modifier, changed: String? = null, onBack: () -> Unit = {}, label: Modifier = Modifier, tip: String = "", field: @Composable (axis: Axis, place: Modifier) -> Unit,
-): Unit = Folding(name, modifier, changed, onBack, label, tip, field)
+): Unit = Folding(name, Axis.entries, modifier, changed, onBack, label, tip, field)
+
+/** An [AxisField] of only some [axes], as the X and Y of a stick or of a place on a picture. */
+@Composable
+public fun AxisField(
+    name: String, axes: List<Axis>, modifier: Modifier = Modifier, changed: String? = null, onBack: () -> Unit = {}, label: Modifier = Modifier, tip: String = "", field: @Composable (axis: Axis, place: Modifier) -> Unit,
+): Unit = Folding(name, axes, modifier, changed, onBack, label, tip, field)
+
+/** An [AxisField] of [x] and [y] alone. */
+@Composable
+public fun AxisField(
+    name: String, x: Part, y: Part, modifier: Modifier = Modifier, unit: Measure? = null, step: Double = 1.0, decimals: Int = 2, written: Boolean = false, enabled: Boolean = true,
+    changed: String? = null, onBack: () -> Unit = {},
+) {
+    AxisField(name, listOf(Axis.X, Axis.Y), modifier, changed, onBack) { axis, place ->
+        val part = if (axis == Axis.X) x else y
+        NumberField(part.value, part.onSet, "$name ${axis.name}", place, unit, part.onLive, part.limits, step, decimals, part.sum, part.onSum, written, axis = axis.color(), enabled = enabled, error = part.error)
+    }
+}
 
 /**
  * Two numbers that belong together but have no axis: U and V, width and height. Small grey letters ([words]) mark them.
@@ -126,7 +144,7 @@ public fun RangeField(
 }
 
 @Composable
-private fun Folding(name: String, modifier: Modifier, changed: String?, onBack: () -> Unit, heading: Modifier, tip: String, field: @Composable (Axis, Modifier) -> Unit) {
+private fun Folding(name: String, axes: List<Axis>, modifier: Modifier, changed: String?, onBack: () -> Unit, heading: Modifier, tip: String, field: @Composable (Axis, Modifier) -> Unit) {
     var open by rememberSaveable(name) { mutableStateOf(false) }
     val column = LocalLabelColumn.current?.width ?: Ditto.sizes.label
     val height = Ditto.sizes.control
@@ -151,9 +169,9 @@ private fun Folding(name: String, modifier: Modifier, changed: String?, onBack: 
             label()
             back()
         }
-        Axis.entries.forEach { axis -> Box(Modifier.padding(start = if (Ditto.touch) 0.dp else column)) { field(axis, Modifier.fillMaxWidth()) } }
+        axes.forEach { axis -> Box(Modifier.padding(start = if (Ditto.touch) 0.dp else column)) { field(axis, Modifier.fillMaxWidth()) } }
     } else Row(modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
-        InOneRow(label, column, 4.dp, 3, Modifier.weight(1f)) { at -> field(Axis.entries[at], Modifier) }
+        InOneRow(label, column, 4.dp, axes.size, Modifier.weight(1f)) { at -> field(axes[at], Modifier) }
         back()
     }
 }

@@ -70,6 +70,17 @@ class FieldsTest {
     private fun ComposeUiTest.box(): SemanticsNodeInteraction = onNode(hasSetTextAction() or hasContentDescription("Width"))
 
     @Test
+    fun aLightIsTypedByNumbersAboveOneOrAsAColour() {
+        assertEquals(LightColour(4f, 0.5f, 0f), LightColour.typed("4, 0.5, 0", linear = false))
+        assertEquals(LightColour(2f, 2f, 2f), LightColour.typed("2", linear = false))
+        assertEquals(LightColour(1f, 0f, 0f), LightColour.typed("#FF0000", linear = true))
+        assertEquals(null, LightColour.typed("1, 2", linear = false))
+        assertEquals(null, LightColour.typed("-1, 0, 0", linear = false))
+        // Drawn as bright as a screen is, whatever it is.
+        assertEquals(Color(1f, 0.5f, 0f), LightColour(4f, 2f, 0f).drawn(linear = false))
+    }
+
+    @Test
     fun threeLetteredNumbersFitBesideTheirNameAndStayThereWhileTyped() {
         var width by mutableStateOf(200.0)
         val mm = Measure.Millimetres

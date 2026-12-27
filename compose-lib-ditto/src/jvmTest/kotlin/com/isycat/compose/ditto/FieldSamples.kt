@@ -169,6 +169,13 @@ internal val FIELDS: Map<String, Sample> = mapOf(
             }
         }
     },
+    "LightColourField" to Sample(150) {
+        Column(Modifier.width(280.dp), Arrangement.spacedBy(8.dp)) {
+            PropertyRow("Light") { LightColourField(LightColour(4.2f, 1.36f, 0.15f), {}, "Light", Modifier.weight(1f)) }
+            PropertyRow("Fill") { ColourField(Paint.None, {}, "Fill", Modifier.weight(1f), onAdd = {}) }
+            AxisField("Scale", Part(1.0, {}), Part(-0.5, {}))
+        }
+    },
     "KeyField" to Sample(74) {
         Line {
             KeyField(listOf(listOf("Shift", "E")), {}, "Extrude")

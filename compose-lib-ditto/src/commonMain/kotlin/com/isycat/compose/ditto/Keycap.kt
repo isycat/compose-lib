@@ -3,6 +3,7 @@ package com.isycat.compose.ditto
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -11,10 +12,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 /** A key, drawn small, under its name as the computer writes it. Arrows are drawn from the icons, so no font can lack them. */
 @Composable
@@ -39,6 +42,39 @@ public fun Keycaps(keys: List<String>, modifier: Modifier = Modifier, refused: B
         drawLine(color, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), 1.dp.toPx())
     }
     Row(modifier.then(strike), Arrangement.spacedBy(3.dp), Alignment.CenterVertically) { keys.forEach { Keycap(it) } }
+}
+
+/** A key as large as it is pressed, where keys are bound: one is [lit] while it waits for its press, and [faint] before its turn. */
+@Composable
+public fun KeyTile(key: String, modifier: Modifier = Modifier, lit: Boolean = false, faint: Boolean = false) {
+    val shape = RoundedCornerShape(4.dp)
+    Box(
+        modifier.widthIn(min = 26.dp).height(26.dp).then(if (faint) Modifier.alpha(0.4f) else Modifier)
+            .then(if (lit) Modifier.insideLine(2.dp, Ditto.colors.primary, shape) else Modifier.background(Ditto.colors.well, shape)).padding(horizontal = 5.dp),
+        Alignment.Center,
+    ) {
+        val arrow = ARROWS[key]
+        val ink = if (lit) Ditto.colors.primary else Ditto.colors.onSurface
+        if (arrow != null) Icon(arrow(), key, size = 14.dp, tint = ink) else Text(key, style = Ditto.type.key.copy(fontSize = 12.sp, lineHeight = 14.sp), color = ink)
+    }
+}
+
+/**
+ * Four keys as they lie under the hand, [up] over [left], [down] and [right]. While they are bound one after another,
+ * [waits] is the one waited for, counted in that order: those after it are faint.
+ */
+@Composable
+public fun KeyCross(up: String, left: String, down: String, right: String, modifier: Modifier = Modifier, waits: Int? = null) {
+    @Composable
+    fun Tile(at: Int, key: String) = KeyTile(key, lit = at == waits, faint = waits != null && at > waits)
+    Column(modifier, Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
+        Tile(0, up)
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Tile(1, left)
+            Tile(2, down)
+            Tile(3, right)
+        }
+    }
 }
 
 /** A shortcut whose [steps] are pressed one after another, such as R then R. */
