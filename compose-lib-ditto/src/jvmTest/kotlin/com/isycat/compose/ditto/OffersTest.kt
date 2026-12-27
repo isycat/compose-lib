@@ -34,7 +34,9 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.MouseButton
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
@@ -238,6 +240,54 @@ class OffersTest {
             assertEquals(emptyList(), said, "Left leaves the submenu alone")
             press(listOf(Key.DirectionRight, Key.DirectionDown, Key.Enter))
             assertEquals(listOf("closed", "Lower"), said)
+        }
+    }
+
+    /** But the one whose submenu is open. The next arrow lights the row it was on, and Enter before that runs nothing. */
+    @Test
+    fun noRowOfAMenuStaysLitOnceThePointerHasLeft() {
+        val entries = listOf(MenuItem("Cut") { said += "Cut" }, MenuItem("Copy") { said += "Copy" }, MenuItem("Case", submenu = { listOf(MenuItem("Upper"), MenuItem("Lower")) }))
+        shown({ ContextMenu({ entries }) { Box(Modifier.size(900.dp, 700.dp).testTag("under")) } }) {
+            val under = onNodeWithTag("under")
+            under.performMouseInput { click(Offset(20f, 20f), MouseButton.Secondary) }
+            waitForIdle()
+            fun lit(name: String) = onNodeWithText(name).captureToImage().toPixelMap().let { it[6, it.height / 2].red > 0.2f }
+            fun point(name: String) {
+                onNodeWithText(name).performMouseInput {
+                    moveTo(center - Offset(4f, 0f))
+                    moveTo(center)
+                }
+                waitForIdle()
+            }
+            fun leave() {
+                under.performMouseInput { moveTo(Offset(700f, 600f)) }
+                waitForIdle()
+            }
+            fun press(key: Key) {
+                onNode(isRoot() and androidx.compose.ui.test.hasAnyDescendant(hasText("Cut"))).performKeyInput { pressKey(key) }
+                waitForIdle()
+            }
+            point("Copy")
+            assertTrue(lit("Copy"), "lit under the pointer")
+            leave()
+            assertTrue(!lit("Copy"))
+            press(Key.Enter)
+            assertEquals(emptyList(), said)
+            press(Key.DirectionDown)
+            assertTrue(lit("Copy"), "an arrow lights the row it was on")
+            leave()
+            press(Key.DirectionUp)
+            assertTrue(lit("Cut") && !lit("Copy"), "and the next goes on from there")
+
+            point("Case")
+            mainClock.advanceTimeBy(400)
+            point("Lower")
+            assertTrue(lit("Case") && lit("Lower"), "the way into the submenu stays lit")
+            leave()
+            assertTrue(lit("Case"), "open")
+            assertTrue(!lit("Lower"))
+            press(Key.DirectionUp)
+            assertTrue(lit("Copy"), "the keys go on from the open row")
         }
     }
 
