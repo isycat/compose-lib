@@ -401,7 +401,10 @@ private val ROW = RoundedCornerShape(12.dp)
 /** The rest a pointer takes on a row before its submenu opens, or another's closes, so it can cross rows on its way there. */
 private const val SUBMENU_WAIT = 150L
 
-/** What a menu draws, and its keys: Up, Down, Home, End, Enter, first letters, Right into a submenu, Left or Escape out. */
+/**
+ * What a menu draws, and its keys: Up, Down, Home, End, Enter, first letters, Right into a submenu, Left or Escape out. No
+ * row stays lit once the pointer has left, but the one whose submenu is open, and one the keys lit; under a search one does, for Enter.
+ */
 @Composable
 internal fun MenuBody(
     given: List<MenuEntry>,
@@ -431,11 +434,16 @@ internal fun MenuBody(
     var keyedAt by remember { mutableIntStateOf(0) }
     // Whether the keys lit a row last, and not the pointer.
     var byKeys by remember { mutableStateOf(false) }
+    // Whether the pointer lit a row last, and whether it has left the menu since: no row is lit then, but the keys go on from that one.
+    var pointed by remember { mutableStateOf(false) }
+    var left by remember { mutableStateOf(false) }
     var setting by remember { mutableStateOf(false) }
     val inner = remember { SubmenuKeys() }
     val mouse = rememberPointerMoves()
+    fun seen() = if (left && at != open) -1 else at
     fun light(to: Int) {
         at = to
+        left = false
         (entries.getOrNull(to) as? MenuItem)?.onLit?.invoke()
     }
     fun step(from: Int, by: Int) {
@@ -455,8 +463,8 @@ internal fun MenuBody(
         }
     }
     // Resting on a row opens its submenu, and closes another's.
-    LaunchedEffect(at) {
-        if (at < 0 || at == open) return@LaunchedEffect
+    LaunchedEffect(at, left) {
+        if (left || at < 0 || at == open) return@LaunchedEffect
         delay(SUBMENU_WAIT)
         val item = entries.getOrNull(at) as? MenuItem
         open = if (item?.submenu != null && item.enabled) at else -1
@@ -465,15 +473,20 @@ internal fun MenuBody(
         if (event.type != KeyEventType.KeyDown) return false
         if (setting && event.key != Key.Escape) return false
         if (inner.within && open >= 0) return inner.take(event)
-        val item = entries.getOrNull(at) as? MenuItem
+        val item = entries.getOrNull(seen()) as? MenuItem
+        // Once the pointer has left, the first press only lights the row it was on.
+        fun move(by: Int) {
+            val last = entries.getOrNull(at) as? MenuItem
+            if (seen() < 0 && last?.enabled == true) light(at) else step(if (at < 0 && by < 0) 0 else at, by)
+        }
         fun enter() {
             open = at
             inner.within = true
             inner.enter()
         }
         when (event.key) {
-            Key.DirectionDown -> step(at, 1)
-            Key.DirectionUp -> step(if (at < 0) 0 else at, -1)
+            Key.DirectionDown -> move(1)
+            Key.DirectionUp -> move(-1)
             Key.MoveHome -> if (head == null) step(-1, 1) else return false
             Key.MoveEnd -> if (head == null) step(0, -1) else return false
             Key.Enter, Key.NumPadEnter -> if (item?.submenu != null && item.enabled) enter() else item?.let { run(it, at) }
@@ -499,12 +512,13 @@ internal fun MenuBody(
         }
         keyedAt++
         byKeys = true
+        pointed = false
         return true
     }
     if (handed != null) {
         SideEffect {
             handed.take = ::keyed
-            handed.enter = { if (at < 0) step(-1, 1) }
+            handed.enter = { if (at < 0) step(-1, 1) else left = false }
         }
         LaunchedEffect(handed) { if (handed.within && at < 0) step(-1, 1) }
     }
@@ -531,12 +545,13 @@ internal fun MenuBody(
     fun Entry(index: Int, entry: MenuEntry) {
         when (entry) {
             is MenuItem -> MenuRow(
-                entry, index == at || index == open || through && index < at, index == open, inner,
+                entry, index == seen() || index == open || through && index < seen(), index == open, inner,
                 tag?.let { "$it:${entries.take(index).count { row -> row is MenuItem }}" }, letters, opened.drop(1).takeIf { index == openedAt }.orEmpty(),
                 mouse,
                 onLight = {
                     inner.within = false
                     byKeys = false
+                    pointed = true
                     light(index)
                 },
                 onFold = {
@@ -554,6 +569,7 @@ internal fun MenuBody(
                     awaitPointerEventScope {
                         while (true) if (awaitPointerEvent().type == PointerEventType.Move && at != index) {
                             inner.within = false
+                            pointed = true
                             light(index)
                         }
                     }
@@ -564,7 +580,7 @@ internal fun MenuBody(
     }
     FloatingContent {
         Column(
-            modifier.floating(Floating.Menu).then(mouse.over).widthIn(min = least).then(if (long) Modifier.width(maxOf(least, widestOf(entries))) else Modifier.width(IntrinsicSize.Max)).padding(PADDING)
+            modifier.floating(Floating.Menu).then(mouse.over).then(if (head == null) Modifier.pointerLeft { if (pointed) left = true } else Modifier).widthIn(min = least).then(if (long) Modifier.width(maxOf(least, widestOf(entries))) else Modifier.width(IntrinsicSize.Max)).padding(PADDING)
                 .onKeyEvent(::keyed)
                 .then(if (head == null) Modifier.focusable() else Modifier),
         ) {
@@ -579,6 +595,20 @@ internal fun MenuBody(
                 Column(Modifier.heightIn(max = height).fillMaxWidth().verticalScroll(scroll)) {
                     entries.forEachIndexed { index, entry -> Entry(index, entry) }
                 }
+            }
+        }
+    }
+}
+
+/** [onLeft] as the mouse leaves; a finger let go leaves nothing. */
+@Composable
+private fun Modifier.pointerLeft(onLeft: () -> Unit): Modifier {
+    val told by rememberUpdatedState(onLeft)
+    return pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                if (event.type == PointerEventType.Exit && event.changes.none { it.type == PointerType.Touch }) told()
             }
         }
     }
