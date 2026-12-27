@@ -96,6 +96,10 @@ public class TreeItem<K>(
     public val hits: List<Int> = emptyList(),
     /** It takes no part now, though it is neither hidden nor suppressed: its row is as dim as a hidden one's. */
     public val inactive: Boolean = false,
+    /** Goes on its row, as a tag for tests. */
+    public val modifier: Modifier = Modifier,
+    /** A small button or mark of the program's own at its row's end, before the lock. */
+    public val trail: (@Composable () -> Unit)? = null,
 ) {
     @Deprecated("Kept for programs built against 1.0.9", level = DeprecationLevel.HIDDEN)
     public constructor(
@@ -162,6 +166,8 @@ public fun <K : Any> Tree(
     takesEmpty: Boolean = false,
     /** Whether rows stand in an order that dragging changes. Without, a thing is only ever dragged into another, and the whole row takes it. */
     ordered: Boolean = true,
+    /** What it does with things dragged to it from elsewhere in the window, as from a grid of elements. */
+    takes: Takes<K>? = null,
 ) {
     val now by rememberUpdatedState(items)
     val picked by rememberUpdatedState(chosen)
@@ -289,7 +295,7 @@ public fun <K : Any> Tree(
                 val inside = moved.any { key -> key == drop.at || generateSequence(parent(drop.at)) { parent(order[it]) }.takeWhile { it >= 0 }.any { order[it] == key } }
                 if (inside) "" else refuses(moved, drop)
             },
-            onRest = { if (item(it)?.open == false) onOpen(it, true) }, lazy = lazy, between = ordered,
+            onRest = { if (item(it)?.open == false) onOpen(it, true) }, lazy = lazy, between = ordered, takes = takes,
         ) { at, key ->
             val item = items.getOrNull(at) ?: return@OrderedRows
             TreeRow(item, key in chosen, order.getOrNull(at - 1) in chosen, order.getOrNull(at + 1) in chosen, key == lit, files, renaming = key == renamed, carried = onMove != null, middle = onMiddle != null, takesEmpty, acts)
@@ -356,7 +362,7 @@ private fun <K> TreeRow(item: TreeItem<K>, chosen: Boolean, above: Boolean, belo
     val again = remember { booleanArrayOf(false) }
     ContextMenu({ acts.menu(key) }) {
         Column(
-            Modifier.fillMaxWidth().semantics {
+            item.modifier.fillMaxWidth().semantics {
                 role = Role.Button
                 selected = chosen
             }.then(if (chosen || hovered || lit) Modifier.background(if (chosen) colors.secondaryContainer else colors.stateHover, shape) else Modifier).middlePressed(if (middle) ({ acts.onMiddle?.invoke(key) }) else null).pointerInput(carried) {
@@ -415,6 +421,7 @@ private fun <K> TreeRow(item: TreeItem<K>, chosen: Boolean, above: Boolean, belo
                 }
                 if (item.wrong.isNotEmpty()) Icon(DittoIcons.Error, null, size = Ditto.sizes.smallIcon, tint = colors.error)
                 val live = hovered || chosen || Ditto.touch
+                item.trail?.invoke()
                 if (item.locked != null) RowButton(
                     DittoIcons.Lock, if (item.locked) Ditto.words.unlock(item.name) else Ditto.words.lock(item.name), live,
                     if (item.locked) colors.primary else Ditto.quietInk.let { it.copy(alpha = it.alpha * UNLOCKED) },

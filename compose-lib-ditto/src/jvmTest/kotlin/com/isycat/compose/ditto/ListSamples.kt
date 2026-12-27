@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 internal val LISTS: Map<String, Sample> = mapOf(
@@ -84,6 +85,37 @@ internal val LISTS: Map<String, Sample> = mapOf(
                     ), "seat", {}, onRemove = {},
                 )
             }
+        }
+    },
+    "ItemListKinds" to Sample(420) {
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Panel("Clips", Modifier.width(300.dp)) {
+                ItemList(
+                    listOf(
+                        ListItem("walk", "Example clip", "a long quiet summary that gives way", DittoIcons.PlayArrow, settings = {}),
+                        ListItem("run", "Example clip two", icon = DittoIcons.PlayArrow, settings = { PropertyRow("Speed") { NumberField(1.0, {}, "Speed") } }, open = true),
+                        ListItem("jump", "Jump", keys = listOf("Ctrl", "Space"), open = true, settings = { PropertyRow("Held") { Switch(true, {}, "Held") } }),
+                    ), "walk", {}, onRemove = {}, onOpen = { _, _ -> },
+                )
+            }
+            Panel("Composition", Modifier.width(320.dp)) {
+                ItemList(
+                    listOf(
+                        ListItem("a", "hearth", icon = DittoIcons.ViewInAr, color = Color(0xFF7FC97A), look = NameLook.Strong, open = true), ListItem("b", "flame_01", "own", level = 1, mono = true),
+                        ListItem("c", "smoke_02", "from the base", level = 1, mono = true, look = NameLook.Inherited), ListItem("d", "ember_03", level = 1, mono = true, look = NameLook.Removed, trail = { IconButton(DittoIcons.Undo, "Restore", {}, size = IconSize.Small) }),
+                    ), chosen = setOf("b", "c"), onChoose = {}, onOpen = { _, _ -> },
+                )
+            }
+        }
+    },
+    "NestedListKinds" to Sample(150) {
+        Popover(Modifier.width(280.dp)) {
+            NestedList(
+                listOf(
+                    NestedItem(0, "Example part", 0, DittoIcons.ViewInAr, true, Color(0xFF7FC97A)), NestedItem(1, "Switched off", 1, DittoIcons.ViewInAr, faded = true),
+                    NestedItem(2, "In trouble", 1, DittoIcons.ViewInAr, wrong = "Example reason"),
+                ), 0, {}, lit = setOf(2),
+            )
         }
     },
     "ReorderList" to Sample(180) {

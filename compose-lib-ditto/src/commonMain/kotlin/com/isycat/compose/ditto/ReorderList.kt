@@ -58,7 +58,11 @@ public data class Drop<K>(val at: K, val where: Where) {
 }
 
 /** What is carried: [keys] taken hold of by [by], drawn as [face] from where it [stood]. */
-private class Lifted<K>(val keys: List<K>, val by: K, val stood: Rect, val at: Offset, val pointer: Offset, val drop: Drop<K>?, val refused: String?)
+private class Lifted<K>(
+    val keys: List<K>, val by: K, val stood: Rect, val at: Offset, val pointer: Offset, val drop: Drop<K>?, val refused: String?,
+    /** Over another part of the window that takes it. */
+    val away: Boolean = false,
+)
 
 /**
  * [rows], put in another order by dragging, and only so: there is no handle, and no moving up or down. The whole row carries
@@ -83,10 +87,19 @@ public fun <K : Any> ReorderList(
     refuses: (moved: List<K>, to: Drop<K>) -> String? = { _, _ -> null },
     onRest: (K) -> Unit = {},
     lazy: LazyListState? = null,
+    /** What it does with things dragged to it from elsewhere in the window, as from another list. */
+    takes: Takes<K>? = null,
     row: @Composable (K) -> Unit,
 ) {
-    OrderedRows(rows, onMove, modifier, chosen, gap, indent, intoRows, refuses, onRest, lazy) { _, key -> row(key) }
+    OrderedRows(rows, onMove, modifier, chosen, gap, indent, intoRows, refuses, onRest, lazy, takes = takes) { _, key -> row(key) }
 }
+
+@Deprecated("Kept for programs built against 1.0.9", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun <K : Any> ReorderList(
+    rows: List<K>, onMove: ((moved: List<K>, to: Drop<K>) -> Unit)?, modifier: Modifier = Modifier, chosen: Set<K> = emptySet(), gap: Dp = 1.dp, indent: (K) -> Dp = { 0.dp }, intoRows: Boolean = false,
+    refuses: (moved: List<K>, to: Drop<K>) -> String? = { _, _ -> null }, onRest: (K) -> Unit = {}, lazy: LazyListState? = null, row: @Composable (K) -> Unit,
+): Unit = ReorderList(rows, onMove, modifier, chosen, gap, indent, intoRows, refuses, onRest, lazy, null, row)
 
 /** [ReorderList], whose [row] is told its place besides, so that a long list's need not be looked for. */
 @Composable
@@ -103,6 +116,7 @@ internal fun <K : Any> OrderedRows(
     lazy: LazyListState?,
     /** Whether something can go between two rows. Without, a row takes it in all over, and the room beside the rows takes nothing. */
     between: Boolean = true,
+    takes: Takes<K>? = null,
     row: @Composable (Int, K) -> Unit,
 ) {
     val placed = remember { mutableMapOf<K, LayoutCoordinates>() }
@@ -142,25 +156,69 @@ internal fun <K : Any> OrderedRows(
         val stays = moved.size == 1 && (drop.at == moved[0] || drop.where == Drop.Where.After && now.getOrNull(now.indexOf(drop.at) + 1) == moved[0] && deep(drop.at) == deep(moved[0]))
         return if (stays) null else drop
     }
-    val takes = if (onMove == null) Modifier else Modifier.pointerInput(Unit) {
+    val carries = LocalCarries.current
+    val own = remember { arrayOfNulls<CarryPlace>(1) }
+    // Where something from elsewhere would go.
+    var coming by remember { mutableStateOf<Drop<K>?>(null) }
+    if (takes != null) {
+        val taking by rememberUpdatedState(takes)
+        DisposableEffect(carries) {
+            val place = object : CarryPlace {
+                private var drop: Drop<K>? = null
+                override var refused: String? = null
+                override fun holds(inWindow: Offset) = list?.takeIf { it.isAttached }?.boundsInWindow()?.contains(inWindow) == true
+
+                override fun over(thing: Any, inWindow: Offset): Boolean {
+                    if (!taking.takes(thing)) return false
+                    drop = list?.takeIf { it.isAttached }?.let { dropAt(it.windowToLocal(inWindow).y, emptyList()) }
+                    refused = drop?.let { taking.refuses(thing, it) }
+                    coming = drop?.takeIf { refused == null }
+                    return true
+                }
+
+                override fun leave() {
+                    coming = null
+                }
+
+                override fun drop(thing: Any): Boolean {
+                    val to = coming ?: return false
+                    taking.onDrop(thing, to)
+                    return true
+                }
+            }
+            own[0] = place
+            carries.add(place)
+            onDispose {
+                carries.remove(place)
+                own[0] = null
+            }
+        }
+    }
+    val lifts = if (onMove == null) Modifier else Modifier.pointerInput(Unit) {
         var from: K? = null
         carries(escapes, within = true, { by, press ->
             if (from == null) from = now.firstOrNull { rectOf(it)?.contains(press) == true }
             val key = from ?: return@carries
             val stood = held?.stood ?: rectOf(key) ?: return@carries
             val keys = if (key in picked) now.filter { it in picked } else listOf(key)
-            val drop = dropAt(press.y + by.y, keys)
-            val refused = drop?.let { may(keys, it) }
+            val from = list?.takeIf { it.isAttached }
+            val within = from == null || (press + by).let { it.x >= 0 && it.y >= 0 && it.x <= from.size.width && it.y <= from.size.height }
+            val away = if (within) false.also { carries.leave() } else carries.over(keys, from.localToWindow(press + by), own[0])
+            val drop = if (away) null else dropAt(press.y + by.y, keys)
+            val refused = if (away) carries.refused else drop?.let { may(keys, it) }
             // Cut short, a row held beyond its new end comes to the pointer.
             val over = if (stood.width <= CARRIED.toPx()) 0f else (press.x - stood.left - CARRIED.toPx() + 24.dp.toPx()).coerceAtLeast(0f)
-            held = Lifted(keys, key, stood, stood.topLeft + by + Offset(over, 0f), press + by, drop, refused)
+            held = Lifted(keys, key, stood, stood.topLeft + by + Offset(over, 0f), press + by, drop, refused, away)
             lifted = held
         }, rests = true) { kept ->
             val end = held
             from = null
             held = null
             val drop = end?.drop
-            if (!kept || end == null || drop == null || end.refused != null) lifted = null
+            if (end?.away == true) {
+                lifted = null
+                if (kept) carries.drop(end.keys) else carries.leave()
+            } else if (!kept || end == null || drop == null || end.refused != null) lifted = null
             else scope.launch {
                 // Settles where it goes, and only then is there.
                 val target = rectOf(drop.at)?.let { Offset(end.stood.left, if (drop.where == Drop.Where.After) it.bottom else it.top) }
@@ -173,7 +231,7 @@ internal fun <K : Any> OrderedRows(
             }
         }
     }
-    val resting = lifted?.drop?.takeIf { it.where == Drop.Where.Into && lifted?.refused == null }?.at
+    val resting = (coming ?: lifted?.drop?.takeIf { lifted?.refused == null })?.takeIf { it.where == Drop.Where.Into }?.at
     LaunchedEffect(resting) {
         if (resting == null) return@LaunchedEffect
         delay(REST)
@@ -204,10 +262,9 @@ internal fun <K : Any> OrderedRows(
         Box(Modifier.fillMaxWidth().onGloballyPositioned { placed[key] = it }.then(if (lifted?.keys?.contains(key) == true) Modifier.alpha(0.38f) else Modifier)) { row(at, key) }
     }
     Box(
-        modifier.onGloballyPositioned { list = it }.then(takes).drawWithContent {
+        modifier.onGloballyPositioned { list = it }.then(lifts).drawWithContent {
             drawContent()
-            val at = lifted ?: return@drawWithContent
-            val drop = at.drop?.takeIf { at.refused == null } ?: return@drawWithContent
+            val drop = coming ?: lifted?.let { at -> at.drop?.takeIf { at.refused == null } } ?: return@drawWithContent
             val rect = rectOf(drop.at) ?: return@drawWithContent
             val left = rect.left + deep(drop.at).toPx()
             if (drop.where == Drop.Where.Into) drawRoundRect(line, Offset(rect.left, rect.top), rect.size, CornerRadius(8.dp.toPx()), alpha = 0.16f)

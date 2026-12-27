@@ -202,6 +202,7 @@ public fun DittoTheme(
         LocalTextSelectionColors provides TextSelectionColors(colors.primary, colors.primary.copy(alpha = 0.4f)),
         LocalEscapes provides escapes,
         LocalPresses provides presses,
+        LocalCarries provides if (around == null) remember { Carries() } else LocalCarries.current,
         // Those of the theme round it, so what opens in one of its own finds the lines and shadows it had before.
         LocalLines provides (LocalLines.current ?: rememberLines()),
         LocalShadows provides (LocalShadows.current ?: remember { Shadows() }),

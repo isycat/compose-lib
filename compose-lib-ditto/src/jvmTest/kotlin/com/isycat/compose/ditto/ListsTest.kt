@@ -1,5 +1,6 @@
 package com.isycat.compose.ditto
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -142,6 +143,57 @@ class ListsTest {
             assertEquals("[d] Into b", said.last())
             drag(Offset(100f, 101f), Offset(100f, 55f))
             assertEquals(listOf("[d] Into b", "[d] Into b"), said)
+        }
+    }
+
+    @Test
+    fun severalPiecesAreChosenAndUnfoldedByTheirArrows() {
+        val items = listOf(ListItem("a", "Alpha", open = false), ListItem("b", "Beta"), ListItem("c", "Gamma"))
+        shown({ ItemList(items, chosen, { chosen = it }, onOpen = { key, open -> said += "$key $open" }) }) {
+            onNodeWithText("Alpha").performMouseInput { click() }
+            onNodeWithText("Gamma").performKeyInput { keyDown(Key.CtrlLeft) }
+            onNodeWithText("Gamma").performMouseInput { click() }
+            onNodeWithText("Gamma").performKeyInput { keyUp(Key.CtrlLeft) }
+            assertEquals(setOf("a", "c"), chosen)
+            onNodeWithContentDescription("Unfold Alpha").performMouseInput { click() }
+            assertEquals(listOf("a true"), said)
+            assertEquals(setOf("a", "c"), chosen)
+        }
+    }
+
+    @Test
+    fun aRowIsDraggedFromOneListIntoAnotherAndAnElementToo() {
+        shown({
+            Column {
+                NestedList(listOf(NestedItem("m", "Module")), null, {}, onMove = { key, drop -> said += "own $key $drop" })
+                NestedList(listOf(NestedItem("a", "Alpha"), NestedItem("b", "Beta")), null, {}, takes = Takes({ it is List<*> || it == "tile" }) { thing, drop -> said += "$thing ${drop.where} ${drop.at}" })
+                Carriable("tile", face = { Text("Face") }) { Text("Tile") }
+            }
+        }) {
+            // The rows are 28 high and 2 apart: Module at 0, Alpha at 28, Beta at 58, and the tile at 86.
+            drag(Offset(100f, 14f), Offset(100f, 30f))
+            assertEquals(listOf("[m] Before a"), said)
+            drag(Offset(10f, 95f), Offset(100f, 72f))
+            assertEquals("tile Into b", said.last())
+            drag(Offset(10f, 95f), Offset(100f, 400f))
+            assertEquals(2, said.size)
+        }
+    }
+
+    @Test
+    fun aNestedListIsWalkedByItsKeys() {
+        var picked by mutableStateOf<String?>(null)
+        val items = listOf(NestedItem("a", "Alpha", open = true), NestedItem("b", "Beta", 1), NestedItem("c", "Gamma", open = false))
+        shown({ NestedList(items, picked, { picked = it }, onOpen = { key, open -> said += "$key $open" }, onEnter = { said += "enter $it" }) }) {
+            onNodeWithText("Beta").performClick()
+            val list = onNodeWithText("Beta")
+            list.performKeyInput { pressKey(Key.DirectionDown); pressKey(Key.DirectionRight); pressKey(Key.Enter) }
+            assertEquals("c", picked)
+            assertEquals(listOf("c true", "enter c"), said)
+            picked = "b"
+            waitForIdle()
+            list.performKeyInput { pressKey(Key.DirectionLeft) }
+            assertEquals("a", picked)
         }
     }
 
