@@ -99,10 +99,16 @@ internal val WINDOWS: Map<String, Sample> = mapOf(
             for (ground in listOf(Color(0xFF111118), Color(0xFF8A8F98), Color(0xFFF2F2F2))) Box(Modifier.size(60.dp).background(ground), Alignment.Center) { ViewEye { emptyList() } }
         }
     },
-    "SecondView" to Sample(280) {
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            SecondView("3D View", {}, Modifier.size(264.dp, 240.dp), onSwap = {}) { ViewEye(Modifier.align(Alignment.BottomEnd).padding(6.dp), small = true) { emptyList() } }
-            SecondView("2D View", {}, Modifier.size(264.dp, 240.dp), remark = "Island 4", onExpand = {}) { IconButton(DittoIcons.Tune, "Channel", {}, Modifier.padding(8.dp), size = IconSize.Small) }
+    "SecondView" to Sample(540) {
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                SecondView("3D View", {}, Modifier.size(264.dp, 240.dp), onSwap = {}) { ViewEye(Modifier.align(Alignment.BottomEnd).padding(6.dp), small = true) { emptyList() } }
+                SecondView("2D View", {}, Modifier.size(264.dp, 240.dp), remark = "Island 4", onExpand = {}) { ViewEye(Modifier.align(Alignment.BottomEnd).padding(6.dp), small = true) { emptyList() } }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                SecondView("Schematic", {}, Modifier.size(264.dp, 240.dp), onSwap = {}, tabs = listOf("Schematic", "Board", "3D")) {}
+                SecondView("Board", {}, Modifier.size(320.dp, 240.dp), remark = "Island 4", onSwap = {}, tabs = listOf("Schematic", "Board", "3D"), shown = 1) {}
+            }
         }
     },
     "HeadsUp" to Sample(80) { Box(Modifier.fillMaxWidth(), Alignment.Center) { HeadsUp("+2 mm") } },

@@ -107,6 +107,14 @@ public fun PanelTabFace(
     icon, about, most, onClose, watches = true,
 )
 
+/** One name of a heading's tabs, by itself: nothing but chosen. */
+@Composable
+internal fun PanelTabItem(name: String, lit: Boolean, onChoose: () -> Unit): Unit =
+    Face(name, lit, Modifier.choosable(RectangleShape, lit, role = Role.Tab, onClick = onChoose), null, "", Dp.Unspecified, null, watches = false)
+
+/** Beside a tab's name. */
+internal val TAB_SIDE: Dp = 10.dp
+
 @Composable
 private fun Face(name: String, lit: Boolean, modifier: Modifier, icon: ImageVector?, about: String, most: Dp, onClose: (() -> Unit)?, /** Lights itself under the pointer, as nothing else does. */ watches: Boolean) {
     val seen = remember { BringIntoViewRequester() }
@@ -116,7 +124,7 @@ private fun Face(name: String, lit: Boolean, modifier: Modifier, icon: ImageVect
     val named = if (Ditto.touch) Ditto.type.label.copy(fontWeight = FontWeight.SemiBold) else Ditto.type.label.copy(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold)
     Tooltip(about) {
         Box(
-            modifier.fillMaxHeight().bringIntoViewRequester(seen).then(if (watches && !lit) Modifier.hoverable(source).indication(source, LocalIndication.current) else Modifier).padding(horizontal = 10.dp),
+            modifier.fillMaxHeight().bringIntoViewRequester(seen).then(if (watches && !lit) Modifier.hoverable(source).indication(source, LocalIndication.current) else Modifier).padding(horizontal = TAB_SIDE),
         ) {
             Row(Modifier.align(Alignment.Center).widthIn(max = most), verticalAlignment = Alignment.CenterVertically) {
                 if (icon != null) Icon(icon, null, Modifier.padding(end = 6.dp), Ditto.sizes.smallIcon, ink)

@@ -96,6 +96,35 @@ class FrameTest {
         }
     }
 
+    @Test
+    fun aSecondViewsTabsStandInPlaceOfItsNameAndItIsStillDraggedBesideThem() {
+        var front by mutableStateOf(0)
+        shown({
+            SecondView("The view", { said += "close" }, Modifier.size(264.dp, 240.dp), onDrag = { if ("drag" !in said) said += "drag" }, tabs = listOf("Schematic", "Board", "3D"), shown = front, onTab = { front = it }) {}
+        }) {
+            onAllNodesWithText("The view").assertCountEquals(0)
+            onNodeWithText("Schematic").assertIsSelected()
+            onNodeWithText("3D").performClick()
+            assertEquals(2, front)
+            onNodeWithText("3D").assertIsSelected()
+            drag(Offset(205f, 18f), Offset(240f, 60f))
+            assertEquals(listOf("drag"), said)
+        }
+    }
+
+    @Test
+    fun aPagesColumnIs640WideAndThatOfCommands760() {
+        val setting = Setting("Fog", row = { Box(Modifier.testTag("row").fillMaxWidth().height(28.dp)) })
+        var page by mutableStateOf(SettingsPage("View", "View", DittoIcons.Tune, listOf(SettingsSection("Look", listOf(setting)))))
+        shown({ Box(Modifier.requiredWidth(1000.dp)) { SettingsPageBody(page) } }) {
+            fun wide() = onNodeWithTag("row").getUnclippedBoundsInRoot().let { it.right - it.left }
+            assertEquals(640.dp, wide())
+            page = SettingsPage("Keys", "Keys", DittoIcons.Tune, listOf(SettingsSection("Text", listOf(setting))), top = { Text("Keys by") })
+            waitForIdle()
+            assertEquals(760.dp, wide())
+        }
+    }
+
     // Three names this short make tabs of the least width, 96.
     @Test
     fun aTabIsDraggedAlongTheBarOrOffIt() {

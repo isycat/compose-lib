@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -13,6 +14,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -111,8 +115,9 @@ private fun Hung(icon: ImageVector?, text: @Composable () -> Unit) {
 
 /**
  * A second look at the document, floating over the first. Its heading has the [name], at most one grey [remark], then
- * the swap or the expanding, and the cross; whatever is chosen about the view stands within it, at its top left. It is
- * dragged by the heading ([onDrag]) and sized by its corner ([onSize]).
+ * the swap or the expanding, and the cross. Where it can show more than one thing, [tabs] name them in place of the name,
+ * the one at [shown] lit, and [onTab] chooses another; whatever else is chosen about the view is in the menu of its
+ * [ViewEye]. It is dragged by the heading ([onDrag]) and sized by its corner ([onSize]).
  */
 @Composable
 public fun SecondView(
@@ -126,15 +131,26 @@ public fun SecondView(
     onExpand: (() -> Unit)? = null,
     onDrag: (DpOffset) -> Unit = {},
     onSize: (DpOffset) -> Unit = {},
+    tabs: List<String> = emptyList(),
+    shown: Int = 0,
+    onTab: (Int) -> Unit = {},
     content: @Composable BoxScope.() -> Unit,
 ) {
     val line = Ditto.colors.outline
     Box(modifier.floating(Floating.Panel)) {
         FloatingContent {
             Column(Modifier.fillMaxWidth()) {
-                Row(Modifier.fillMaxWidth().height(if (Ditto.touch) 48.dp else 36.dp).carried(onDrag).padding(start = Ditto.sizes.padding, end = 8.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
-                    PanelTitle(name)
-                    Text(remark, Modifier.weight(1f).padding(start = 4.dp), Ditto.type.caption, Ditto.colors.onSurfaceVariant)
+                Row(Modifier.fillMaxWidth().height(if (Ditto.touch) 48.dp else 36.dp).carried(onDrag).padding(start = if (tabs.isEmpty()) Ditto.sizes.padding else Ditto.sizes.padding - TAB_SIDE, end = 8.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+                    if (tabs.isEmpty()) {
+                        PanelTitle(name)
+                        Text(remark, Modifier.weight(1f).padding(start = 4.dp), Ditto.type.caption, Ditto.colors.onSurfaceVariant)
+                    } else Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                        // They scroll where they have no room; what they leave free drags the view.
+                        Row(Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState()).selectableGroup()) {
+                            tabs.forEachIndexed { at, tab -> PanelTabItem(tab, at == shown, { onTab(at) }) }
+                        }
+                        if (remark.isNotEmpty()) Text(remark, Modifier.padding(start = 4.dp).widthIn(max = 120.dp), Ditto.type.caption, Ditto.colors.onSurfaceVariant)
+                    }
                     if (onSwap != null) IconButton(DittoIcons.SwapHoriz, Ditto.words.swapViews, onSwap, size = IconSize.Small)
                     if (onExpand != null) IconButton(DittoIcons.OpenInFull, Ditto.words.expandView, onExpand, size = IconSize.Small)
                     IconButton(DittoIcons.Close, Ditto.words.close, onClose, size = IconSize.Small)
@@ -148,6 +164,13 @@ public fun SecondView(
         }
     }
 }
+
+@Deprecated("Kept for programs built against 1.0.10", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun SecondView(
+    name: String, onClose: () -> Unit, modifier: Modifier = Modifier, remark: String = "", onSwap: (() -> Unit)? = null, onExpand: (() -> Unit)? = null,
+    onDrag: (DpOffset) -> Unit = {}, onSize: (DpOffset) -> Unit = {}, content: @Composable BoxScope.() -> Unit,
+): Unit = SecondView(name, onClose, modifier, remark, onSwap, onExpand, onDrag, onSize, emptyList(), content = content)
 
 @Composable
 private fun Modifier.carried(onDrag: (DpOffset) -> Unit): Modifier {

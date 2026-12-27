@@ -277,12 +277,12 @@ private fun PageBody(page: SettingsPage, view: PageView, modifier: Modifier, hea
         if (page.onReset != null && !headed) Button(Ditto.words.resetPage, page.onReset, kind = if (page.changed) ButtonKind.Plain else ButtonKind.Text, icon = DittoIcons.Undo, enabled = page.changed)
     }
     Column(modifier) {
-        if (page.top != null) Column(Modifier.padding(start = side(), end = side(), top = if (headed) 4.dp else 20.dp).widthIn(max = COLUMN).fillMaxWidth()) { page.top.invoke(this, reset) }
+        if (page.top != null) Column(Modifier.padding(start = side(), end = side(), top = if (headed) 4.dp else 20.dp).widthIn(max = WIDE_COLUMN).fillMaxWidth()) { page.top.invoke(this, reset) }
         // An action has the end of its heading to itself: the button that puts the page back then takes a line of its own.
         val crowded = !headed && page.sections.firstOrNull()?.action != null
         Sections(
             view, Modifier.weight(1f), page.sections, underTop = page.top != null,
-            before = { if (crowded && page.top == null) Row(Modifier.widthIn(max = RESET_END).fillMaxWidth().padding(bottom = 10.dp), Arrangement.End) { reset() } },
+            before = { if (crowded && page.top == null) Row(Modifier.widthIn(max = COLUMN).fillMaxWidth().padding(bottom = 10.dp), Arrangement.End) { reset() } },
             corner = reset.takeIf { page.top == null && !headed },
         ) { at, section ->
             // A page without sections keeps its name.
@@ -314,7 +314,7 @@ private fun Sections(
             before()
             sections.forEachIndexed { at, section ->
                 Column(
-                    Modifier.widthIn(max = COLUMN).fillMaxWidth().padding(top = if (at == 0) 0.dp else if (narrow) 17.dp else 22.dp).onGloballyPositioned { view.tops[at] = it.positionInParent().y.toInt() }
+                    Modifier.widthIn(max = if (underTop || section.list) WIDE_COLUMN else COLUMN).fillMaxWidth().padding(top = if (at == 0) 0.dp else if (narrow) 17.dp else 22.dp).onGloballyPositioned { view.tops[at] = it.positionInParent().y.toInt() }
                         .onFocusChanged { if (it.hasFocus) view.focused = at else if (view.focused == at) view.focused = -1 },
                 ) {
                     heading(at, section)
@@ -330,10 +330,10 @@ private fun Sections(
 /** [content] with [corner] at its top right, in a room of its own there; or on a line over it, where both would be cramped. */
 @Composable
 private fun Cornered(corner: @Composable () -> Unit, content: @Composable () -> Unit) = Layout(
-    { Box { corner() }; Column { content() } }, Modifier.widthIn(max = RESET_END).fillMaxWidth(),
+    { Box { corner() }; Column { content() } }, Modifier.widthIn(max = COLUMN).fillMaxWidth(),
 ) { (first, second), room ->
     val end = first.measure(Constraints(maxWidth = room.maxWidth))
-    val beside = room.maxWidth >= RESET_END.roundToPx()
+    val beside = room.maxWidth >= COLUMN.roundToPx()
     val rows = second.measure(Constraints(maxWidth = if (beside && end.width > 0) room.maxWidth - end.width - 16.dp.roundToPx() else room.maxWidth))
     val down = if (beside || end.height == 0) 0 else end.height + 10.dp.roundToPx()
     layout(room.maxWidth, maxOf(end.height, down + rows.height)) {
@@ -433,7 +433,7 @@ private fun Found(pages: List<SettingsPage>, query: String, view: PageView, modi
 
 @Composable
 private fun Heading(name: String, end: @Composable () -> Unit) {
-    Row(Modifier.widthIn(max = RESET_END).fillMaxWidth().then(if (LocalNarrow.current) Modifier.padding(bottom = 9.dp) else Modifier.padding(bottom = 6.dp).heightIn(min = 32.dp)), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.widthIn(max = COLUMN).fillMaxWidth().then(if (LocalNarrow.current) Modifier.padding(bottom = 9.dp) else Modifier.padding(bottom = 6.dp).heightIn(min = 32.dp)), verticalAlignment = Alignment.CenterVertically) {
         Text(name, Modifier.weight(1f).semantics { heading() }, Ditto.type.headline, Ditto.colors.onSurface)
         end()
     }
@@ -462,13 +462,13 @@ private fun SectionName(name: String, inView: Boolean, depth: Int, onGo: () -> U
     }
 }
 
-private val COLUMN = 760.dp
+private val COLUMN = 640.dp
+
+/** The column of commands and of a page with a top of its own, as the one of keys: its rows hold four columns. Headings end where other pages' do. */
+private val WIDE_COLUMN = 760.dp
 
 /** Beside the rows of the list of pages, as wide as a [Scrollbar]'s lane, which stands there. */
 private val LIST_SIDE = 12.dp
-
-/** Where the button that puts a page back ends, nearer its fields than the column does. */
-private val RESET_END = 640.dp
 
 /** How wide a page's names stand, and how far in the list a page under another. */
 private val SETTING_NAME = 214.dp
