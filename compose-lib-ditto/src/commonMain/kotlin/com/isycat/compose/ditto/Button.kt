@@ -36,6 +36,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -117,6 +118,26 @@ private fun SizedButton(
                 ButtonLabel(text, if (picture == null) icon else null, kind, busy, large)
                 if (keys.isNotEmpty() && !Ditto.touch) Keycaps(keys)
             }
+        }
+    }
+}
+
+/**
+ * One of a grid of things to make of what is chosen, as what a line is for: its [sample] and [text] at the left, and the
+ * letter that does the same, its [key], quietly at the right. [on] is the one it is already.
+ */
+@Composable
+public fun SampleButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, key: String = "", on: Boolean = false, enabled: Boolean = true, tip: String = "", sample: @Composable () -> Unit) {
+    val colors = Ditto.colors
+    val ink = if (on) colors.onPrimaryContainer else Ditto.ink
+    Tooltip(tip, modifier) {
+        Row(
+            Modifier.fillMaxWidth().height(Ditto.sizes.button).switchable(RoundedCornerShape(8.dp), on, enabled, Role.Button, if (on) colors.primaryContainer else Ditto.raised) { onClick() }.padding(horizontal = 8.dp),
+            Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
+        ) {
+            sample()
+            Text(text, Modifier.weight(1f), Ditto.type.body, ink)
+            if (key.isNotEmpty() && !Ditto.touch) Text(key, style = Ditto.type.small, color = if (on) ink else Ditto.quietInk)
         }
     }
 }

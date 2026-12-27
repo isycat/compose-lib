@@ -62,15 +62,28 @@ public class Option<T>(
     /** A line stands over it in the list: where a group without a name begins. */
     public val line: Boolean = false,
     /** A colour the icon has of its own, as a kind of file's. */
-    public val iconColor: Color,
+    public val iconColor: Color = Color.Unspecified,
+    /** Stands at its row's end in the list, as a cloud beside a font that is not on this computer yet, and [endTip] says what it means. */
+    public val end: ImageVector? = null,
+    public val endTip: String = "",
+    /** Heard as its row comes into view, so that a long list reads only what is seen of it: a font, for its name in its own face. */
+    public val onShown: (() -> Unit)? = null,
 ) {
+    @Deprecated("Kept for programs built against 1.0.10", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        value: T, name: String, icon: ImageVector? = null, detail: String = "", group: String = "", picture: (@Composable () -> Unit)? = null, font: FontFamily? = null, enabled: Boolean = true, line: Boolean = false,
+        iconColor: Color,
+    ) : this(value, name, icon, detail, group, picture, font, enabled, line, iconColor, null)
+
+    @Deprecated("Kept for programs built against 1.0.10", level = DeprecationLevel.HIDDEN)
     public constructor(
         value: T, name: String, icon: ImageVector? = null, detail: String = "", group: String = "", picture: (@Composable () -> Unit)? = null, font: FontFamily? = null, enabled: Boolean = true, line: Boolean,
-    ) : this(value, name, icon, detail, group, picture, font, enabled, line, Color.Unspecified)
+    ) : this(value, name, icon, detail, group, picture, font, enabled, line, Color.Unspecified, null)
 
+    @Deprecated("Kept for programs built against 1.0.10", level = DeprecationLevel.HIDDEN)
     public constructor(
         value: T, name: String, icon: ImageVector? = null, detail: String = "", group: String = "", picture: (@Composable () -> Unit)? = null, font: FontFamily? = null, enabled: Boolean = true,
-    ) : this(value, name, icon, detail, group, picture, font, enabled, false, Color.Unspecified)
+    ) : this(value, name, icon, detail, group, picture, font, enabled, false, Color.Unspecified, null)
 }
 
 /**
@@ -83,6 +96,8 @@ public class Option<T>(
  *
  * [filters] stand between the search and the list, to narrow it by more than its words: chips for the kinds of font, a
  * switch for those on this computer. The list has the options that [passes] lets through; the field knows them all.
+ *
+ * One that [warns] stands on amber with a warning's icon, as where something has to be chosen before the work can go on.
  */
 @Composable
 public fun <T> SelectField(
@@ -101,12 +116,14 @@ public fun <T> SelectField(
     icon: ImageVector? = null,
     filters: (@Composable ColumnScope.() -> Unit)? = null,
     passes: (T) -> Boolean = { true },
+    warns: Boolean = false,
 ) {
     val now = options.firstOrNull { it.value == chosen }
     PressedField(
-        name, now?.name.orEmpty(), modifier, enabled, error, icon ?: now?.icon,
-        iconInk = if (now == null) Ditto.colors.onSurfaceVariant else if (icon == null && now.iconColor != Color.Unspecified) now.iconColor else Ditto.colors.onSurface,
+        name, now?.name.orEmpty(), modifier, enabled, error, if (warns) DittoIcons.Warning else icon ?: now?.icon,
+        iconInk = if (warns) Ditto.colors.onWarningContainer else if (now == null) Ditto.colors.onSurfaceVariant else if (icon == null && now.iconColor != Color.Unspecified) now.iconColor else Ditto.colors.onSurface,
         picture = now?.picture, font = now?.font, placeholder = placeholder,
+        ground = if (warns) Ditto.colors.warningContainer else null, groundInk = Ditto.colors.onWarningContainer,
         onKey = { key, letter ->
             val at = options.indexOf(now)
             val order = when {
@@ -135,7 +152,10 @@ public fun <T> SelectField(
                     MenuItem(
                         option.name, option.icon, option.detail, checked = option.value == chosen, enabled = option.enabled, picture = option.picture, font = option.font, iconColor = option.iconColor,
                         onLit = onPreview?.let { show -> { show(option.value) } }, onClick = { onChoose(option.value) },
-                    ),
+                    ).apply {
+                        end = option.end?.let { it to option.endTip }
+                        onShown = option.onShown
+                    },
                 )
             }
             if (shown.isEmpty()) add(MenuHeading(Ditto.words.nothingByThatName))
@@ -191,6 +211,14 @@ public fun <T> SelectField(
     onPreview: ((T?) -> Unit)? = null, search: String = Ditto.words.search, actions: List<MenuItem> = emptyList(), icon: ImageVector? = null,
 ): Unit = SelectField(options, chosen, onChoose, name, modifier, placeholder, enabled, error, onPreview, search, actions, icon, null, { true })
 
+@Deprecated("Kept for programs built against 1.0.10", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun <T> SelectField(
+    options: List<Option<T>>, chosen: T?, onChoose: (T) -> Unit, name: String, modifier: Modifier = Modifier, placeholder: String = "", enabled: Boolean = true, error: String? = null,
+    onPreview: ((T?) -> Unit)? = null, search: String = Ditto.words.search, actions: List<MenuItem> = emptyList(), icon: ImageVector? = null, filters: (@Composable ColumnScope.() -> Unit)? = null,
+    passes: (T) -> Boolean = { true },
+): Unit = SelectField(options, chosen, onChoose, name, modifier, placeholder, enabled, error, onPreview, search, actions, icon, filters, passes, false)
+
 private const val MOST_UNSEARCHED = 12
 
 /** How wide a list with filters is at least, so that chips stand several to a line. */
@@ -215,6 +243,8 @@ internal fun PressedField(
     trail: @Composable RowScope.() -> Unit = {},
     /** Fills the whole field, its text then black or white on it, whichever reads. */
     ground: Color? = null,
+    /** What is written on [ground], in place of black or white. */
+    groundInk: Color? = null,
     side: Side = Side.Below,
     gap: Int = 4,
     /** Hears a press in place of opening something. */
@@ -228,7 +258,7 @@ internal fun PressedField(
     val focused by source.collectIsFocusedAsState()
     val byKeys = LocalInputModeManager.current.inputMode == InputMode.Keyboard
     val density = LocalDensity.current
-    val ink = ground?.let { if (it.luminance() > 0.35f) Color.Black else Color.White }
+    val ink = ground?.let { groundInk ?: if (it.luminance() > 0.35f) Color.Black else Color.White }
     WithReason(error, room = false, modifier) {
         Box {
             FieldFrame(

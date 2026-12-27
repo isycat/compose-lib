@@ -638,4 +638,17 @@ class FieldsTest {
             assertEquals(2.0, spacing)
         }
     }
+
+    @Test
+    fun aLongListOfFontsReadsOnlyWhatIsSeenOfIt() {
+        val seen = mutableListOf<Int>()
+        val fonts = List(200) { Option(it, "Font $it", end = DittoIcons.CloudDownload.takeIf { _ -> it == 1 }, endTip = "Fetched when chosen", onShown = { seen += it }) }
+        shown({ SelectField(fonts, null, {}, "Font", Modifier.width(200.dp), placeholder = "Not set", warns = true) }) {
+            assertEquals(emptyList<Int>(), seen)
+            onNodeWithContentDescription("Font").performClick()
+            waitForIdle()
+            assertTrue(0 in seen && seen.size < 40, "$seen")
+            onNodeWithContentDescription("Fetched when chosen").assertExists()
+        }
+    }
 }

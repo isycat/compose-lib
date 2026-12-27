@@ -126,6 +126,12 @@ public class MenuItem(
 
     /** Closes what the row stands for, by a cross at its end that leaves the menu open. */
     internal var onClose: (() -> Unit)? = null
+
+    /** A mark at its row's end, and what that says. */
+    internal var end: Pair<ImageVector, String>? = null
+
+    /** Heard as its row is drawn. */
+    internal var onShown: (() -> Unit)? = null
     internal var unsaved = false
 }
 
@@ -598,7 +604,7 @@ internal fun widestOf(entries: List<MenuEntry>): Dp {
     return remember(entries, body, small, density, icon, lane) {
         fun wide(text: String, style: TextStyle, beside: Dp) = if (text.isEmpty()) 0.dp else with(density) { measurer.measure(text, style, maxLines = 1).size.width.toDp() } + beside
         entries.filterIsInstance<MenuItem>().sortedByDescending { it.text.length + it.detail.length + it.keys.length }.take(8).maxOfOrNull {
-            wide(it.text, body, if (it.icon != null || it.picture != null || it.checked) icon + 12.dp else 0.dp) + wide(it.detail, small, 12.dp) + wide(it.keys, small, 24.dp) + if (it.submenu != null) 30.dp else 0.dp
+            wide(it.text, body, if (it.icon != null || it.picture != null || it.checked) icon + 12.dp else 0.dp) + wide(it.detail, small, 12.dp) + wide(it.keys, small, 24.dp) + (if (it.submenu != null) 30.dp else 0.dp) + if (it.end != null) icon + 12.dp else 0.dp
         }?.plus(24.dp + PADDING * 2 + lane + 1.dp) ?: 0.dp
     }
 }
@@ -621,6 +627,7 @@ private fun MenuRow(
     val ink = if (item.deletes) colors.error else if (lit || item.checked) colors.onPrimaryContainer else colors.onSurface
     val quiet = if (lit) ink else colors.onSurfaceVariant
     val about = if (item.enabled || item.why.isEmpty()) item.about else item.why
+    item.onShown?.let { shown -> LaunchedEffect(item.text) { shown() } }
     Tipped(Modifier.fillMaxWidth(), Side.Right, warmed = true, shows = about.isNotEmpty() && told != false, told = told == true, tip = { TooltipBody(about, emptyList()) }) {
         Box {
             Row(
@@ -642,6 +649,7 @@ private fun MenuRow(
                 if (item.detail.isNotEmpty()) Text(item.detail, Modifier.weight(1f), Ditto.type.small, quiet)
                 if (item.keys.isNotEmpty()) Text(item.keys, Modifier.padding(start = 12.dp), Ditto.type.small, quiet)
                 if (item.submenu != null) Icon(DittoIcons.ArrowRight, null, size = 18.dp, tint = ink)
+                item.end?.let { (mark, says) -> Tooltip(says) { Icon(mark, says, size = Ditto.sizes.smallIcon, tint = quiet) } }
                 if (item.unsaved) Unsaved(ink)
                 item.onClose?.let { IconButton(DittoIcons.Close, Ditto.words.close(item.text), it, size = IconSize.Small, tint = quiet) }
             }

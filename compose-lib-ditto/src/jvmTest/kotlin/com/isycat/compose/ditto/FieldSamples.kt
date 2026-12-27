@@ -215,6 +215,17 @@ internal val FIELDS: Map<String, Sample> = mapOf(
             FloatingContent { Box(Modifier.floating(Floating.Menu).width(288.dp).padding(8.dp)) { PickerGrid(picks, 1, {}, "Search alphas and stamps") } }
         }
     },
+    "SelectFieldWarns" to Sample(420) {
+        val roles = listOf("Cut" to "C", "Mountain fold" to "M", "Valley fold" to "V", "Perforation" to "P")
+        val fonts = listOf("Example" to true, "Another example" to false).map { (name, away) -> MenuItem(name, detail = "4 styles", checked = !away).apply { if (away) end = DittoIcons.CloudDownload to "Fetched when chosen" } }
+        Ground(308.dp) {
+            PropertyRow("Layer 3") { SelectField(roles.map { Option(it.first, it.first) }, null, {}, "Layer 3", Modifier.weight(1f), placeholder = "Not set", warns = true) }
+            for (two in roles.chunked(2)) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                for ((name, key) in two) SampleButton(name, {}, Modifier.weight(1f), key, on = name == "Valley fold") { Box(Modifier.width(14.dp).height(2.dp).background(Ditto.colors.tertiary)) }
+            }
+            MenuChoices(fonts, 0)
+        }
+    },
     "PickerGridGroups" to Sample(330) {
         val picks = List(5) { at -> Pick(at, "Example") { Text("Example", style = Ditto.type.page) } }
         Ground(260.dp) { PickerGrid(listOf(PickGroup("Examples", picks.take(3)), PickGroup("More examples", picks.drop(3))), {}, "Search examples", Modifier.height(290.dp)) }
