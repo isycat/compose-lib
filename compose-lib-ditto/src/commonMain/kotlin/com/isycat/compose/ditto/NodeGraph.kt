@@ -82,6 +82,12 @@ public interface GraphActions {
     /** A wire [from] a socket was let go on empty ground, at a place of the canvas: a small search of the nodes that fit. */
     public fun onSearch(at: Offset, from: Socket) {}
 
+    /** [node] was pressed twice: to name it, or to go into it. */
+    public fun onOpen(node: Any) {}
+
+    /** The ground was pressed twice at a place of the canvas, or a wire, which the new node then goes [on]; with Shift it is only to be a [bend] of it. */
+    public fun onAdd(at: Offset, on: Wire?, bend: Boolean) {}
+
     /** Why nothing may flow [from] this output to that input; null where it may. Asked of every socket as a wire is pulled. */
     public fun refuses(from: Socket, to: Socket): String? = null
 
@@ -104,7 +110,8 @@ private sealed interface Held {
 
 @Stable
 private class Canvas(val look: GraphLook) {
-    var nodes: List<GraphNode> = emptyList()
+    /** By their keys, in the order they lie. */
+    var nodes: Map<Any, GraphNode> = emptyMap()
     var wires: List<Wire> = emptyList()
     var chosen: Set<Any> = emptySet()
     lateinit var actions: GraphActions
@@ -114,24 +121,24 @@ private class Canvas(val look: GraphLook) {
     fun at(node: GraphNode): Offset = (held as? Held.Moved)?.takeIf { node.key in it.nodes }?.let { node.at + it.by } ?: node.at
 
     /** Where the wires of [socket] end on the view; null where its row is gone. */
-    fun placeOf(socket: Socket, nodes: List<GraphNode> = this.nodes): Pair<Offset, SocketKind>? {
-        val node = nodes.firstOrNull { it.key == socket.node } ?: return null
+    fun placeOf(socket: Socket, nodes: Map<Any, GraphNode> = this.nodes): Pair<Offset, SocketKind>? {
+        val node = nodes[socket.node] ?: return null
         val index = node.rows.indexOfFirst { it.key == socket.row && it.socketKind != null }.takeIf { it >= 0 } ?: return null
         return look.onScreen(node.socketAt(index, at(node))) to checkNotNull(node.rows[index].socketKind)
     }
 
-    fun curveOf(wire: Wire, nodes: List<GraphNode> = this.nodes): Pair<Curve, SocketKind>? {
+    fun curveOf(wire: Wire, nodes: Map<Any, GraphNode> = this.nodes): Pair<WireCurve, SocketKind>? {
         val (from, kind) = placeOf(wire.from, nodes) ?: return null
         val (to, _) = placeOf(wire.to, nodes) ?: return null
         val plug = Offset(kind.plugLength.value * look.scale, 0f)
-        return Curve(from + plug, to - plug, look.scale) to kind
+        return WireCurve(from + plug, to - plug, look.scale) to kind
     }
 
-    fun nodeAt(point: Offset): GraphNode? = look.onCanvas(point).let { on -> nodes.filter { look.boxOf(it).contains(on) }.let { under -> under.lastOrNull { it.key in chosen } ?: under.lastOrNull() } }
+    fun nodeAt(point: Offset): GraphNode? = look.onCanvas(point).let { on -> nodes.values.filter { look.boxOf(it).contains(on) }.let { under -> under.lastOrNull { it.key in chosen } ?: under.lastOrNull() } }
 
     fun socketAt(point: Offset): Pair<Socket, NodeRow>? {
         val reach = 12 * look.density * look.zoom.coerceAtLeast(FAR)
-        return nodes.flatMap { node -> node.rows.mapIndexedNotNull { index, row -> if (row.socketKind == null) null else Triple(Socket(node.key, row.key), row, (look.onScreen(node.socketAt(index)) - point).getDistance()) } }
+        return nodes.values.flatMap { node -> node.rows.mapIndexedNotNull { index, row -> if (row.socketKind == null) null else Triple(Socket(node.key, row.key), row, (look.onScreen(node.socketAt(index)) - point).getDistance()) } }
             .filter { it.third <= reach }.minByOrNull { it.third }?.let { it.first to it.second }
     }
 
@@ -144,8 +151,8 @@ private class Canvas(val look: GraphLook) {
  * Pulling from a socket makes a wire; pulling a wired input takes its wire off. Dragging a node moves all that are
  * [chosen]; dropped on a wire it goes in between; with Alt it is taken out. Dragging the ground chooses what is in the
  * box, and with Shift cuts the wires it crosses. The wheel zooms at the pointer; the middle or right button pans; a
- * right press alone opens [menu], given where it was on the canvas and the node or wire there. Ctrl holds a dragged node
- * to the dots.
+ * right press alone, or a finger that rests, opens [menu], given where it was on the canvas and the node or wire there, or
+ * the [socketMenu] of a socket. Ctrl holds a dragged node to the dots.
  */
 @Composable
 public fun NodeGraph(
@@ -156,9 +163,11 @@ public fun NodeGraph(
     modifier: Modifier = Modifier,
     look: GraphLook = remember { GraphLook() },
     menu: (at: Offset, node: Any?, wire: Wire?) -> List<MenuEntry> = { _, _, _ -> emptyList() },
+    socketMenu: (Socket) -> List<MenuEntry> = { emptyList() },
 ) {
     val canvas = remember(look) { Canvas(look) }
-    canvas.nodes = nodes
+    val byKey = remember(nodes) { nodes.associateBy { it.key } }
+    canvas.nodes = byKey
     canvas.wires = wires
     canvas.chosen = chosen
     canvas.actions = actions
@@ -166,10 +175,22 @@ public fun NodeGraph(
     val colors = Ditto.colors
     val escapes = LocalEscapes.current
     val opens by rememberUpdatedState(menu)
+    val opensSocket by rememberUpdatedState(socketMenu)
     var asked by remember { mutableStateOf<Pair<IntOffset, List<MenuEntry>>?>(null) }
     val far by remember(look) { derivedStateOf { look.zoom < FAR } }
 
+    fun ask(at: Offset) {
+        val socket = canvas.socketAt(at)?.first
+        val node = canvas.nodeAt(at)
+        val entries = socket?.let(opensSocket).orEmpty().ifEmpty { opens(look.onCanvas(at), node?.key, if (node != null) null else canvas.wires.wireAt(canvas, at)) }
+        if (entries.isNotEmpty()) asked = at.round() to entries
+    }
+    fun twice(at: Offset, bend: Boolean) {
+        val node = canvas.nodeAt(at)
+        if (node != null) canvas.actions.onOpen(node.key) else canvas.actions.onAdd(look.onCanvas(at), canvas.wires.wireAt(canvas, at), bend)
+    }
     val input = Modifier.pointerInput(canvas) {
+        var last: PointerInputChange? = null
         awaitEachGesture {
             // A socket goes before what lies on the node, and everything on the node before the canvas.
             val early = awaitPointerEvent(PointerEventPass.Initial)
@@ -195,39 +216,50 @@ public fun NodeGraph(
             when {
                 change.type == PointerType.Mouse && (buttons.isTertiaryPressed || buttons.isSecondaryPressed) -> {
                     val panned = pan(look, change)
-                    if (!panned && buttons.isSecondaryPressed) {
-                        val wire = if (node != null) null else wires.wireAt(canvas, change.position)
-                        opens(look.onCanvas(change.position), node?.key, wire).takeIf { it.isNotEmpty() }?.let { asked = change.position.round() to it }
+                    if (!panned && buttons.isSecondaryPressed) ask(change.position)
+                }
+                change.type != PointerType.Mouse -> {
+                    val before = last.takeIf { follows(change, it) }
+                    last = null
+                    when (rests(change)) {
+                        Finger.Rested -> ask(change.position)
+                        Finger.Left -> if (before != null) twice(change.position, bend = false) else {
+                            last = change
+                            canvas.actions.onChoose(setOfNotNull(node?.key))
+                        }
+                        Finger.Stirred -> if (node != null) move(canvas, escapes, change, node, more = false, out = false) else pinch(look, change)
                     }
                 }
-                node != null -> move(canvas, escapes, change, node, more = keys.isShiftPressed || keys.isCtrlPressed || keys.isMetaPressed, out = keys.isAltPressed)
-                change.type != PointerType.Mouse -> {
-                    if (!pinch(look, change)) canvas.actions.onChoose(emptySet())
+                // The second press of two, where the first was: neither moves nor chooses.
+                follows(change, last) -> {
+                    last = null
+                    if (!follow(canvas, escapes, change, { _, _ -> }) {}) twice(change.position, keys.isShiftPressed)
                 }
-                else -> sweep(canvas, escapes, change, cuts = keys.isShiftPressed, more = keys.isCtrlPressed || keys.isMetaPressed)
+                node != null -> last = change.takeUnless { move(canvas, escapes, change, node, more = keys.isShiftPressed || keys.isCtrlPressed || keys.isMetaPressed, out = keys.isAltPressed) }
+                else -> last = change.takeUnless { sweep(canvas, escapes, change, cuts = keys.isShiftPressed, more = keys.isCtrlPressed || keys.isMetaPressed) }
             }
         }
     }
 
     Box(
         modifier.fillMaxSize().clipToBounds().onSizeChanged { look.view = Size(it.width.toFloat(), it.height.toFloat()) }.then(input)
-            .dots(look, colors.outlineVariant)
+            .graphGround(look)
             .drawBehind {
                 val held = canvas.held
                 val off = (held as? Held.Pulled)?.off
                 val cut = held as? Held.Cutting
                 for (wire in wires) {
                     if (wire == off) continue
-                    val (curve, kind) = canvas.curveOf(wire, nodes) ?: continue
+                    val (curve, kind) = canvas.curveOf(wire, byKey) ?: continue
                     val doomed = cut != null && curve.crosses(cut.from, cut.to)
                     val lit = chosen.isEmpty() || wire.from.node in chosen || wire.to.node in chosen || wire == (held as? Held.Moved)?.into
                     val color = if (doomed) colors.error else if (wire == (held as? Held.Moved)?.into) colors.primary else kind.color
-                    drawPath(curve.path(), if (lit || doomed) color else color.copy(alpha = 0.5f), style = Stroke(((if (lit) 2.5f else 2f) * look.scale).coerceAtLeast(1.5f), cap = StrokeCap.Round))
+                    drawWire(curve, color, look.scale, lit || doomed)
                 }
             }
             .drawWithContent {
                 drawContent()
-                plugs(canvas, nodes, wires)
+                plugs(canvas, byKey, wires)
                 when (val held = canvas.held) {
                     is Held.Pulled -> loose(canvas, held, colors.error)
                     is Held.Boxed -> Rect(minOf(held.from.x, held.to.x), minOf(held.from.y, held.to.y), maxOf(held.from.x, held.to.x), maxOf(held.from.y, held.to.y)).let {
@@ -239,11 +271,18 @@ public fun NodeGraph(
                 }
             },
     ) {
-        Cards(canvas, nodes, wires, chosen, far)
+        Cards(canvas, nodes, byKey, wires, chosen, far)
         RefusedWire(canvas)
         asked?.let { (point, entries) -> MenuPopup(remember(point) { AtPoint(point) }, { asked = null }, { entries }, 200.dp, Int.MAX_VALUE) { asked = null } }
     }
 }
+
+@Deprecated("Kept for programs built against 1.0.10", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun NodeGraph(
+    nodes: List<GraphNode>, wires: List<Wire>, chosen: Set<Any>, actions: GraphActions, modifier: Modifier = Modifier, look: GraphLook = remember { GraphLook() },
+    menu: (at: Offset, node: Any?, wire: Wire?) -> List<MenuEntry> = { _, _, _ -> emptyList() },
+): Unit = NodeGraph(nodes, wires, chosen, actions, modifier, look, menu) { emptyList() }
 
 /** Why the wire being pulled may not go where it is, beside the pointer. */
 @Composable
@@ -259,21 +298,23 @@ private fun RefusedWire(canvas: Canvas) {
 
 /** The nodes, laid out at 100% and moved and scaled as one as they are drawn, so that looking about lays out nothing. */
 @Composable
-private fun Cards(canvas: Canvas, nodes: List<GraphNode>, wires: List<Wire>, chosen: Set<Any>, far: Boolean) {
+private fun Cards(canvas: Canvas, nodes: List<GraphNode>, byKey: Map<Any, GraphNode>, wires: List<Wire>, chosen: Set<Any>, far: Boolean) {
     val look = canvas.look
     val density = LocalDensity.current.density
+    val given = remember(wires) { wires.mapTo(HashSet()) { it.from } }
+    val taken = remember(wires) { wires.groupBy { it.to } }
     val off by remember(canvas) { derivedStateOf { (canvas.held as? Held.Pulled)?.off } }
     Layout(
         {
             for (node in nodes) key(node.key) {
                 NodeCard(
-                    node, node.key in chosen,
+                    node, Modifier.zIndex(if (node.key in chosen) 1f else 0f).onSizeChanged { look.sizes[node.key] = Size(it.width / density, it.height / density) }, node.key in chosen,
                     wired = { row ->
                         val socket = Socket(node.key, row.key)
-                        if (row is NodeRow.Output) if (wires.any { it.from == socket }) "" else null
-                        else wires.firstOrNull { it.to == socket && it != off }?.let { wire -> nodes.firstOrNull { it.key == wire.from.node }?.name ?: "" }
+                        if (row is NodeRow.Output) if (socket in given) "" else null
+                        else taken[socket]?.firstOrNull { it != off }?.let { wire -> byKey[wire.from.node]?.name ?: "" }
                     },
-                    onUnplug = { row -> canvas.actions.onCut(wires.filter { it.to == Socket(node.key, row.key) }) },
+                    onUnplug = { row -> canvas.actions.onCut(taken[Socket(node.key, row.key)].orEmpty()) },
                     state = { row ->
                         val pulled = canvas.held as? Held.Pulled
                         val socket = Socket(node.key, row.key)
@@ -284,7 +325,6 @@ private fun Cards(canvas: Canvas, nodes: List<GraphNode>, wires: List<Wire>, cho
                         }
                     },
                     far,
-                    Modifier.zIndex(if (node.key in chosen) 1f else 0f).onSizeChanged { look.sizes[node.key] = Size(it.width / density, it.height / density) },
                 )
             }
         },
@@ -303,15 +343,7 @@ private fun Cards(canvas: Canvas, nodes: List<GraphNode>, wires: List<Wire>, cho
     }
 }
 
-private fun Modifier.dots(look: GraphLook, color: Color) = drawWithCache {
-    var step = DOTS * look.scale
-    while (step < 12.dp.toPx()) step *= 2
-    val (across, down) = (size.width / step).toInt() + 1 to (size.height / step).toInt() + 1
-    val points = (-1..across).flatMap { x -> (-1..down).map { y -> Offset(x * step, y * step) } }
-    onDrawBehind { translate(look.pan.x.mod(step), look.pan.y.mod(step)) { drawPoints(points, PointMode.Points, color, 2.dp.toPx(), StrokeCap.Round) } }
-}
-
-private fun DrawScope.plugs(canvas: Canvas, nodes: List<GraphNode>, wires: List<Wire>) {
+private fun DrawScope.plugs(canvas: Canvas, nodes: Map<Any, GraphNode>, wires: List<Wire>) {
     val off = (canvas.held as? Held.Pulled)?.off
     for (wire in wires) if (wire != off) for (end in listOf(wire.from, wire.to)) canvas.placeOf(end, nodes)?.let { (at, kind) ->
         if (kind.plugLength > 0.dp) with(kind) { plug(at, end == wire.from, canvas.look.scale) }
@@ -323,9 +355,8 @@ private fun DrawScope.loose(canvas: Canvas, held: Held.Pulled, error: Color) {
     val scale = canvas.look.scale
     val (fixed, kind) = canvas.placeOf(held.fixed) ?: return
     val end = held.over?.takeIf { held.why == null }?.let(canvas::placeOf)?.first ?: held.at
-    val curve = if (held.output) Curve(fixed, end, scale) else Curve(end, fixed, scale)
-    val dashes = if (held.why == null) null else PathEffect.dashPathEffect(floatArrayOf(6 * scale, 5 * scale))
-    drawPath(curve.path(), if (held.why == null) kind.color else error, style = Stroke((2.5f * scale).coerceAtLeast(1.5f), cap = StrokeCap.Round, pathEffect = dashes))
+    val curve = if (held.output) WireCurve(fixed, end, scale) else WireCurve(end, fixed, scale)
+    drawWire(curve, if (held.why == null) kind.color else error, scale, refused = held.why != null)
     if (kind.plugLength > 0.dp) with(kind) { plug(fixed, held.output, scale) }
 }
 
@@ -384,7 +415,7 @@ private suspend fun AwaitPointerEventScope.pull(canvas: Canvas, escapes: Escapes
     }
 }
 
-private suspend fun AwaitPointerEventScope.move(canvas: Canvas, escapes: Escapes, down: PointerInputChange, node: GraphNode, more: Boolean, out: Boolean) {
+private suspend fun AwaitPointerEventScope.move(canvas: Canvas, escapes: Escapes, down: PointerInputChange, node: GraphNode, more: Boolean, out: Boolean): Boolean {
     val before = canvas.chosen
     val took = node.key !in before
     val nodes = if (out || took && !more) setOf(node.key) else before + node.key
@@ -407,23 +438,25 @@ private suspend fun AwaitPointerEventScope.move(canvas: Canvas, escapes: Escapes
     }
     // Pressed and let go: with a key it joins or leaves what is chosen, without one it alone is.
     if (!went && !took) canvas.actions.onChoose(if (more) before - node.key else setOf(node.key))
+    return went
 }
 
 /** Over the ground: a box that chooses, or a line that [cuts]. */
-private suspend fun AwaitPointerEventScope.sweep(canvas: Canvas, escapes: Escapes, down: PointerInputChange, cuts: Boolean, more: Boolean) {
+private suspend fun AwaitPointerEventScope.sweep(canvas: Canvas, escapes: Escapes, down: PointerInputChange, cuts: Boolean, more: Boolean): Boolean {
     val went = follow(canvas, escapes, down, { at, _ -> canvas.held = if (cuts) Held.Cutting(down.position, at) else Held.Boxed(down.position, at) }) {
         when (val held = canvas.held) {
             is Held.Cutting -> canvas.wires.filter { canvas.curveOf(it)?.first?.crosses(held.from, held.to) == true }.takeIf { it.isNotEmpty() }?.let(canvas.actions::onCut)
             is Held.Boxed -> {
                 val (a, b) = canvas.look.onCanvas(held.from) to canvas.look.onCanvas(held.to)
                 val box = Rect(minOf(a.x, b.x), minOf(a.y, b.y), maxOf(a.x, b.x), maxOf(a.y, b.y))
-                val within = canvas.nodes.filter { canvas.look.boxOf(it).overlaps(box) }.map { it.key }.toSet()
+                val within = canvas.nodes.values.filter { canvas.look.boxOf(it).overlaps(box) }.map { it.key }.toSet()
                 canvas.actions.onChoose(if (more) canvas.chosen + within else within)
             }
             else -> Unit
         }
     }
     if (!went && !cuts && !more && canvas.chosen.isNotEmpty()) canvas.actions.onChoose(emptySet())
+    return went
 }
 
 private suspend fun AwaitPointerEventScope.pan(look: GraphLook, down: PointerInputChange): Boolean {
@@ -440,6 +473,29 @@ private suspend fun AwaitPointerEventScope.pan(look: GraphLook, down: PointerInp
         if (!change.pressed) break
     }
     return far
+}
+
+/** Whether [change] is the second press of two, where the [first] was. */
+private fun AwaitPointerEventScope.follows(change: PointerInputChange, first: PointerInputChange?): Boolean =
+    first != null && change.uptimeMillis - first.uptimeMillis < viewConfiguration.doubleTapTimeoutMillis && (change.position - first.position).getDistance() < (if (change.type == PointerType.Mouse) 4.dp.toPx() else 2 * viewConfiguration.touchSlop)
+
+private enum class Finger { Rested, Left, Stirred }
+
+/** What a finger does where it came [down]: goes elsewhere or is joined by another, leaves, or rests, and is then followed until it leaves. */
+private suspend fun AwaitPointerEventScope.rests(down: PointerInputChange): Finger = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+    while (true) {
+        val event = awaitPointerEvent()
+        val change = event.changes.firstOrNull { it.id == down.id }
+        if (change == null || change.isConsumed || event.changes.size > 1 || (change.position - down.position).getDistance() > viewConfiguration.touchSlop) return@withTimeoutOrNull Finger.Stirred
+        change.consume()
+        if (!change.pressed) return@withTimeoutOrNull Finger.Left
+    }
+    @Suppress("UNREACHABLE_CODE") Finger.Stirred
+} ?: Finger.Rested.also {
+    do {
+        val event = awaitPointerEvent(PointerEventPass.Initial)
+        event.changes.forEach { it.consume() }
+    } while (event.changes.any { it.pressed })
 }
 
 /** One finger pans, two also zoom. */
@@ -460,6 +516,3 @@ private suspend fun AwaitPointerEventScope.pinch(look: GraphLook, down: PointerI
 
 /** Under this nearness a node shows only its name. */
 private const val FAR = 0.6f
-
-/** Between the dots of the ground, in dp of the canvas. */
-private const val DOTS = 20f

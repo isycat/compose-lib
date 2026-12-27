@@ -215,6 +215,10 @@ internal val FIELDS: Map<String, Sample> = mapOf(
             FloatingContent { Box(Modifier.floating(Floating.Menu).width(288.dp).padding(8.dp)) { PickerGrid(picks, 1, {}, "Search alphas and stamps") } }
         }
     },
+    "PickerGridGroups" to Sample(330) {
+        val picks = List(5) { at -> Pick(at, "Example") { Text("Example", style = Ditto.type.page) } }
+        Ground(260.dp) { PickerGrid(listOf(PickGroup("Examples", picks.take(3)), PickGroup("More examples", picks.drop(3))), {}, "Search examples", Modifier.height(290.dp)) }
+    },
     "PropertyRow" to Sample(330) {
         val mm = Measure.Millimetres
         Ground(300.dp) {

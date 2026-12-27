@@ -1,5 +1,8 @@
 package com.isycat.compose.ditto
 
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
@@ -627,6 +630,35 @@ class ListsTest {
             assertTrue(scrolled.map { it.first }.distinct().size > 3, "it fades in there: $scrolled")
         } finally {
             scene.close()
+        }
+    }
+
+    @Test
+    fun aGridOfElementsStaysOpenIsSearchedAndIsDraggedOut() {
+        val groups = listOf(PickGroup("Controls", listOf("Button", "Slider").map { name -> Pick(name, name, "About $name") {} }), PickGroup("Layout", listOf(Pick("Row", "Row") {})))
+        shown({
+            Column {
+                PickerGrid(groups, { said += it }, "Search elements", Modifier.height(260.dp), carried = { "a $it" })
+                Box(Modifier.size(200.dp, 60.dp).testTag("canvas").takesCarried({ _, _ -> true }, { thing, _ -> said += "$thing" }))
+            }
+        }) {
+            onNodeWithText("Row").performClick()
+            onNodeWithText("Button").performClick()
+            assertEquals(listOf("Row", "Button"), said)
+            val canvas = onNodeWithTag("canvas").getBoundsInRoot()
+            val slider = onNodeWithText("Slider").getBoundsInRoot()
+            onRoot().performMouseInput {
+                moveTo(Offset((slider.left.value + 20) * density, (slider.top.value + 10) * density)); press()
+                moveBy(Offset(0f, 20f))
+                moveTo(Offset((canvas.left.value + 30) * density, (canvas.top.value + 30) * density)); release()
+            }
+            waitForIdle()
+            assertEquals("a Slider", said.last())
+            onNode(hasSetTextAction()).performTextInput("sli")
+            waitForIdle()
+            onNodeWithText("Layout").assertDoesNotExist()
+            onNode(hasSetTextAction()).performKeyInput { pressKey(Key.Enter) }
+            assertEquals("Slider", said.last())
         }
     }
 }

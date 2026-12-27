@@ -1,19 +1,40 @@
 package com.isycat.compose.ditto
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.PointMode
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
@@ -94,9 +115,20 @@ public class GraphNode(
     public val trouble: String = "",
     /** Passed over: it is there, and does nothing. */
     public val off: Boolean = false,
+    /** Buttons at the end of its title, small ones: one that passes it over, one that opens its menu. */
+    public val actions: (@Composable RowScope.() -> Unit)? = null,
     /** What it makes, under its rows. */
     public val picture: (@Composable () -> Unit)? = null,
-)
+) {
+    @Deprecated("Kept for programs built against 1.0.10", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        key: Any, name: String, at: Offset, work: NodeWork, rows: List<NodeRow>, icon: ImageVector? = null, kind: String = "", width: Dp = 208.dp, trouble: String = "", off: Boolean = false,
+        picture: (@Composable () -> Unit)? = null,
+    ) : this(key, name, at, work, rows, icon, kind, width, trouble, off, null, picture)
+
+    /** Where the socket of the row [row] is on the canvas, for a program that draws the wires itself; null where it has none. */
+    public fun socketOf(row: Any): Offset? = rows.indexOfFirst { it.key == row && it.socketKind != null }.takeIf { it >= 0 }?.let { socketAt(it) }
+}
 
 /** A row of a node: where a wire ends. */
 public data class Socket(public val node: Any, public val row: Any)
@@ -150,11 +182,11 @@ internal val NodeRow.socketKind: SocketKind?
         is NodeRow.Setting -> null
     }
 
-/** The curve of a wire, level as it leaves and as it arrives, [scale] pixels to a dp. */
-internal class Curve(private val from: Offset, private val to: Offset, scale: Float) {
+/** The curve of a wire on the view, level as it leaves and as it arrives, [scale] pixels to a dp. */
+public class WireCurve(private val from: Offset, private val to: Offset, scale: Float) {
     private val bend = max(40f * scale, abs(to.x - from.x) / 2)
 
-    fun path() = Path().apply {
+    internal fun path() = Path().apply {
         moveTo(from.x, from.y)
         cubicTo(from.x + bend, from.y, to.x - bend, to.y, to.x, to.y)
     }
@@ -166,13 +198,68 @@ internal class Curve(private val from: Offset, private val to: Offset, scale: Fl
 
     private val points = List(25) { at(it / 24f) }
 
-    fun crosses(a: Offset, b: Offset) = points.zipWithNext().any { (c, d) -> side(a, b, c) != side(a, b, d) && side(c, d, a) != side(c, d, b) }
-    fun touches(box: Rect) = points.any(box::contains)
-    fun near(point: Offset, reach: Float) = points.zipWithNext().any { (a, b) ->
+    /** Whether a cut from [a] to [b] goes through it. */
+    public fun crosses(a: Offset, b: Offset): Boolean = points.zipWithNext().any { (c, d) -> side(a, b, c) != side(a, b, d) && side(c, d, a) != side(c, d, b) }
+    public fun touches(box: Rect): Boolean = points.any(box::contains)
+    /** Whether [point] is within [reach] of it. */
+    public fun near(point: Offset, reach: Float): Boolean = points.zipWithNext().any { (a, b) ->
         val along = b - a
         val share = (((point - a).x * along.x + (point - a).y * along.y) / along.getDistanceSquared().coerceAtLeast(1e-6f)).coerceIn(0f, 1f)
         (point - a - along * share).getDistance() <= reach
     }
 
     private fun side(a: Offset, b: Offset, p: Offset) = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x) > 0
+}
+
+/** Draws a wire, [scale] pixels to a dp: thinner and paler where it is not [lit], and dashed where it may not go. */
+public fun DrawScope.drawWire(curve: WireCurve, color: Color, scale: Float, lit: Boolean = true, refused: Boolean = false) {
+    val dashes = if (refused) PathEffect.dashPathEffect(floatArrayOf(6 * scale, 5 * scale)) else null
+    drawPath(curve.path(), if (lit) color else color.copy(alpha = 0.5f), style = Stroke(((if (lit) 2.5f else 2f) * scale).coerceAtLeast(1.5f), cap = StrokeCap.Round, pathEffect = dashes))
+}
+
+/** The dotted ground of a graph, going with its [look]. */
+@Composable
+public fun Modifier.graphGround(look: GraphLook): Modifier = Ditto.colors.outlineVariant.let { color ->
+    drawWithCache {
+        var step = DOTS * look.zoom * density
+        while (step < 12.dp.toPx()) step *= 2
+        val (across, down) = (size.width / step).toInt() + 1 to (size.height / step).toInt() + 1
+        val points = (-1..across).flatMap { x -> (-1..down).map { y -> Offset(x * step, y * step) } }
+        onDrawBehind { translate(look.pan.x.mod(step), look.pan.y.mod(step)) { drawPoints(points, PointMode.Points, color, 2.dp.toPx(), StrokeCap.Round) } }
+    }
+}
+
+/** Between the dots of the ground, in dp of the canvas. */
+internal const val DOTS = 20f
+
+/** What each colour and shape of a graph means: at the canvas's foot, at the left. */
+@Composable
+public fun SocketKey(kinds: List<SocketKind>, modifier: Modifier = Modifier) {
+    val ground = Ditto.colors.surface
+    Row(modifier.floating(Floating.Bar, RoundedCornerShape(10.dp)).height(28.dp).padding(horizontal = 12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+        FloatingContent {
+            for (kind in kinds) Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                val plugged = kind.plugLength > 0.dp
+                Canvas(if (plugged) Modifier.size(38.dp, 14.dp) else Modifier.size(12.dp)) {
+                    val at = if (plugged) Offset(size.width - 7.dp.toPx(), center.y) else center
+                    with(kind) {
+                        socket(at, (if (plugged) 5.5.dp else 5.dp).toPx(), true, ground, color)
+                        if (plugged) plug(at, false, 1.1f * density)
+                    }
+                }
+                Text(kind.name, style = Ditto.type.small)
+            }
+        }
+    }
+}
+
+/** A titled box round nodes that belong together, under them in its [color]. The program gives it its place and size. */
+@Composable
+public fun NodeBox(name: String, color: Color, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(12.dp)
+    Box(modifier.clip(shape).background(color.copy(alpha = 0.08f)).border(1.dp, color.copy(alpha = 0.33f), shape)) {
+        Box(Modifier.fillMaxWidth().height(28.dp).background(color.copy(alpha = 0.2f)).padding(horizontal = 12.dp), Alignment.CenterStart) {
+            Text(name, style = Ditto.type.small.copy(fontWeight = FontWeight.SemiBold), color = Ditto.colors.onSurface)
+        }
+    }
 }

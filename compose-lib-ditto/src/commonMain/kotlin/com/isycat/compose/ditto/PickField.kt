@@ -4,9 +4,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -14,7 +16,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,12 +38,19 @@ import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/** One thing picked by how it looks. [picture] fills the square it is given. */
-public class Pick<T>(public val value: T, public val name: String, public val picture: @Composable () -> Unit)
+/** One thing picked by how it looks. [picture] fills the place it is given, and [about] is its tooltip. */
+public class Pick<T>(public val value: T, public val name: String, public val about: String, public val picture: @Composable () -> Unit) {
+    public constructor(value: T, name: String, picture: @Composable () -> Unit) : this(value, name, "", picture)
+}
+
+/** Things to pick that belong together, under their [name]. */
+public class PickGroup<T>(public val name: String, public val picks: List<Pick<T>>)
 
 /**
  * A choice whose entries are pictures: an alpha, a stamp, a brush shape, a pattern. Never for a plain list of names. It
@@ -146,6 +157,45 @@ public fun <T> PickerGrid(
                 itemsIndexed(shown) { index, pick -> PickCard(pick.name, pick.value == chosen, index == lit, { take(pick) }) { pick.picture() } }
             }
         }
+    }
+}
+
+/**
+ * What a panel offers to put into the work, as the elements of an interface: [groups] under a search, two tiles to a row,
+ * filling the panel. A press picks one, Enter the first that was found, and one can be dragged to where it goes: what is
+ * then carried is what [carried] says, for a list with [Takes] or a view that [takesCarried].
+ */
+@Composable
+public fun <T> PickerGrid(groups: List<PickGroup<T>>, onPick: (T) -> Unit, search: String, modifier: Modifier = Modifier, focused: Boolean = false, carried: ((T) -> Any)? = null) {
+    var query by remember { mutableStateOf("") }
+    fun found() = if (query.isBlank()) groups else groups.map { group -> PickGroup(group.name, group.picks.filter { matchScore(it.name, query) != null }) }.filter { it.picks.isNotEmpty() }
+    val shown = found()
+    val grid = rememberLazyGridState()
+    Column(modifier) {
+        SearchField(query, { query = it }, search, Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 6.dp), onEnter = { found().firstOrNull()?.picks?.firstOrNull()?.let { onPick(it.value) } }, focused = focused)
+        if (shown.isEmpty()) Text(Ditto.words.nothingByThatName, Modifier.padding(horizontal = 12.dp, vertical = 8.dp), color = Ditto.colors.onSurfaceVariant)
+        ScrollHints(grid, Modifier.weight(1f)) {
+            LazyVerticalGrid(GridCells.Fixed(2), Modifier.fillMaxSize(), grid, PaddingValues(start = 10.dp, end = 10.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (group in shown) {
+                    if (group.name.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { Text(group.name, Modifier.padding(horizontal = 2.dp).semantics { heading() }, Ditto.type.caption, Ditto.colors.onSurfaceVariant) }
+                    items(group.picks) { pick ->
+                        Tooltip(pick.about) {
+                            if (carried == null) PickTile(pick) { onPick(pick.value) }
+                            else Carriable(carried(pick.value), face = { Box(Modifier.size(111.dp, 56.dp), Alignment.Center) { pick.picture() } }) { PickTile(pick) { onPick(pick.value) } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PickTile(pick: Pick<*>, onPress: () -> Unit) {
+    val shape = RoundedCornerShape(8.dp)
+    Column(Modifier.fillMaxWidth().pressable(shape, onClick = onPress), Arrangement.spacedBy(5.dp), Alignment.CenterHorizontally) {
+        Box(Modifier.fillMaxWidth().height(56.dp).clip(shape).background(Ditto.colors.surfaceLowest), Alignment.Center) { pick.picture() }
+        Text(pick.name, style = Ditto.type.caption, color = Ditto.colors.onSurface)
     }
 }
 

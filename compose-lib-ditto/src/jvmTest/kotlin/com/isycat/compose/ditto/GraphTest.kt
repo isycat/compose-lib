@@ -1,5 +1,11 @@
 package com.isycat.compose.ditto
 
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.TouchInjectionScope
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -48,6 +54,8 @@ class GraphTest {
         override fun onInsert(node: Any, wire: Wire, by: Offset) { said += "insert $node" }
         override fun onTakeOut(node: Any, by: Offset) { said += "out $node" }
         override fun onSearch(at: Offset, from: Socket) { said += "search ${from.node} ${at.x.toInt()},${at.y.toInt()}" }
+        override fun onOpen(node: Any) { said += "open $node" }
+        override fun onAdd(at: Offset, on: Wire?, bend: Boolean) { said += "add ${at.x.toInt()},${at.y.toInt()}" + (if (on != null) " on" else "") + if (bend) " bend" else "" }
         override fun refuses(from: Socket, to: Socket) = if (to.row == "pic") "A number is no picture" else null
         override fun fits(node: Any, wire: Wire) = node == "C"
     }
@@ -56,7 +64,7 @@ class GraphTest {
         setContent {
             DittoTheme(Scheme.Dark, touch = false, reduceMotion = true) {
                 Box(Modifier.size(700.dp, 500.dp).testTag("room").focusable().takesMoves { taken }) {
-                    NodeGraph(nodes, wires, chosen, actions, look = look, menu = { _, node, wire -> listOf(MenuItem("On ${node ?: if (wire != null) "wire" else "ground"}")) })
+                    NodeGraph(nodes, wires, chosen, actions, look = look, menu = { _, node, wire -> listOf(MenuItem("On ${node ?: if (wire != null) "wire" else "ground"}")) }, socketMenu = { listOf(MenuItem("Socket ${it.node}")) })
                 }
             }
         }
@@ -159,6 +167,39 @@ class GraphTest {
         waitForIdle()
         mouse { moveTo(Offset(280f, 101f)); press(MouseButton.Secondary); release(MouseButton.Secondary) }
         onNodeWithText("On wire").assertExists()
+    }
+
+    @Test
+    fun aSecondPressOpensANodeOrAddsOne() = shown {
+        mouse { doubleClick(Offset(80f, 60f)) }
+        assertEquals(listOf("choose A", "open A"), said)
+        mouse { doubleClick(Offset(20f, 20f)) }
+        mouse { doubleClick(Offset(280f, 101f)) }
+        key(Key.ShiftLeft) { mouse { doubleClick(Offset(280f, 101f)) } }
+        assertEquals(listOf("add -30,-30", "add 230,51 on", "add 230,51 on bend"), said.drop(2))
+    }
+
+    @Test
+    fun aSocketHasAMenuOfItsOwn() = shown {
+        mouse { moveTo(inB); press(MouseButton.Secondary); release(MouseButton.Secondary) }
+        onNodeWithText("Socket B").assertExists()
+    }
+
+    @Test
+    fun aFingerChoosesMovesOpensAndRestsForTheMenu() = shown {
+        fun finger(does: TouchInjectionScope.() -> Unit) {
+            onNodeWithTag("room").performTouchInput(does)
+            waitForIdle()
+        }
+        finger { click(Offset(80f, 60f)) }
+        assertEquals("choose A", said.last())
+        finger { swipe(Offset(80f, 60f), Offset(80f, 160f)) }
+        assertEquals("move A 0,100", said.last())
+        finger { doubleClick(Offset(200f, 260f)) }
+        assertEquals(listOf("choose C", "open C"), said.takeLast(2))
+        finger { longClick(Offset(80f, 60f)) }
+        onNodeWithText("On A").assertExists()
+        assertEquals("open C", said.last())
     }
 
     @Test

@@ -145,6 +145,20 @@ internal val CANVAS: Map<String, Sample> = mapOf(
             Box(Modifier.size(680.dp, 160.dp)) { NodeGraph(NODES, wires + Wire(Socket("noise", "loud"), Socket("filter", "cutoff")), emptySet(), NoGraph, look = remember { GraphLook(Offset(20f, 20f), 0.55f) }) }
         }
     },
+    "NodeParts" to Sample(260) {
+        val look = remember { GraphLook(Offset.Zero) }
+        Box(Modifier.size(680.dp, 220.dp).background(Ditto.colors.surface).graphGround(look)) {
+            NodeBox("Example box", Color(0xFF5FD39A), Modifier.padding(16.dp).size(300.dp, 150.dp))
+            NodeCard(
+                GraphNode("a", "Example", Offset.Zero, NodeWork.Shapes, listOf(NodeRow.Input("in", "Example", Sound), NodeRow.Output("out", "Example", Value)), DittoIcons.Tune, actions = {
+                    IconButton(DittoIcons.VisibilityOff, "Bypass", {}, size = IconSize.Small)
+                    IconButton(DittoIcons.Delete, "More", {}, size = IconSize.Small)
+                }),
+                Modifier.padding(start = 40.dp, top = 54.dp), chosen = true, wired = { if (it is NodeRow.Input) "Example" else null },
+            )
+            SocketKey(listOf(Sound, Value), Modifier.align(Alignment.BottomStart).padding(12.dp))
+        }
+    },
     "Rulers" to Sample(340) {
         Box(Modifier.size(680.dp, 300.dp)) {
             Rulers(Offset(120f, 60f), 5.2f, Measure.Millimetres, chosen = Rect(20f, 5f, 60f, 30f), pointer = { Offset(480f, 250f) }, guides = listOf(Guide(0, true, 75.0), Guide(1, false, 40.0)))

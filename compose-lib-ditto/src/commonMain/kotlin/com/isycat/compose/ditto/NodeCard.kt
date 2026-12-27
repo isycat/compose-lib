@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -26,15 +27,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
 /** How a socket is drawn while a wire is pulled: those that fit grow, the rest dim. */
-internal enum class SocketState { Rest, Fits, Dim }
+public enum class SocketState { Rest, Fits, Dim }
 
 /**
  * A node: its title on the ground of the work it does, a row for each socket and setting, and the sockets on its edge.
+ * A [NodeGraph] shows its own; alone it is for a program whose graph has gestures of its own, with [graphGround] and
+ * [drawWire].
  * [wired] names what an input is driven by, null where nothing is, which then shows its own field. [far], only its name
  * stays, in the same box, so that no wire moves.
  */
 @Composable
-internal fun NodeCard(node: GraphNode, chosen: Boolean, wired: (NodeRow) -> String?, onUnplug: (NodeRow) -> Unit, state: (NodeRow) -> SocketState, far: Boolean, modifier: Modifier = Modifier) {
+public fun NodeCard(
+    node: GraphNode, modifier: Modifier = Modifier, chosen: Boolean = false, wired: (NodeRow) -> String? = { null }, onUnplug: (NodeRow) -> Unit = {}, state: (NodeRow) -> SocketState = { SocketState.Rest },
+    far: Boolean = false,
+) {
     val colors = Ditto.colors
     val shape = RoundedCornerShape(12.dp)
     val ring = if (chosen) colors.primary else if (node.trouble.isNotEmpty()) colors.error else Color.Unspecified
@@ -54,10 +60,11 @@ internal fun NodeCard(node: GraphNode, chosen: Boolean, wired: (NodeRow) -> Stri
         Column(Modifier.fillMaxWidth().floating(Floating.Panel, shape)) {
             FloatingContent {
                 val head = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)
-                Row(Modifier.fillMaxWidth().height(NODE_HEAD.dp).clip(head).background(nodeGround(node.work.color)).padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().height(NODE_HEAD.dp).clip(head).background(nodeGround(node.work.color)).padding(start = 12.dp, end = if (node.actions == null) 12.dp else 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                     if (node.icon != null) Icon(node.icon, null, size = 16.dp, tint = Color.White)
                     Text(node.name, Modifier.weight(1f), Ditto.type.small.copy(fontWeight = FontWeight.SemiBold), Color.White)
                     if (!far && node.kind.isNotEmpty() && !node.kind.equals(node.name, ignoreCase = true)) Text(node.kind, style = Ditto.type.small, color = Color.White.copy(alpha = 0.75f))
+                    if (!far && node.actions != null) CompositionLocalProvider(LocalInk provides Color.White) { node.actions.invoke(this) }
                 }
                 if (far) return@FloatingContent Spacer(Modifier.height((2 * PAD + NODE_ROW * node.rows.size).dp))
                 Column(Modifier.padding(vertical = PAD.dp)) { node.rows.forEach { Entry(it, wired(it), onUnplug) } }
