@@ -120,6 +120,11 @@ public class TreeItem<K>(
     ) : this(key, name, level, icon, color, detail, open, hidden, suppressed, wrong, troubled, marks, asks, onRemove, null, {}, emptyList(), false)
 }
 
+/** Whether [other] has the same row, whatever it does: many programs make their items anew each time, and only a row that looks different is drawn again. */
+private fun <K> TreeItem<K>.looksLike(other: TreeItem<K>): Boolean = this === other || key == other.key && name == other.name && level == other.level && icon === other.icon && color == other.color &&
+    detail == other.detail && open == other.open && hidden == other.hidden && suppressed == other.suppressed && wrong == other.wrong && troubled == other.troubled && marks == other.marks && asks == other.asks &&
+    (onRemove == null) == (other.onRemove == null) && locked == other.locked && hits == other.hits && inactive == other.inactive && modifier == other.modifier && trail === other.trail
+
 /**
  * The tree of a model, a scene or files, or a plain list of such things. A press chooses, Ctrl adds and Shift takes the run between;
  * a press on empty space clears. The arrows move, fold and open, letters jump, Enter edits, F2 renames, Space previews.
@@ -274,31 +279,46 @@ public fun <K : Any> Tree(
         if (!adds && !runs) onPress?.invoke(key)
     }
     acts.onTwice = onEnter
+    acts.onLock = { key, to -> item(key)?.onLock?.invoke(to) }
+    acts.onRemove = { key -> item(key)?.onRemove?.invoke() }
     acts.onMiddle = onMiddle
-    acts.menu = { key ->
+    fun offered(): List<MenuEntry> {
+        val key = acts.under ?: return emptyList()
         // The menu speaks of what is chosen, so a right press outside it chooses first.
         if (key !in chosen) press(key, adds = false, runs = false)
-        menu(key)
+        return menu(key)
     }
+    // The rows as they are drawn, each the same for as long as it looks the same.
+    val faces = remember { HashMap<K, TreeItem<K>>() }
     Box(
         modifier.focusRequester(keys).onKeyEvent(::hears).focusable().pointerInput(Unit) {
             detectTapGestures {
                 keys.requestFocus()
                 choose(emptySet())
             }
-        }.pointerInput(Unit) { awaitPointerEventScope { while (true) if (awaitPointerEvent().type == PointerEventType.Release) sweeping = null } },
+        }.pointerInput(Unit) { awaitPointerEventScope { while (true) if (awaitPointerEvent().type == PointerEventType.Release) sweeping = null } }
+            // Before the row that is pressed says so.
+            .pointerInput(Unit) { awaitPointerEventScope { while (true) if (awaitPointerEvent(PointerEventPass.Initial).type == PointerEventType.Press) acts.under = null } },
     ) {
         val step = Ditto.sizes.indent
-        OrderedRows(
-            order, onMove, Modifier.fillMaxWidth(), chosen, indent = { key -> step * (item(key)?.level ?: 0) + 20.dp }, intoRows = intoRows,
-            refuses = { moved, drop ->
-                val inside = moved.any { key -> key == drop.at || generateSequence(parent(drop.at)) { parent(order[it]) }.takeWhile { it >= 0 }.any { order[it] == key } }
-                if (inside) "" else refuses(moved, drop)
-            },
-            onRest = { if (item(it)?.open == false) onOpen(it, true) }, lazy = lazy, between = ordered, takes = takes,
-        ) { at, key ->
-            val item = items.getOrNull(at) ?: return@OrderedRows
-            TreeRow(item, key in chosen, order.getOrNull(at - 1) in chosen, order.getOrNull(at + 1) in chosen, key == lit, files, renaming = key == renamed, carried = onMove != null, middle = onMiddle != null, takesEmpty, acts)
+        // One for all rows: one for each would be made for every row that scrolls or is found.
+        ContextMenu(::offered, Modifier, { acts.under != null }) {
+            OrderedRows(
+                order, onMove, Modifier.fillMaxWidth(), chosen, indent = { key -> step * (item(key)?.level ?: 0) + 20.dp }, intoRows = intoRows,
+                refuses = { moved, drop ->
+                    val inside = moved.any { key -> key == drop.at || generateSequence(parent(drop.at)) { parent(order[it]) }.takeWhile { it >= 0 }.any { order[it] == key } }
+                    if (inside) "" else refuses(moved, drop)
+                },
+                onRest = { if (item(it)?.open == false) onOpen(it, true) }, lazy = lazy, between = ordered, takes = takes,
+            ) { at, key ->
+                val given = items.getOrNull(at) ?: return@OrderedRows
+                val item = faces[key]?.takeIf { it.looksLike(given) } ?: given.also {
+                    // Those of rows long gone are not kept for ever.
+                    if (faces.size > MOST_FACES) faces.clear()
+                    faces[key] = it
+                }
+                TreeRow(item, key in chosen, order.getOrNull(at - 1) in chosen, order.getOrNull(at + 1) in chosen, key == lit, files, renaming = key == renamed, carried = onMove != null, middle = onMiddle != null, takesEmpty, acts)
+            }
         }
     }
 }
@@ -329,6 +349,8 @@ internal class Jump {
     }
 }
 
+private const val MOST_FACES = 2000
+
 /** How much is seen of the lock of a row that is not locked: enough to find it, and less than of one that is. */
 private const val UNLOCKED = 0.45f
 
@@ -344,7 +366,11 @@ private class TreeActs<K> {
     lateinit var onPress: (K, adds: Boolean, runs: Boolean, again: Boolean) -> Unit
     lateinit var onTwice: (K) -> Unit
     var onMiddle: ((K) -> Unit)? = null
-    lateinit var menu: (K) -> List<MenuEntry>
+    lateinit var onLock: (K, Boolean) -> Unit
+    lateinit var onRemove: (K) -> Unit
+
+    /** The row that was pressed last, whose menu a right press opens; null where that was beside them all. */
+    var under: K? = null
 }
 
 @Composable
@@ -360,87 +386,86 @@ private fun <K> TreeRow(item: TreeItem<K>, chosen: Boolean, above: Boolean, belo
     val key by rememberUpdatedState(item.key)
     // Whether the press on it now is the second of two.
     val again = remember { booleanArrayOf(false) }
-    ContextMenu({ acts.menu(key) }) {
-        Column(
-            item.modifier.fillMaxWidth().semantics {
-                role = Role.Button
-                selected = chosen
-            }.then(if (chosen || hovered || lit) Modifier.background(if (chosen) colors.secondaryContainer else colors.stateHover, shape) else Modifier).middlePressed(if (middle) ({ acts.onMiddle?.invoke(key) }) else null).pointerInput(carried) {
-                awaitEachGesture {
-                    val down = awaitFirstDown()
-                    val mouse = down.type == PointerType.Mouse
-                    if (mouse && !currentEvent.buttons.isPrimaryPressed) return@awaitEachGesture
-                    val held = currentEvent.keyboardModifiers
-                    // Chosen as it is let go, so that dragging one of many takes them all, or a finger scrolls; at once
-                    // where a press can become neither.
-                    var up = down
-                    while (up.pressed && (carried || !mouse)) {
-                        up = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture
-                        if (up.isConsumed) return@awaitEachGesture
-                    }
-                    up.consume()
-                    acts.onPress(key, held.isCtrlPressed || held.isMetaPressed, held.isShiftPressed, again[0])
+    Column(
+        item.modifier.fillMaxWidth().semantics {
+            role = Role.Button
+            selected = chosen
+        }.then(if (chosen || hovered || lit) Modifier.background(if (chosen) colors.secondaryContainer else colors.stateHover, shape) else Modifier).middlePressed(if (middle) ({ acts.onMiddle?.invoke(key) }) else null).pointerInput(carried) {
+            awaitEachGesture {
+                val down = awaitFirstDown()
+                val mouse = down.type == PointerType.Mouse
+                if (mouse && !currentEvent.buttons.isPrimaryPressed) return@awaitEachGesture
+                val held = currentEvent.keyboardModifiers
+                // Chosen as it is let go, so that dragging one of many takes them all, or a finger scrolls; at once
+                // where a press can become neither.
+                var up = down
+                while (up.pressed && (carried || !mouse)) {
+                    up = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture
+                    if (up.isConsumed) return@awaitEachGesture
                 }
-            }.pointerInput(Unit) {
-                // Whether the pointer is on it, and two presses soon after one another; the first has chosen already.
-                var last = 0L
-                awaitPointerEventScope {
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                        if (event.type == PointerEventType.Enter || event.type == PointerEventType.Exit) {
-                            hovered = event.type == PointerEventType.Enter
-                            acts.onLight(if (hovered) key else null)
-                        }
-                        val press = event.changes.first()
-                        if (event.type != PointerEventType.Press || press.type == PointerType.Mouse && !event.buttons.isPrimaryPressed) continue
-                        val time = press.uptimeMillis
-                        again[0] = last != 0L && time - last < viewConfiguration.doubleTapTimeoutMillis
-                        if (again[0]) {
-                            last = 0L
-                            acts.onTwice(key)
-                        } else last = time
+                up.consume()
+                acts.onPress(key, held.isCtrlPressed || held.isMetaPressed, held.isShiftPressed, again[0])
+            }
+        }.pointerInput(Unit) {
+            // Whether the pointer is on it, and two presses soon after one another; the first has chosen already.
+            var last = 0L
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    if (event.type == PointerEventType.Enter || event.type == PointerEventType.Exit) {
+                        hovered = event.type == PointerEventType.Enter
+                        acts.onLight(if (hovered) key else null)
                     }
-                }
-            },
-        ) {
-            Row(Modifier.fillMaxWidth().height(Ditto.sizes.row).padding(start = 6.dp + Ditto.sizes.indent * item.level, end = 4.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-                if (item.open != null) Box(Modifier.size(14.dp).pressable(CircleShape) { acts.onOpen(item.key, !item.open) }, Alignment.Center) {
-                    Icon(if (item.open) DittoIcons.KeyboardArrowDown else DittoIcons.KeyboardArrowRight, if (item.open) Ditto.words.fold(item.name) else Ditto.words.unfold(item.name), size = 14.dp)
-                } else Spacer(Modifier.size(14.dp))
-                val size = if (Ditto.touch) 24.dp else 16.dp
-                if (item.icon != null) Icon(item.icon, null, if (dim) Modifier.alpha(0.5f) else Modifier, size, if (item.color != Color.Unspecified) item.color else if (chosen) ink else colors.onSurfaceVariant)
-                Row(Modifier.weight(1f), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
-                    if (renaming) InlineEditor(item.name, { acts.onName(item.key, it) }, { acts.onRenamed(item, it) }, Modifier.weight(1f), file = files && item.open == null, placeholder = item.asks, takesEmpty = takesEmpty)
-                    else {
-                        // The name takes what it needs before the detail gets any.
-                        if (item.hits.isEmpty()) Text(item.name, style = style, color = ink) else Text(marked(item.name, item.hits, if (chosen) ink else colors.primary), style = style, color = ink)
-                        item.marks.forEach { Icon(it, null, size = 12.dp) }
-                        if (item.troubled) Dot(Tone.Failed)
-                        if (item.detail.isNotEmpty()) Box(Modifier.weight(1f), Alignment.CenterEnd) { Text(item.detail, style = Ditto.type.caption, color = if (chosen) ink else colors.onSurfaceVariant) }
-                    }
-                }
-                if (item.wrong.isNotEmpty()) Icon(DittoIcons.Error, null, size = Ditto.sizes.smallIcon, tint = colors.error)
-                val live = hovered || chosen || Ditto.touch
-                item.trail?.invoke()
-                if (item.locked != null) RowButton(
-                    DittoIcons.Lock, if (item.locked) Ditto.words.unlock(item.name) else Ditto.words.lock(item.name), live,
-                    if (item.locked) colors.primary else Ditto.quietInk.let { it.copy(alpha = it.alpha * UNLOCKED) },
-                ) { item.onLock(!item.locked) }
-                if (item.hidden != null) {
-                    val seen by rememberUpdatedState(item)
-                    Box(Modifier.size(if (Ditto.touch) 40.dp else 24.dp).pointerInput(Unit) { awaitPointerEventScope { while (true) if (awaitPointerEvent().type == PointerEventType.Enter) acts.onEye(seen) } }, Alignment.Center) {
-                        if (live || item.hidden || item.locked != null) RowButton(
-                            if (item.hidden) DittoIcons.VisibilityOff else DittoIcons.Visibility, if (item.hidden) Ditto.words.show(item.name) else Ditto.words.hide(item.name), live, Ditto.quietInk,
-                        ) { acts.onHide(seen) }
-                    }
-                }
-                // Its room is kept, so that the detail does not move as the pointer comes.
-                if (item.onRemove != null) Box(Modifier.size(if (Ditto.touch) 40.dp else 20.dp)) {
-                    if (live && !renaming) IconButton(DittoIcons.Close, Ditto.words.remove(item.name), item.onRemove, size = IconSize.Small)
+                    if (event.type == PointerEventType.Press) acts.under = key
+                    val press = event.changes.first()
+                    if (event.type != PointerEventType.Press || press.type == PointerType.Mouse && !event.buttons.isPrimaryPressed) continue
+                    val time = press.uptimeMillis
+                    again[0] = last != 0L && time - last < viewConfiguration.doubleTapTimeoutMillis
+                    if (again[0]) {
+                        last = 0L
+                        acts.onTwice(key)
+                    } else last = time
                 }
             }
-            if (item.wrong.isNotEmpty()) Text(item.wrong, Modifier.padding(start = 48.dp + Ditto.sizes.indent * item.level, end = 8.dp, bottom = 6.dp), Ditto.type.caption, colors.error, lines = 3)
+        },
+    ) {
+        Row(Modifier.fillMaxWidth().height(Ditto.sizes.row).padding(start = 6.dp + Ditto.sizes.indent * item.level, end = 4.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+            if (item.open != null) Box(Modifier.size(14.dp).pressable(CircleShape) { acts.onOpen(item.key, !item.open) }, Alignment.Center) {
+                Icon(if (item.open) DittoIcons.KeyboardArrowDown else DittoIcons.KeyboardArrowRight, if (item.open) Ditto.words.fold(item.name) else Ditto.words.unfold(item.name), size = 14.dp)
+            } else Spacer(Modifier.size(14.dp))
+            val size = if (Ditto.touch) 24.dp else 16.dp
+            if (item.icon != null) Icon(item.icon, null, if (dim) Modifier.alpha(0.5f) else Modifier, size, if (item.color != Color.Unspecified) item.color else if (chosen) ink else colors.onSurfaceVariant)
+            Row(Modifier.weight(1f), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+                if (renaming) InlineEditor(item.name, { acts.onName(item.key, it) }, { acts.onRenamed(item, it) }, Modifier.weight(1f), file = files && item.open == null, placeholder = item.asks, takesEmpty = takesEmpty)
+                else {
+                    // The name takes what it needs before the detail gets any.
+                    if (item.hits.isEmpty()) Text(item.name, style = style, color = ink) else Text(marked(item.name, item.hits, if (chosen) ink else colors.primary), style = style, color = ink)
+                    item.marks.forEach { Icon(it, null, size = 12.dp) }
+                    if (item.troubled) Dot(Tone.Failed)
+                    if (item.detail.isNotEmpty()) Box(Modifier.weight(1f), Alignment.CenterEnd) { Text(item.detail, style = Ditto.type.caption, color = if (chosen) ink else colors.onSurfaceVariant) }
+                }
+            }
+            if (item.wrong.isNotEmpty()) Icon(DittoIcons.Error, null, size = Ditto.sizes.smallIcon, tint = colors.error)
+            val live = hovered || chosen || Ditto.touch
+            item.trail?.invoke()
+            if (item.locked != null) RowButton(
+                DittoIcons.Lock, if (item.locked) Ditto.words.unlock(item.name) else Ditto.words.lock(item.name), live,
+                if (item.locked) colors.primary else Ditto.quietInk.let { it.copy(alpha = it.alpha * UNLOCKED) },
+            ) { acts.onLock(item.key, !item.locked) }
+            if (item.hidden != null) {
+                val seen by rememberUpdatedState(item)
+                Box(Modifier.size(if (Ditto.touch) 40.dp else 24.dp).pointerInput(Unit) { awaitPointerEventScope { while (true) if (awaitPointerEvent().type == PointerEventType.Enter) acts.onEye(seen) } }, Alignment.Center) {
+                    if (live || item.hidden || item.locked != null) RowButton(
+                        if (item.hidden) DittoIcons.VisibilityOff else DittoIcons.Visibility, if (item.hidden) Ditto.words.show(item.name) else Ditto.words.hide(item.name), live, Ditto.quietInk,
+                    ) { acts.onHide(seen) }
+                }
+            }
+            // Its room is kept, so that the detail does not move as the pointer comes.
+            if (item.onRemove != null) Box(Modifier.size(if (Ditto.touch) 40.dp else 20.dp)) {
+                if (live && !renaming) IconButton(DittoIcons.Close, Ditto.words.remove(item.name), { acts.onRemove(item.key) }, size = IconSize.Small)
+            }
         }
+        if (item.wrong.isNotEmpty()) Text(item.wrong, Modifier.padding(start = 48.dp + Ditto.sizes.indent * item.level, end = 8.dp, bottom = 6.dp), Ditto.type.caption, colors.error, lines = 3)
     }
 }
 

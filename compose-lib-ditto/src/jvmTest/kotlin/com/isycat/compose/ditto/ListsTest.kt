@@ -181,6 +181,30 @@ class ListsTest {
     }
 
     @Test
+    fun aRowMadeAnewDoesWhatItNowDoesAndOnlyRowsHaveTheTreesMenu() {
+        var turn by mutableStateOf(1)
+        shown({
+            val now = turn
+            ContextMenu({ listOf(MenuItem("Around")) }) {
+                Box(Modifier.size(300.dp, 200.dp)) {
+                    Tree(listOf(TreeItem("a", "Alpha", locked = false, onLock = { said += "lock $now" })), chosen, { chosen = it }, Modifier.size(300.dp, 200.dp), menu = { listOf(MenuItem("Of $it $now")) })
+                }
+            }
+        }) {
+            turn = 2
+            waitForIdle()
+            onNodeWithContentDescription("Lock Alpha").performMouseInput { click() }
+            assertEquals(listOf("lock 2"), said)
+            onNodeWithText("Alpha").performMouseInput { click(button = MouseButton.Secondary) }
+            onNodeWithText("Of a 2").assertExists()
+            assertEquals(setOf("a"), chosen)
+            onNodeWithText("Of a 2").performClick()
+            onNodeWithTag("room").performMouseInput { click(Offset(100f, 150f), MouseButton.Secondary) }
+            onNodeWithText("Around").assertExists()
+        }
+    }
+
+    @Test
     fun aNestedListIsWalkedByItsKeys() {
         var picked by mutableStateOf<String?>(null)
         val items = listOf(NestedItem("a", "Alpha", open = true), NestedItem("b", "Beta", 1), NestedItem("c", "Gamma", open = false))

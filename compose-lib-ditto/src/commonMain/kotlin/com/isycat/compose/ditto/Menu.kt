@@ -33,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -184,7 +185,12 @@ public fun Menu(
  * right press never cancels anything. A finger that rests half a second does the same as it is let go, and presses nothing.
  */
 @Composable
-public fun ContextMenu(entries: () -> List<MenuEntry>, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+public fun ContextMenu(entries: () -> List<MenuEntry>, modifier: Modifier = Modifier, content: @Composable () -> Unit): Unit = ContextMenu(entries, modifier, { true }, content)
+
+/** [ContextMenu] for many things at once, as the rows of a list: a press is only its business where one is [on] one of them. */
+@Composable
+internal fun ContextMenu(entries: () -> List<MenuEntry>, modifier: Modifier, on: () -> Boolean, content: @Composable () -> Unit) {
+    val hits by rememberUpdatedState(on)
     var at by remember { mutableStateOf<IntOffset?>(null) }
     val around = LocalRested.current
     val rested = remember(around) { Rested(around) }
@@ -193,6 +199,7 @@ public fun ContextMenu(entries: () -> List<MenuEntry>, modifier: Modifier = Modi
             awaitEachGesture {
                 val event = awaitPointerEvent()
                 val finger = event.changes.first()
+                if (event.type == PointerEventType.Press && !hits()) return@awaitEachGesture
                 if (event.type == PointerEventType.Press && finger.type == PointerType.Touch) {
                     // Heard before what lies around it, which leaves the finger to it.
                     around?.leave(finger.id)

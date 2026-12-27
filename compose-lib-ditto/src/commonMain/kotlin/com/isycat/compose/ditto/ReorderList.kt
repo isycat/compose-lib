@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -135,6 +136,8 @@ internal fun <K : Any> OrderedRows(
     val settling = Ditto.motion.standard
     fun rectOf(key: K): Rect? {
         val from = list?.takeIf { it.isAttached } ?: return null
+        // A list that scrolls itself knows where its rows are.
+        if (lazy != null) return lazy.layoutInfo.visibleItemsInfo.firstOrNull { now.getOrNull(it.index) == key }?.let { Rect(0f, it.offset.toFloat(), from.size.width.toFloat(), (it.offset + it.size).toFloat()) }
         return placed[key]?.takeIf { it.isAttached }?.let { from.localBoundingBoxOf(it, clipBounds = false) }
     }
     fun dropAt(y: Float, moved: List<K>): Drop<K>? {
@@ -257,9 +260,14 @@ internal fun <K : Any> OrderedRows(
     }
     val line = Ditto.colors.primary
     val density = LocalDensity.current
+    // Not each of its moves, which no row that stays has to know of.
+    val away by remember { derivedStateOf { lifted?.keys.orEmpty() } }
     val face: @Composable (Int, K) -> Unit = { at, key ->
-        DisposableEffect(key) { onDispose { placed.remove(key) } }
-        Box(Modifier.fillMaxWidth().onGloballyPositioned { placed[key] = it }.then(if (lifted?.keys?.contains(key) == true) Modifier.alpha(0.38f) else Modifier)) { row(at, key) }
+        val stands = if (lazy != null) Modifier else {
+            DisposableEffect(key) { onDispose { placed.remove(key) } }
+            Modifier.onGloballyPositioned { placed[key] = it }
+        }
+        Box(stands.fillMaxWidth().then(if (key in away) Modifier.alpha(0.38f) else Modifier)) { row(at, key) }
     }
     Box(
         modifier.onGloballyPositioned { list = it }.then(lifts).drawWithContent {
