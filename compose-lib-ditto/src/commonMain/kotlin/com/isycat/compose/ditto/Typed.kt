@@ -11,12 +11,14 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusManager
@@ -73,6 +75,12 @@ public class Refusal(public val why: String, public val unfinished: Boolean = fa
 
 /** What part of a field's text is chosen as it is entered. */
 internal enum class Chosen { All, NameWithoutEnding, None }
+
+/**
+ * What a program puts on every text that is typed in, whatever part it is in, as to keep some keys from its surroundings
+ * while one has the keyboard. It lies outside the text's own modifiers.
+ */
+public val LocalTypedIn: ProvidableCompositionLocal<Modifier> = staticCompositionLocalOf { Modifier }
 
 /**
  * One value being typed: its text, and what every kind of field does alike with it. Enter keeps it and stays, Tab and
@@ -264,7 +272,7 @@ internal fun TypedText(
                 }
             }
         },
-        modifier.focusRequester(typing.requester).semantics { contentDescription = name }.onFocusChanged {
+        LocalTypedIn.current.then(modifier).focusRequester(typing.requester).semantics { contentDescription = name }.onFocusChanged {
             if (it.isFocused == typing.focused) return@onFocusChanged
             typing.focused = it.isFocused
             if (it.isFocused) {

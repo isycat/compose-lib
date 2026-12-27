@@ -81,7 +81,7 @@ internal fun IconSize.box(): Dp = when (this) {
 }
 
 @Composable
-private fun IconSize.icon(): Dp = when (this) {
+internal fun IconSize.icon(): Dp = when (this) {
     IconSize.Small -> if (Ditto.touch) 20.dp else 14.dp
     IconSize.Normal -> Ditto.sizes.icon
     IconSize.Tool -> if (Ditto.touch) 24.dp else 20.dp

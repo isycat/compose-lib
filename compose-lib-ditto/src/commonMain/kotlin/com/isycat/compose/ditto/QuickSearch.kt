@@ -266,7 +266,7 @@ internal fun QuickSearchBox(
                         if (query.isEmpty()) Text(placeholder, style = style, color = Ditto.colors.onSurfaceVariant)
                         BasicTextField(
                             state.typed, state::type,
-                            Modifier.fillMaxWidth().then(if (tag == null) Modifier else Modifier.testTag(tag)).focusRequester(keys).semantics { contentDescription = placeholder }, textStyle = style.copy(color = Ditto.colors.onSurface), singleLine = true,
+                            LocalTypedIn.current.fillMaxWidth().then(if (tag == null) Modifier else Modifier.testTag(tag)).focusRequester(keys).semantics { contentDescription = placeholder }, textStyle = style.copy(color = Ditto.colors.onSurface), singleLine = true,
                             cursorBrush = SolidColor(Ditto.colors.primary),
                         )
                     }

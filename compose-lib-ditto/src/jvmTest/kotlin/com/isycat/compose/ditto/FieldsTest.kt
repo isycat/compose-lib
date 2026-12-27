@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -17,6 +18,10 @@ import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
@@ -395,6 +400,34 @@ class FieldsTest {
                 assertEquals(expected, names)
                 assertEquals(1, ended)
             }
+        }
+    }
+
+    @Test
+    fun aPressOnAnythingElseEndsAName() {
+        val names = mutableListOf<String>()
+        var ended = 0
+        shown({ Column { InlineEdit("Seat", { names += it }, { ended++ }, Modifier.width(200.dp), takesEmpty = true); Box(Modifier.size(60.dp).testTag("gap")) } }) {
+            waitForIdle()
+            box().performTextReplacement("")
+            box().performMouseInput { click() }
+            waitForIdle()
+            assertEquals(0, ended)
+            onNodeWithTag("gap").performMouseInput { click() }
+            waitForIdle()
+            assertEquals(listOf(""), names)
+            assertEquals(1, ended)
+        }
+    }
+
+    @Test
+    fun aProgramSeesTheKeysOfEveryTextTypedIn() {
+        val keys = mutableListOf<Key>()
+        val hears = Modifier.onPreviewKeyEvent { false.also { _ -> if (it.type == KeyEventType.KeyDown) keys += it.key } }
+        shown({ CompositionLocalProvider(LocalTypedIn provides hears) { InlineEdit("Seat", {}, {}, Modifier.width(200.dp)) } }) {
+            waitForIdle()
+            box().performKeyInput { pressKey(Key.B) }
+            assertEquals(listOf(Key.B), keys)
         }
     }
 

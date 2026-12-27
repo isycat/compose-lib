@@ -217,10 +217,11 @@ public fun <T, K : Any> Table(
         fun edit(typed: String = "") {
             if (laid[columnAt()].first.onEdit != null) editing = typed
         }
-        fun ended(next: Boolean, down: Boolean) {
+        fun ended(end: NameEnd, down: Boolean) {
             editing = null
+            if (end == NameEnd.Away) return
             keys.requestFocus()
-            if (next) {
+            if (end == NameEnd.Next) {
                 val after = laid.drop(columnAt() + 1).firstOrNull { it.first.onEdit != null }
                 if (after != null) {
                     column = after.first.key
@@ -369,7 +370,7 @@ private fun <T> Heads(state: TableState, columns: List<TableColumn<T>>, laid: Li
 @Composable
 private fun <T> TableRow(
     item: T, laid: List<Pair<TableColumn<T>, Dp>>, chosen: Boolean, cursor: String?, editing: String?, menu: () -> List<MenuEntry>, onPress: (column: String, adds: Boolean, runs: Boolean) -> Unit, onTwice: () -> Unit,
-    onEnd: (next: Boolean, down: Boolean) -> Unit,
+    onEnd: (NameEnd, down: Boolean) -> Unit,
 ) {
     val colors = Ditto.colors
     val source = remember { MutableInteractionSource() }
@@ -405,8 +406,8 @@ private fun <T> TableRow(
                 Row(Modifier.width(width).padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp, if (column.numeric) Alignment.End else Alignment.Start), Alignment.CenterVertically) {
                     if (cursor == column.key && editing != null) {
                         var down by remember { mutableStateOf(false) }
-                        InlineEdit(
-                            column.text(item), { column.onEdit?.invoke(item, it) }, { next -> onEnd(next, down) }, Modifier.weight(1f).onPreviewKeyEvent {
+                        InlineEditor(
+                            column.text(item), { column.onEdit?.invoke(item, it) }, { end -> onEnd(end, down) }, Modifier.weight(1f).onPreviewKeyEvent {
                                 if (it.type == KeyEventType.KeyDown) down = it.key == Key.Enter || it.key == Key.NumPadEnter
                                 false
                             }, style = style, begun = editing.ifEmpty { null },

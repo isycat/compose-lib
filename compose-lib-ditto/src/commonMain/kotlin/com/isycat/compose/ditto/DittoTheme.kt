@@ -185,6 +185,10 @@ public fun DittoTheme(
     content: @Composable () -> Unit,
 ) {
     val escapes = remember { Escapes() }
+    // The outermost theme's: a press beside one of its own is a press elsewhere too.
+    val around = LocalPresses.current
+    val presses = around ?: remember { Presses() }
+    val telling = remember(presses) { if (around == null) Modifier.tellsPresses(presses) else Modifier }
     CompositionLocalProvider(
         LocalColors provides colors,
         LocalType provides remember(fonts, touch) { DittoType(fonts, touch) },
@@ -197,6 +201,7 @@ public fun DittoTheme(
         LocalIndication provides StateLayer(colors),
         LocalTextSelectionColors provides TextSelectionColors(colors.primary, colors.primary.copy(alpha = 0.4f)),
         LocalEscapes provides escapes,
+        LocalPresses provides presses,
         // Those of the theme round it, so what opens in one of its own finds the lines and shadows it had before.
         LocalLines provides (LocalLines.current ?: rememberLines()),
         LocalShadows provides (LocalShadows.current ?: remember { Shadows() }),
@@ -204,7 +209,7 @@ public fun DittoTheme(
         LocalPictures provides (LocalPictures.current ?: remember { Pictures() }),
     ) {
         Box(
-            Modifier.onPreviewKeyEvent { it.type == KeyEventType.KeyDown && it.key == Key.Escape && escapes.escape() },
+            telling.onPreviewKeyEvent { it.type == KeyEventType.KeyDown && it.key == Key.Escape && escapes.escape() },
             propagateMinConstraints = true,
         ) { content() }
     }

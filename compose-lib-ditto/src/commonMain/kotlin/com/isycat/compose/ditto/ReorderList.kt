@@ -101,6 +101,8 @@ internal fun <K : Any> OrderedRows(
     refuses: (moved: List<K>, to: Drop<K>) -> String?,
     onRest: (K) -> Unit,
     lazy: LazyListState?,
+    /** Whether something can go between two rows. Without, a row takes it in all over, and the room beside the rows takes nothing. */
+    between: Boolean = true,
     row: @Composable (Int, K) -> Unit,
 ) {
     val placed = remember { mutableMapOf<K, LayoutCoordinates>() }
@@ -125,7 +127,9 @@ internal fun <K : Any> OrderedRows(
         val near = now.mapNotNull { key -> rectOf(key)?.let { key to it } }.minByOrNull { (_, at) -> if (y < at.top) at.top - y else if (y > at.bottom) y - at.bottom else 0f } ?: return null
         val (key, at) = near
         val share = (y - at.top) / at.height
+        if (!between && share !in 0f..1f) return null
         val drop = when {
+            !between -> Drop(key, Drop.Where.Into)
             intoRows && share in 1 / 3f..2 / 3f -> Drop(key, Drop.Where.Into)
             share < 0.5f -> Drop(key, Drop.Where.Before)
             else -> {
@@ -197,7 +201,7 @@ internal fun <K : Any> OrderedRows(
     val density = LocalDensity.current
     val face: @Composable (Int, K) -> Unit = { at, key ->
         DisposableEffect(key) { onDispose { placed.remove(key) } }
-        Box(Modifier.fillMaxWidth().onGloballyPositioned { placed[key] = it }.alpha(if (lifted?.keys?.contains(key) == true) 0.38f else 1f)) { row(at, key) }
+        Box(Modifier.fillMaxWidth().onGloballyPositioned { placed[key] = it }.then(if (lifted?.keys?.contains(key) == true) Modifier.alpha(0.38f) else Modifier)) { row(at, key) }
     }
     Box(
         modifier.onGloballyPositioned { list = it }.then(takes).drawWithContent {

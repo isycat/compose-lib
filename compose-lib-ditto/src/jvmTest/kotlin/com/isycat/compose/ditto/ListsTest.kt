@@ -27,7 +27,9 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.MouseButton
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -97,6 +99,49 @@ class ListsTest {
             assertEquals(setOf("d"), chosen)
             room.performKeyInput { pressKey(Key.Enter) }
             assertEquals("enter d", said.last())
+        }
+    }
+
+    @Test
+    fun aNameBegunByTwoPressesKeepsTheKeyboard() {
+        shown({ Tree(tree, chosen, { chosen = it }, onEnter = { naming = it }, onRename = { key, name -> said += "$key=$name" }, onNaming = { naming = it }, naming = naming, onMove = { _, _ -> }) }) {
+            onNodeWithText("Beta").performMouseInput { doubleClick() }
+            waitForIdle()
+            assertEquals("b", naming)
+            onNode(hasSetTextAction()).assertIsFocused()
+            onNode(hasSetTextAction()).performTextReplacement("Iota")
+            // A press on another row keeps it, and is that row's.
+            onNodeWithText("Delta").performMouseInput { click() }
+            waitForIdle()
+            assertEquals(listOf("b=Iota"), said)
+            assertEquals(null, naming)
+            assertEquals(setOf("d"), chosen)
+        }
+    }
+
+    @Test
+    fun theKeysGoOnFromWhatWasChosenElsewhere() {
+        shown({ Shown() }) {
+            onNodeWithText("Alpha").performClick()
+            chosen = setOf("c")
+            waitForIdle()
+            onNodeWithText("Alpha").performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.DirectionDown) } }
+            assertEquals(setOf("c", "d"), chosen)
+            chosen = setOf("b")
+            waitForIdle()
+            onNodeWithText("Alpha").performKeyInput { pressKey(Key.DirectionDown) }
+            assertEquals(setOf("c"), chosen)
+        }
+    }
+
+    // Rows are 28 high and 1 apart.
+    @Test
+    fun withoutAnOrderTheWholeRowTakesIn() {
+        shown({ Tree(tree, chosen, { chosen = it }, ordered = false, onMove = { keys, drop -> said += "$keys ${drop.where} ${drop.at}" }) }) {
+            drag(Offset(100f, 101f), Offset(100f, 31f))
+            assertEquals("[d] Into b", said.last())
+            drag(Offset(100f, 101f), Offset(100f, 55f))
+            assertEquals(listOf("[d] Into b", "[d] Into b"), said)
         }
     }
 

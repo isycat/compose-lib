@@ -553,10 +553,10 @@ private fun FileRow(picking: Picking, browser: FileBrowser, disk: Disk, entry: F
         Icon(entry.icon ?: if (entry.directory) if (browser.directory == null) DittoIcons.HardDrive else DittoIcons.Folder else DittoIcons.Description, null, size = if (Ditto.touch) 24.dp else 18.dp, tint = if (entry.directory) colors.primary else colors.onSurfaceVariant)
         if (picking.renaming == entry.path) {
             var typed by remember { mutableStateOf<String?>(null) }
-            InlineEdit(entry.name, { typed = it }, {
+            InlineEditor(entry.name, { typed = it }, { end ->
                 picking.renaming = null
                 typed?.let { name -> picking.later { browser.rename(entry.path, name) } }
-                picking.part = PickerPart.Search
+                if (end != NameEnd.Away) picking.part = PickerPart.Search
             }, Modifier.weight(1f), file = !entry.directory, check = { name -> disk.refuses(name.trim())?.let { Refusal(it) } })
         } else Text(entry.name, Modifier.weight(1f), color = ink)
         Text(entry.modified?.let(disk::written).orEmpty(), Modifier.width(DATE), quiet, beside)
