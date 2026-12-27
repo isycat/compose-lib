@@ -116,6 +116,7 @@ public open class DittoWords {
     public open val recent: String get() = "Recent"
     public open val nothingRecent: String get() = "Nothing opened yet"
     public open val findIt: String get() = "Find it"
+    public open fun missing(path: String): String = "Missing: $path"
     public open val howManyButtons: String get() = "How many buttons do you want?"
     public open val slickOrClicky: String get() = "Slick keeps the action bar to its tools. Clicky adds buttons for hide, isolate and delete."
     public open val slick: String get() = "Slick"

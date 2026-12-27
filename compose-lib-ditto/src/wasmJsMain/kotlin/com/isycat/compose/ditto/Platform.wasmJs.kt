@@ -12,3 +12,5 @@ internal actual val upDown: PointerIcon = PointerIcon.fromKeyword("ns-resize")
 private fun platform(): String = js("navigator.platform || ''")
 
 internal actual val onMac: Boolean = platform().startsWith("Mac")
+
+internal actual val typesOnScreen: Boolean = true

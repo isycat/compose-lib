@@ -330,8 +330,9 @@ internal fun TypedText(
         }.then(if (lit != null) Modifier.pointerHoverIcon(PointerIcon.Hand, overrideDescendants = true) else Modifier),
         enabled = enabled,
         textStyle = style.copy(color = ink),
-        // Done on a phone's or a browser's keyboard is Enter, though no key is pressed.
-        keyboardOptions = if (singleLine && keyboard.imeAction == ImeAction.Unspecified) keyboard.copy(imeAction = ImeAction.Done) else keyboard,
+        // Done on a phone's or a browser's keyboard is Enter, though no key is pressed. Elsewhere the text field would take
+        // the key itself for it, which is then no longer the dialog's.
+        keyboardOptions = if (typesOnScreen && singleLine && keyboard.imeAction == ImeAction.Unspecified) keyboard.copy(imeAction = ImeAction.Done) else keyboard,
         keyboardActions = KeyboardActions(onDone = { if (typing.commit()) onEnter() }),
         singleLine = singleLine,
         visualTransformation = links,

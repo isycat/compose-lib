@@ -100,6 +100,16 @@ class PopupsTest {
         }
     }
 
+    @Test
+    fun enterInAFieldKeepsWhatIsTypedAndThenIsTheDialogs() {
+        shown({ Dialog("Rename branch", "Rename", { said += "main" }, {}) { Field("old", { said += it }, "Name") } }) {
+            val field = onNode(hasSetTextAction())
+            field.performTextInput("new")
+            repeat(2) { field.performKeyInput { pressKey(Key.Enter) } }
+            assertEquals(listOf("new", "main"), said)
+        }
+    }
+
     /** Drawn as part of what it would blur, where a program puts one straight in its window, it is drawn all the same. */
     @Test
     fun aDialogInWhatLiesBehindDialogsBlursNothing() {

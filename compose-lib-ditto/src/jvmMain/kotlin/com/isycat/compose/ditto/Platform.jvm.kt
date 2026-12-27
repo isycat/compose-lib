@@ -7,3 +7,5 @@ internal actual val across: PointerIcon = PointerIcon(Cursor(Cursor.E_RESIZE_CUR
 internal actual val upDown: PointerIcon = PointerIcon(Cursor(Cursor.N_RESIZE_CURSOR))
 
 internal actual val onMac: Boolean = System.getProperty("os.name").orEmpty().startsWith("Mac")
+
+internal actual val typesOnScreen: Boolean = false

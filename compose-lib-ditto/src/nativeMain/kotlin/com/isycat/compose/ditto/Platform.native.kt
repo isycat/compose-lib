@@ -11,3 +11,5 @@ internal actual val upDown: PointerIcon get() = PointerIcon.Hand
 
 @OptIn(ExperimentalNativeApi::class)
 internal actual val onMac: Boolean = Platform.osFamily == OsFamily.MACOSX
+
+internal actual val typesOnScreen: Boolean = false

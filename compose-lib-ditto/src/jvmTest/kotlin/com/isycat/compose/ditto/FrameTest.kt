@@ -551,6 +551,28 @@ class FrameTest {
     }
 
     @Test
+    fun aStartPageAsksForSomethingNewAboveWhatIsRecent() {
+        val recent = listOf(
+            RecentDocument("Valley", "/work/Valley", onOpen = { said += "open" }) {},
+            RecentDocument("Test level", "/old/test", missing = true, onFind = { said += "find" }, onRemove = { said += "remove" }, onOpen = { said += "open lost" }) {},
+        )
+        shown({
+            var name by remember { mutableStateOf("") }
+            StartPage(
+                "ditto", "", rememberVectorPainter(DittoIcons.Home), emptyList(), recent, listOf(PresetGroup("Examples", listOf(Preset("Racing", { Text("a real race") }) { said += "race" }))),
+                form = { StartForm("New project", "Create project", { said += "make $name" }, { said += "cancel" }, ready = name.isNotEmpty()) { PropertyRow("Name") { Field(name, { name = it }, "Name", Modifier.testTag("name"), live = true) } } },
+            )
+        }) {
+            assertTrue(onNodeWithText("New project").getBoundsInRoot().bottom < onNodeWithText("Valley").getBoundsInRoot().top)
+            onNodeWithContentDescription("Name").performTextInput("m")
+            onNodeWithContentDescription("Name").performKeyInput { pressKey(Key.Enter) }
+            onNodeWithText("Missing: /old/test").assertExists()
+            for (text in listOf("Test level", "Find it", "Remove", "a real race", "Cancel")) onNodeWithText(text).performClick()
+            assertEquals(listOf("make m", "find", "remove", "race", "cancel"), said)
+        }
+    }
+
+    @Test
     fun theFirstRunIsAnsweredByAPressOnEitherPicture() {
         shown({ FirstRun({ said += it.name }, slick = {}, clicky = { ActionBar(listOf(listOf(Tool("Hide", DittoIcons.VisibilityOff) { said += "hide" })), remember { BarPlace() }) }) }) {
             onNodeWithText("Clicky").performMouseInput { click(Offset(195f, 115f)) }

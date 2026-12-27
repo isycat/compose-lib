@@ -154,6 +154,23 @@ internal val FRAME: Map<String, Sample> = mapOf(
             }
         }
     },
+    "StartPageNew" to Sample(1000) {
+        StartPage(
+            "Example", "Example line on what it is for", rememberVectorPainter(DittoIcons.JoinInner), emptyList(),
+            listOf(
+                RecentDocument("Example item", "", line = "14 min ago", onOpen = {}) { Diagrams.Bracket.Drawn() },
+                RecentDocument("Example item", "~/example/lost", missing = true, onRemove = {}, onOpen = {}) {},
+                RecentDocument("Example directory", "~/example/lost", missing = true, onRemove = {}, onOpen = {}),
+            ),
+            listOf(PresetGroup("Examples", listOf(Preset("Example", { Box(Modifier.fillMaxSize().background(Ditto.colors.tertiary)) }) {}))),
+            form = {
+                StartForm("New project", "Create project", {}, {}) {
+                    PropertyRow("Name") { Field("Example name", {}, "Name", Modifier.weight(1f)) }
+                    PropertyRow("Location") { PathField("~/example", {}, {}, "Location", Modifier.weight(1f)) }
+                }
+            },
+        )
+    },
     "About" to Sample(400) {
         About("dittoCAD", "Precise parts, from sketch to solid", "0.9.4", rememberVectorPainter(DittoIcons.Home), {}, onCopy = {})
     },

@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,7 +12,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,10 +23,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,10 +38,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
@@ -123,14 +130,20 @@ public fun DiagramTile(name: String, drawing: Diagram, onClick: () -> Unit, modi
 public fun DiagramTile(name: String, drawing: Diagram, onClick: () -> Unit, modifier: Modifier = Modifier, chosen: Boolean = false, tip: String = ""): Unit =
     DiagramTile(name, drawing, onClick, modifier, chosen, tip, "")
 
+/** A [DiagramTile] with a real [picture] of the thing, as a sample or a sound's wave: it fills the frame, 128 by 92. */
+@Composable
+public fun PictureTile(name: String, onClick: () -> Unit, modifier: Modifier = Modifier, chosen: Boolean = false, tip: String = "", line: String = "", picture: @Composable () -> Unit): Unit =
+    Tile(name, onClick, modifier, chosen, tip, line) { Box(Modifier.fillMaxSize().clip(TILE), Alignment.Center) { picture() } }
+
+private val TILE = RoundedCornerShape(14.dp)
+
 @Composable
 private fun Tile(name: String, onClick: () -> Unit, modifier: Modifier, chosen: Boolean, tip: String, line: String, picture: @Composable () -> Unit) {
-    val shape = RoundedCornerShape(14.dp)
     Tooltip(tip, modifier) {
         Column(Modifier.width(128.dp), Arrangement.spacedBy(8.dp)) {
             Box(
-                Modifier.fillMaxWidth().height(92.dp).pressable(shape, ground = if (chosen) Ditto.colors.primaryContainer else Ditto.colors.card, onClick = onClick)
-                    .border(if (chosen) 2.dp else 1.dp, if (chosen) Ditto.colors.primary else Ditto.colors.line, shape),
+                Modifier.fillMaxWidth().height(92.dp).pressable(TILE, ground = if (chosen) Ditto.colors.primaryContainer else Ditto.colors.card, onClick = onClick)
+                    .border(if (chosen) 2.dp else 1.dp, if (chosen) Ditto.colors.primary else Ditto.colors.line, TILE),
                 Alignment.Center,
             ) { picture() }
             Column(Modifier.padding(start = 4.dp)) {
@@ -152,7 +165,7 @@ public class RecentDocument(
     public val name: String,
     /** Where it lies: its tooltip, and under the name of one without a picture. */
     public val path: String,
-    /** Not where it was: it stays, dimmed, until it is found again or removed. */
+    /** Not where it was: it stays, and says so with its [path], until it is found again or removed. */
     public val missing: Boolean = false,
     public val onFind: () -> Unit = {},
     public val onRemove: (() -> Unit)? = null,
@@ -171,18 +184,25 @@ public class RecentDocument(
 }
 
 /** Something to start from. */
-public class Preset(
+public class Preset internal constructor(
     public val name: String,
+    /** Empty where it has a [picture]. */
     public val drawing: Diagram,
     /** Its tooltip. */
     public val about: String = "",
     public val chosen: Boolean = false,
     /** Stands under its name where that tells it apart, as a code or a size. The search finds it by this too. */
     public val line: String = "",
+    /** What it really looks like, in place of a drawing. */
+    public val picture: (@Composable () -> Unit)?,
     public val onOpen: () -> Unit,
 ) {
+    public constructor(name: String, drawing: Diagram, about: String = "", chosen: Boolean = false, line: String = "", onOpen: () -> Unit) : this(name, drawing, about, chosen, line, null, onOpen)
+
+    public constructor(name: String, picture: @Composable () -> Unit, about: String = "", chosen: Boolean = false, line: String = "", onOpen: () -> Unit) : this(name, Diagram {}, about, chosen, line, picture, onOpen)
+
     @Deprecated("Kept for programs built against 1.0.8", level = DeprecationLevel.HIDDEN)
-    public constructor(name: String, drawing: Diagram, about: String = "", chosen: Boolean = false, onOpen: () -> Unit) : this(name, drawing, about, chosen, "", onOpen)
+    public constructor(name: String, drawing: Diagram, about: String = "", chosen: Boolean = false, onOpen: () -> Unit) : this(name, drawing, about, chosen, "", null, onOpen)
 }
 
 /** [presets] under a [name] of their own: samples, kinds of box. */
@@ -193,7 +213,8 @@ public class PresetGroup(public val name: String, public val presets: List<Prese
  * for and up to three [actions], then what more it has there ([side]); at the right the [recent] documents under
  * [recentName], the [presets], and the program's own cards ([below]). Typing anywhere filters both, and
  * Enter opens the first. A preset that has settings opens them in a panel [beside] the tiles. Many groups of them stand side by
- * side under one [presetsName], each with a small name of its own; without it each has a large one.
+ * side under one [presetsName], each with a small name of its own; without it each has a large one. While something new is
+ * being asked for, its [form] stands above the recent documents, as a [StartForm].
  */
 @Composable
 public fun StartPage(
@@ -215,6 +236,7 @@ public fun StartPage(
     below: (@Composable ColumnScope.() -> Unit)? = null,
     beside: (@Composable () -> Unit)? = null,
     presetsName: String = "",
+    form: (@Composable () -> Unit)? = null,
 ) {
     var query by remember { mutableStateOf("") }
     var typing by remember { mutableStateOf(false) }
@@ -250,13 +272,14 @@ public fun StartPage(
                 Image(mark, null, Modifier.offset((-4).dp).size(104.dp))
                 if (wordmark != null) wordmark() else Text(name, Modifier.semantics { heading() }, Ditto.type.headline, Ditto.colors.onSurface)
                 Text(line, style = Ditto.type.page, color = Ditto.colors.onSurfaceVariant, lines = 4)
-                Spacer(Modifier.height(20.dp))
+                Spacer(Modifier.height(18.dp))
                 actions.take(3).forEachIndexed { at, action -> Begins(action, main = at == 0) }
                 side?.invoke(this)
             }
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 40.dp, top = 56.dp, bottom = 40.dp)) {
-                    Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (form != null) Box(Modifier.padding(bottom = 32.dp)) { form() }
+                    Row(Modifier.fillMaxWidth().padding(bottom = 14.dp).heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(recentName, Modifier.weight(1f).semantics { heading() }, Ditto.type.headline, Ditto.colors.onSurface)
                         if (search != null || query.isNotEmpty() || typing) SearchField(query, { query = it }, search ?: Ditto.words.search, Modifier.width(240.dp).onFocusChanged { typing = it.hasFocus }, onEnter = ::openFirst)
                     }
@@ -283,6 +306,44 @@ public fun StartPage(
     beside: (@Composable () -> Unit)? = null,
 ): Unit = StartPage(name, line, mark, actions, recent, presets, modifier, wordmark, foot, recentName, search, side, below, beside, "")
 
+@Deprecated("Kept for programs built against 1.0.10", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun StartPage(
+    name: String, line: String, mark: Painter, actions: List<StartAction>, recent: List<RecentDocument>, presets: List<PresetGroup>, modifier: Modifier = Modifier, wordmark: (@Composable () -> Unit)? = null,
+    foot: String = "", recentName: String = Ditto.words.recent, search: String? = Ditto.words.search, side: (@Composable ColumnScope.() -> Unit)? = null, below: (@Composable ColumnScope.() -> Unit)? = null,
+    beside: (@Composable () -> Unit)? = null, presetsName: String = "",
+): Unit = StartPage(name, line, mark, actions, recent, presets, modifier, wordmark, foot, recentName, search, side, below, beside, presetsName, null)
+
+/**
+ * What a [StartPage] asks before it makes something new: its [name], the [rows], each a [PropertyRow], and at the right
+ * Cancel and what makes it, [go]. Enter does that too, once a field has kept its value with the first, and Escape
+ * cancels; neither makes anything while it is not [ready].
+ */
+@Composable
+public fun StartForm(name: String, go: String, onGo: () -> Unit, onCancel: () -> Unit, modifier: Modifier = Modifier, ready: Boolean = true, rows: @Composable ColumnScope.() -> Unit) {
+    val keys = remember { FocusRequester() }
+    LaunchedEffect(Unit) { keys.requestFocus() }
+    Column(
+        modifier.widthIn(max = 456.dp).onKeyEvent {
+            if (it.type != KeyEventType.KeyDown) return@onKeyEvent false
+            when (it.key) {
+                Key.Enter, Key.NumPadEnter -> if (ready) onGo()
+                Key.Escape -> onCancel()
+                else -> return@onKeyEvent false
+            }
+            true
+            // A field that lets go of the keyboard leaves it to the form.
+        }.focusProperties { onExit = { if (requestedFocusDirection == FocusDirection.Exit) keys.requestFocus() } }.focusGroup().focusRequester(keys).focusTarget(),
+    ) {
+        Text(name, Modifier.padding(bottom = 14.dp).heightIn(min = 32.dp).wrapContentHeight().semantics { heading() }, Ditto.type.headline, Ditto.colors.onSurface)
+        CompositionLocalProvider(LocalLabelColumn provides remember { LabelColumn(96.dp) }) { Column(verticalArrangement = Arrangement.spacedBy(8.dp), content = rows) }
+        Row(Modifier.fillMaxWidth().padding(top = 18.dp), Arrangement.spacedBy(8.dp, Alignment.End)) {
+            Button(Ditto.words.cancel, onCancel)
+            Button(go, onGo, kind = ButtonKind.Main, enabled = ready)
+        }
+    }
+}
+
 @Composable
 private fun Presets(group: PresetGroup) {
     PageHeading(group.name)
@@ -306,7 +367,10 @@ private fun PageHeading(name: String) = Text(name, Modifier.padding(top = 32.dp,
 @Composable
 private fun Tiles(group: PresetGroup, apart: Dp) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(apart), verticalArrangement = Arrangement.spacedBy(apart)) {
-        group.presets.forEach { DiagramTile(it.name, it.drawing, it.onOpen, chosen = it.chosen, tip = it.about, line = it.line) }
+        for (it in group.presets) {
+            if (it.picture != null) PictureTile(it.name, it.onOpen, chosen = it.chosen, tip = it.about, line = it.line, picture = it.picture)
+            else DiagramTile(it.name, it.drawing, it.onOpen, chosen = it.chosen, tip = it.about, line = it.line)
+        }
     }
 }
 
@@ -332,11 +396,26 @@ private fun entriesOf(document: RecentDocument, words: DittoWords): List<MenuEnt
     if (document.onRemove != null) add(MenuItem(words.remove, onClick = document.onRemove))
 }
 
-/** What stands on one that is not where it was, at full strength over what is dimmed. */
+/** What one that is not where it was has instead of opening. */
 @Composable
-private fun RowScope.WaysBack(document: RecentDocument) {
+private fun WaysBack(document: RecentDocument) = Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     Button(Ditto.words.findIt, document.onFind)
     if (document.onRemove != null) Button(Ditto.words.remove, document.onRemove, kind = ButtonKind.Text)
+}
+
+/** Its name, and [line] under it: where one that is missing was. */
+@Composable
+private fun Named(document: RecentDocument, line: String, modifier: Modifier = Modifier) = Column(modifier, Arrangement.spacedBy(2.dp)) {
+    val missing = document.missing
+    Text(document.name, style = Ditto.type.body.copy(fontWeight = FontWeight.SemiBold), color = if (missing) Ditto.colors.onSurfaceVariant else Ditto.colors.onSurface)
+    val under = if (missing) Ditto.words.missing(document.path) else line
+    if (under.isNotEmpty()) Text(under, style = Ditto.type.caption, color = if (missing) Ditto.colors.error else Ditto.colors.onSurfaceVariant)
+}
+
+/** The card one stands on, which presses where there is something to open. */
+@Composable
+private fun Modifier.opens(document: RecentDocument): Modifier = RoundedCornerShape(12.dp).let { shape ->
+    if (document.missing) clip(shape).background(Ditto.colors.card) else pressable(shape, ground = Ditto.colors.card, onClick = document.onOpen)
 }
 
 /** Two to a row where four pictures would stand. */
@@ -344,36 +423,23 @@ private fun RowScope.WaysBack(document: RecentDocument) {
 private fun PlainDocument(document: RecentDocument) {
     val words = Ditto.words
     ContextMenu({ entriesOf(document, words) }) {
-        Box(Modifier.width(484.dp), Alignment.CenterEnd) {
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 52.dp).pressable(RoundedCornerShape(12.dp), enabled = !document.missing, ground = Ditto.colors.card, onClick = document.onOpen).padding(horizontal = 14.dp, vertical = 8.dp),
-                Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
-            ) {
-                Icon(document.icon, null, tint = Ditto.colors.primary)
-                Column(Modifier.weight(1f), Arrangement.spacedBy(1.dp)) {
-                    Text(document.name, style = Ditto.type.body.copy(fontWeight = FontWeight.SemiBold), color = Ditto.colors.onSurface)
-                    Text(document.path, style = Ditto.type.caption, color = Ditto.colors.onSurfaceVariant)
-                }
-            }
-            if (document.missing) Row(Modifier.padding(end = 10.dp), Arrangement.spacedBy(8.dp)) { WaysBack(document) }
+        Row(Modifier.width(484.dp).heightIn(min = 52.dp).opens(document).padding(horizontal = 14.dp, vertical = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+            Icon(document.icon, null, tint = if (document.missing) Ditto.colors.onSurfaceVariant else Ditto.colors.primary)
+            Named(document, document.path, Modifier.weight(1f))
+            if (document.missing) WaysBack(document)
         }
     }
 }
 
 @Composable
 private fun Document(document: RecentDocument) {
-    val shape = RoundedCornerShape(12.dp)
     val words = Ditto.words
     Tooltip(document.path) {
         ContextMenu({ entriesOf(document, words) }) {
-            Column(Modifier.width(232.dp).pressable(shape, enabled = !document.missing, ground = Ditto.colors.card, onClick = document.onOpen)) {
-                Box(Modifier.fillMaxWidth().height(130.dp).background(Ditto.colors.surfaceContainer), Alignment.Center) { document.picture?.invoke() }
-                Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), Arrangement.spacedBy(2.dp)) {
-                    Text(document.name, style = Ditto.type.body.copy(fontWeight = FontWeight.SemiBold), color = Ditto.colors.onSurface)
-                    if (document.line.isNotEmpty()) Text(document.line, style = Ditto.type.caption, color = Ditto.colors.onSurfaceVariant)
-                }
+            Column(Modifier.width(232.dp).opens(document)) {
+                Box(Modifier.fillMaxWidth().height(130.dp).background(Ditto.colors.surfaceContainer), Alignment.Center) { if (document.missing) WaysBack(document) else document.picture?.invoke() }
+                Named(document, document.line, Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
             }
-            if (document.missing) Row(Modifier.width(232.dp).height(130.dp), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) { WaysBack(document) }
         }
     }
 }
