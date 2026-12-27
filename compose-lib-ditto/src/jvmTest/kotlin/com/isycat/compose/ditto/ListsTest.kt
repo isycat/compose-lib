@@ -182,6 +182,15 @@ class ListsTest {
         }
     }
 
+    @Test
+    fun aRowsEyeAndLockStandAtOneHeight() {
+        shown({ Tree(listOf(TreeItem("a", "Alpha", onRemove = null, locked = false, onLock = {}, hidden = false)), chosen, { chosen = it }) }) {
+            val lock = onNodeWithContentDescription("Lock Alpha").fetchSemanticsNode().boundsInRoot
+            val eye = onNodeWithContentDescription("Hide Alpha").fetchSemanticsNode().boundsInRoot
+            assertEquals(lock.center.y, eye.center.y)
+        }
+    }
+
     /** On a wide touch screen: the buttons that come under a pointer are on the chosen row, and a long press is a right press. */
     @Test
     fun aFingerReachesWhatAMouseDoes() {
