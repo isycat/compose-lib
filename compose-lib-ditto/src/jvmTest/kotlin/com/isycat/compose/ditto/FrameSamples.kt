@@ -46,6 +46,18 @@ internal val FRAME: Map<String, Sample> = mapOf(
             Box(Modifier.width(330.dp).background(Ditto.colors.surfaceContainer)) { Tabs(openTabs()) }
         }
     },
+    "PanelTabs" to Sample(130) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            listOf(380, 200).forEach { width ->
+                Box(Modifier.width(width.dp).background(Ditto.colors.surfaceContainer)) {
+                    PanelTabs(
+                        listOf(PanelTab("a", "Example thing", DittoIcons.ViewInAr, onClose = {}), PanelTab("b", "Materials"), PanelTab("c", "A thing with a long name", most = 100.dp)),
+                        "a", {}, word = "Emitter", end = { IconButton(DittoIcons.Lock, "Keep this one", {}, size = IconSize.Small) },
+                    )
+                }
+            }
+        }
+    },
     "TitleBar" to Sample(210) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Bar(680)

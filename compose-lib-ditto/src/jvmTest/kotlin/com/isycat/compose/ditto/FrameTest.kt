@@ -82,6 +82,20 @@ class FrameTest {
         "Alpha", { said += "front $it" }, { key, to -> said += "$key to $to" }, { key, _ -> said += "$key off" }, { said += "keep $it" },
     )
 
+    @Test
+    fun aPanelsTabIsChosenAndClosedAndIsAsWideEitherWay() {
+        var front by mutableStateOf("a")
+        shown({ PanelTabs(listOf(PanelTab("a", "Alpha"), PanelTab("b", "Beta") { said += "close" }), front, { front = it as String }) }) {
+            val before = onNodeWithText("Beta").getBoundsInRoot()
+            onNodeWithText("Beta").performClick()
+            assertEquals("b", front)
+            assertEquals(before, onNodeWithText("Beta").getBoundsInRoot())
+            onNodeWithText("Beta").performMouseInput { click(button = MouseButton.Tertiary) }
+            onNodeWithContentDescription("Close Beta").performClick()
+            assertEquals(listOf("close", "close"), said)
+        }
+    }
+
     // Three names this short make tabs of the least width, 96.
     @Test
     fun aTabIsDraggedAlongTheBarOrOffIt() {
