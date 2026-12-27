@@ -163,12 +163,12 @@ private fun Modifier.carried(onDrag: (DpOffset) -> Unit): Modifier {
     }
 }
 
-/** The bare floating eye at a view's bottom right, which opens its view menu: shading, overlays, the channel shown. No box and no ground. */
+/** The bare floating eye at a view's bottom right, which opens its view menu: shading, overlays, the channel shown. No box and no ground, only the icon's own shadow. */
 @Composable
 public fun ViewEye(modifier: Modifier = Modifier, small: Boolean = false, entries: () -> List<MenuEntry>) {
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
-        IconButton(DittoIcons.Visibility, Ditto.words.view, { open = !open }, size = if (small) IconSize.Small else IconSize.Tool, tipSide = Side.Left)
+        IconButton(DittoIcons.Visibility, Ditto.words.view, { open = !open }, size = if (small) IconSize.Small else IconSize.Tool, tipSide = Side.Left, bare = true)
         if (open) Menu({ open = false }, Side.Above, Along.End, entries = entries)
     }
 }

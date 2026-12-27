@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -45,17 +45,18 @@ public fun Breadcrumbs(path: List<Crumb>, modifier: Modifier = Modifier, docked:
     }
     BoxWithConstraints(modifier) {
         // Every step but the first has a chevron before it, with the gaps round that.
-        val step = 24.dp
-        val whole = widths.fold(28.dp - step) { sum, width -> sum + width + step }
+        val step = 20.dp
+        val edge = if (docked) 6.dp else 12.dp
+        val whole = widths.fold(edge * 2 - step) { sum, width -> sum + width + step }
         var hidden = 0
         var left = whole
         while (left > maxWidth && hidden < path.size - 2) {
             hidden++
             left -= widths[hidden] + step
-            if (hidden == 1) left += 20.dp + step
+            if (hidden == 1) left += 12.dp + step
         }
         val ground = if (docked) Modifier.height(if (Ditto.touch) 48.dp else 28.dp) else Modifier.floating(Floating.Bar, CircleShape).height(if (Ditto.touch) 48.dp else 32.dp)
-        Row(ground.padding(horizontal = 10.dp), Arrangement.spacedBy(1.dp), Alignment.CenterVertically) {
+        Row(ground.padding(horizontal = edge - 4.dp), verticalAlignment = Alignment.CenterVertically) {
             val names: @Composable () -> Unit = {
                 path.forEachIndexed { at, crumb ->
                     if (at in 1..hidden) {
@@ -84,7 +85,7 @@ public fun Breadcrumbs(path: List<Crumb>, modifier: Modifier = Modifier, docked:
 private fun Chevron(crumb: Crumb?) {
     var open by remember { mutableStateOf(false) }
     val lists = crumb?.others
-    Box(Modifier.size(14.dp).then(if (lists != null) Modifier.pressable(RoundedCornerShape(4.dp)) { open = !open } else Modifier), Alignment.Center) {
+    Box(Modifier.width(12.dp).height(20.dp).then(if (lists != null) Modifier.pressable(RoundedCornerShape(4.dp)) { open = !open } else Modifier), Alignment.Center) {
         Icon(DittoIcons.ChevronRight, if (lists != null) Ditto.words.besides(crumb.name) else null, size = 12.dp)
         if (open && lists != null) Menu({ open = false }, entries = lists)
     }

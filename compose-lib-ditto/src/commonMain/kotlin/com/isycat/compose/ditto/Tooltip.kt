@@ -57,7 +57,7 @@ public fun Tooltip(text: String, modifier: Modifier = Modifier, keys: List<Strin
 @Composable
 public fun Tooltip(
     tip: @Composable () -> Unit, modifier: Modifier = Modifier, side: Side = Side.Below, shows: Boolean = true, wait: Long = DittoMotion.TIP, content: @Composable () -> Unit,
-): Unit = Tipped(modifier, side, warmed = wait == DittoMotion.TIP, shows, wait, { TooltipSurface(tip = tip) }, content)
+): Unit = Tipped(modifier, side, warmed = wait == DittoMotion.TIP, shows, wait, tip = { TooltipSurface(tip = tip) }, content = content)
 
 /** The surface a tooltip stands on, for words a view shows in its own place, as over a line of code. */
 @Composable
@@ -137,10 +137,11 @@ private val WIDEST = 480.dp
 /** When a tooltip last closed: another shows sooner while the pointer goes from one thing to the next. */
 private var lastClosed: TimeSource.Monotonic.ValueTimeMark? = null
 
+/** A tooltip on [content]. One that is [told] opens without the pointer or the keyboard on it, as a row lit by the keys of the search over it. */
 @Composable
-internal fun Tipped(modifier: Modifier, side: Side, warmed: Boolean, shows: Boolean, wait: Long = DittoMotion.TIP, tip: @Composable () -> Unit, content: @Composable () -> Unit) {
+internal fun Tipped(modifier: Modifier, side: Side, warmed: Boolean, shows: Boolean, wait: Long = DittoMotion.TIP, told: Boolean = false, tip: @Composable () -> Unit, content: @Composable () -> Unit) {
     val open = remember { mutableStateOf(false) }
-    Box(modifier.then(Rests(open, shows, warmed, wait)), propagateMinConstraints = true) {
+    Box(modifier.then(Rests(open, shows, warmed, wait, told)), propagateMinConstraints = true) {
         content()
         if (open.value) {
             DisposableEffect(Unit) { onDispose { lastClosed = TimeSource.Monotonic.markNow() } }
@@ -154,17 +155,18 @@ internal fun Tipped(modifier: Modifier, side: Side, warmed: Boolean, shows: Bool
  * Opens a tooltip as the pointer or the keys rest on what it is on. One node of its own hears all it takes, since nearly
  * every control has one and few ever open.
  */
-private data class Rests(val open: MutableState<Boolean>, val shows: Boolean, val warmed: Boolean, val wait: Long) : ModifierNodeElement<RestsNode>() {
-    override fun create() = RestsNode(open, shows, warmed, wait)
+private data class Rests(val open: MutableState<Boolean>, val shows: Boolean, val warmed: Boolean, val wait: Long, val told: Boolean) : ModifierNodeElement<RestsNode>() {
+    override fun create() = RestsNode(open, shows, warmed, wait, told)
     override fun update(node: RestsNode) {
         node.shows = shows
         node.warmed = warmed
         node.wait = wait
+        node.told = told
         node.look()
     }
 }
 
-private class RestsNode(private val open: MutableState<Boolean>, var shows: Boolean, var warmed: Boolean, var wait: Long) : Modifier.Node(),
+private class RestsNode(private val open: MutableState<Boolean>, var shows: Boolean, var warmed: Boolean, var wait: Long, var told: Boolean) : Modifier.Node(),
     PointerInputModifierNode, FocusEventModifierNode, KeyInputModifierNode, UnplacedAwareModifierNode, CompositionLocalConsumerModifierNode, ObserverModifierNode {
     private var hovered = false
     private var focused = false
@@ -178,7 +180,7 @@ private class RestsNode(private val open: MutableState<Boolean>, var shows: Bool
     private var opening: Job? = null
 
     fun look() {
-        val wanted = shows && !put && !gone && (hovered || focused && byKeys)
+        val wanted = shows && !gone && (told || !put && (hovered || focused && byKeys))
         if (!wanted) {
             opening?.cancel()
             opening = null

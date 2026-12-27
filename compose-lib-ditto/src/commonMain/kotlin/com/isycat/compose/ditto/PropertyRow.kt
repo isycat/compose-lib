@@ -33,9 +33,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -76,7 +78,8 @@ public fun PropertyRows(modifier: Modifier = Modifier, column: LabelColumn = Dit
  * go back to, as it reads: it has a dot before its name and a button back. [about] explains it on a second line, on
  * pages. [menu] is what a right press on the name offers, and [label] goes on the name where a program hears that press
  * itself. [tip] explains the name in a tooltip. Values that [wraps] make the row taller, the name beside their first line.
- * On a page of settings ([onPage]) a name is as bright as other text and takes a second line where it is long.
+ * On a page of settings ([onPage]) a name is as bright as other text and takes a second line where it is long; above its
+ * value, as under 600 wide, a lone switch still stands at the end of its line.
  */
 @Composable
 public fun PropertyRow(
@@ -100,7 +103,8 @@ public fun PropertyRow(
         if (changed != null) FieldButton(DittoIcons.Undo, "${Ditto.words.backToDefault}: $changed", tint = Ditto.quietInk, onClick = onBack)
     }
     Column(modifier.fillMaxWidth()) {
-        if (Ditto.touch) {
+        if (onPage && (Ditto.touch || LocalNarrow.current)) PageRow({ named(Modifier) }, end)
+        else if (Ditto.touch) {
             named(Modifier.padding(bottom = 4.dp))
             Row(Modifier.fillMaxWidth().heightIn(min = Ditto.sizes.control), Arrangement.spacedBy(6.dp), Alignment.CenterVertically, end)
         } else Row(Modifier.fillMaxWidth().heightIn(min = Ditto.sizes.control), verticalAlignment = if (wraps) Alignment.Top else Alignment.CenterVertically) {
@@ -108,6 +112,46 @@ public fun PropertyRow(
             Row(Modifier.weight(1f), Arrangement.spacedBy(6.dp), Alignment.CenterVertically, end)
         }
         if (about.isNotEmpty()) Text(about, Modifier.padding(top = 2.dp, bottom = 2.dp), Ditto.type.caption, Ditto.quietInk, lines = 6)
+    }
+}
+
+/** Whether a page of settings stands where there is room for one column only. */
+internal val LocalNarrow: ProvidableCompositionLocal<Boolean> = staticCompositionLocalOf { false }
+
+/** Told by a [Switch] that it is what a row of a narrow page sets. */
+@Stable
+internal class PageRowKind {
+    var switches by mutableStateOf(false)
+}
+
+internal val LocalPageRow: ProvidableCompositionLocal<PageRowKind?> = staticCompositionLocalOf { null }
+
+/** A setting under 600 wide: [name] with [value] below it, or at its end where that is a switch. */
+@Composable
+private fun PageRow(name: @Composable () -> Unit, value: @Composable RowScope.() -> Unit) {
+    val kind = remember { PageRowKind() }
+    Layout({
+        Box { name() }
+        CompositionLocalProvider(LocalPageRow provides kind) { Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically, content = value) }
+    }, Modifier.fillMaxWidth()) { (first, second), room ->
+        val wide = room.maxWidth
+        if (kind.switches) {
+            val end = second.measure(Constraints(maxWidth = wide))
+            val start = first.measure(Constraints(maxWidth = (wide - end.width - 16.dp.roundToPx()).coerceAtLeast(0)))
+            val high = maxOf(start.height, end.height, 56.dp.roundToPx())
+            layout(wide, high) {
+                start.placeRelative(0, (high - start.height) / 2)
+                end.placeRelative(wide - end.width, (high - end.height) / 2)
+            }
+        } else {
+            val above = first.measure(Constraints(maxWidth = wide))
+            val below = second.measure(Constraints(maxWidth = wide))
+            val from = above.height + 6.dp.roundToPx()
+            layout(wide, from + below.height) {
+                above.placeRelative(0, 0)
+                below.placeRelative(0, from)
+            }
+        }
     }
 }
 
@@ -144,7 +188,8 @@ internal fun RowName(name: String, changed: Boolean = false, tip: String = "", m
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             // On a page the button back after its value says so alone.
             if (changed && !onPage) ChangedDot()
-            Text(name, color = if (onPage) Ditto.ink else Ditto.quietInk, lines = if (onPage) 2 else 1, onLayout = { it: TextLayoutResult -> cut = it.hasVisualOverflow })
+            val above = onPage && (Ditto.touch || LocalNarrow.current)
+            Text(name, style = if (above) Ditto.type.page else Ditto.type.body, color = if (onPage) Ditto.ink else Ditto.quietInk, lines = if (onPage) 2 else 1, onLayout = { it: TextLayoutResult -> cut = it.hasVisualOverflow })
         }
     }
 }

@@ -376,6 +376,35 @@ class FrameTest {
         }
     }
 
+    @Test
+    fun underSixHundredWideTheListOfPreferencesComesFirst() {
+        fun page(key: String) = SettingsPage(key, key, DittoIcons.Tune, listOf(SettingsSection("Section of $key", listOf(
+            Setting("Fog of $key") { Switch(false, {}, "Fog") }, Setting("Path of $key") { Field("", {}, "Path", Modifier.asSettingWide().testTag("path")) },
+        ))), onReset = { said += "reset $key" }, changed = true)
+        var open by mutableStateOf("General")
+        shown({ Box(Modifier.requiredWidth(390.dp)) { Preferences(listOf(page("General"), page("Look"), page("Code")), open, { open = it }) } }) {
+            onNodeWithText("Fog of General").assertDoesNotExist()
+            onNodeWithText("Look").performClick()
+            waitForIdle()
+            assertEquals("Look", open)
+            onNodeWithText("Code").assertDoesNotExist()
+            val name = onNodeWithText("Fog of Look").getUnclippedBoundsInRoot()
+            val switch = onNodeWithContentDescription("Fog").getUnclippedBoundsInRoot()
+            assertTrue(switch.left > name.right && switch.top < name.bottom, "A switch ends its name's line: $name, $switch")
+            val path = onNodeWithTag("path").getUnclippedBoundsInRoot()
+            assertTrue(path.top >= onNodeWithText("Path of Look").getUnclippedBoundsInRoot().bottom && path.right == switch.right, "A field has the width below its name: $path")
+            onNodeWithContentDescription("Reset this page").performClick()
+            assertEquals(listOf("reset Look"), said)
+            onNodeWithContentDescription("Back").performClick()
+            waitForIdle()
+            onNodeWithText("Code").assertIsDisplayed()
+            // Asked for from elsewhere, a page shows at once.
+            open = "Code"
+            waitForIdle()
+            onNodeWithText("Fog of Code").assertIsDisplayed()
+        }
+    }
+
     /** Beside a control that takes all the room it gets, and over it in a narrow window. */
     @Test
     fun whatPutsAPageBackNeverLiesOverItsFirstSetting() {

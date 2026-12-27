@@ -1,15 +1,19 @@
 package com.isycat.compose.ditto
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
@@ -28,7 +32,8 @@ public enum class IconSize {
 
 /**
  * An action known by its icon alone: its [name] and [keys] are the tooltip, and what a screen reader says. [on] fills
- * its box; [opensMenu] gives it the small corner triangle.
+ * its box; [opensMenu] gives it the small corner triangle. One that floats [bare] over a view, on no bar or panel, has a
+ * soft dark shadow of its icon's own shape, so that it is seen over any picture.
  */
 @Composable
 public fun IconButton(
@@ -43,15 +48,23 @@ public fun IconButton(
     opensMenu: Boolean = false,
     tint: Color = Color.Unspecified,
     tipSide: Side = Side.Below,
+    bare: Boolean = false,
 ) {
     Tooltip(name, modifier, keys, tipSide) {
-        IconButtonFace(icon, name, size, on, opensMenu, tint, Modifier.pressable(size.shape(), enabled, Role.Button, ground = if (on) Ditto.colors.primaryContainer else Color.Transparent, onClick = onClick))
+        IconButtonFace(icon, name, size, on, opensMenu, tint, Modifier.pressable(size.shape(), enabled, Role.Button, ground = if (on) Ditto.colors.primaryContainer else Color.Transparent, onClick = onClick), bare)
     }
 }
 
+@Deprecated("Kept for programs built against 1.0.9", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun IconButton(
+    icon: ImageVector, name: String, onClick: () -> Unit, modifier: Modifier = Modifier, size: IconSize = IconSize.Normal, keys: List<String> = emptyList(), on: Boolean = false, enabled: Boolean = true,
+    opensMenu: Boolean = false, tint: Color = Color.Unspecified, tipSide: Side = Side.Below,
+): Unit = IconButton(icon, name, onClick, modifier, size, keys, on, enabled, opensMenu, tint, tipSide, false)
+
 /** An icon button's box and icon, [pressed] being what makes it one. */
 @Composable
-internal fun IconButtonFace(icon: ImageVector, name: String, size: IconSize, on: Boolean, opensMenu: Boolean, tint: Color, pressed: Modifier) {
+internal fun IconButtonFace(icon: ImageVector, name: String, size: IconSize, on: Boolean, opensMenu: Boolean, tint: Color, pressed: Modifier, bare: Boolean = false) {
     val ink = when {
         tint != Color.Unspecified -> tint
         on -> Ditto.colors.accentText
@@ -62,8 +75,22 @@ internal fun IconButtonFace(icon: ImageVector, name: String, size: IconSize, on:
         Modifier.size(size.box()).then(pressed).then(if (on) Modifier.semantics { selected = true } else Modifier)
             .then(if (opensMenu) Modifier.drawWithContent { drawContent(); drawCorner(corner) } else Modifier),
         Alignment.Center,
-    ) { Icon(icon, name, size = size.icon(), tint = ink) }
+    ) {
+        if (bare) IconShadow(icon, size.icon())
+        Icon(icon, name, size = size.icon(), tint = ink)
+    }
 }
+
+/** Black at 80%, 1 below the icon and spread by a deviation of 2, as the design's drop-shadow of 2 has it. */
+@Composable
+private fun IconShadow(icon: ImageVector, size: Dp) = Icon(
+    icon, null,
+    Modifier.offset(y = 1.dp).graphicsLayer {
+        val radius = ((2.dp.toPx() - 0.5f) / 0.57735f).coerceAtLeast(0.1f)
+        renderEffect = BlurEffect(radius, radius, TileMode.Decal)
+    },
+    size, Color.Black.copy(alpha = 0.8f),
+)
 
 /** The mark of a button that holds more under it: a triangle in its bottom right corner. */
 private fun DrawScope.drawCorner(color: Color) {

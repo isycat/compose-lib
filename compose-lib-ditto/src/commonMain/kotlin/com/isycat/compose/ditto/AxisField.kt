@@ -153,7 +153,7 @@ private fun Folding(name: String, modifier: Modifier, changed: String?, onBack: 
         }
         Axis.entries.forEach { axis -> Box(Modifier.padding(start = if (Ditto.touch) 0.dp else column)) { field(axis, Modifier.fillMaxWidth()) } }
     } else Row(modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
-        InOneRow(label, column, 6.dp, 3, Modifier.weight(1f)) { at -> field(Axis.entries[at], Modifier) }
+        InOneRow(label, column, 4.dp, 3, Modifier.weight(1f)) { at -> field(Axis.entries[at], Modifier) }
         back()
     }
 }

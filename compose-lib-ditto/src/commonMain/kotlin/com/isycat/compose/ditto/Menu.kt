@@ -396,6 +396,8 @@ internal fun MenuBody(
     val openedAt = remember { opened.firstOrNull()?.let { name -> entries.indexOfFirst { it is MenuItem && it.text == name } } ?: -1 }
     var open by remember { mutableIntStateOf(openedAt) }
     var keyedAt by remember { mutableIntStateOf(0) }
+    // Whether the keys lit a row last, and not the pointer.
+    var byKeys by remember { mutableStateOf(false) }
     var setting by remember { mutableStateOf(false) }
     val inner = remember { SubmenuKeys() }
     fun light(to: Int) {
@@ -462,6 +464,7 @@ internal fun MenuBody(
             }
         }
         keyedAt++
+        byKeys = true
         return true
     }
     if (handed != null) {
@@ -498,13 +501,14 @@ internal fun MenuBody(
                 tag?.let { "$it:${entries.take(index).count { row -> row is MenuItem }}" }, letters, opened.drop(1).takeIf { index == openedAt }.orEmpty(),
                 onLight = {
                     inner.within = false
+                    byKeys = false
                     light(index)
                 },
                 onFold = {
                     inner.within = false
                     open = -1
                 },
-                onDone, onRow(entry),
+                onDone, onRow(entry), told = if (byKeys && head != null) index == at else null,
             ) { run(entry, index) }
             is MenuSetting, is MenuPart -> Box(
                 Modifier.onFocusChanged {
@@ -569,16 +573,20 @@ private fun List<MenuEntry>.grouped(): List<MenuEntry> = filterIndexed { at, ent
     entry !is MenuLine || at > 0 && this[at - 1] !is MenuLine && drop(at + 1).any { it !is MenuLine } && take(at).any { it !is MenuLine }
 }
 
-/** A row of a menu, whose submenu has its keys by [inner]; null where the menu never has the keyboard ([MenuChoices]). */
+/**
+ * A row of a menu, whose submenu has its keys by [inner]; null where the menu never has the keyboard ([MenuChoices]). [told] is
+ * whether the keys of a search over the menu lit it, whose tooltip then shows as if pointed at, and no other's; null where none did.
+ */
 @Composable
 private fun MenuRow(
     item: MenuItem, lit: Boolean, open: Boolean, inner: SubmenuKeys?, tag: String?, letters: ((List<String>) -> List<Char?>)?, opened: List<String>,
-    onLight: () -> Unit, onFold: () -> Unit, onDone: () -> Unit, modifier: Modifier, onRun: () -> Unit,
+    onLight: () -> Unit, onFold: () -> Unit, onDone: () -> Unit, modifier: Modifier, told: Boolean? = null, onRun: () -> Unit,
 ) {
     val colors = Ditto.colors
     val ink = if (item.deletes) colors.error else if (lit || item.checked) colors.onPrimaryContainer else colors.onSurface
     val quiet = if (lit) ink else colors.onSurfaceVariant
-    Tooltip(if (item.enabled || item.why.isEmpty()) item.about else item.why, Modifier.fillMaxWidth(), side = Side.Right) {
+    val about = if (item.enabled || item.why.isEmpty()) item.about else item.why
+    Tipped(Modifier.fillMaxWidth(), Side.Right, warmed = true, shows = about.isNotEmpty() && told != false, told = told == true, tip = { TooltipBody(about, emptyList()) }) {
         Box {
             Row(
                 modifier.then(if (tag != null) Modifier.testTag(tag) else Modifier).fillMaxWidth().height(Ditto.sizes.menuRow).alpha(if (item.enabled) 1f else OFF)

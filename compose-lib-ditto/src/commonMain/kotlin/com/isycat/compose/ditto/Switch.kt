@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,6 +37,11 @@ import androidx.compose.ui.unit.dp
 public fun Switch(on: Boolean?, onChange: (Boolean) -> Unit, name: String, modifier: Modifier = Modifier, enabled: Boolean = true, tick: Boolean = false) {
     val touch = Ditto.touch
     val colors = Ditto.colors
+    val row = LocalPageRow.current
+    if (row != null) DisposableEffect(row) {
+        row.switches = true
+        onDispose { row.switches = false }
+    }
     val track by animateColorAsState(if (on == true) colors.primary else colors.track, tween(Ditto.motion.fast))
     val knob by animateColorAsState(if (on == null) colors.outline else if (on) colors.surfaceHigh else colors.onSurface, tween(Ditto.motion.fast))
     val at by animateDpAsState(if (on == true) 22.dp else if (on == null) 12.dp else 2.dp, settle())

@@ -99,8 +99,8 @@ private fun <K> Piece(item: ListItem<K>, shape: Shape, lit: Boolean, onPick: () 
         Column(Modifier.fillMaxWidth().background(if (lit) colors.secondaryContainer else Ditto.raised, shape)) {
             Tooltip(item.tip) {
                 Row(
-                    Modifier.fillMaxWidth().then(if (item.pickable) Modifier.pressable(shape, onClick = onPick) else Modifier).heightIn(min = Ditto.sizes.item).padding(start = 12.dp, end = 4.dp),
-                    Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+                    Modifier.fillMaxWidth().then(if (item.pickable) Modifier.pressable(shape, onClick = onPick) else Modifier).heightIn(min = Ditto.sizes.item).padding(start = 12.dp, end = if (item.hidden != null || onRemove != null) 6.dp else 12.dp),
+                    Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
                 ) {
                     item.picture?.invoke()
                     if (item.icon != null && item.picture == null) Icon(item.icon, null, size = Ditto.sizes.smallIcon, tint = quiet)
@@ -111,10 +111,8 @@ private fun <K> Piece(item: ListItem<K>, shape: Shape, lit: Boolean, onPick: () 
                     if (item.field != null) Row(Modifier.weight(0.6f), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { OnPiece(lit) { item.field.invoke(this) } }
                     if (item.value.isNotEmpty()) Text(item.value, style = if (item.pickable) Ditto.type.caption else Ditto.type.caption.copy(fontStyle = FontStyle.Italic), color = colors.onSurfaceVariant)
                     if (item.on != null) Switch(item.on, onSwitch, item.name)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (item.hidden != null) IconButton(if (item.hidden) DittoIcons.VisibilityOff else DittoIcons.Visibility, if (item.hidden) Ditto.words.show(item.name) else Ditto.words.hide(item.name), { onHide(!item.hidden) }, size = IconSize.Small)
-                        if (onRemove != null) IconButton(DittoIcons.Close, Ditto.words.remove(item.name), onRemove, size = IconSize.Small)
-                    }
+                    if (item.hidden != null) IconButton(if (item.hidden) DittoIcons.VisibilityOff else DittoIcons.Visibility, if (item.hidden) Ditto.words.show(item.name) else Ditto.words.hide(item.name), { onHide(!item.hidden) }, size = IconSize.Small)
+                    if (onRemove != null) IconButton(DittoIcons.Close, Ditto.words.remove(item.name), onRemove, size = IconSize.Small)
                 }
             }
             if (item.settings != null) Unfolding(lit) {

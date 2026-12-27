@@ -88,14 +88,13 @@ private fun <T> Segment(choice: Choice<T>, on: Boolean, fill: Boolean, pressed: 
 
 @Composable
 private fun <T> ChoiceFace(choice: Choice<T>, on: Boolean, modifier: Modifier) {
-    val ink = when {
-        choice.color != Color.Unspecified -> choice.color
-        on -> Ditto.colors.onSecondaryContainer
-        else -> Ditto.colors.onSurfaceVariant
-    }
+    val quiet = if (on) Ditto.colors.onSecondaryContainer else Ditto.colors.onSurfaceVariant
+    // Beside an icon the colour is the icon's alone, and the word stays plain.
+    val colored = choice.color != Color.Unspecified
+    val ink = if (!colored) quiet else if (choice.icon == null) choice.color else if (on) quiet else Ditto.colors.onSurface
     Tooltip(choice.tip.ifEmpty { if (choice.iconOnly) choice.name else "" }) {
         Row(modifier, Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
-            choice.icon?.let { Icon(it, choice.name.takeIf { choice.iconOnly }, size = Ditto.sizes.smallIcon, tint = ink) }
+            choice.icon?.let { Icon(it, choice.name.takeIf { choice.iconOnly }, size = Ditto.sizes.smallIcon, tint = if (colored) choice.color else quiet) }
             if (!choice.iconOnly) Text(choice.name, style = Ditto.type.label, color = ink)
         }
     }

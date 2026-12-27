@@ -1,5 +1,6 @@
 package com.isycat.compose.ditto
 
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -96,6 +97,24 @@ internal val FRAME: Map<String, Sample> = mapOf(
                 SettingsPage("keyboard", "Keyboard", DittoIcons.Keyboard, emptyList()),
             ), "general", {},
         )
+    },
+    "PreferencesPhone" to Sample(700) {
+        val code = SettingsPage("code", "Code", DittoIcons.Code, listOf(
+            SettingsSection("Colour theme", listOf(
+                Setting("Theme") { SelectField(listOf(Option(0, "isycat")), 0, {}, "Theme", Modifier.asSettingWide()) },
+                Setting("Theme background") { Switch(false, {}, "Theme background") },
+                Setting("Import") { Button("Import a theme…", {}, icon = DittoIcons.UploadFile) },
+            )),
+            SettingsSection("Saving", listOf(
+                Setting("Save files automatically") { Switch(true, {}, "Save files automatically") },
+                Setting("Save after") { NumberField(15.0, {}, "Save after", Modifier.asSettingWide()) },
+            )),
+        ), onReset = {}, changed = true, pages = listOf(SettingsPage("kotlin", "Kotlin", DittoIcons.Description)))
+        Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            for (listed in listOf(true, false)) Box(Modifier.width(350.dp).fillMaxHeight()) {
+                Preferences(listOf(SettingsPage("general", "General", DittoIcons.Tune), code, SettingsPage("keyboard", "Keyboard", DittoIcons.Keyboard)), "code", {}, listed = listed)
+            }
+        }
     },
     "SettingsSection" to Sample(400) {
         Preferences(

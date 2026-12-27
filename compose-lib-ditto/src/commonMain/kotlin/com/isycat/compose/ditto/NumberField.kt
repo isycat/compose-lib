@@ -405,7 +405,7 @@ internal fun NumberBox(
             fill = fill ?: limits?.takeIf { it.fills }?.filled(shown),
             gap = gap, side = side, ground = ground,
             lead = {
-                if (word.isNotEmpty()) Text(word, style = if (word.length > 1) style else Ditto.type.caption, color = quiet)
+                if (word.isNotEmpty()) Text(word, style = Ditto.type.caption, color = quiet)
                 if (short) Text("=", style = style.copy(fontWeight = FontWeight.SemiBold), color = Ditto.colors.accentText)
             },
             trail = {

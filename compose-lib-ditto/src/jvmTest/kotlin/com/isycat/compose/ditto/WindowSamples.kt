@@ -1,5 +1,7 @@
 package com.isycat.compose.ditto
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -90,6 +92,11 @@ internal val WINDOWS: Map<String, Sample> = mapOf(
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             ToolButton(FILLET)
             HoldMenu(FILLET) {}
+        }
+    },
+    "ViewEye" to Sample(100) {
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            for (ground in listOf(Color(0xFF111118), Color(0xFF8A8F98), Color(0xFFF2F2F2))) Box(Modifier.size(60.dp).background(ground), Alignment.Center) { ViewEye { emptyList() } }
         }
     },
     "SecondView" to Sample(280) {

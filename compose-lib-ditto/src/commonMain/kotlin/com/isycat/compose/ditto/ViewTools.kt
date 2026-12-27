@@ -36,15 +36,14 @@ import androidx.compose.ui.unit.sp
 @Composable
 public fun MenuButton(text: String, icon: ImageVector, modifier: Modifier = Modifier, on: Boolean = false, enabled: Boolean = true, tip: String = "", entries: () -> List<MenuEntry>) {
     val ink = if (on) Ditto.colors.accentText else Ditto.colors.onSurface
-    val quiet = if (on) ink else Ditto.quietInk
     MenuDoor(tip, modifier, 200.dp, entries) { open ->
         Row(
             Modifier.height(if (Ditto.touch) 48.dp else 26.dp).pressable(RoundedCornerShape(5.dp), enabled, ground = if (on) Ditto.colors.primaryContainer else Color.Transparent, onClick = open).padding(start = 8.dp, end = 6.dp),
             Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
         ) {
-            Icon(icon, null, size = Ditto.sizes.smallIcon, tint = quiet)
+            Icon(icon, null, size = Ditto.sizes.smallIcon, tint = ink)
             Text(text, style = (if (Ditto.touch) Ditto.type.label else Ditto.type.small).copy(fontWeight = FontWeight.Medium), color = ink)
-            Icon(DittoIcons.KeyboardArrowDown, null, size = small(), tint = quiet)
+            Icon(DittoIcons.KeyboardArrowDown, null, size = small(), tint = ink)
         }
     }
 }
