@@ -34,6 +34,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusTarget
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
@@ -87,18 +88,28 @@ public fun Panel(
 
 /** The heading of a [Panel] alone, for a place whose program lays out what is under it: a pane, a window of a panel's own. */
 @Composable
-public fun PanelHeading(title: String, modifier: Modifier = Modifier, icon: ImageVector? = null, menu: () -> List<MenuEntry> = { emptyList() }, actions: @Composable RowScope.() -> Unit = {}) {
+public fun PanelHeading(
+    title: String, modifier: Modifier = Modifier, icon: ImageVector? = null, menu: () -> List<MenuEntry> = { emptyList() },
+    /** For an icon whose colour says its kind, as in a tree. */
+    iconColor: Color = Ditto.quietInk,
+    actions: @Composable RowScope.() -> Unit = {},
+) {
     ContextMenu(menu, modifier) {
         Row(
             Modifier.fillMaxWidth().height(if (Ditto.touch) 48.dp else 36.dp).padding(start = Ditto.sizes.padding, end = 4.dp),
             Arrangement.spacedBy(2.dp), Alignment.CenterVertically,
         ) {
-            if (icon != null) Icon(icon, null, Modifier.padding(end = 6.dp), Ditto.sizes.smallIcon)
+            if (icon != null) Icon(icon, null, Modifier.padding(end = 6.dp), Ditto.sizes.smallIcon, iconColor)
             PanelTitle(title, Modifier.weight(1f))
             actions()
         }
     }
 }
+
+@Deprecated("Kept for programs built against 1.0.10", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun PanelHeading(title: String, modifier: Modifier = Modifier, icon: ImageVector? = null, menu: () -> List<MenuEntry> = { emptyList() }, actions: @Composable RowScope.() -> Unit = {}): Unit =
+    PanelHeading(title, modifier, icon, menu, Ditto.quietInk, actions)
 
 @Composable
 internal fun PanelTitle(title: String, modifier: Modifier = Modifier, quiet: Boolean = false) =
