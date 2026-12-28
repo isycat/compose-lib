@@ -294,7 +294,8 @@ internal fun runs(hits: List<Int>): List<IntRange> = buildList {
 
 /**
  * Where the letters of [query] stand in [text], in their order, or null where they do not all stand there: the whole
- * run where there is one, first at the start of a word, else letter by letter. How every search here matches.
+ * run where there is one, first at the start of a word, else the letters that words begin with (“hb” in HealthBar), else
+ * letter by letter. How every search here matches.
  */
 public fun matched(text: String, query: String): List<Int>? {
     val asked = query.trim()
@@ -302,14 +303,23 @@ public fun matched(text: String, query: String): List<Int>? {
     val runs = generateSequence(text.indexOf(asked, ignoreCase = true)) { text.indexOf(asked, it + 1, ignoreCase = true) }.takeWhile { it >= 0 }.toList()
     val run = runs.firstOrNull { it == 0 || !text[it - 1].isLetterOrDigit() } ?: runs.firstOrNull()
     if (run != null) return (run until run + asked.length).toList()
-    var at = 0
-    return asked.filterNot { it.isWhitespace() }.map { letter ->
-        val next = text.indexOf(letter, at, ignoreCase = true)
-        if (next < 0) return null
-        at = next + 1
-        next
+    val letters = asked.filterNot { it.isWhitespace() }
+    fun apart(from: (Int) -> Boolean): List<Int>? {
+        var at = 0
+        return letters.map { letter ->
+            var next = text.indexOf(letter, at, ignoreCase = true)
+            while (next >= 0 && !from(next)) next = text.indexOf(letter, next + 1, ignoreCase = true)
+            if (next < 0) return null
+            at = next + 1
+            next
+        }
     }
+    val any = apart { true } ?: return null
+    return apart { beginsWord(text, it) } ?: any
 }
+
+/** Whether a word begins at [at], as a name written in one also has them: H and B of HealthBar. */
+private fun beginsWord(text: String, at: Int) = at == 0 || !text[at - 1].isLetterOrDigit() || text[at].isUpperCase() && !text[at - 1].isUpperCase()
 
 /**
  * How well [text] answers [query]: more is better, and null not at all. A whole run is worth 1000, 400 more at the start
@@ -321,5 +331,5 @@ public fun matchScore(text: String, query: String): Int? {
     fun starts(at: Int) = at == 0 || !text[at - 1].isLetterOrDigit()
     val first = hits.first()
     if (hits.last() - first == hits.size - 1) return 1000 + (if (first == 0) 400 else if (starts(first)) 200 else 0) - first - text.length
-    return hits.withIndex().sumOf { (at, hit) -> if (at > 0 && hits[at - 1] == hit - 1) 8 else if (starts(hit)) 6 else 1 } - text.length
+    return hits.withIndex().sumOf { (at, hit) -> if (at > 0 && hits[at - 1] == hit - 1) 8 else if (beginsWord(text, hit)) 6 else 1 } - text.length
 }

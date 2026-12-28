@@ -66,6 +66,7 @@ internal val FIELDS: Map<String, Sample> = mapOf(
                     Said("With a parameter, and what it comes to", 230.dp) { NumberField(48.0, {}, "Seat", unit = Measure.Millimetres, sum = "seat_diameter / 2", onSum = {}) }
                     Said("A count, with steps", 150.dp) { NumberField(60.0, {}, "Count", decimals = 0, steppers = true) }
                     Said("The unit as text", 150.dp) { NumberField(5.0, {}, "Size", unit = Measure.Millimetres, written = true) }
+                    Said("A reading in the unit that suits it", 220.dp) { NumberField(1200.0, {}, "Frequency", unit = Measure("Hz", Kind.Frequency), say = { "1.2 kHz" }, typed = "1200") }
                 }
             }
         }
@@ -234,6 +235,17 @@ internal val FIELDS: Map<String, Sample> = mapOf(
     "PickerGridGroups" to Sample(330) {
         val picks = List(5) { at -> Pick(at, "Example") { Text("Example", style = Ditto.type.page) } }
         Ground(260.dp) { PickerGrid(listOf(PickGroup("Examples", picks.take(3)), PickGroup("More examples", picks.drop(3))), {}, "Search examples", Modifier.height(290.dp)) }
+    },
+    "PickerGridPopup" to Sample(330) {
+        val picks = List(5) { at -> Pick(at, "Example") { Text("Example", style = Ditto.type.page) } }
+        Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+            FloatingContent {
+                Box(Modifier.floating(Floating.Menu).width(300.dp).padding(top = 10.dp, bottom = 2.dp)) {
+                    PickerGrid(listOf(PickGroup("Examples", picks.take(2)), PickGroup("More examples", picks.drop(2))), {}, "Search examples", columns = 3, height = 400.dp)
+                }
+            }
+            CarriedLabel("Before Example", icon = DittoIcons.Tune)
+        }
     },
     "PropertyRow" to Sample(364) {
         val mm = Measure.Millimetres

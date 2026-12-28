@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
@@ -831,6 +832,125 @@ class ListsTest {
             onNodeWithText("Layout").assertDoesNotExist()
             onNode(hasSetTextAction()).performKeyInput { pressKey(Key.Enter) }
             assertEquals("Slider", said.last())
+        }
+    }
+
+    private val elements = listOf(
+        PickGroup("Controls", listOf(Pick("Text", "Text", "Words on the screen") {}, Pick("Slider", "Slider", "Sets a number") {}, Pick("Button", "Button", "Does something once pressed") {}, Pick("Switch", "Switch") {})),
+        PickGroup("The game's", listOf(Pick("Thumb", "Thumb") {}, Pick("HealthBar", "HealthBar", "How well one is") {})),
+    )
+
+    @Test
+    fun theKeysGoAboutAGridOfElementsAcrossItsGroups() {
+        shown({ PickerGrid(elements, { said += it }, "Search elements", Modifier.width(300.dp), focused = true, columns = 3, height = 300.dp) }) {
+            val search = onNode(hasSetTextAction())
+            fun picks(keys: List<Key>) = search.performKeyInput { for (key in keys) pressKey(key) }.let { waitForIdle() }
+            // Nothing is lit until the arrows are used, and nothing is picked by mistake.
+            picks(listOf(Key.Enter))
+            assertEquals(emptyList(), said)
+            picks(listOf(Key.DirectionDown, Key.DirectionRight, Key.DirectionRight, Key.Enter))
+            assertEquals("Button", said.last())
+            // From the third column into a row of one, on into the next group, and no further than its last row.
+            picks(listOf(Key.DirectionDown, Key.Enter))
+            assertEquals("Switch", said.last())
+            picks(listOf(Key.DirectionDown, Key.Enter))
+            assertEquals("Thumb", said.last())
+            picks(listOf(Key.DirectionRight, Key.DirectionDown, Key.Enter))
+            assertEquals("HealthBar", said.last())
+            picks(listOf(Key.DirectionUp, Key.DirectionUp, Key.Enter))
+            assertEquals("Text", said.last())
+        }
+    }
+
+    @Test
+    fun elementsAreFoundByNameThenByCapitalsThenByWhatIsSaidOfThem() {
+        shown({ PickerGrid(elements, { said += it }, "Search elements", Modifier.height(400.dp)) }) {
+            val search = onNode(hasSetTextAction())
+            fun first(words: String): String {
+                search.performTextReplacement(words)
+                waitForIdle()
+                search.performKeyInput { pressKey(Key.Enter) }
+                return said.last()
+            }
+            // Thumb holds an h and a b too, and stands before it.
+            assertEquals("HealthBar", first("hb"))
+            assertEquals("Slider", first("number"))
+            onNodeWithText("Text").assertDoesNotExist()
+            // By its name before what another has said about it.
+            assertEquals("Switch", first("w"))
+            assertEquals("Button", first("something pressed"))
+        }
+    }
+
+    @Test
+    fun whatIsCarriedFromAGridHasTheProgramsFaceWhichChanges() {
+        var where by mutableStateOf("Nowhere")
+        shown({
+            Column {
+                PickerGrid(elements, {}, "Search elements", Modifier.height(260.dp), carried = { it }, face = { CarriedLabel("$it: $where") })
+                Box(Modifier.size(200.dp, 60.dp).takesCarried({ _, _ -> true.also { where = "Before Counter" } }, { _, _ -> }))
+            }
+        }) {
+            val text = onNodeWithText("Text").getBoundsInRoot()
+            onNodeWithTag("room").performMouseInput {
+                moveTo(Offset(text.left.toPx() + 5, text.top.toPx() + 5)); press()
+                moveBy(Offset(0f, 20f))
+            }
+            waitForIdle()
+            onNodeWithTag("room").performMouseInput { moveTo(Offset(100f, 290f)) }
+            waitForIdle()
+            assertEquals("Before Counter", where)
+            onNodeWithTag("room").performMouseInput { release() }
+        }
+    }
+
+    /** A drag that an engine hears, over the outline beside its picture. */
+    @Test
+    fun aProgramCarriesByItselfIntoATreeAndIsToldWhereThePointerIs() {
+        lateinit var carry: Carry
+        val outline = Takes<String>({ it == "element" }, { _, drop, at -> if (drop.at == "d") "Not at ${at.x.toInt()}" else null }) { thing, drop, at -> said += "$thing ${drop.where} ${drop.at} ${at.x.toInt()}" }
+        shown({
+            carry = rememberCarry()
+            Tree(tree, emptySet(), {}, takes = outline)
+            CarryFace(carry) { CarriedLabel("Carried $it") }
+        }) {
+            // Rows are 28 high and 1 apart: Alpha at 0, Beta at 29, Gamma at 58, Delta at 87.
+            runOnIdle { assertTrue(carry.over("element", Offset(250f, 43f))) }
+            waitForIdle()
+            assertEquals("element", carry.thing)
+            assertEquals(null, carry.refused)
+            runOnIdle { assertTrue(carry.drop()) }
+            assertEquals(listOf("element Into b 250"), said)
+            assertEquals(null, carry.thing)
+
+            runOnIdle { assertTrue(carry.over("element", Offset(260f, 101f))) }
+            assertEquals("Not at 260", carry.refused)
+            runOnIdle { assertFalse(carry.drop(), "a place that refuses takes nothing") }
+            runOnIdle { assertFalse(carry.over("else", Offset(250f, 43f))) }
+            runOnIdle { carry.over("element", Offset(250f, 43f)); carry.leave() }
+            runOnIdle { assertFalse(carry.drop(), "taken back") }
+            assertEquals(1, said.size)
+        }
+    }
+
+    @Test
+    fun aPiecesOwnButtonStandsBeforeItsEyeAndThatBeforeItsCross() {
+        shown({ ItemList(listOf(ListItem("a", "Alpha", hidden = false, trail = { Text("own") })), null, {}, onRemove = {}) }) {
+            val lefts = listOf(onNodeWithText("own"), onNodeWithContentDescription("Hide Alpha"), onNodeWithContentDescription("Remove Alpha")).map { it.getBoundsInRoot().left }
+            assertEquals(lefts.sorted(), lefts)
+        }
+    }
+
+    @Test
+    fun severalRowsDraggedStayChosen() {
+        chosen = setOf("b", "c")
+        shown({ Shown() }) {
+            // Rows are 28 high and 1 apart: Beta at 29, Delta at 87.
+            drag(Offset(100f, 43f), Offset(100f, 113f))
+            assertEquals(listOf("[b, c] After d"), said)
+            assertEquals(setOf("b", "c"), chosen)
+            onNodeWithText("Beta").performMouseInput { click() }
+            assertEquals(setOf("b"), chosen)
         }
     }
 }

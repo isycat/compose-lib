@@ -4,11 +4,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.ProvidableCompositionLocal
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -21,14 +23,20 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import kotlin.math.roundToInt
 
@@ -89,18 +97,31 @@ internal val LocalCarries: ProvidableCompositionLocal<Carries> = staticCompositi
  * their keys, or what a [Carriable] holds. [takes] says which are its business, [refuses] why one cannot go somewhere, and
  * [onDrop] hears one let go.
  */
-public class Takes<K>(
-    public val takes: (thing: Any) -> Boolean = { true },
-    public val refuses: (thing: Any, Drop<K>) -> String? = { _, _ -> null },
+public class Takes<K> private constructor(
+    public val takes: (thing: Any) -> Boolean,
+    public val refuses: (thing: Any, Drop<K>) -> String?,
     public val onDrop: (thing: Any, Drop<K>) -> Unit,
-)
+    internal val refusesAt: (thing: Any, Drop<K>, inWindow: Offset) -> String?,
+    internal val dropsAt: (thing: Any, Drop<K>, inWindow: Offset) -> Unit,
+) {
+    public constructor(takes: (thing: Any) -> Boolean = { true }, refuses: (thing: Any, Drop<K>) -> String? = { _, _ -> null }, onDrop: (thing: Any, Drop<K>) -> Unit) :
+        this(takes, refuses, onDrop, { thing, drop, _ -> refuses(thing, drop) }, { thing, drop, _ -> onDrop(thing, drop) })
+
+    /** [refuses] and [onDrop] are also told where in the window the pointer is, for a row that has places of its own in it. */
+    public constructor(takes: (thing: Any) -> Boolean = { true }, refuses: (thing: Any, Drop<K>, inWindow: Offset) -> String? = { _, _, _ -> null }, onDrop: (thing: Any, Drop<K>, inWindow: Offset) -> Unit) :
+        this(takes, { thing, drop -> refuses(thing, drop, Offset.Unspecified) }, { thing, drop -> onDrop(thing, drop, Offset.Unspecified) }, refuses, onDrop)
+}
 
 /**
  * [content] that can be dragged out, as an element from a grid onto a canvas or into a tree: lifted once it has gone 8, by
  * touch once held 280 ms, and drawn as [face] at the pointer. What takes it is a list with [Takes], or [takesCarried].
  */
 @Composable
-public fun Carriable(thing: Any, modifier: Modifier = Modifier, face: @Composable () -> Unit, content: @Composable () -> Unit) {
+public fun Carriable(thing: Any, modifier: Modifier = Modifier, face: @Composable () -> Unit, content: @Composable () -> Unit): Unit = Carriable(thing, modifier, bare = false, face, content)
+
+/** [bare], the [face] brings its own ground. */
+@Composable
+internal fun Carriable(thing: Any, modifier: Modifier, bare: Boolean, face: @Composable () -> Unit, content: @Composable () -> Unit) {
     val carries = LocalCarries.current
     val escapes = LocalEscapes.current
     val held by rememberUpdatedState(thing)
@@ -124,14 +145,99 @@ public fun Carriable(thing: Any, modifier: Modifier = Modifier, face: @Composabl
         content()
         at?.let {
             Popup(Alignment.TopStart, IntOffset(it.x.roundToInt() + 8, it.y.roundToInt() + 8), properties = PopupProperties(focusable = false, clippingEnabled = false)) {
-                Column(Modifier.clearAndSetSemantics {}, Arrangement.spacedBy(4.dp)) {
-                    val shape = RoundedCornerShape(8.dp)
-                    Box(Modifier.outerShadow(Elevation.Popup, shape).clip(shape).background(Ditto.colors.surfaceHighest)) { face() }
-                    refused?.takeIf { why -> why.isNotEmpty() }?.let { why -> Box(Modifier.padding(start = 12.dp)) { TooltipBody(why, emptyList()) } }
-                }
+                InTheAir(refused, bare, face)
             }
         }
     }
+}
+
+/** What is drawn at the pointer of a thing that is carried: its [face], and under it why it cannot go where it is. */
+@Composable
+private fun InTheAir(refused: String?, bare: Boolean, face: @Composable () -> Unit) {
+    Column(Modifier.clearAndSetSemantics {}, Arrangement.spacedBy(4.dp)) {
+        val shape = RoundedCornerShape(8.dp)
+        Box(if (bare) Modifier else Modifier.outerShadow(Elevation.Popup, shape).clip(shape).background(Ditto.colors.surfaceHighest)) { face() }
+        if (!refused.isNullOrEmpty()) Box(Modifier.padding(start = 12.dp)) { TooltipBody(refused, emptyList()) }
+    }
+}
+
+/** What a thing that is carried says of itself, on a ground of its own: its [icon], and where it would go, “Before Counter”. */
+@Composable
+public fun CarriedLabel(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null) {
+    Row(modifier.floating(Floating.Tooltip).padding(horizontal = 8.dp, vertical = 5.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        FloatingContent {
+            if (icon != null) Icon(icon, null, size = 14.dp, tint = Ditto.colors.onSurface)
+            Text(text, style = Ditto.type.small)
+        }
+    }
+}
+
+/**
+ * Something carried by the program itself, for a drag that no [Carriable] can begin, as of an element on a picture that an
+ * engine draws and hears the mouse of. The program says where it is with [over], and at the end calls [drop] or, where the drag
+ * is taken back, as by Escape, [leave]. Lists with [Takes] and places that [takesCarried] then show and take it as they do
+ * what a [Carriable] holds. All of it is called on the interface's thread; places are in the window's own pixels.
+ */
+@Stable
+public class Carry internal constructor(private val carries: Carries) {
+    /** What is carried now, or null. */
+    public var thing: Any? by mutableStateOf(null)
+        private set
+    internal var at by mutableStateOf(Offset.Zero)
+        private set
+
+    /** Why it cannot go where it is, or null where it can or nothing is under it; empty where there is nothing to say. */
+    public var refused: String? by mutableStateOf(null)
+        private set
+
+    /** [thing] is at [inWindow] now: whether a part of the window there has to do with it, be it only to refuse it. */
+    public fun over(thing: Any, inWindow: Offset): Boolean {
+        this.thing = thing
+        at = inWindow
+        return carries.over(thing, inWindow).also { refused = carries.refused }
+    }
+
+    /** Let go where it was last [over]: whether it was taken. */
+    public fun drop(): Boolean {
+        val held = thing ?: return false
+        rest()
+        return carries.drop(held)
+    }
+
+    /** Taken back, or gone from the window: nothing takes it. */
+    public fun leave() {
+        if (thing == null) return
+        rest()
+        carries.leave()
+    }
+
+    private fun rest() {
+        thing = null
+        refused = null
+    }
+}
+
+/** A [Carry] for as long as this stands; what it still carries then is taken back. */
+@Composable
+public fun rememberCarry(): Carry {
+    val carries = LocalCarries.current
+    val carry = remember(carries) { Carry(carries) }
+    DisposableEffect(carry) { onDispose { carry.leave() } }
+    return carry
+}
+
+/** Draws [face] at the pointer while [carry] holds something, above everything, as a [CarriedLabel]; under it, why that cannot go where it is. */
+@Composable
+public fun CarryFace(carry: Carry, face: @Composable (thing: Any) -> Unit) {
+    val thing = carry.thing ?: return
+    val away = with(LocalDensity.current) { 8.dp.roundToPx() }
+    val at = IntOffset(carry.at.x.roundToInt() + away, carry.at.y.roundToInt() + away)
+    val place = remember(at) {
+        object : PopupPositionProvider {
+            override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize) = at
+        }
+    }
+    Popup(place, properties = PopupProperties(focusable = false, clippingEnabled = false)) { InTheAir(carry.refused, bare = true) { face(thing) } }
 }
 
 /**

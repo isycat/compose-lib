@@ -98,7 +98,7 @@ public class ListItem<K>(
     public val mono: Boolean = false,
     /** Goes on its piece, as a tag for tests. */
     public val modifier: Modifier = Modifier,
-    /** A small button of its own, before the cross. */
+    /** A small button of its own, before the eye and the cross. */
     public val trail: (@Composable () -> Unit)? = null,
 ) {
     @Deprecated("Kept for programs built against 1.0.9", level = DeprecationLevel.HIDDEN)
@@ -118,7 +118,7 @@ public enum class NameLook {
     /** Quiet and slanted, though it can be picked, as what comes from elsewhere. */
     Inherited,
 
-    /** Struck through, as what was taken out and can come back. */
+    /** Struck through, quiet and slanted, as what was taken out and can come back. */
     Removed,
 }
 
@@ -390,8 +390,8 @@ private fun <K> Piece(
                     }
                     if (item.on != null || item.hidden != null || item.trail != null || onRemove != null) Row(own, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                         if (item.on != null) Switch(item.on, onSwitch, item.name)
-                        if (item.hidden != null) IconButton(if (item.hidden) DittoIcons.VisibilityOff else DittoIcons.Visibility, if (item.hidden) Ditto.words.show(item.name) else Ditto.words.hide(item.name), { onHide(!item.hidden) }, size = IconSize.Small)
                         item.trail?.invoke()
+                        if (item.hidden != null) IconButton(if (item.hidden) DittoIcons.VisibilityOff else DittoIcons.Visibility, if (item.hidden) Ditto.words.show(item.name) else Ditto.words.hide(item.name), { onHide(!item.hidden) }, size = IconSize.Small)
                         if (onRemove != null) IconButton(DittoIcons.Close, Ditto.words.remove(item.name), onRemove, size = IconSize.Small)
                     }
                 }
@@ -407,26 +407,28 @@ private fun <K> Piece(
 private fun <K> PieceName(item: ListItem<K>, lit: Boolean) {
     if (item.keys.isNotEmpty()) return Keycaps(item.keys, Modifier.semantics(mergeDescendants = true) { contentDescription = item.name })
     val colors = Ditto.colors
-    val off = item.on == false || item.hidden == true || item.isSlanted() || item.look == NameLook.Removed
+    val off = item.on == false || item.hidden == true || item.isSlanted()
     Text(item.name, style = nameStyle(item), color = if (off) colors.onSurfaceVariant else if (lit) colors.onSecondaryContainer else colors.onSurface)
 }
 
-private fun ListItem<*>.isSlanted() = !pickable || look == NameLook.Inherited
+private fun ListItem<*>.isSlanted() = !pickable || look == NameLook.Inherited || look == NameLook.Removed
+
+/** The face of code looks as large as the names beside it at this share of their size. */
+private const val MONO = 0.92f
 
 @Composable
 private fun nameStyle(item: ListItem<*>): TextStyle =
-    (if (item.mono) Ditto.type.code.copy(fontSize = Ditto.type.body.fontSize, lineHeight = Ditto.type.body.lineHeight) else Ditto.type.body).let {
+    (if (item.mono) Ditto.type.code.copy(fontSize = Ditto.type.body.fontSize * MONO, lineHeight = Ditto.type.body.lineHeight) else Ditto.type.body).let {
         when {
-            item.isSlanted() -> it.copy(fontStyle = FontStyle.Italic)
+            item.isSlanted() -> it.copy(fontStyle = FontStyle.Italic, textDecoration = if (item.look == NameLook.Removed) TextDecoration.LineThrough else null)
             item.look == NameLook.Strong -> it.copy(fontWeight = FontWeight.SemiBold)
-            item.look == NameLook.Removed -> it.copy(textDecoration = TextDecoration.LineThrough)
             else -> it
         }
     }
 
 @Composable
 private fun <K> PieceValue(item: ListItem<K>) =
-    Text(item.value, style = if (item.pickable) Ditto.type.caption else Ditto.type.caption.copy(fontStyle = FontStyle.Italic), color = Ditto.colors.onSurfaceVariant)
+    Text(item.value, style = if (item.isSlanted()) Ditto.type.caption.copy(fontStyle = FontStyle.Italic) else Ditto.type.caption, color = Ditto.colors.onSurfaceVariant)
 
 /** What a program puts on a piece: its text and icons take the lit piece's colour, the quiet ones too. */
 @Composable
