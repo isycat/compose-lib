@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -61,21 +62,10 @@ internal val ACTIONS: Map<String, Sample> = mapOf(
         }
     },
     "ViewSwitch" to Sample(74) { ViewSwitch(listOf(Choice(0, "Live"), Choice(1, "Source"), Choice(2, "Split")), 0, {}) },
-    "Chip" to Sample(130) {
+    "Chip" to Sample(230) {
         Rows {
-            Line {
-                Chip("Mine", true, {})
-                Chip("Changed", false, {})
-                Chip("Clashes", false, {}, icon = DittoIcons.Warning)
-                Chip("Any label", false, {}, opensMenu = true)
-                Chip("panels", true, {}, onRemove = {})
-            }
-            Line {
-                Chip("Base color", true, {}, Ditto.colors.primary)
-                Chip("Emissive", true, {}, Ditto.colors.axisX)
-                Chip("Roughness", false, {}, Ditto.colors.tertiary)
-                Chip("Wetness", true, {}, Ditto.colors.axisZ, onRemove = {}, onDot = {})
-            }
+            Chips()
+            DittoSized(DittoSizes.Standard) { Chips(8) }
         }
     },
     "Keycap" to Sample(60) {
@@ -266,3 +256,20 @@ internal val ACTIONS: Map<String, Sample> = mapOf(
         SuggestionList(offers + List(20) { offer("onMore$it") }, 1, {}, width = 460.dp, most = 12, typed = "on", code = true, foot = "2 of 25")
     },
 )
+
+@Composable
+private fun Chips(gap: Int = 12) = Rows {
+    Line(gap) {
+        Chip("Mine", true, {})
+        Chip("Changed", false, {})
+        Chip("Clashes", false, {}, icon = DittoIcons.Warning)
+        Chip("Any label", false, {}, opensMenu = true)
+        Chip("panels", true, {}, onRemove = {})
+    }
+    Line(gap) {
+        Chip("Base color", true, {}, Ditto.colors.primary)
+        Chip("Emissive", true, {}, Ditto.colors.axisX)
+        Chip("Roughness", false, {}, Ditto.colors.tertiary)
+        Chip("Wetness", true, {}, Ditto.colors.axisZ, onRemove = {}, onDot = {})
+    }
+}

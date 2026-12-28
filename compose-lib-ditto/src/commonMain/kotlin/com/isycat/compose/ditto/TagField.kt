@@ -65,9 +65,8 @@ public fun TagField(tags: List<String>, onTags: (List<String>) -> Unit, name: St
             FlowRow(Modifier.weight(1f).padding(vertical = 4.dp), Arrangement.spacedBy(6.dp), Arrangement.spacedBy(4.dp)) {
                 tags.forEachIndexed { at, tag ->
                     ChipFace(
-                        tag, true, height, Modifier.alpha(if (twice == tag) 0.4f else 1f), null, Color.Unspecified, opensMenu = false, onRemove = { onTags(tags - tag) },
+                        tag, true, ChipLook(height, 6.dp, icon = Ditto.sizes.smallIcon), Modifier.alpha(if (twice == tag) 0.4f else 1f), null, Color.Unspecified, opensMenu = false, onRemove = { onTags(tags - tag) },
                         pressed = Modifier.background(Ditto.colors.track, CHIP).insideLine(1.dp, if (at == chosen) Ditto.colors.primary else Color.Transparent, CHIP),
-                        side = 6.dp,
                     )
                 }
                 Box(Modifier.widthIn(min = 72.dp).height(height).weight(1f), Alignment.CenterStart) {

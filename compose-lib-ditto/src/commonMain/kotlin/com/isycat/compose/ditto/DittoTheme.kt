@@ -64,7 +64,8 @@ public class DittoType internal constructor(public val fonts: DittoFonts, privat
 /**
  * The three sizes a part has. The place decides which, and a part takes no height from the app that uses it: [Standard] for
  * what a dialog holds of its own, [Compact] in panels, title bars, menus and rows of settings, in a dialog too, and
- * [Touch] everywhere in a narrow window, as on a phone. What stands on no such place, as on a page, is [Compact].
+ * [Touch] everywhere in a narrow window, as on a phone. What stands on no such place is
+ * [Compact]; a page has its own parts at the standard size inside [DittoSized].
  */
 public enum class DittoSizes(
     /** A button's height. */
