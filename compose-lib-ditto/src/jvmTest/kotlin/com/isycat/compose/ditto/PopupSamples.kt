@@ -56,7 +56,7 @@ internal val POPUPS: Map<String, Sample> = mapOf(
     },
     "QuickSearch" to Sample(400) {
         val items = listOf(
-            SearchItem("Element fillet", icon = DittoIcons.JoinInner, keys = "F") {}, SearchItem("Extrude", icon = DittoIcons.ViewInAr, keys = "E") {}, SearchItem("Export", icon = DittoIcons.UploadFile, keys = "Ctrl E") {},
+            SearchItem("Element fillet", icon = DittoIcons.JoinInner, keys = "F") {}, SearchItem("Extrude", "Command", icon = DittoIcons.ViewInAr, keys = "E", detail = "Create") {}, SearchItem("Export", "Command", icon = DittoIcons.UploadFile, keys = "Ctrl+Shift+E", detail = "File") {},
             SearchItem("Find in file", icon = DittoIcons.Search, keys = "Ctrl F") {}, SearchItem("Files and saving", "Preferences", DittoIcons.Settings) {}, SearchItem("Fit to window", icon = DittoIcons.OpenInFull, keys = "Shift 1") {},
         )
         QuickSearchBox({ items.drop(2) }, {}, Modifier, items.take(2), null, "Search commands and files")

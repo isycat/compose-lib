@@ -465,7 +465,7 @@ private fun <K> TreeRow(item: TreeItem<K>, chosen: Boolean, above: Boolean, belo
             val live = hovered || chosen || Ditto.touch
             item.trail?.invoke()
             if (item.locked != null) RowButton(
-                DittoIcons.Lock, if (item.locked) Ditto.words.unlock(item.name) else Ditto.words.lock(item.name), live,
+                DittoIcons.RowLock, if (item.locked) Ditto.words.unlock(item.name) else Ditto.words.lock(item.name), live,
                 if (item.locked) colors.primary else Ditto.quietInk.let { it.copy(alpha = it.alpha * UNLOCKED) },
             ) { acts.onLock(item.key, !item.locked) }
             if (item.hidden != null) {

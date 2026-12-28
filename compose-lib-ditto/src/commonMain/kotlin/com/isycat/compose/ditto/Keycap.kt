@@ -96,7 +96,28 @@ public fun KeySequence(steps: List<List<String>>, modifier: Modifier = Modifier)
 internal fun written(keys: List<String>): String =
     if (keys.size > 1 && keys.dropLast(1).all { it in MAC_MODIFIERS }) keys.joinToString("") else keys.joinToString("+")
 
+/**
+ * What a menu or a program writes of a shortcut, “Ctrl+Shift+S”, “Ctrl E” or “⇧⌘S”, as the keys of each of its steps:
+ * “Ctrl+K Ctrl+S” has two. A key's own name may have a space or a plus in it, “Page Up” and “Ctrl++”.
+ */
+internal fun capsOf(text: String): List<List<String>> {
+    fun step(text: String): List<String> = when {
+        text.isEmpty() -> emptyList()
+        text.length > 1 && text.take(1) in MAC_MODIFIERS -> listOf(text.take(1)) + step(text.drop(1))
+        text == "+" -> listOf(text)
+        text.endsWith('+') -> text.dropLast(1).let { step(it.substringBeforeLast('+', "")) + (it.substringAfterLast('+') + "+") }
+        '+' in text -> text.split('+')
+        text.substringBefore(' ') in MODIFIERS && ' ' in text -> listOf(text.substringBefore(' ')) + step(text.substringAfter(' '))
+        else -> listOf(text)
+    }
+    fun begins(word: String) = word.take(1) in MAC_MODIFIERS || word.substringBefore('+', "") in MODIFIERS
+    val steps = mutableListOf<String>()
+    for (word in text.split(' ')) if (steps.isEmpty() || begins(word)) steps += word else steps[steps.lastIndex] += " $word"
+    return steps.map(::step)
+}
+
 private val MAC_MODIFIERS = setOf("⌃", "⌥", "⇧", "⌘")
+private val MODIFIERS = setOf("Ctrl", "Shift", "Alt", "Cmd", "Option", "Win")
 
 private val ARROWS: Map<String, () -> ImageVector> = mapOf(
     "Up" to { DittoIcons.ArrowUpward }, "↑" to { DittoIcons.ArrowUpward },

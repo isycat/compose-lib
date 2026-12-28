@@ -121,6 +121,32 @@ class PopupsTest {
     }
 
     @Test
+    fun aShortcutsTextIsTheCapsOfItsSteps() {
+        assertEquals(listOf(listOf("Ctrl", "Shift", "F")), capsOf("Ctrl+Shift+F"))
+        assertEquals(listOf(listOf("Ctrl", "E")), capsOf("Ctrl E"))
+        assertEquals(listOf(listOf("⇧", "⌘", "F")), capsOf("⇧⌘F"))
+        assertEquals(listOf(listOf("Ctrl", "+")), capsOf("Ctrl++"))
+        assertEquals(listOf(listOf("Ctrl", "Num +")), capsOf("Ctrl+Num +"))
+        assertEquals(listOf(listOf("Shift", "Page Up")), capsOf("Shift+Page Up"))
+        assertEquals(listOf(listOf("Ctrl", "K"), listOf("Ctrl", "S")), capsOf("Ctrl+K Ctrl+S"))
+        assertEquals(listOf(listOf("Page Up")), capsOf("Page Up"))
+    }
+
+    /** The box where the program puts it, its keys before what the thing is, and what it is in one column. */
+    @Test
+    fun quickSearchStandsWhereTheProgramPutsIt() {
+        val found = listOf(SearchItem("Find", "Command", keys = "Ctrl+F", detail = "Code editor") {}, SearchItem("Find.kt", "File") {})
+        shown({ QuickSearch({ found }, {}, Modifier, width = 680.dp, top = 120.dp, tag = "field") }) {
+            val box = onNodeWithTag("field").fetchSemanticsNode().boundsInRoot
+            assertEquals(120f + 56f / 2, box.center.y, 1f)
+            val kinds = listOf("Command", "File").map { onNodeWithText(it, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot }
+            assertEquals(kinds[0].right, kinds[1].right, 0.5f)
+            assertEquals(110f + 680 - 8 - 12, kinds[0].right, 1f)
+            assertTrue(onNodeWithText("F", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.right < kinds[0].left)
+        }
+    }
+
+    @Test
     fun quickSearchRunsWhatIsTypedAndCounts() {
         val use = SearchUse()
         shown({ QuickSearch(items("Extrude", "Export", "Fit to window"), { said += "closed" }, use = use) }) {

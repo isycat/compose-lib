@@ -5,6 +5,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -50,6 +51,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.flow.first
@@ -64,6 +66,7 @@ public class SearchItem(
     /** What it is or where it lives: “Preferences”, “Environment”, a command's menu. */
     public val kind: String = "",
     public val icon: ImageVector? = null,
+    /** The keys that run it too, drawn as caps: “Ctrl+Shift+F”, “Ctrl E”, or a Mac's “⇧⌘F”. */
     public val keys: String = "",
     /** Other words it is found by, as other programs call it. */
     public val others: List<String> = emptyList(),
@@ -141,7 +144,7 @@ internal fun ranked(items: List<SearchItem>, query: String, use: SearchUse?): Li
 /**
  * The one box that finds and runs anything the program can do now: give it only what can run. While nothing is typed,
  * the [quick] ones stand first and run by their number, 1 to 9 and then 0. Escape clears it, then closes. [shades]
- * darkens the window behind it, as over text, and never over a view.
+ * darkens the window behind it. It is [width] wide at most and stands [top] under the window's top, but 16 where fingers use it.
  */
 @Composable
 public fun QuickSearch(
@@ -152,7 +155,17 @@ public fun QuickSearch(
     use: SearchUse? = null,
     placeholder: String = Ditto.words.searchEverything,
     shades: Boolean = false,
-): Unit = QuickSearch(remember(items, quick, use) { finding(items, quick, use) }, onClose, modifier, quick, use, placeholder, shades)
+    width: Dp = SEARCH_WIDTH,
+    top: Dp = SEARCH_TOP,
+): Unit = QuickSearch(remember(items, quick, use) { finding(items, quick, use) }, onClose, modifier, quick, use, placeholder, shades, width = width, top = top)
+
+/** As it was in 1.0.11, for programs compiled against that. */
+@Deprecated("Has width and top", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun QuickSearch(
+    items: List<SearchItem>, onClose: () -> Unit, modifier: Modifier = Modifier, quick: List<SearchItem> = emptyList(), use: SearchUse? = null,
+    placeholder: String = Ditto.words.searchEverything, shades: Boolean = false,
+): Unit = QuickSearch(items, onClose, modifier, quick, use, placeholder, shades, SEARCH_WIDTH, SEARCH_TOP)
 
 private fun finding(items: List<SearchItem>, quick: List<SearchItem>, use: SearchUse?): (String) -> List<SearchItem> {
     val all = (quick + items).distinct()
@@ -180,7 +193,18 @@ public fun QuickSearch(
     tag: String? = null,
     /** Hears each key it has no use for, before its field does. */
     onPreviewKey: (KeyEvent) -> Boolean = { false },
-): Unit = QuickSearch(remember { SearchState(query) }, find, onClose, modifier, quick, use, placeholder, shades, nothing, tag, onPreviewKey)
+    width: Dp = SEARCH_WIDTH,
+    top: Dp = SEARCH_TOP,
+): Unit = QuickSearch(remember { SearchState(query) }, find, onClose, modifier, quick, use, placeholder, shades, nothing, tag, onPreviewKey, width, top)
+
+/** As it was in 1.0.11, for programs compiled against that. */
+@Deprecated("Has width and top", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun QuickSearch(
+    find: (query: String) -> List<SearchItem>, onClose: () -> Unit, modifier: Modifier = Modifier, quick: List<SearchItem> = emptyList(), use: SearchUse? = null,
+    placeholder: String = Ditto.words.searchEverything, shades: Boolean = false, query: String = "",
+    nothing: (query: String) -> String = Ditto.words.nothingByThatName.let { words -> { "$words." } }, tag: String? = null, onPreviewKey: (KeyEvent) -> Boolean = { false },
+): Unit = QuickSearch(find, onClose, modifier, quick, use, placeholder, shades, query, nothing, tag, onPreviewKey, SEARCH_WIDTH, SEARCH_TOP)
 
 /** The same with its [state] the program's to hold. */
 @Composable
@@ -196,21 +220,33 @@ public fun QuickSearch(
     nothing: (query: String) -> String = Ditto.words.nothingByThatName.let { words -> { "$words." } },
     tag: String? = null,
     onPreviewKey: (KeyEvent) -> Boolean = { false },
+    width: Dp = SEARCH_WIDTH,
+    top: Dp = SEARCH_TOP,
 ) {
-    val shade = if (shades) Ditto.colors.scrim.copy(alpha = Ditto.colors.scrim.alpha / 2) else Color.Transparent
+    val shade = if (shades) Ditto.colors.scrim else Color.Transparent
     Box(
         modifier.fillMaxSize().shade(shade).pointerInput(Unit) { detectTapGestures { onClose() } }
-            .padding(start = 16.dp, end = 16.dp, top = if (Ditto.touch) 16.dp else 80.dp, bottom = 16.dp),
+            .padding(start = 16.dp, end = 16.dp, top = if (Ditto.touch) 16.dp else top, bottom = 16.dp),
         Alignment.TopCenter,
     ) {
-        CompositionLocalProvider(LocalShade provides shade) { QuickSearchBox(find, onClose, Modifier.pointerInput(Unit) { detectTapGestures {} }, quick, use, placeholder, state, nothing, tag, onPreviewKey) }
+        CompositionLocalProvider(LocalShade provides shade) { QuickSearchBox(find, onClose, Modifier.pointerInput(Unit) { detectTapGestures {} }, quick, use, placeholder, state, nothing, tag, onPreviewKey, width) }
     }
 }
+
+/** As it was in 1.0.11, for programs compiled against that. */
+@Deprecated("Has width and top", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun QuickSearch(
+    state: SearchState, find: (query: String) -> List<SearchItem>, onClose: () -> Unit, modifier: Modifier = Modifier, quick: List<SearchItem> = emptyList(), use: SearchUse? = null,
+    placeholder: String = Ditto.words.searchEverything, shades: Boolean = false, nothing: (query: String) -> String = Ditto.words.nothingByThatName.let { words -> { "$words." } },
+    tag: String? = null, onPreviewKey: (KeyEvent) -> Boolean = { false },
+): Unit = QuickSearch(state, find, onClose, modifier, quick, use, placeholder, shades, nothing, tag, onPreviewKey, SEARCH_WIDTH, SEARCH_TOP)
 
 @Composable
 internal fun QuickSearchBox(
     find: (query: String) -> List<SearchItem>, onClose: () -> Unit, modifier: Modifier, quick: List<SearchItem>, use: SearchUse?, placeholder: String,
     state: SearchState = remember { SearchState() }, nothing: (String) -> String = { "" }, tag: String? = null, onPreviewKey: (KeyEvent) -> Boolean = { false },
+    width: Dp = SEARCH_WIDTH,
 ) {
     val query = state.query
     val chosen = state.chosen
@@ -238,7 +274,7 @@ internal fun QuickSearchBox(
         if (now.isNotEmpty()) state.chosen = (state.chosen + by).mod(now.size)
     }
     Box(
-        modifier.widthIn(max = 600.dp).fillMaxWidth().then(mouse.over).floating(Floating.Dialog).onPreviewKeyEvent {
+        modifier.widthIn(max = width).fillMaxWidth().then(mouse.over).floating(Floating.Dialog).onPreviewKeyEvent {
             if (it.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
             when (it.key) {
                 Key.DirectionDown -> move(1)
@@ -259,7 +295,7 @@ internal fun QuickSearchBox(
     ) {
         FloatingContent {
             Column {
-                Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                     Icon(DittoIcons.Search, null, size = 20.dp)
                     Box(Modifier.weight(1f)) {
                         val style = Ditto.type.body.copy(fontSize = 16.sp, lineHeight = 24.sp)
@@ -271,35 +307,47 @@ internal fun QuickSearchBox(
                         )
                     }
                 }
-                if (found.isEmpty()) Text(nothing(query), Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 12.dp), color = Ditto.colors.onSurfaceVariant)
+                SearchLine()
+                if (found.isEmpty()) Text(nothing(query), Modifier.padding(horizontal = 20.dp, vertical = 12.dp), color = Ditto.colors.onSurfaceVariant)
                 else ScrollHints(list, Modifier.weight(1f, fill = false)) {
-                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = ROW * ROWS).middleScroll(list).padding(horizontal = 8.dp), list) {
+                    // Names stand in one column: one with no icon keeps the room where others have theirs.
+                    val iconed = remember(found) { found.any { it.icon != null || it.mark.isNotEmpty() } }
+                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = ROW * ROWS + 14.dp).middleScroll(list).padding(horizontal = 8.dp), list, PaddingValues(top = 6.dp, bottom = 8.dp)) {
                         itemsIndexed(found) { at, item ->
                             val numbered = query.isBlank() && at < quick.size
                             Column {
-                                SearchRow(item, query, at == chosen, if (!numbered || at > 9) null else (at + 1) % 10, mouse, { state.chosen = at }) { run(item) }
+                                SearchRow(item, query, at == chosen, if (!numbered || at > 9) null else (at + 1) % 10, iconed, mouse, { state.chosen = at }) { run(item) }
                                 if (numbered && at == quick.lastIndex && at < found.lastIndex) Spacer(Modifier.padding(horizontal = 12.dp, vertical = 3.dp).fillMaxWidth().height(1.dp).background(Ditto.colors.outlineVariant))
                             }
                         }
                     }
                 }
-                if (!Ditto.touch) Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 14.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                    Keycap("↑")
-                    Keycap("↓")
-                    Text(Ditto.words.chooses, style = Ditto.type.caption, color = Ditto.colors.onSurfaceVariant)
-                    Keycap("Enter")
-                    Text(found.getOrNull(chosen)?.verb.orEmpty().ifEmpty { Ditto.words.runs }, style = Ditto.type.caption, color = Ditto.colors.onSurfaceVariant)
-                    Spacer(Modifier.weight(1f))
-                    Keycap("Esc")
-                    Text(Ditto.words.closes, style = Ditto.type.caption, color = Ditto.colors.onSurfaceVariant)
+                if (!Ditto.touch) {
+                    SearchLine()
+                    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 12.dp), Arrangement.spacedBy(18.dp), Alignment.CenterVertically) {
+                        SearchKeys(Ditto.words.chooses, "↑", "↓")
+                        SearchKeys(found.getOrNull(chosen)?.verb.orEmpty().ifEmpty { Ditto.words.runs }, "Enter")
+                        SearchKeys(Ditto.words.closes, "Esc")
+                    }
                 }
             }
         }
     }
 }
 
+/** Under the field, and over the keys at the foot. */
 @Composable
-private fun SearchRow(item: SearchItem, query: String, lit: Boolean, number: Int?, mouse: PointerMoves, onPoint: () -> Unit, onClick: () -> Unit) {
+private fun SearchLine(): Unit = Spacer(Modifier.fillMaxWidth().height(1.dp).background(Ditto.colors.outlineVariant))
+
+/** What [keys] do here. */
+@Composable
+private fun SearchKeys(does: String, vararg keys: String): Unit = Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Keycaps(keys.asList())
+    Text(does, style = Ditto.type.caption, color = Ditto.colors.onSurfaceVariant)
+}
+
+@Composable
+private fun SearchRow(item: SearchItem, query: String, lit: Boolean, number: Int?, iconed: Boolean, mouse: PointerMoves, onPoint: () -> Unit, onClick: () -> Unit) {
     val ink = if (lit) Ditto.colors.onPrimaryContainer else Ditto.colors.onSurface
     val quiet = if (lit) ink else Ditto.colors.onSurfaceVariant
     val shape = RoundedCornerShape(12.dp)
@@ -313,16 +361,21 @@ private fun SearchRow(item: SearchItem, query: String, lit: Boolean, number: Int
         if (item.mark.isNotEmpty()) Box(Modifier.size(16.dp).background(tint.copy(alpha = 0.22f), RoundedCornerShape(4.dp)), Alignment.Center) {
             Line(AnnotatedString(item.mark), style = Ditto.type.caption.copy(fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold), color = tint)
         } else if (item.icon != null) Icon(item.icon, null, size = Ditto.sizes.smallIcon, tint = tint)
+        else if (iconed) Spacer(Modifier.size(Ditto.sizes.smallIcon))
         Row(Modifier.weight(1f), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             Line(found(item.name, query, at = item.matched), Modifier.weight(1f, fill = false), color = ink)
             if (item.detail.isNotEmpty()) Line(AnnotatedString(item.detail), Modifier.weight(1f, fill = false), Ditto.type.caption, quiet)
         }
-        if (item.kind.isNotEmpty()) Line(AnnotatedString(item.kind), style = Ditto.type.caption, color = quiet)
-        if (item.keys.isNotEmpty()) Line(AnnotatedString(item.keys), style = Ditto.type.caption, color = quiet)
+        if (item.keys.isNotEmpty() && !Ditto.touch) KeySequence(remember(item.keys) { capsOf(item.keys) })
+        // In a column of their own, so that the keys end alike.
+        if (item.kind.isNotEmpty()) Box(Modifier.widthIn(min = KIND), Alignment.CenterEnd) { Line(AnnotatedString(item.kind), style = Ditto.type.caption, color = quiet) }
     }
 }
 
+private val SEARCH_WIDTH = 600.dp
+private val SEARCH_TOP = 80.dp
 private val ROW = 36.dp
+private val KIND = 72.dp
 private const val ROWS = 14
 
 /** The keys that run the first quick item, the second, and so on to the tenth. */
