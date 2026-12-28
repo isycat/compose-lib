@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,6 +31,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -39,6 +43,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -116,7 +121,7 @@ public fun <T> PickerGrid(
 ) {
     var query by remember { mutableStateOf("") }
     fun matching(): List<Pick<T>> =
-        if (query.isBlank()) all else all.mapNotNull { pick -> matchScore(pick.name, query)?.let { pick to it } }.sortedByDescending { it.second }.map { it.first }
+        if (query.isBlank()) all else all.mapNotNull { pick -> pick.score(query)?.let { pick to it } }.sortedByDescending { it.second }.map { it.first }
     val asked = query
     val shown = remember(all, asked) { matching() }
     // The one the arrows have come to; none until they are used, or letters have narrowed the grid.
@@ -161,27 +166,92 @@ public fun <T> PickerGrid(
 }
 
 /**
- * What a panel offers to put into the work, as the elements of an interface: [groups] under a search, two tiles to a row,
- * filling the panel. A press picks one, Enter the first that was found, and one can be dragged to where it goes: what is
- * then carried is what [carried] says, for a list with [Takes] or a view that [takesCarried].
+ * What a panel offers to put into the work, as the elements of an interface: [groups] under a search, [columns] tiles to a
+ * row, filling the panel. Letters narrow them to those whose name answers, best first, and after them those whose
+ * [Pick.about] has the words. From the search the arrows go about the tiles, and Enter picks the one lit, which is the
+ * first as soon as something is typed. A press picks one too, and one can be dragged to where it goes: what is then carried
+ * is what [carried] says, for a list with [Takes] or a view that [takesCarried].
  */
 @Composable
-public fun <T> PickerGrid(groups: List<PickGroup<T>>, onPick: (T) -> Unit, search: String, modifier: Modifier = Modifier, focused: Boolean = false, carried: ((T) -> Any)? = null) {
+public fun <T> PickerGrid(
+    groups: List<PickGroup<T>>,
+    onPick: (T) -> Unit,
+    search: String,
+    modifier: Modifier = Modifier,
+    focused: Boolean = false,
+    carried: ((T) -> Any)? = null,
+    columns: Int = 2,
+    /** Given, it is as high as its tiles, and scrolls past this: for a popup, 10 in from whose sides all of it then stands. */
+    height: Dp? = null,
+    /** What is drawn at the pointer while one is carried, on a ground of its own, as a [CarriedLabel]; it may change meanwhile. Without, the tile's picture. */
+    face: (@Composable (T) -> Unit)? = null,
+) {
     var query by remember { mutableStateOf("") }
-    fun found() = if (query.isBlank()) groups else groups.map { group -> PickGroup(group.name, group.picks.filter { matchScore(it.name, query) != null }) }.filter { it.picks.isNotEmpty() }
-    val shown = found()
+    fun found(): List<PickGroup<T>> = if (query.isBlank()) groups else groups.mapNotNull { group ->
+        val picks = group.picks.mapNotNull { pick -> pick.score(query)?.let { pick to it } }.sortedByDescending { it.second }
+        picks.firstOrNull()?.let { best -> PickGroup(group.name, picks.map { it.first }) to best.second }
+    }.sortedByDescending { it.second }.map { it.first }
+    val asked = query
+    val shown = remember(groups, asked) { found() }
+    val tiles = remember(shown, columns) { Tiles(shown, columns) }
+    // The one the arrows have come to; none until they are used, or letters have narrowed the grid.
+    var lit by remember(query) { mutableIntStateOf(if (query.isBlank()) -1 else 0) }
+    // Whether the arrows across go about the tiles, and no longer move the caret in the words typed.
+    var walks by remember(query) { mutableStateOf(query.isBlank()) }
+    var typing by remember { mutableStateOf(false) }
     val grid = rememberLazyGridState()
+    LaunchedEffect(asked, lit) {
+        if (lit !in tiles.picks.indices) return@LaunchedEffect
+        val top = tiles.topOf(lit)
+        val seen = grid.layoutInfo.visibleItemsInfo
+        val above = seen.any { it.index == top && it.offset.y >= 0 }
+        val below = seen.any { it.index == tiles.places[lit] && it.offset.y + it.size.height <= grid.layoutInfo.viewportEndOffset }
+        if (!above || !below) grid.animateScrollToItem(top)
+    }
+    fun keyed(event: KeyEvent): Boolean {
+        val enter = event.key == Key.Enter || event.key == Key.NumPadEnter
+        val to = when (event.key) {
+            Key.DirectionDown -> tiles.under(lit, 1)
+            Key.DirectionUp -> tiles.under(lit, -1)
+            Key.DirectionLeft -> if (walks) lit - 1 else return false
+            Key.DirectionRight -> if (walks) lit + 1 else return false
+            else -> if (enter) lit else return false
+        }
+        if (event.type != KeyEventType.KeyDown) return true
+        // Enter may come before what was typed is drawn: it takes what the words find now, not what the last frame showed.
+        val pick = if (query != asked) found().firstOrNull()?.picks?.firstOrNull() else tiles.picks.getOrNull(lit)
+        if (enter) pick?.let { onPick(it.value) }
+        else if (to in tiles.picks.indices) {
+            walks = true
+            lit = to
+        }
+        return true
+    }
+    val popup = height != null
     Column(modifier) {
-        SearchField(query, { query = it }, search, Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 6.dp), onEnter = { found().firstOrNull()?.picks?.firstOrNull()?.let { onPick(it.value) } }, focused = focused)
+        SearchField(
+            query, { query = it }, search, Modifier.fillMaxWidth().padding(horizontal = if (popup) 10.dp else 8.dp).padding(bottom = if (popup) 8.dp else 6.dp).onFocusChanged { typing = it.hasFocus },
+            onKey = ::keyed, focused = focused,
+        )
         if (shown.isEmpty()) Text(Ditto.words.nothingByThatName, Modifier.padding(horizontal = 12.dp, vertical = 8.dp), color = Ditto.colors.onSurfaceVariant)
-        ScrollHints(grid, Modifier.weight(1f)) {
-            LazyVerticalGrid(GridCells.Fixed(2), Modifier.fillMaxSize().middleScroll(grid), grid, PaddingValues(start = 10.dp, end = 10.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        ScrollHints(grid, if (popup) Modifier else Modifier.weight(1f)) {
+            LazyVerticalGrid(
+                GridCells.Fixed(columns), (if (height != null) Modifier.fillMaxWidth().heightIn(max = height) else Modifier.fillMaxSize()).middleScroll(grid), grid,
+                PaddingValues(start = 10.dp, end = 10.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                var before = 0
                 for (group in shown) {
-                    if (group.name.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { Text(group.name, Modifier.padding(horizontal = 2.dp).semantics { heading() }, Ditto.type.caption, Ditto.colors.onSurfaceVariant) }
-                    items(group.picks) { pick ->
+                    val first = before
+                    before += group.picks.size
+                    if (group.name.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { Text(group.name, Modifier.padding(horizontal = if (popup) 0.dp else 2.dp).semantics { heading() }, Ditto.type.caption, Ditto.colors.onSurfaceVariant) }
+                    itemsIndexed(group.picks) { at, pick ->
+                        val tile = @Composable { PickTile(pick, typing && first + at == lit) { onPick(pick.value) } }
                         Tooltip(pick.about) {
-                            if (carried == null) PickTile(pick) { onPick(pick.value) }
-                            else Carriable(carried(pick.value), face = { Box(Modifier.size(111.dp, 56.dp), Alignment.Center) { pick.picture() } }) { PickTile(pick) { onPick(pick.value) } }
+                            if (carried == null) tile()
+                            else Carriable(
+                                carried(pick.value), Modifier, bare = face != null,
+                                face = { if (face != null) face(pick.value) else Box(Modifier.size(111.dp, 56.dp), Alignment.Center) { pick.picture() } }, content = tile,
+                            )
                         }
                     }
                 }
@@ -190,12 +260,73 @@ public fun <T> PickerGrid(groups: List<PickGroup<T>>, onPick: (T) -> Unit, searc
     }
 }
 
+@Deprecated("Kept for programs built against 1.0.11", level = DeprecationLevel.HIDDEN)
 @Composable
-private fun PickTile(pick: Pick<*>, onPress: () -> Unit) {
+public fun <T> PickerGrid(groups: List<PickGroup<T>>, onPick: (T) -> Unit, search: String, modifier: Modifier = Modifier, focused: Boolean = false, carried: ((T) -> Any)? = null): Unit =
+    PickerGrid(groups, onPick, search, modifier, focused, carried, columns = 2)
+
+/** The tiles of [groups] in rows of [columns], where each group begins a row of its own under its name. */
+private class Tiles<T>(groups: List<PickGroup<T>>, columns: Int) {
+    val picks = groups.flatMap { it.picks }
+
+    /** Where each stands in the grid, whose items the names are too. */
+    val places = IntArray(picks.size)
+    private val rows = mutableListOf<IntRange>()
+
+    /** The rows that have a group's name over them. */
+    private val named = mutableSetOf<Int>()
+
+    init {
+        var tile = 0
+        var place = 0
+        for (group in groups) {
+            if (group.name.isNotEmpty()) {
+                place++
+                if (group.picks.isNotEmpty()) named += rows.size
+            }
+            for (row in group.picks.chunked(columns)) {
+                rows += tile until tile + row.size
+                repeat(row.size) { places[tile++] = place++ }
+            }
+        }
+    }
+
+    /** The tile [by] rows on from [tile], in its column or the last there is; the first where none is lit, and itself where no row follows. */
+    fun under(tile: Int, by: Int): Int {
+        val row = rows.indexOfFirst { tile in it }
+        if (row < 0) return if (by > 0) 0 else tile
+        val next = rows.getOrNull(row + by) ?: return tile
+        return (next.first + tile - rows[row].first).coerceAtMost(next.last)
+    }
+
+    /** What the grid scrolls to for [tile] to be seen: its row, with the name over it. */
+    fun topOf(tile: Int): Int {
+        val row = rows.indexOfFirst { tile in it }
+        return places[rows[row].first] - if (row in named) 1 else 0
+    }
+}
+
+/** How well it answers [query]: by its name as [matchScore] says, and below all those where what is said about it has every word of it. */
+private fun Pick<*>.score(query: String): Int? = matchScore(name, query) ?: ABOUT.takeIf {
+    val words = "$name $about"
+    query.split(' ').filter { it.isNotEmpty() }.all { asked -> generateSequence(words.indexOf(asked, ignoreCase = true)) { words.indexOf(asked, it + 1, ignoreCase = true) }.takeWhile { it >= 0 }.any { it == 0 || !words[it - 1].isLetterOrDigit() } }
+}
+
+/** Below what any name comes to. */
+private const val ABOUT = Int.MIN_VALUE
+
+@Composable
+private fun PickTile(pick: Pick<*>, lit: Boolean, onPress: () -> Unit) {
     val shape = RoundedCornerShape(8.dp)
-    Column(Modifier.fillMaxWidth().pressable(shape, onClick = onPress), Arrangement.spacedBy(5.dp), Alignment.CenterHorizontally) {
+    val ground = Ditto.colors.secondaryContainer
+    // Round the tile, in half the room between two.
+    val behind = if (!lit) Modifier else Modifier.drawBehind {
+        val out = 4.dp.toPx()
+        drawRoundRect(ground, Offset(-out, -out), Size(size.width + out * 2, size.height + out * 2), CornerRadius(12.dp.toPx()))
+    }
+    Column(Modifier.fillMaxWidth().semantics { selected = lit }.then(behind).pressable(shape, onClick = onPress), Arrangement.spacedBy(5.dp), Alignment.CenterHorizontally) {
         Box(Modifier.fillMaxWidth().height(56.dp).clip(shape).background(Ditto.colors.surfaceLowest), Alignment.Center) { pick.picture() }
-        Text(pick.name, style = Ditto.type.caption, color = Ditto.colors.onSurface)
+        Text(pick.name, style = Ditto.type.caption, color = if (lit) Ditto.colors.onSecondaryContainer else Ditto.colors.onSurface)
     }
 }
 

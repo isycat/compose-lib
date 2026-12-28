@@ -168,13 +168,15 @@ internal fun <K : Any> OrderedRows(
         DisposableEffect(carries) {
             val place = object : CarryPlace {
                 private var drop: Drop<K>? = null
+                private var at = Offset.Unspecified
                 override var refused: String? = null
                 override fun holds(inWindow: Offset) = list?.takeIf { it.isAttached }?.boundsInWindow()?.contains(inWindow) == true
 
                 override fun over(thing: Any, inWindow: Offset): Boolean {
                     if (!taking.takes(thing)) return false
+                    at = inWindow
                     drop = list?.takeIf { it.isAttached }?.let { dropAt(it.windowToLocal(inWindow).y, emptyList()) }
-                    refused = drop?.let { taking.refuses(thing, it) }
+                    refused = drop?.let { taking.refusesAt(thing, it, inWindow) }
                     coming = drop?.takeIf { refused == null }
                     return true
                 }
@@ -185,7 +187,7 @@ internal fun <K : Any> OrderedRows(
 
                 override fun drop(thing: Any): Boolean {
                     val to = coming ?: return false
-                    taking.onDrop(thing, to)
+                    taking.dropsAt(thing, to, at)
                     return true
                 }
             }

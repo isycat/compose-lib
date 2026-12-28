@@ -230,6 +230,9 @@ internal fun NumberBox(
     // A number said in words says its unit too, or has none: "Never", "5 minutes"; "08:30" has it.
     val behind = unit?.symbol?.takeUnless { written || typed != null && !typing.focused && text.any(Char::isLetter) }.orEmpty()
 
+    // What [say] writes with a unit of its own, as readings from Hz to kHz do, has that as quiet as the field's.
+    val units = written || behind.isEmpty()
+
     val latest by rememberUpdatedState(value)
     val live by rememberUpdatedState { number: Double ->
         if (before == null) before = latest
@@ -360,7 +363,7 @@ internal fun NumberBox(
             (if (enabled) source else null), { pointed || dragged != null },
         )
         RestingNumber(
-            text.ifEmpty { if (value == null) placeholder.ifEmpty { Ditto.words.mixed } else placeholder }, text.isEmpty(), behind, written, style, look,
+            text.ifEmpty { if (value == null) placeholder.ifEmpty { Ditto.words.mixed } else placeholder }, text.isEmpty(), behind, written, units, style, look,
             modifier, Modifier.onSizeChanged { width = it.width.coerceAtLeast(1) }.then(dragging).then(if (drags) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier).then(ranged(limits, shown)),
         )
         return
@@ -435,7 +438,7 @@ internal fun NumberBox(
                         placeholder = if (value == null) placeholder.ifEmpty { Ditto.words.mixed } else placeholder,
                         enabled = enabled,
                         style = style,
-                        draw = UnitDrawn(if (sum == null) behind else "", quiet, small, written || sum != null),
+                        draw = UnitDrawn(if (sum == null) behind else "", quiet, small, units || sum != null),
                         keyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         onEnter = {
                             // Kept already, a sum gives way to what it comes to.
@@ -476,13 +479,13 @@ private class Resting(
  * shows hundreds of them, and every one changes as time or a drag goes on. Cut short, it says its number whole in a tooltip.
  */
 @Composable
-private fun RestingNumber(text: String, quietly: Boolean, unit: String, written: Boolean, style: TextStyle, look: Resting, modifier: Modifier, pressed: Modifier) {
+private fun RestingNumber(text: String, quietly: Boolean, unit: String, written: Boolean, units: Boolean, style: TextStyle, look: Resting, modifier: Modifier, pressed: Modifier) {
     val quiet = Ditto.colors.onSurfaceVariant
     val ink = if (quietly) quiet else Ditto.colors.onSurface
     val lines = LocalLines.current ?: rememberLines()
     // Drawn as the text field would, so that nothing moves as the keyboard comes.
-    val whole = remember(text, quietly, unit, written, style, quiet) {
-        UnitDrawn(if (quietly) "" else unit, quiet, style.fontSize * 0.9f, written).filter(AnnotatedString(text)).text
+    val whole = remember(text, quietly, unit, units, style, quiet) {
+        UnitDrawn(if (quietly) "" else unit, quiet, style.fontSize * 0.9f, units).filter(AnnotatedString(text)).text
     }
     val number = remember(text, written) {
         val unitAt = if (written) UnitDrawn.WRITTEN.find(text)?.takeIf { it.range.last == text.lastIndex }?.let { text.length - it.groupValues[2].length } else null

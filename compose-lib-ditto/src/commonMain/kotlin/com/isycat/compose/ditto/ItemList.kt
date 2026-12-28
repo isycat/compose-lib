@@ -98,7 +98,7 @@ public class ListItem<K>(
     public val mono: Boolean = false,
     /** Goes on its piece, as a tag for tests. */
     public val modifier: Modifier = Modifier,
-    /** A small button of its own, before the cross. */
+    /** A small button of its own, before the eye and the cross. */
     public val trail: (@Composable () -> Unit)? = null,
 ) {
     @Deprecated("Kept for programs built against 1.0.9", level = DeprecationLevel.HIDDEN)
@@ -390,8 +390,8 @@ private fun <K> Piece(
                     }
                     if (item.on != null || item.hidden != null || item.trail != null || onRemove != null) Row(own, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                         if (item.on != null) Switch(item.on, onSwitch, item.name)
-                        if (item.hidden != null) IconButton(if (item.hidden) DittoIcons.VisibilityOff else DittoIcons.Visibility, if (item.hidden) Ditto.words.show(item.name) else Ditto.words.hide(item.name), { onHide(!item.hidden) }, size = IconSize.Small)
                         item.trail?.invoke()
+                        if (item.hidden != null) IconButton(if (item.hidden) DittoIcons.VisibilityOff else DittoIcons.Visibility, if (item.hidden) Ditto.words.show(item.name) else Ditto.words.hide(item.name), { onHide(!item.hidden) }, size = IconSize.Small)
                         if (onRemove != null) IconButton(DittoIcons.Close, Ditto.words.remove(item.name), onRemove, size = IconSize.Small)
                     }
                 }
