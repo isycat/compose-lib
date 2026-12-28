@@ -125,7 +125,7 @@ public fun PropertyRow(
     }
 }
 
-@Deprecated("Kept for programs built against 1.0.11", level = DeprecationLevel.HIDDEN)
+@Deprecated("Kept for programs built against 1.0.10", level = DeprecationLevel.HIDDEN)
 @Composable
 public fun PropertyRow(
     name: String, modifier: Modifier = Modifier, changed: String? = null, onBack: () -> Unit = {}, about: String = "", menu: (() -> List<MenuEntry>)? = null, label: Modifier = Modifier, tip: String = "",
@@ -234,7 +234,7 @@ public fun SwitchRow(
     }
 }
 
-@Deprecated("Kept for programs built against 1.0.11", level = DeprecationLevel.HIDDEN)
+@Deprecated("Kept for programs built against 1.0.10", level = DeprecationLevel.HIDDEN)
 @Composable
 public fun SwitchRow(
     name: String, on: Boolean?, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, about: String = "", changed: String? = null, onBack: () -> Unit = {},

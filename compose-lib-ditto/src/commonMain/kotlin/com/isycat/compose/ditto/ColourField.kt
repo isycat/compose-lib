@@ -143,10 +143,10 @@ public fun ColourField(
 
 /** The colour of a light: how much of each there is, which is more than 1 where it glows, and how opaque it is. */
 public data class LightColour(val red: Float, val green: Float, val blue: Float, val alpha: Float = 1f) {
-    @Deprecated("Kept for programs built against 1.0.11", level = DeprecationLevel.HIDDEN)
+    @Deprecated("Kept for programs built against 1.0.10", level = DeprecationLevel.HIDDEN)
     public constructor(red: Float, green: Float, blue: Float) : this(red, green, blue, 1f)
 
-    @Deprecated("Kept for programs built against 1.0.11", level = DeprecationLevel.HIDDEN)
+    @Deprecated("Kept for programs built against 1.0.10", level = DeprecationLevel.HIDDEN)
     public fun copy(red: Float = this.red, green: Float = this.green, blue: Float = this.blue): LightColour = LightColour(red, green, blue, alpha)
 
     /** What the strongest of them is over 1, else 1. */
@@ -216,7 +216,7 @@ public fun LightColourField(
     )
 }
 
-@Deprecated("Kept for programs built against 1.0.11", level = DeprecationLevel.HIDDEN)
+@Deprecated("Kept for programs built against 1.0.10", level = DeprecationLevel.HIDDEN)
 @Composable
 public fun LightColourField(
     colour: LightColour, onSet: (LightColour) -> Unit, name: String, modifier: Modifier = Modifier, onLive: (LightColour) -> Unit = {}, linear: Boolean = false, swatches: List<Color> = emptyList(),

@@ -99,12 +99,12 @@ public class SettingsSection(
     public val note: String = "",
     public val more: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
-    @Deprecated("Kept for programs built against 1.0.11", level = DeprecationLevel.HIDDEN)
+    @Deprecated("Kept for programs built against 1.0.10", level = DeprecationLevel.HIDDEN)
     public constructor(
         name: String, settings: List<Setting> = emptyList(), list: Boolean = false, action: (@Composable () -> Unit)?, more: (@Composable ColumnScope.() -> Unit)? = null,
     ) : this(name, settings, list, action, "", more)
 
-    @Deprecated("Kept for programs built against 1.0.11", level = DeprecationLevel.HIDDEN)
+    @Deprecated("Kept for programs built against 1.0.10", level = DeprecationLevel.HIDDEN)
     public constructor(
         name: String, settings: List<Setting> = emptyList(), list: Boolean = false, more: (@Composable ColumnScope.() -> Unit)? = null,
     ) : this(name, settings, list, null, "", more)

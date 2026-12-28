@@ -162,7 +162,7 @@ public fun <K : Any> ItemList(
     { moved, to -> refuses(moved.first(), to) }, menu, onOpen, intoRows, takes, naming, onName, oneColumn,
 )
 
-@Deprecated("Kept for programs built against 1.0.11", level = DeprecationLevel.HIDDEN)
+@Deprecated("Kept for programs built against 1.0.10", level = DeprecationLevel.HIDDEN)
 @Composable
 public fun <K : Any> ItemList(
     items: List<ListItem<K>>, picked: K?, onPick: (K?) -> Unit, modifier: Modifier = Modifier, onSwitch: (K, Boolean) -> Unit = { _, _ -> }, onHide: (K, hidden: Boolean) -> Unit = { _, _ -> },
@@ -170,7 +170,7 @@ public fun <K : Any> ItemList(
     onOpen: ((K, Boolean) -> Unit)? = null, intoRows: Boolean = false, takes: Takes<K>? = null, naming: K? = null, onName: (K, String?) -> Unit = { _, _ -> },
 ): Unit = ItemList(items, picked, onPick, modifier, onSwitch, onHide, onRemove, onMove, refuses, menu, onOpen, intoRows, takes, naming, onName, false)
 
-@Deprecated("Kept for programs built against 1.0.11", level = DeprecationLevel.HIDDEN)
+@Deprecated("Kept for programs built against 1.0.10", level = DeprecationLevel.HIDDEN)
 @Composable
 public fun <K : Any> ItemList(
     items: List<ListItem<K>>, picked: K?, onPick: (K?) -> Unit, modifier: Modifier = Modifier, onSwitch: (K, Boolean) -> Unit = { _, _ -> }, onHide: (K, hidden: Boolean) -> Unit = { _, _ -> },
@@ -246,7 +246,7 @@ public fun <K : Any> ItemList(
     )
 }
 
-@Deprecated("Kept for programs built against 1.0.11", level = DeprecationLevel.HIDDEN)
+@Deprecated("Kept for programs built against 1.0.10", level = DeprecationLevel.HIDDEN)
 @Composable
 public fun <K : Any> ItemList(
     items: List<ListItem<K>>, chosen: Set<K>, onChoose: (Set<K>) -> Unit, modifier: Modifier = Modifier, onSwitch: (K, Boolean) -> Unit = { _, _ -> }, onHide: (K, hidden: Boolean) -> Unit = { _, _ -> },
@@ -254,7 +254,7 @@ public fun <K : Any> ItemList(
     onOpen: ((K, Boolean) -> Unit)? = null, intoRows: Boolean = false, takes: Takes<K>? = null, naming: K? = null, onName: (K, String?) -> Unit = { _, _ -> },
 ): Unit = ItemList(items, chosen, onChoose, modifier, onSwitch, onHide, onRemove, onMove, refuses, menu, onOpen, intoRows, takes, naming, onName, false)
 
-@Deprecated("Kept for programs built against 1.0.11", level = DeprecationLevel.HIDDEN)
+@Deprecated("Kept for programs built against 1.0.10", level = DeprecationLevel.HIDDEN)
 @Composable
 public fun <K : Any> ItemList(
     items: List<ListItem<K>>, chosen: Set<K>, onChoose: (Set<K>) -> Unit, modifier: Modifier = Modifier, onSwitch: (K, Boolean) -> Unit = { _, _ -> }, onHide: (K, hidden: Boolean) -> Unit = { _, _ -> },

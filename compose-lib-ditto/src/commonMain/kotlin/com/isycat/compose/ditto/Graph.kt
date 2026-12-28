@@ -122,7 +122,7 @@ public class GraphNode(
     /** What it makes, under its rows. */
     public val picture: (@Composable () -> Unit)? = null,
 ) {
-    @Deprecated("Kept for programs built against 1.0.11", level = DeprecationLevel.HIDDEN)
+    @Deprecated("Kept for programs built against 1.0.10", level = DeprecationLevel.HIDDEN)
     public constructor(
         key: Any, name: String, at: Offset, work: NodeWork, rows: List<NodeRow>, icon: ImageVector? = null, kind: String = "", width: Dp = 208.dp, trouble: String = "", off: Boolean = false,
         actions: (@Composable RowScope.() -> Unit)? = null, picture: (@Composable () -> Unit)? = null,

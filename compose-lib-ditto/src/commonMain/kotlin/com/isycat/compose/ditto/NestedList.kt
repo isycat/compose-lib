@@ -111,7 +111,7 @@ public fun <K : Any> NestedList(
     }
 }
 
-@Deprecated("Kept for programs built against 1.0.11", level = DeprecationLevel.HIDDEN)
+@Deprecated("Kept for programs built against 1.0.10", level = DeprecationLevel.HIDDEN)
 @Composable
 public fun <K : Any> NestedList(
     items: List<NestedItem<K>>, picked: K?, onPick: (K) -> Unit, modifier: Modifier = Modifier, onOpen: (K, Boolean) -> Unit = { _, _ -> }, menu: (K) -> List<MenuEntry> = { emptyList() },

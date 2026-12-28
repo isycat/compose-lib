@@ -260,7 +260,7 @@ public fun <T> PickerGrid(
     }
 }
 
-@Deprecated("Kept for programs built against 1.0.11", level = DeprecationLevel.HIDDEN)
+@Deprecated("Kept for programs built against 1.0.10", level = DeprecationLevel.HIDDEN)
 @Composable
 public fun <T> PickerGrid(groups: List<PickGroup<T>>, onPick: (T) -> Unit, search: String, modifier: Modifier = Modifier, focused: Boolean = false, carried: ((T) -> Any)? = null): Unit =
     PickerGrid(groups, onPick, search, modifier, focused, carried, columns = 2)

@@ -57,7 +57,7 @@ public fun CountBadge(count: Int, modifier: Modifier = Modifier, asks: Boolean =
     }
 }
 
-@Deprecated("Kept for programs built against 1.0.11", level = DeprecationLevel.HIDDEN)
+@Deprecated("Kept for programs built against 1.0.10", level = DeprecationLevel.HIDDEN)
 @Composable
 public fun CountBadge(count: Int, modifier: Modifier = Modifier): Unit = CountBadge(count, modifier, asks = true)
 
