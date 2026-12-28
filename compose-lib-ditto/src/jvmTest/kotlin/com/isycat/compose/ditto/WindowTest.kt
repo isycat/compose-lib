@@ -14,12 +14,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.getBoundsInRoot
@@ -38,6 +40,8 @@ import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 /** Where panels and bars go when they are dragged, and what a held tool and a question do. */
@@ -76,9 +80,10 @@ class WindowTest {
         val names = mutableListOf<String>()
         val cube = PanelSpec("a", "Cube", onRename = { names += it }) { Text("In a") }
         shown({ PanelArea(places, listOf(cube)) }) {
+            fun folded() = places.slots.single { "a" in it.keys }.folded
             onNodeWithText("Cube").performMouseInput { doubleClick() }
             waitForIdle()
-            assertTrue(places.slots.single { "a" in it.keys }.folded, "Two quick presses fold it")
+            assertFalse(folded(), "Two quick presses fold and open it")
             onAllNodes(hasSetTextAction()).assertCountEquals(0)
 
             mainClock.advanceTimeBy(5000)
@@ -88,11 +93,76 @@ class WindowTest {
                 click()
             }
             waitForIdle()
+            assertFalse(folded(), "The second press opens what the first folded")
+            onNode(hasSetTextAction()).performMouseInput { click() }
+            onNode(hasSetTextAction()).performKeyInput { pressKey(Key.Spacebar) }
+            waitForIdle()
+            assertFalse(folded(), "What is typed in the heading does not press it")
             onNode(hasSetTextAction()).performTextReplacement("Crate")
             onNode(hasSetTextAction()).performKeyInput { pressKey(Key.Enter) }
             waitForIdle()
             assertEquals(listOf("Crate"), names)
             onAllNodes(hasSetTextAction()).assertCountEquals(0)
+        }
+    }
+
+    @Test
+    fun onePressAnywhereOnAHeadingFoldsAtOnce() {
+        val places = places()
+        var acted = 0
+        val panel = PanelSpec("a", "Cube", actions = { IconButton(DittoIcons.Close, "Act", { acted++ }) }) { Text("In a") }
+        shown({ PanelArea(places, listOf(panel)) }) {
+            fun folded() = places.slots.single { "a" in it.keys }.folded
+            val heading = onNodeWithText("Cube").getBoundsInRoot()
+            val middle = heading.top.value + (heading.bottom - heading.top).value / 2
+            val arrow = onNodeWithContentDescription(DittoWords().fold).getBoundsInRoot()
+            mainClock.autoAdvance = false
+            // Its first and last pixels, the name, and the empty middle.
+            for (at in listOf(Offset(18f, middle), Offset(200f, 17f), Offset(200f, 51f), Offset(heading.left.value + 5, middle), Offset(arrow.right.value + 1, middle))) {
+                val before = folded()
+                onNodeWithTag("room").performMouseInput { click(at) }
+                // No wait for a second press.
+                assertEquals(!before, folded(), "$at")
+                mainClock.advanceTimeBy(1000)
+                if (folded()) {
+                    onNodeWithTag("room").performMouseInput { click(at) }
+                    mainClock.advanceTimeBy(1000)
+                }
+                assertFalse(folded())
+            }
+            mainClock.autoAdvance = true
+            onNodeWithContentDescription("Act").performMouseInput { click() }
+            assertEquals(1 to false, acted to folded(), "A button in it is its own")
+            onNodeWithText("Cube").performMouseInput { rightClick() }
+            waitForIdle()
+            assertFalse(folded(), "A right press opens the menu")
+        }
+    }
+
+    @Test
+    fun aHeadingLightsUpUnderThePointer() {
+        shown({ PanelArea(places(), panels) }) {
+            fun ground() = onNodeWithTag("room").captureToImage().toPixelMap()[220, 34]
+            val away = ground()
+            onNodeWithTag("room").performMouseInput { moveTo(Offset(180f, 40f)) }
+            waitForIdle()
+            assertNotEquals(away, ground())
+            onNodeWithTag("room").performMouseInput { moveTo(Offset(600f, 400f)) }
+            waitForIdle()
+            assertEquals(away, ground())
+        }
+    }
+
+    @Test
+    fun aTabInFrontFoldsAndAnotherOpens() {
+        val places = places()
+        shown({ PanelArea(places, panels) }) {
+            drag(Offset(100f, 34f), Offset(300f, 300f), Offset(750f, 34f))
+            fun slot() = places.slots.single { "a" in it.keys }
+            onNodeWithText("Panel a").performMouseInput { click() }
+            assertTrue(slot().folded)
+            onNodeWithText("Panel c").performMouseInput { click() }
+            assertEquals("c" to false, slot().front to slot().folded)
         }
     }
 

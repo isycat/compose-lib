@@ -5,8 +5,13 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,9 +30,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
@@ -44,8 +51,10 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.isPrimaryPressed
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -57,7 +66,7 @@ public enum class Edge { Left, Right, Bottom }
  * A titled place for one thing, floating over the view or filling a side of the window ([docked]). [title] names the
  * thing it shows, never the kind of panel. [actions] are at most two small icon buttons, which still work while it is
  * folded; whatever else its heading can do is in its [menu], on a right press. With [onFold] it folds to its heading
- * by the arrow or a double press.
+ * by a press anywhere on it, its arrow included.
  *
  * What it holds scrolls under a fade where it is too tall; a list or table that scrolls
  * by itself takes [scrolls] false, and then has the panel's whole width, so that its bar runs along the edge. Give the
@@ -115,7 +124,7 @@ public fun PanelHeading(title: String, modifier: Modifier = Modifier, icon: Imag
 internal fun PanelTitle(title: String, modifier: Modifier = Modifier, quiet: Boolean = false) =
     Text(title, modifier, Ditto.type.panelTitle, if (quiet) Ditto.colors.onSurfaceVariant else Ditto.colors.primary)
 
-/** The name in a panel's heading. A slow second press on it begins typing another, where [onRename] hears that; two quick ones fold the panel. */
+/** The name in a panel's heading. A slow second press on it begins typing another, where [onRename] hears that, and leaves the panel as it was before the first. */
 @Composable
 internal fun PanelName(title: String, onRename: ((String) -> Unit)?, modifier: Modifier) {
     if (onRename == null) return PanelTitle(title, modifier)
@@ -142,6 +151,26 @@ internal fun PanelName(title: String, onRename: ((String) -> Unit)?, modifier: M
                 }
             }
         })
+    }
+}
+
+/**
+ * A panel's heading, which folds it at one press: the hand, and the theme's step of tone over all of it. No button to the keys
+ * or a screen reader, as its arrow is one, and what is typed in it must not press it.
+ */
+private fun Modifier.folds(onFold: () -> Unit): Modifier = composed {
+    val source = remember { MutableInteractionSource() }
+    // The newest, so that a panel drawn anew between press and release still hears it.
+    val fold by rememberUpdatedState(onFold)
+    pointerHoverIcon(PointerIcon.Hand).hoverable(source).indication(source, LocalIndication.current).pointerInput(source) {
+        detectTapGestures(
+            onPress = { at ->
+                val press = PressInteraction.Press(at)
+                source.tryEmit(press)
+                source.tryEmit(if (tryAwaitRelease()) PressInteraction.Release(press) else PressInteraction.Cancel(press))
+            },
+            onTap = { fold() },
+        )
     }
 }
 
@@ -172,7 +201,7 @@ internal fun PanelFrame(
                     Row(
                         Modifier.fillMaxWidth().height(if (Ditto.touch) 48.dp else 36.dp)
                             // The taps outside the drag: they keep each press to themselves, and the drag must see it first.
-                            .then(if (onFold == null) Modifier else Modifier.pointerInput(folded, onFold) { detectTapGestures(onDoubleTap = { onFold(!folded) }) }).then(headed)
+                            .then(if (onFold == null) Modifier else Modifier.folds { onFold(!folded) }).then(headed)
                             .padding(start = Ditto.sizes.padding, end = 4.dp),
                         Arrangement.spacedBy(2.dp), Alignment.CenterVertically,
                     ) {

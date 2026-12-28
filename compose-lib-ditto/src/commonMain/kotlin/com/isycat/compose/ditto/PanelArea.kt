@@ -368,7 +368,8 @@ private fun BoxScope.PlacedPanel(slot: Slot, specs: List<PanelSpec>, places: Pan
                         PanelTitle(
                             spec.title,
                             Modifier.weight(1f, fill = false).onPlaced { x = it.positionInParent().x }.then(handles(listOf(spec.key), false) { Offset(x, 0f) })
-                                .pressable(RoundedCornerShape(4.dp)) { places.change(spec.key) { it.copy(front = spec.key) } },
+                                // The tab in front folds the panel, as its heading does; another comes to the front, open.
+                                .pressable(RoundedCornerShape(4.dp)) { places.change(spec.key) { it.copy(front = spec.key, folded = it.front == spec.key && !it.folded) } },
                             quiet = spec !== front,
                         )
                     }
@@ -388,7 +389,8 @@ private fun BoxScope.Sizers(slot: Slot, places: PanelPlaces, bounds: Bounds) {
     val sign = if (inner == Alignment.CenterStart) -1 else 1
     Box(Modifier.matchParentSize()) {
         Box(
-            Modifier.align(inner).width(6.dp).fillMaxHeight().acrossPointer().pointerInput(slot.side, sign) {
+            // Below the heading, which is pressed from edge to edge.
+            Modifier.align(inner).padding(top = if (Ditto.touch) 48.dp else HEADING).width(6.dp).fillMaxHeight().acrossPointer().pointerInput(slot.side, sign) {
                 detectTapGestures(onDoubleTap = { places.widths -= slot.side })
             }.pointerInput(slot.side, sign) {
                 var from = 0.dp
