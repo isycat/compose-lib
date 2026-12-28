@@ -52,7 +52,7 @@ public fun About(
                 Image(mark, null, Modifier.offset((-6).dp).size(120.dp))
                 Spacer(Modifier.height(14.dp))
                 if (wordmark != null) wordmark() else Text(name, Modifier.semantics { heading() }, Ditto.type.headline.copy(fontSize = 40.sp, lineHeight = 48.sp), Ditto.colors.onSurface)
-                Text(line, style = Ditto.type.page, color = Ditto.colors.onSurfaceVariant, lines = 4)
+                if (line.isNotEmpty()) Text(line, style = Ditto.type.page, color = Ditto.colors.onSurfaceVariant, lines = 4)
                 Row(Modifier.fillMaxWidth().padding(top = 24.dp), verticalAlignment = if (facts.isEmpty()) Alignment.CenterVertically else Alignment.Bottom) {
                     Column(Modifier.weight(1f)) {
                         for ((what, says) in listOf(Ditto.words.version to version) + facts) Row(Modifier.heightIn(min = 20.dp), verticalAlignment = Alignment.CenterVertically) {

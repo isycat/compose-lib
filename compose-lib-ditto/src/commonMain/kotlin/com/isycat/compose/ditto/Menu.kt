@@ -69,6 +69,8 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -97,6 +99,7 @@ public class MenuItem(
     public val text: String,
     public val icon: ImageVector? = null,
     public val keys: String = "",
+    /** Whether it is what is chosen, or on: its row is filled, with a check at the end, before its keys. */
     public val checked: Boolean = false,
     public val enabled: Boolean = true,
     public val why: String = "",
@@ -108,7 +111,7 @@ public class MenuItem(
     public val onLit: (() -> Unit)? = null,
     /** What it looks like, in place of an icon: a swatch, a line's own style, a small picture. */
     public val picture: (@Composable () -> Unit)? = null,
-    /** Quieter words after its text that tell it from another of the same name, as the directory of a file. */
+    /** Quieter words straight after its text: what tells it from another of the same name, as the directory of a file, or how many there are of it. */
     public val detail: String = "",
     /** Says more in a tooltip, as the whole path of a file. Why it cannot run now is [why]. */
     public val about: String = "",
@@ -344,7 +347,7 @@ public fun MenuChoices(entries: List<MenuEntry>, lit: Int, modifier: Modifier = 
     FloatingContent {
         Box(modifier.floating(Floating.Menu).then(mouse.over).widthIn(min = least).width(IntrinsicSize.Max).padding(PADDING).focusProperties { canFocus = false }) {
             ScrollHints(scroll) {
-                Column(Modifier.fillMaxWidth().verticalScroll(scroll)) {
+                Column(Modifier.fillMaxWidth().middleScroll(scroll).verticalScroll(scroll)) {
                     entries.forEachIndexed { index, entry ->
                         Box(Modifier.onPlaced { places[index] = it.positionInParent().y.toInt() }) {
                             if (entry is MenuItem) MenuRow(entry, index == at, false, null, null, null, emptyList(), mouse, { onLit(items.indexOf(index)) }, {}, {}, Modifier) { if (entry.enabled) entry.onClick() }
@@ -391,6 +394,9 @@ internal class SubmenuKeys {
 }
 
 private val PADDING = 4.dp
+
+/** Between a row's text and the quieter words after it. */
+private val DETAIL = 8.dp
 
 /** As high as the rows round it. */
 @Composable
@@ -588,11 +594,11 @@ internal fun MenuBody(
             val height = if (most == Int.MAX_VALUE) Dp.Unspecified else Ditto.sizes.menuRow * most
             if (long) ScrollHints(rows) {
                 // The bar has a lane beside the rows.
-                LazyColumn(Modifier.heightIn(max = height).fillMaxWidth().padding(end = if (Ditto.touch) 0.dp else 12.dp), rows) {
+                LazyColumn(Modifier.heightIn(max = height).fillMaxWidth().middleScroll(rows).padding(end = if (Ditto.touch) 0.dp else 12.dp), rows) {
                     itemsIndexed(entries, contentType = { _, entry -> entry::class }) { index, entry -> Entry(index, entry) }
                 }
             } else ScrollHints(scroll) {
-                Column(Modifier.heightIn(max = height).fillMaxWidth().verticalScroll(scroll)) {
+                Column(Modifier.heightIn(max = height).fillMaxWidth().middleScroll(scroll).verticalScroll(scroll)) {
                     entries.forEachIndexed { index, entry -> Entry(index, entry) }
                 }
             }
@@ -634,7 +640,7 @@ internal fun widestOf(entries: List<MenuEntry>): Dp {
     return remember(entries, body, small, density, icon, lane) {
         fun wide(text: String, style: TextStyle, beside: Dp) = if (text.isEmpty()) 0.dp else with(density) { measurer.measure(text, style, maxLines = 1).size.width.toDp() } + beside
         entries.filterIsInstance<MenuItem>().sortedByDescending { it.text.length + it.detail.length + it.keys.length }.take(8).maxOfOrNull {
-            wide(it.text, body, if (it.icon != null || it.picture != null || it.checked) icon + 12.dp else 0.dp) + wide(it.detail, small, 12.dp) + wide(it.keys, small, 24.dp) + (if (it.submenu != null) 30.dp else 0.dp) + if (it.end != null) icon + 12.dp else 0.dp
+            wide(it.text, body, if (it.icon != null || it.picture != null) icon + 12.dp else 0.dp) + wide(it.detail, small, DETAIL) + (if (it.checked) icon + 12.dp else 0.dp) + wide(it.keys, small, 24.dp) + (if (it.submenu != null) 30.dp else 0.dp) + if (it.end != null) icon + 12.dp else 0.dp
         }?.plus(24.dp + PADDING * 2 + lane + 1.dp) ?: 0.dp
     }
 }
@@ -665,18 +671,21 @@ private fun MenuRow(
                     .background(if (lit && item.enabled || item.checked) colors.primaryContainer else Color.Transparent, ROW)
                     // As the mouse moves over it, not as it lies under a menu that has just opened, changed or scrolled.
                     .then(mouse.row(onLight))
+                    .then(if (item.checked) Modifier.semantics { selected = true } else Modifier)
                     .then(if (inner == null) Modifier.focusProperties { canFocus = false } else Modifier)
                     .then(if (item.enabled) Modifier.pressable(ROW, onClick = onRun) else Modifier)
                     .padding(horizontal = 12.dp),
                 Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
             ) {
                 item.picture?.invoke()
-                val icon = item.icon ?: DittoIcons.Check.takeIf { item.checked && item.picture == null }
-                if (icon != null) Icon(icon, null, size = Ditto.sizes.smallIcon, tint = if (item.iconColor != Color.Unspecified) item.iconColor else if (item.deletes) ink else if (lit || item.checked) ink else colors.onSurfaceVariant)
-                val place = if (item.detail.isEmpty()) Modifier.weight(1f) else Modifier
-                val face = item.font?.let { Ditto.type.body.copy(fontFamily = it) } ?: Ditto.type.body
-                if (item.matched.isEmpty()) Text(item.text, place, face, ink) else Text(marked(item.text, item.matched), place, face, ink)
-                if (item.detail.isNotEmpty()) Text(item.detail, Modifier.weight(1f), Ditto.type.small, quiet)
+                if (item.icon != null) Icon(item.icon, null, size = Ditto.sizes.smallIcon, tint = if (item.iconColor != Color.Unspecified) item.iconColor else if (item.deletes) ink else if (lit || item.checked) ink else colors.onSurfaceVariant)
+                Row(Modifier.weight(1f), Arrangement.spacedBy(DETAIL), Alignment.CenterVertically) {
+                    val face = item.font?.let { Ditto.type.body.copy(fontFamily = it) } ?: Ditto.type.body
+                    if (item.matched.isEmpty()) Text(item.text, style = face, color = ink) else Text(marked(item.text, item.matched), style = face, color = ink)
+                    if (item.detail.isNotEmpty()) Text(item.detail, Modifier.weight(1f), Ditto.type.small, quiet)
+                }
+                // Before the keys, so that those stay in line with the other rows'.
+                if (item.checked) Icon(DittoIcons.Check, null, size = Ditto.sizes.smallIcon, tint = ink)
                 if (item.keys.isNotEmpty()) Text(item.keys, Modifier.padding(start = 12.dp), Ditto.type.small, quiet)
                 if (item.submenu != null) Icon(DittoIcons.ArrowRight, null, size = 18.dp, tint = ink)
                 item.end?.let { (mark, says) -> Tooltip(says) { Icon(mark, says, size = Ditto.sizes.smallIcon, tint = quiet) } }

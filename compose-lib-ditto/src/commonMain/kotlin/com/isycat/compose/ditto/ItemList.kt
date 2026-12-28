@@ -16,6 +16,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -31,12 +33,23 @@ import androidx.compose.ui.input.pointer.isCtrlPressed
 import androidx.compose.ui.input.pointer.isMetaPressed
 import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasurePolicy
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 
 /** A thing in an [ItemList]. */
@@ -110,6 +123,10 @@ public enum class NameLook {
  * piece on a ground of its own, 2 apart, and the [picked] one is lit. Its settings open in a one-off panel beside the
  * list, where they are many or need the view, or unfold in it ([ListItem.settings]), where they are a few rows; one
  * list does one of the two. Pieces are dragged into another order ([onMove]), and what else can be done with one is its [menu].
+ *
+ * Where there is room they stand in as many equal columns as fit, read down and then across: 200 is enough for a piece of
+ * one line, and 320 for one with a second line, a switch or buttons. Those put in order by hand or unfolding stay in one column.
+ * Where a pick only shows something, a [Looking] round it ends that with a press on anything else.
  */
 @Composable
 public fun <K : Any> ItemList(
@@ -206,6 +223,17 @@ private fun <K : Any> Pieces(
 ) {
     val byKey = remember(items) { items.associateBy { it.key } }
     val step = Ditto.sizes.indent
+    if (onMove == null && takes == null && items.size > 1 && items.none { it.settings != null || it.open != null || it.level > 0 }) {
+        val large = onRemove != null || items.any { it.about.isNotEmpty() || it.on != null || it.hidden != null || it.trail != null || it.field != null }
+        return Columns(items.size, if (large) 320.dp else 200.dp, modifier) { at, first, last ->
+            val item = items[at]
+            val key = item.key
+            key(key) {
+                val lit = key in chosen
+                Piece(item, pieceShape(first, last, lit), lit, chosen.isNotEmpty(), { onPress(key) }, { onSwitch(key, it) }, { onHide(key, it) }, onRemove?.let { remove -> { remove(key) } }, null) { menu(key) }
+            }
+        }
+    }
     ReorderList(
         items.map { it.key }, onMove, modifier, chosen, gap = 2.dp, indent = { step * (byKey[it]?.level ?: 0) }, intoRows = intoRows, refuses = refuses,
         onRest = { if (byKey[it]?.open == false) onOpen?.invoke(it, true) }, takes = takes,
@@ -214,11 +242,68 @@ private fun <K : Any> Pieces(
         val at = items.indexOf(item)
         val lit = key in chosen
         Piece(
-            item, pieceShape(first = at == 0, last = at == items.lastIndex, lit), lit, { onPress(key) }, { onSwitch(key, it) }, { onHide(key, it) }, onRemove?.let { remove -> { remove(key) } },
+            item, pieceShape(first = at == 0, last = at == items.lastIndex, lit), lit, chosen.isNotEmpty(), { onPress(key) }, { onSwitch(key, it) }, { onHide(key, it) }, onRemove?.let { remove -> { remove(key) } },
             onOpen?.takeIf { item.open != null }?.let { open -> { open(key, item.open != true) } },
         ) { menu(key) }
     }
 }
+
+/** [count] pieces in as many equal columns as have [least] each, 16 apart, read down and then across; each is told whether it is its column's [first] or [last]. */
+@Composable
+private fun Columns(count: Int, least: Dp, modifier: Modifier, piece: @Composable (Int, first: Boolean, last: Boolean) -> Unit) {
+    var columns by remember { mutableIntStateOf(1) }
+    val starts = remember(count, columns) { columnStarts(count, columns.coerceAtMost(count)) }
+    Layout({ repeat(count) { Box(propagateMinConstraints = true) { piece(it, it in starts, it + 1 == count || it + 1 in starts) } } }, modifier.fillMaxWidth(), remember(count, least) {
+        object : MeasurePolicy {
+            private fun Density.fit(width: Int) = if (width == Constraints.Infinity) 1 else ((width + APART.roundToPx()) / (least + APART).roundToPx()).coerceIn(1, count)
+
+            private fun Density.wide(width: Int, columns: Int) = (width - APART.roundToPx() * (columns - 1)) / columns
+
+            private fun Density.high(heights: List<Int>, columns: Int): Int {
+                val from = columnStarts(count, columns) + count
+                return from.zipWithNext { start, end -> heights.subList(start, end).sum() + (end - start - 1) * BETWEEN.roundToPx() }.max()
+            }
+
+            override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
+                val fit = fit(constraints.maxWidth)
+                columns = fit
+                val from = columnStarts(count, fit)
+                val room = if (constraints.hasBoundedWidth) constraints.maxWidth else measurables.maxOf { it.maxIntrinsicWidth(Constraints.Infinity) }
+                val wide = wide(room, fit)
+                val placed = measurables.map { it.measure(Constraints.fixedWidth(wide)) }
+                return layout(room, constraints.constrainHeight(high(placed.map { it.height }, fit))) {
+                    var column = -1
+                    var y = 0
+                    placed.forEachIndexed { at, one ->
+                        if (at in from) {
+                            column++
+                            y = 0
+                        }
+                        one.placeRelative(column * (wide + APART.roundToPx()), y)
+                        y += one.height + BETWEEN.roundToPx()
+                    }
+                }
+            }
+
+            override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int) = measurables.maxOf { it.minIntrinsicWidth(height) }
+
+            override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int) = measurables.maxOf { it.maxIntrinsicWidth(height) }
+
+            override fun IntrinsicMeasureScope.minIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int) =
+                fit(width).let { fit -> high(measurables.map { it.minIntrinsicHeight(if (width == Constraints.Infinity) width else wide(width, fit)) }, fit) }
+
+            override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int) =
+                fit(width).let { fit -> high(measurables.map { it.maxIntrinsicHeight(if (width == Constraints.Infinity) width else wide(width, fit)) }, fit) }
+        }
+    })
+}
+
+/** The first of each of [columns] of [count] pieces, the earlier columns one longer where they don't come out even. */
+internal fun columnStarts(count: Int, columns: Int): List<Int> = (0 until columns).map { it * (count / columns) + minOf(it, count % columns) }
+
+/** Between two columns of pieces, and between two pieces in one. */
+private val APART = 16.dp
+private val BETWEEN = 2.dp
 
 /** 12 at a segmented list's two ends and all round the lit piece, 4 between pieces. */
 internal fun pieceShape(first: Boolean, last: Boolean, lit: Boolean): Shape {
@@ -229,17 +314,21 @@ internal fun pieceShape(first: Boolean, last: Boolean, lit: Boolean): Shape {
 
 @Composable
 private fun <K> Piece(
-    item: ListItem<K>, shape: Shape, lit: Boolean, onPick: () -> Unit, onSwitch: (Boolean) -> Unit, onHide: (Boolean) -> Unit, onRemove: (() -> Unit)?, onOpen: (() -> Unit)?, menu: () -> List<MenuEntry>,
+    item: ListItem<K>, shape: Shape, lit: Boolean,
+    /** Whether one of the list is picked, which another then takes the place of. */
+    turns: Boolean, onPick: () -> Unit, onSwitch: (Boolean) -> Unit, onHide: (Boolean) -> Unit, onRemove: (() -> Unit)?, onOpen: (() -> Unit)?, menu: () -> List<MenuEntry>,
 ) {
     val colors = Ditto.colors
     val quiet = if (lit) colors.onSecondaryContainer else colors.onSurfaceVariant
     val open = item.open ?: (item.settings != null && lit)
+    val own = if (lit) Modifier else Modifier.lookedPast()
     val arrow = onOpen != null || item.open == null && item.settings != null
     ContextMenu(menu, Modifier.padding(start = Ditto.sizes.indent * item.level)) {
-        Column(item.modifier.fillMaxWidth().background(if (lit) colors.secondaryContainer else Ditto.raised, shape)) {
+        Column(item.modifier.fillMaxWidth().then(if (lit) Modifier.lookedAt() else Modifier).background(if (lit) colors.secondaryContainer else Ditto.raised, shape)) {
             Tooltip(item.tip) {
                 Row(
-                    Modifier.fillMaxWidth().then(if (item.pickable) Modifier.pressable(shape, onClick = onPick) else Modifier).heightIn(min = Ditto.sizes.item)
+                    Modifier.fillMaxWidth().then(if (item.pickable) Modifier.pressable(shape, onClick = onPick) else Modifier)
+                        .then(if (turns && !lit && item.pickable) Modifier.lookedAt() else Modifier).heightIn(min = Ditto.sizes.item)
                         .padding(start = if (arrow) 6.dp else 12.dp, end = if (item.hidden != null || onRemove != null || item.trail != null) 6.dp else 12.dp),
                     Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
                 ) {
@@ -261,13 +350,15 @@ private fun <K> Piece(
                             PieceName(item, lit)
                             if (item.about.isNotEmpty()) Text(item.about, Modifier.padding(bottom = 6.dp), Ditto.type.caption, quiet, lines = 2)
                         }
-                        if (item.field != null) Row(Modifier.weight(0.6f), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { OnPiece(lit) { item.field.invoke(this) } }
+                        if (item.field != null) Row(Modifier.weight(0.6f).then(own), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { OnPiece(lit) { item.field.invoke(this) } }
                         if (item.value.isNotEmpty()) PieceValue(item)
                     }
-                    if (item.on != null) Switch(item.on, onSwitch, item.name)
-                    if (item.hidden != null) IconButton(if (item.hidden) DittoIcons.VisibilityOff else DittoIcons.Visibility, if (item.hidden) Ditto.words.show(item.name) else Ditto.words.hide(item.name), { onHide(!item.hidden) }, size = IconSize.Small)
-                    item.trail?.invoke()
-                    if (onRemove != null) IconButton(DittoIcons.Close, Ditto.words.remove(item.name), onRemove, size = IconSize.Small)
+                    if (item.on != null || item.hidden != null || item.trail != null || onRemove != null) Row(own, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+                        if (item.on != null) Switch(item.on, onSwitch, item.name)
+                        if (item.hidden != null) IconButton(if (item.hidden) DittoIcons.VisibilityOff else DittoIcons.Visibility, if (item.hidden) Ditto.words.show(item.name) else Ditto.words.hide(item.name), { onHide(!item.hidden) }, size = IconSize.Small)
+                        item.trail?.invoke()
+                        if (onRemove != null) IconButton(DittoIcons.Close, Ditto.words.remove(item.name), onRemove, size = IconSize.Small)
+                    }
                 }
             }
             if (item.settings != null) Unfolding(open) {

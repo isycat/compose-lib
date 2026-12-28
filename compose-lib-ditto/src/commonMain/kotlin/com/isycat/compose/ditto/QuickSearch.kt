@@ -273,7 +273,7 @@ internal fun QuickSearchBox(
                 }
                 if (found.isEmpty()) Text(nothing(query), Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 12.dp), color = Ditto.colors.onSurfaceVariant)
                 else ScrollHints(list, Modifier.weight(1f, fill = false)) {
-                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = ROW * ROWS).padding(horizontal = 8.dp), list) {
+                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = ROW * ROWS).middleScroll(list).padding(horizontal = 8.dp), list) {
                         itemsIndexed(found) { at, item ->
                             val numbered = query.isBlank() && at < quick.size
                             Column {

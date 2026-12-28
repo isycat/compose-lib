@@ -203,7 +203,7 @@ public fun ScrollHints(state: ScrollableState, modifier: Modifier = Modifier, co
 /** A column that scrolls with its [ScrollHints], a fade or a bar as they decide or [kind] says. */
 @Composable
 public fun ScrollColumn(modifier: Modifier = Modifier, state: ScrollState = rememberScrollState(), kind: ScrollKind? = null, content: @Composable ColumnScope.() -> Unit) {
-    CompositionLocalProvider(LocalScroll provides state) { ScrollHints(state, modifier, kind) { Column(Modifier.verticalScroll(state), content = content) } }
+    CompositionLocalProvider(LocalScroll provides state) { ScrollHints(state, modifier.middleScroll(state), kind) { Column(Modifier.verticalScroll(state), content = content) } }
 }
 
 /** As it was in 1.0.2, for programs compiled against that. */

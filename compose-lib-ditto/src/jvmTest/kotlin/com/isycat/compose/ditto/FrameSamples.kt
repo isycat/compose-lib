@@ -110,6 +110,24 @@ internal val FRAME: Map<String, Sample> = mapOf(
             ), "general", {},
         )
     },
+    "PreferencesAside" to Sample(420, 1240) {
+        Preferences(
+            listOf(
+                SettingsPage("general", "General", DittoIcons.Tune),
+                SettingsPage("rules", "Rules", DittoIcons.Code, listOf(
+                    SettingsSection("Rules", more = {
+                        ItemList(List(5) { ListItem(it, "Example rule ${it + 1}", if (it == 2) "0.2 mm" else "") }, 2, {})
+                    }),
+                    SettingsSection("Reports", listOf(Setting("Send reports", "What a report holds", note = "Sends the open file with each report.") { Switch(true, {}, "Send reports") })),
+                ), onReset = {}, pages = listOf(SettingsPage("rust", "Rust", DittoIcons.Description), SettingsPage("kotlin", "Kotlin", DittoIcons.Description)),
+                    aside = SettingsAside("Example rule 3", {}, DittoIcons.Tune) {
+                        PropertyRow("Width") { NumberField(0.2, {}, "Width", unit = Measure.Millimetres) }
+                        PropertyRow("Shown") { Switch(true, {}, "Shown") }
+                    }),
+                SettingsPage("keyboard", "Keyboard", DittoIcons.Keyboard, pages = listOf(SettingsPage("folded", "Folded", DittoIcons.Description))),
+            ), "rules", {},
+        )
+    },
     "PreferencesPhone" to Sample(700) {
         val code = SettingsPage("code", "Code", DittoIcons.Code, listOf(
             SettingsSection("Colour theme", listOf(
