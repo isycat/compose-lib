@@ -398,9 +398,9 @@ private val PADDING = 4.dp
 /** Between a row's text and the quieter words after it. */
 private val DETAIL = 8.dp
 
-/** As high as the rows round it. */
+/** A control's height, and 4 between two of them; by touch as high as the rows round it. */
 @Composable
-private fun settingRow(): Dp = Ditto.sizes.menuRow
+private fun settingRow(): Dp = if (Ditto.touch) Ditto.sizes.menuRow else Ditto.sizes.control + 4.dp
 
 private val ROW = RoundedCornerShape(12.dp)
 
