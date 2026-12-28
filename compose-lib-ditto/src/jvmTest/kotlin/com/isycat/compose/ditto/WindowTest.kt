@@ -1,5 +1,8 @@
 package com.isycat.compose.ditto
 
+import androidx.compose.runtime.remember
+import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -7,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -275,6 +279,105 @@ class WindowTest {
         shown({ PanelArea(PanelPlaces(listOf("a", "b", "c"), emptyList()), listOf(tall) + short) }) {
             assertTrue(onNodeWithText("Panel b").getBoundsInRoot().top > 500.dp)
             onNodeWithText("In c").assertIsDisplayed()
+        }
+    }
+
+    private fun high(key: String, height: () -> Dp) = PanelSpec(key, "Panel $key") { Box(Modifier.size(10.dp, height()).testTag("in $key")) }
+
+    /** From the top of its heading to the top of the panel under it. */
+    private fun ComposeUiTest.between(above: String, below: String) = onNodeWithText("Panel $below").getBoundsInRoot().top - onNodeWithText("Panel $above").getBoundsInRoot().top
+
+    @Test
+    fun panelsTooTallTogetherShareTheirColumnEvenly() {
+        val panels = listOf(high("a") { 1200.dp }, high("b") { 60.dp }, high("c") { 900.dp }, high("d") { 0.dp })
+        shown({ PanelArea(PanelPlaces(listOf("a", "b", "c", "d"), emptyList(), folded = setOf("d")), panels) }) {
+            val short = between("b", "c")
+            assertTrue(short in 100.dp..124.dp, "$short")
+            assertEquals(between("a", "b").value, between("c", "d").value, 2f)
+            // The folded one ends the column, 16 above the window's edge.
+            assertEquals(700f - 16 - 36, onNodeWithText("Panel d").getBoundsInRoot().top.value - 8, 4f)
+        }
+    }
+
+    @Test
+    fun aPanelThatShrinksGivesItsRoomBack() {
+        var height by mutableStateOf(900.dp)
+        shown({ PanelArea(remember { PanelPlaces(listOf("a", "b"), emptyList()) }, listOf(high("a") { height }, high("b") { 900.dp })) }) {
+            val even = between("a", "b")
+            height = 50.dp
+            waitForIdle()
+            assertTrue(between("a", "b") < 110.dp)
+            height = 900.dp
+            waitForIdle()
+            assertEquals(even.value, between("a", "b").value, 1f)
+        }
+    }
+
+    @Test
+    fun aPanelDraggedToAHeightKeepsItAndTheOthersShareTheRest() {
+        val places = PanelPlaces(listOf("a", "b", "c"), emptyList())
+        shown({ PanelArea(places, listOf("a", "b", "c").map { high(it) { 900.dp } }) }) {
+            places.change("a") { it.copy(height = 300.dp) }
+            waitForIdle()
+            assertEquals(308f, between("a", "b").value, 1f)
+            assertEquals(184f, between("b", "c").value, 1f)
+            places.change("a") { it.copy(height = 2000.dp) }
+            waitForIdle()
+            assertEquals(140f, between("b", "c").value, 1f)
+        }
+    }
+
+    @Test
+    fun aColumnWithNoRoomForThreeRowsOfEachScrollsAsAWhole() {
+        val keys = listOf("a", "b", "c", "d", "e", "f")
+        shown({ PanelArea(PanelPlaces(keys, emptyList()), keys.map { high(it) { 170.dp } }) }) {
+            assertEquals(140f, between("a", "b").value, 1f)
+            assertTrue(onNodeWithText("Panel f").getBoundsInRoot().top > 700.dp)
+            onNodeWithTag("room").performMouseInput {
+                moveTo(Offset(100f, 34f))
+                scroll(100f)
+            }
+            waitForIdle()
+            assertEquals(140f, between("a", "b").value, 1f)
+            assertEquals(700f - 16 - 132, onNodeWithText("Panel f").getBoundsInRoot().top.value - 8, 4f)
+        }
+    }
+
+    @Test
+    fun aOneOffPanelThatJustFitsAboveTheEyeLeavesItInTheCorner() {
+        val places = PanelPlaces(emptyList(), listOf("a")).apply { eyeRoom = 56.dp }
+        var changes = 0
+        shown({
+            val beside = places.eyeBeside
+            SideEffect { if (beside) changes++ }
+            PanelArea(places, emptyList(), margins = PaddingValues(16.dp, 16.dp, 16.dp, 72.dp), oneOff = { Box(Modifier.size(100.dp, 612.dp)) })
+        }) {
+            assertEquals(false, places.eyeBeside)
+            assertTrue(changes <= 1, "$changes")
+        }
+    }
+
+    @Test
+    fun theEyeMovesBesideAColumnThatNeedsItsRoom() {
+        var height by mutableStateOf(100.dp)
+        val places = PanelPlaces(emptyList(), listOf("a")).apply { eyeRoom = 56.dp }
+        shown({ PanelArea(places, listOf(high("a") { height }), margins = PaddingValues(16.dp, 16.dp, 16.dp, 72.dp)) }) {
+            assertEquals(false, places.eyeBeside)
+            // Too tall for the column that ends above the eye, though not for the one that does not.
+            height = 590.dp
+            waitForIdle()
+            assertEquals(true, places.eyeBeside)
+            height = 2000.dp
+            waitForIdle()
+            assertEquals(true, places.eyeBeside)
+            height = 500.dp
+            waitForIdle()
+            assertEquals(false, places.eyeBeside)
+            height = 2000.dp
+            waitForIdle()
+            places.hidden = true
+            waitForIdle()
+            assertEquals(false, places.eyeBeside)
         }
     }
 
