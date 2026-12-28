@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -667,6 +668,31 @@ class ListsTest {
             onNodeWithText("C2").assertDoesNotExist()
             onNodeWithText("R1").assertIsDisplayed()
             assertEquals(setOf("Capacitors"), state.folded)
+        }
+    }
+
+    @Test
+    fun aListStaysInOneColumnWhereItIsAsked() {
+        var one by mutableStateOf(false)
+        shown({ Box(Modifier.requiredWidth(720.dp)) { ItemList(listOf(ListItem("a", "Alpha"), ListItem("b", "Beta")), null, {}, oneColumn = one) } }) {
+            fun left(name: String) = onNodeWithText(name).fetchSemanticsNode().boundsInRoot.left
+            assertTrue(left("Alpha") < left("Beta"))
+            one = true
+            waitForIdle()
+            assertEquals(left("Alpha"), left("Beta"))
+        }
+    }
+
+    @Test
+    fun aSectionsArrowIsTheLastInItsHeadingAndItsIconStandsClear() {
+        shown({
+            Box(Modifier.width(300.dp)) {
+                Section("Brush", DittoIcons.Edit, open = false, onFold = {}, lead = { Box(Modifier.testTag("lead").size(4.dp)) }, actions = { Box(Modifier.testTag("own").size(20.dp)) }) {}
+            }
+        }) {
+            // 16 and 14 after it; and at the right the arrow's 14 and 6 before it.
+            assertEquals(30f, onNodeWithTag("lead", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.left)
+            assertEquals(280f, onNodeWithTag("own", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.right)
         }
     }
 

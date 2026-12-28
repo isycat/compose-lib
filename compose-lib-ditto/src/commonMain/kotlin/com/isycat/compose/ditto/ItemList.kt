@@ -129,7 +129,8 @@ public enum class NameLook {
  * list does one of the two. Pieces are dragged into another order ([onMove]), and what else can be done with one is its [menu].
  *
  * Where there is room they stand in as many equal columns as fit, read down and then across: 200 is enough for a piece of
- * one line, and 320 for one with a second line, a switch or buttons. Those put in order by hand or unfolding stay in one column.
+ * one line, and 320 for one with a second line, a switch or buttons. Those put in order by hand or unfolding stay in one column,
+ * and so do all with [oneColumn].
  * Where a pick only shows something, a [Looking] round it ends that with a press on anything else.
  */
 @Composable
@@ -154,10 +155,20 @@ public fun <K : Any> ItemList(
     /** The one whose name is being typed where it stands, as the program says; [onName] hears the name it got, or null where it stays as it was. */
     naming: K? = null,
     onName: (K, String?) -> Unit = { _, _ -> },
+    /** Whether it stays in one column however wide it is, as where each piece says several things in line with the others'. */
+    oneColumn: Boolean = false,
 ): Unit = Pieces(
     items, setOfNotNull(picked), { key -> onPick(if (key == picked) null else key) }, modifier, onSwitch, onHide, onRemove, onMove?.let { move -> { moved, to -> move(moved.first(), to) } },
-    { moved, to -> refuses(moved.first(), to) }, menu, onOpen, intoRows, takes, naming, onName,
+    { moved, to -> refuses(moved.first(), to) }, menu, onOpen, intoRows, takes, naming, onName, oneColumn,
 )
+
+@Deprecated("Kept for programs built against 1.0.11", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun <K : Any> ItemList(
+    items: List<ListItem<K>>, picked: K?, onPick: (K?) -> Unit, modifier: Modifier = Modifier, onSwitch: (K, Boolean) -> Unit = { _, _ -> }, onHide: (K, hidden: Boolean) -> Unit = { _, _ -> },
+    onRemove: ((K) -> Unit)? = null, onMove: ((K, Drop<K>) -> Unit)? = null, refuses: (K, Drop<K>) -> String? = { _, _ -> null }, menu: (K) -> List<MenuEntry> = { emptyList() },
+    onOpen: ((K, Boolean) -> Unit)? = null, intoRows: Boolean = false, takes: Takes<K>? = null, naming: K? = null, onName: (K, String?) -> Unit = { _, _ -> },
+): Unit = ItemList(items, picked, onPick, modifier, onSwitch, onHide, onRemove, onMove, refuses, menu, onOpen, intoRows, takes, naming, onName, false)
 
 @Deprecated("Kept for programs built against 1.0.11", level = DeprecationLevel.HIDDEN)
 @Composable
@@ -195,6 +206,8 @@ public fun <K : Any> ItemList(
     takes: Takes<K>? = null,
     naming: K? = null,
     onName: (K, String?) -> Unit = { _, _ -> },
+    /** Whether it stays in one column however wide it is, as where each piece says several things in line with the others'. */
+    oneColumn: Boolean = false,
 ) {
     val window = LocalWindowInfo.current
     // The keys held as the pointer went down: the window itself only knows those it was told of while it had the keyboard.
@@ -229,9 +242,17 @@ public fun <K : Any> ItemList(
             // The menu speaks of what is chosen, so a right press outside it chooses first.
             if (key !in chosen) onChoose(setOf(key))
             menu(key)
-        }, onOpen, intoRows, takes, naming, onName,
+        }, onOpen, intoRows, takes, naming, onName, oneColumn,
     )
 }
+
+@Deprecated("Kept for programs built against 1.0.11", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun <K : Any> ItemList(
+    items: List<ListItem<K>>, chosen: Set<K>, onChoose: (Set<K>) -> Unit, modifier: Modifier = Modifier, onSwitch: (K, Boolean) -> Unit = { _, _ -> }, onHide: (K, hidden: Boolean) -> Unit = { _, _ -> },
+    onRemove: ((K) -> Unit)? = null, onMove: ((List<K>, Drop<K>) -> Unit)? = null, refuses: (List<K>, Drop<K>) -> String? = { _, _ -> null }, menu: (K) -> List<MenuEntry> = { emptyList() },
+    onOpen: ((K, Boolean) -> Unit)? = null, intoRows: Boolean = false, takes: Takes<K>? = null, naming: K? = null, onName: (K, String?) -> Unit = { _, _ -> },
+): Unit = ItemList(items, chosen, onChoose, modifier, onSwitch, onHide, onRemove, onMove, refuses, menu, onOpen, intoRows, takes, naming, onName, false)
 
 @Deprecated("Kept for programs built against 1.0.11", level = DeprecationLevel.HIDDEN)
 @Composable
@@ -245,11 +266,11 @@ public fun <K : Any> ItemList(
 private fun <K : Any> Pieces(
     items: List<ListItem<K>>, chosen: Set<K>, onPress: (K) -> Unit, modifier: Modifier, onSwitch: (K, Boolean) -> Unit, onHide: (K, Boolean) -> Unit, onRemove: ((K) -> Unit)?,
     onMove: ((List<K>, Drop<K>) -> Unit)?, refuses: (List<K>, Drop<K>) -> String?, menu: (K) -> List<MenuEntry>, onOpen: ((K, Boolean) -> Unit)?, intoRows: Boolean, takes: Takes<K>?,
-    naming: K?, onName: (K, String?) -> Unit,
+    naming: K?, onName: (K, String?) -> Unit, oneColumn: Boolean,
 ) {
     val byKey = remember(items) { items.associateBy { it.key } }
     val step = Ditto.sizes.indent
-    if (onMove == null && takes == null && items.size > 1 && items.none { it.settings != null || it.open != null || it.level > 0 }) {
+    if (!oneColumn && onMove == null && takes == null && items.size > 1 && items.none { it.settings != null || it.open != null || it.level > 0 }) {
         val large = onRemove != null || items.any { it.about.isNotEmpty() || it.on != null || it.hidden != null || it.trail != null || it.field != null }
         return Columns(items.size, if (large) 320.dp else 200.dp, modifier) { at, first, last ->
             val item = items[at]

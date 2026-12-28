@@ -60,7 +60,7 @@ internal val WINDOWS: Map<String, Sample> = mapOf(
                 PropertyRow("Colour by") { SegmentedChoice(listOf(Choice("Stretch", "Stretch"), Choice("Island", "Island"), Choice("None", "None")), "Stretch", {}, fill = true) }
                 PropertyRow("Stretch") { ReadValue("4.2", unit = "% average") }
             }
-            Section("Brush", DittoIcons.Edit, summary = "Soft round") { PropertyRow("Size") { NumberField(48.0, {}, "Size", unit = Measure.Pixels, limits = Limits(1.0, 1000.0, logarithmic = true)) } }
+            Section("Brush", DittoIcons.Edit, actions = { IconButton(DittoIcons.Add, "New brush", {}, size = IconSize.Small) }, summary = "Soft round") { PropertyRow("Size") { NumberField(48.0, {}, "Size", unit = Measure.Pixels, limits = Limits(1.0, 1000.0, logarithmic = true)) } }
         }
     },
     "PanelMenu" to Sample(190) {
