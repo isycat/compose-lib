@@ -118,7 +118,7 @@ public enum class NameLook {
     /** Quiet and slanted, though it can be picked, as what comes from elsewhere. */
     Inherited,
 
-    /** Struck through, as what was taken out and can come back. */
+    /** Struck through, quiet and slanted, as what was taken out and can come back. */
     Removed,
 }
 
@@ -407,19 +407,21 @@ private fun <K> Piece(
 private fun <K> PieceName(item: ListItem<K>, lit: Boolean) {
     if (item.keys.isNotEmpty()) return Keycaps(item.keys, Modifier.semantics(mergeDescendants = true) { contentDescription = item.name })
     val colors = Ditto.colors
-    val off = item.on == false || item.hidden == true || item.isSlanted() || item.look == NameLook.Removed
+    val off = item.on == false || item.hidden == true || item.isSlanted()
     Text(item.name, style = nameStyle(item), color = if (off) colors.onSurfaceVariant else if (lit) colors.onSecondaryContainer else colors.onSurface)
 }
 
-private fun ListItem<*>.isSlanted() = !pickable || look == NameLook.Inherited
+private fun ListItem<*>.isSlanted() = !pickable || look == NameLook.Inherited || look == NameLook.Removed
+
+/** The face of code looks as large as the names beside it at this share of their size. */
+private const val MONO = 0.92f
 
 @Composable
 private fun nameStyle(item: ListItem<*>): TextStyle =
-    (if (item.mono) Ditto.type.code.copy(fontSize = Ditto.type.body.fontSize, lineHeight = Ditto.type.body.lineHeight) else Ditto.type.body).let {
+    (if (item.mono) Ditto.type.code.copy(fontSize = Ditto.type.body.fontSize * MONO, lineHeight = Ditto.type.body.lineHeight) else Ditto.type.body).let {
         when {
-            item.isSlanted() -> it.copy(fontStyle = FontStyle.Italic)
+            item.isSlanted() -> it.copy(fontStyle = FontStyle.Italic, textDecoration = if (item.look == NameLook.Removed) TextDecoration.LineThrough else null)
             item.look == NameLook.Strong -> it.copy(fontWeight = FontWeight.SemiBold)
-            item.look == NameLook.Removed -> it.copy(textDecoration = TextDecoration.LineThrough)
             else -> it
         }
     }

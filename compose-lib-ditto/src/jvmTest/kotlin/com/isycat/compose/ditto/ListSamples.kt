@@ -108,7 +108,7 @@ internal val LISTS: Map<String, Sample> = mapOf(
                 ItemList(
                     listOf(
                         ListItem("a", "hearth", icon = DittoIcons.ViewInAr, color = Color(0xFF7FC97A), look = NameLook.Strong, open = true), ListItem("b", "flame_01", "own", level = 1, mono = true),
-                        ListItem("c", "smoke_02", "from the base", level = 1, mono = true, look = NameLook.Inherited), ListItem("d", "ember_03", level = 1, mono = true, look = NameLook.Removed, trail = { IconButton(DittoIcons.Undo, "Restore", {}, size = IconSize.Small) }),
+                        ListItem("c", "smoke_02", "from the base", level = 1, mono = true, look = NameLook.Inherited), ListItem("d", "ember_03", "removed", level = 1, mono = true, look = NameLook.Removed, trail = { IconButton(DittoIcons.Undo, "Restore", {}, size = IconSize.Small) }),
                     ), chosen = setOf("b", "c"), onChoose = {}, onOpen = { _, _ -> },
                 )
             }
