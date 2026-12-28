@@ -416,6 +416,18 @@ class ListsTest {
         }
     }
 
+    @Test
+    fun aTreesRowsStandAsFarApartAsTheProgramSays() {
+        var gap by mutableStateOf(1.dp)
+        shown({ Tree(listOf(TreeItem("a", "Alpha"), TreeItem("b", "Beta")), emptySet(), {}, gap = gap) }) {
+            fun apart() = onNodeWithText("Beta").fetchSemanticsNode().positionInRoot.y - onNodeWithText("Alpha").fetchSemanticsNode().positionInRoot.y
+            assertEquals(29f, apart())
+            gap = 0.dp
+            waitForIdle()
+            assertEquals(28f, apart())
+        }
+    }
+
     // Rows are 28 high and 1 apart: a at 0, b at 29, c at 58, d at 87.
     @Test
     fun aRowIsDraggedBesideAnotherOrIntoIt() {

@@ -59,6 +59,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.time.TimeSource
 
@@ -173,6 +174,8 @@ public fun <K : Any> Tree(
     ordered: Boolean = true,
     /** What it does with things dragged to it from elsewhere in the window, as from a grid of elements. */
     takes: Takes<K>? = null,
+    /** Between two rows. None in moonshine's and dittoCODE's trees, whose rows stand 28 apart. */
+    gap: Dp = 1.dp,
 ) {
     val now by rememberUpdatedState(items)
     val picked by rememberUpdatedState(chosen)
@@ -304,7 +307,7 @@ public fun <K : Any> Tree(
         // One for all rows: one for each would be made for every row that scrolls or is found.
         ContextMenu(::offered, Modifier, { acts.under != null }) {
             OrderedRows(
-                order, onMove, Modifier.fillMaxWidth(), chosen, indent = { key -> step * (item(key)?.level ?: 0) + 20.dp }, intoRows = intoRows,
+                order, onMove, Modifier.fillMaxWidth(), chosen, gap, indent = { key -> step * (item(key)?.level ?: 0) + 20.dp }, intoRows = intoRows,
                 refuses = { moved, drop ->
                     val inside = moved.any { key -> key == drop.at || generateSequence(parent(drop.at)) { parent(order[it]) }.takeWhile { it >= 0 }.any { order[it] == key } }
                     if (inside) "" else refuses(moved, drop)
@@ -331,6 +334,19 @@ public fun <K : Any> Tree(
     onMove: ((List<K>, Drop<K>) -> Unit)? = null, refuses: (List<K>, Drop<K>) -> String? = { _, _ -> null }, intoRows: Boolean = true, lit: K? = null, onLight: (K?) -> Unit = {},
     menu: (K) -> List<MenuEntry> = { emptyList() }, files: Boolean = false, lazy: LazyListState? = null, onNaming: ((K?) -> Unit)? = null, naming: K? = null,
 ): Unit = Tree(items, chosen, onChoose, modifier, onOpen, onEnter, onRename, onPress, onPreview, onHide, onMove, refuses, intoRows, lit, onLight, menu, files, lazy, onNaming, naming, null)
+
+@Deprecated("Kept for programs built against 1.0.10", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun <K : Any> Tree(
+    items: List<TreeItem<K>>, chosen: Set<K>, onChoose: (Set<K>) -> Unit, modifier: Modifier = Modifier, onOpen: (K, Boolean) -> Unit = { _, _ -> }, onEnter: (K) -> Unit = {},
+    onRename: ((K, String) -> Unit)? = null, onPress: ((K) -> Unit)? = null, onPreview: ((K) -> Unit)? = null, onHide: (Set<K>, hidden: Boolean) -> Unit = { _, _ -> },
+    onMove: ((List<K>, Drop<K>) -> Unit)? = null, refuses: (List<K>, Drop<K>) -> String? = { _, _ -> null }, intoRows: Boolean = true, lit: K? = null, onLight: (K?) -> Unit = {},
+    menu: (K) -> List<MenuEntry> = { emptyList() }, files: Boolean = false, lazy: LazyListState? = null, onNaming: ((K?) -> Unit)? = null, naming: K? = null,
+    onMiddle: ((K) -> Unit)? = null, letters: Boolean = true, takesEmpty: Boolean = false, ordered: Boolean = true, takes: Takes<K>? = null,
+): Unit = Tree(
+    items, chosen, onChoose, modifier, onOpen, onEnter, onRename, onPress, onPreview, onHide, onMove, refuses, intoRows, lit, onLight, menu, files, lazy, onNaming, naming, onMiddle, letters,
+    takesEmpty, ordered, takes, 1.dp,
+)
 
 /** Letters typed soon after one another, which go to the next name that starts so. */
 internal class Jump {
