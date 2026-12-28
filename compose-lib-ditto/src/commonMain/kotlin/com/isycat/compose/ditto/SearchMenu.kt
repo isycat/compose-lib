@@ -22,8 +22,8 @@ import androidx.compose.ui.window.PopupPositionProvider
 
 /**
  * A [Menu] with a search over its entries, for a long list that is typed into rather than read, as the nodes a graph can
- * have. The search has the keyboard as it opens: arrows and Enter act on the entries under it, and Escape clears it, then
- * closes the menu. The program does the finding: [entries] are those for what is typed, all of them for nothing, with a
+ * have. The search has the keyboard as it opens, and the first entry is lit: arrows and Enter act on the entries under it, and
+ * Escape clears it, then closes the menu. The program does the finding: [entries] are those for what is typed, all of them for nothing, with a
  * [MenuNote] where there are none. Every row is as wide as [width]. A list longer than [most] rows scrolls, and of a very
  * long one only the rows in sight are built.
  */
@@ -47,7 +47,7 @@ public fun SearchMenu(
         val found = entries(asked)
         fun runs(entry: MenuEntry) = entry is MenuItem && entry.enabled
         MenuBody(
-            found, onClose, Modifier.width(width), least = width, most = most, lit = if (asked.isEmpty()) -1 else found.indexOfFirst(::runs), onLeave = onClose, tag = tag, asked = asked,
+            found, onClose, Modifier.width(width), least = width, most = most, lit = found.indexOfFirst(::runs), onLeave = onClose, tag = tag, asked = asked,
             head = { taken ->
                 fun hears(event: KeyEvent): Boolean {
                     if (event.type != KeyEventType.KeyDown) return false

@@ -374,7 +374,7 @@ private fun MenuAside(entry: MenuEntry) {
             Box(Modifier.weight(1f).widthIn(min = entry.width), propagateMinConstraints = true) { entry.value() }
         }
         is MenuPart -> Box(Modifier.onSizeChanged { entry.tall = it.height }.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) { entry.content() }
-        is MenuHeading -> Row(Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 4.dp), Arrangement.spacedBy(8.dp)) {
+        is MenuHeading -> Row(Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 4.dp), Arrangement.spacedBy(16.dp)) {
             Text(entry.text, style = Ditto.type.caption.copy(fontWeight = FontWeight.SemiBold), color = Ditto.colors.onSurfaceVariant)
             if (entry.about.isNotEmpty()) Text(entry.about, style = Ditto.type.caption, color = Ditto.colors.onSurfaceVariant)
         }
@@ -468,9 +468,9 @@ internal fun MenuBody(
             item.onClick()
         }
     }
-    // Resting on a row opens its submenu, and closes another's.
+    // Resting on a row opens its submenu, and closes another's. One lit under a search that has just opened was not chosen yet.
     LaunchedEffect(at, left) {
-        if (left || at < 0 || at == open) return@LaunchedEffect
+        if (left || at < 0 || at == open || head != null && at == lit && !byKeys && !pointed) return@LaunchedEffect
         delay(SUBMENU_WAIT)
         val item = entries.getOrNull(at) as? MenuItem
         open = if (item?.submenu != null && item.enabled) at else -1

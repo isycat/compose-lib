@@ -73,10 +73,27 @@ class PopupsTest {
             waitForIdle()
             assertEquals(2, said.size)
             onNodeWithText("Noise").assertExists()
-            field.performKeyInput { pressKey(Key.DirectionDown); pressKey(Key.DirectionDown); pressKey(Key.Enter) }
+            field.performKeyInput { pressKey(Key.DirectionDown); pressKey(Key.Enter) }
             assertEquals("Oscillator", said.last())
             field.performKeyInput { pressKey(Key.Escape) }
             assertEquals("close", said.last())
+        }
+    }
+
+    @Test
+    fun aSearchedMenuOpensWithItsFirstEntryLitButNotItsSubmenu() {
+        val said = mutableListOf<String>()
+        shown({
+            SearchMenu("Find a node", {}, 300.dp) {
+                listOf(MenuHeading("Nodes"), MenuItem("Gone", enabled = false) {}, MenuItem("Maths", submenu = { listOf(MenuItem("Lerp") { said += "Lerp" }) }) {}, MenuItem("Noise") {})
+            }
+        }) {
+            mainClock.advanceTimeBy(1000)
+            onNodeWithText("Lerp").assertDoesNotExist()
+            onNodeWithContentDescription("Find a node").performKeyInput { pressKey(Key.Enter) }
+            waitForIdle()
+            onNodeWithContentDescription("Find a node").performKeyInput { pressKey(Key.Enter) }
+            assertEquals(listOf("Lerp"), said)
         }
     }
 

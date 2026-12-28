@@ -66,8 +66,8 @@ public val LocalFolds: ProvidableCompositionLocal<Folds?> = staticCompositionLoc
 
 /**
  * A part of a docked panel, a dialog or a page that folds: no line and no band, only its [name]. Pressing the heading
- * folds it, with Alt all of them. [actions] are up to two small buttons at the right, a plus among them where the
- * program can add to it; [summary] says at the right what it holds while it is folded. Where panels float, each group
+ * folds it, with Alt all of them. [actions] are up to two small buttons at the right, before its arrow, a plus among them
+ * where the program can add to it; [summary] says at the right what it holds while it is folded. Where panels float, each group
  * is a [Panel] of its own instead.
  */
 @Composable
@@ -131,12 +131,13 @@ private fun Foldable(
             Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
         ) {
             if (sub) FoldArrow(open)
-            if (icon != null) Icon(icon, null, size = if (sub) 14.dp else Ditto.sizes.smallIcon, tint = Ditto.colors.onSurfaceVariant)
+            if (icon != null) Icon(icon, null, Modifier.padding(end = if (sub) 0.dp else 8.dp), if (sub) 14.dp else Ditto.sizes.smallIcon, tint = Ditto.colors.onSurfaceVariant)
             lead?.invoke()
             Text(name, Modifier.weight(1f), if (sub) Ditto.type.caption else Ditto.type.heading, if (sub) Ditto.colors.onSurfaceVariant else Ditto.colors.onSurface)
             if (!open && summary.isNotEmpty()) Text(summary, style = Ditto.type.caption, color = Ditto.colors.onSurfaceVariant)
-            if (!sub) Icon(if (open) DittoIcons.KeyboardArrowUp else DittoIcons.KeyboardArrowDown, null, Modifier.alpha(arrow), 14.dp, Ditto.colors.onSurfaceVariant)
             actions()
+            // Always in its place, seen or not, so that the buttons before it stay where they are.
+            if (!sub) Icon(if (open) DittoIcons.KeyboardArrowUp else DittoIcons.KeyboardArrowDown, null, Modifier.alpha(arrow), 14.dp, Ditto.colors.onSurfaceVariant)
         }
         Unfolding(open) { Column(Modifier.fillMaxWidth().padding(top = Ditto.sizes.gap), Arrangement.spacedBy(Ditto.sizes.gap), content = content) }
     }
