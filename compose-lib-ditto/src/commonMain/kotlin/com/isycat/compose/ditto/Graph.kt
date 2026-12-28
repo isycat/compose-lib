@@ -117,14 +117,22 @@ public class GraphNode(
     public val off: Boolean = false,
     /** Buttons at the end of its title, small ones: one that passes it over, one that opens its menu. */
     public val actions: (@Composable RowScope.() -> Unit)? = null,
+    /** The room of its rows' names beside a field, for one whose names are long. What is cut is in a tooltip whole. */
+    public val names: Dp = 72.dp,
     /** What it makes, under its rows. */
     public val picture: (@Composable () -> Unit)? = null,
 ) {
+    @Deprecated("Kept for programs built against 1.0.11", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        key: Any, name: String, at: Offset, work: NodeWork, rows: List<NodeRow>, icon: ImageVector? = null, kind: String = "", width: Dp = 208.dp, trouble: String = "", off: Boolean = false,
+        actions: (@Composable RowScope.() -> Unit)? = null, picture: (@Composable () -> Unit)? = null,
+    ) : this(key, name, at, work, rows, icon, kind, width, trouble, off, actions, 72.dp, picture)
+
     @Deprecated("Kept for programs built against 1.0.10", level = DeprecationLevel.HIDDEN)
     public constructor(
         key: Any, name: String, at: Offset, work: NodeWork, rows: List<NodeRow>, icon: ImageVector? = null, kind: String = "", width: Dp = 208.dp, trouble: String = "", off: Boolean = false,
         picture: (@Composable () -> Unit)? = null,
-    ) : this(key, name, at, work, rows, icon, kind, width, trouble, off, null, picture)
+    ) : this(key, name, at, work, rows, icon, kind, width, trouble, off, null, 72.dp, picture)
 
     /** Where the socket of the row [row] is on the canvas, for a program that draws the wires itself; null where it has none. */
     public fun socketOf(row: Any): Offset? = rows.indexOfFirst { it.key == row && it.socketKind != null }.takeIf { it >= 0 }?.let { socketAt(it) }

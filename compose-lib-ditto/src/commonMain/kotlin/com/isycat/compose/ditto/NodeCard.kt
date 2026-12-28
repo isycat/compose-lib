@@ -13,6 +13,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -24,6 +28,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** How a socket is drawn while a wire is pulled: those that fit grow, the rest dim. */
@@ -67,7 +72,7 @@ public fun NodeCard(
                     if (!far && node.actions != null) CompositionLocalProvider(LocalInk provides Color.White) { node.actions.invoke(this) }
                 }
                 if (far) return@FloatingContent Spacer(Modifier.height((2 * PAD + NODE_ROW * node.rows.size).dp))
-                Column(Modifier.padding(vertical = PAD.dp)) { node.rows.forEach { Entry(it, wired(it), onUnplug) } }
+                Column(Modifier.padding(vertical = PAD.dp)) { node.rows.forEach { Entry(it, node.names, wired(it), onUnplug) } }
                 if (node.picture != null) Box(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp).clip(RoundedCornerShape(8.dp)).background(colors.well)) { node.picture() }
                 if (node.trouble.isNotEmpty()) Row(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp), Arrangement.spacedBy(6.dp)) {
                     Icon(DittoIcons.Error, null, size = 16.dp, tint = colors.error)
@@ -79,13 +84,16 @@ public fun NodeCard(
 }
 
 @Composable
-private fun Entry(row: NodeRow, by: String?, onUnplug: (NodeRow) -> Unit) {
+private fun Entry(row: NodeRow, names: Dp, by: String?, onUnplug: (NodeRow) -> Unit) {
     val ink = Ditto.colors.onSurfaceVariant
     val field = if (by != null) null else (row as? NodeRow.Input)?.field ?: (row as? NodeRow.Setting)?.field
     val linked = row is NodeRow.Input && !by.isNullOrEmpty()
     Row(Modifier.fillMaxWidth().height(NODE_ROW.dp).padding(start = 12.dp, end = if (linked) 6.dp else 12.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
         if (row is NodeRow.Output) return@Row Row(Modifier.weight(1f), Arrangement.End) { Text(row.name, style = Ditto.type.small, color = ink) }
-        Text(row.name, if (field != null || linked) Modifier.width(72.dp) else Modifier.weight(1f), Ditto.type.small, ink)
+        var cut by remember { mutableStateOf(false) }
+        Tooltip(if (cut) row.name else "", if (field != null || linked) Modifier.width(names) else Modifier.weight(1f)) {
+            Text(row.name, style = Ditto.type.small, color = ink, onLayout = { cut = it.hasVisualOverflow })
+        }
         if (field != null) Box(Modifier.weight(1f)) { field() }
         if (linked) {
             Text(by.orEmpty(), Modifier.weight(1f), Ditto.type.small)

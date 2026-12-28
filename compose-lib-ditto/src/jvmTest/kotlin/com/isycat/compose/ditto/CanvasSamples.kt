@@ -152,10 +152,12 @@ internal val CANVAS: Map<String, Sample> = mapOf(
             NodeCard(
                 GraphNode("a", "Example", Offset.Zero, NodeWork.Shapes, listOf(NodeRow.Input("in", "Example", Sound), NodeRow.Output("out", "Example", Value)), DittoIcons.Tune, actions = {
                     IconButton(DittoIcons.VisibilityOff, "Bypass", {}, size = IconSize.Small)
-                    IconButton(DittoIcons.Delete, "More", {}, size = IconSize.Small)
+                    IconButton(DittoIcons.MoreVert, "More", {}, size = IconSize.Small)
                 }),
                 Modifier.padding(start = 40.dp, top = 54.dp), chosen = true, wired = { if (it is NodeRow.Input) "Example" else null },
             )
+            val rows = listOf("Example of a depth (cm)", "Example of quite another length").map { NodeRow.Input(it, it, Value) { NumberField(0.5, {}, it) } }
+            NodeCard(GraphNode("b", "Long names", Offset.Zero, NodeWork.Makes, rows, DittoIcons.Tune, width = 240.dp, names = 140.dp), Modifier.padding(start = 360.dp, top = 54.dp))
             SocketKey(listOf(Sound, Value), Modifier.align(Alignment.BottomStart).padding(12.dp))
         }
     },

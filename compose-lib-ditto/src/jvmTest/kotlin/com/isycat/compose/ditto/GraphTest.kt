@@ -1,5 +1,11 @@
 package com.isycat.compose.ditto
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.longClick
@@ -89,6 +95,22 @@ class GraphTest {
     private val inB = Offset(350f, 100f)
     private val picB = Offset(350f, 128f)
     private val inC = Offset(170f, 300f)
+
+    @Test
+    fun aNodeSaysHowMuchRoomItsNamesHave() = runComposeUiTest {
+        var names by mutableStateOf(72.dp)
+        val rows = listOf(NodeRow.Input("depth", "Depth of what lets light through", number) { Box(Modifier.testTag("field").size(20.dp)) })
+        setContent { DittoTheme(Scheme.Dark, touch = false, reduceMotion = true) { NodeCard(GraphNode("A", "A", Offset.Zero, NodeWork.Makes, rows, width = 240.dp, names = names)) } }
+        assertEquals((12 + 72 + 4).dp, onNodeWithTag("field").getUnclippedBoundsInRoot().left)
+        names = 130.dp
+        waitForIdle()
+        assertEquals((12 + 130 + 4).dp, onNodeWithTag("field").getUnclippedBoundsInRoot().left)
+        // Still cut there, so its tooltip has it whole.
+        onNodeWithText(rows[0].name).performMouseInput { moveTo(center) }
+        mainClock.advanceTimeBy(2000)
+        waitForIdle()
+        onAllNodesWithText(rows[0].name).assertCountEquals(2)
+    }
 
     @Test
     fun aWireIsPulledFromEitherEnd() = shown(emptyList()) {
