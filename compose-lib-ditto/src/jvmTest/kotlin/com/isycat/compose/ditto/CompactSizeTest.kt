@@ -74,6 +74,14 @@ class CompactSizeTest {
     }
 
     @Test
+    fun settingsInAMenuStandApart() = shown(content = {
+        Menu({}) { listOf("Radius", "Strength").map { name -> MenuSetting(name) { Field("1", {}, name, Modifier.testTag(name)) } } }
+    }) {
+        val (first, second) = listOf("Radius", "Strength").map { onNodeWithTag(it).getUnclippedBoundsInRoot() }
+        assertEquals(32.dp to 4.dp, first.height to second.top - first.bottom)
+    }
+
+    @Test
     fun theButtonAfterManyTabsHasItsRoom() {
         for (touch in listOf(false, true)) shown(touch, { Box(Modifier.width(500.dp).testTag("bar")) { Tabs(TabSet((1..12).map { DocumentTab("$it", "Drawing number $it", DittoIcons.ViewInAr) }, "1", {}, onAdd = {})) } }) {
             val add = onNodeWithContentDescription("New tab").getUnclippedBoundsInRoot()
