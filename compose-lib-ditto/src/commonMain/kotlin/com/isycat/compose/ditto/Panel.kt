@@ -5,13 +5,21 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,12 +30,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
@@ -44,8 +55,10 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.isPrimaryPressed
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
@@ -59,9 +72,13 @@ public enum class Edge { Left, Right, Bottom }
 
 /**
  * A titled place for one thing, floating over the view or filling a side of the window ([docked]). [title] names the
- * thing it shows, never the kind of panel. [actions] are at most two icon buttons, all of one size
- * whatever size they ask for, which still work while it is folded; whatever else its heading can do is in its [menu], on a right press. With [onFold] it folds to its heading
- * by the arrow or a double press. With nothing in it, it is only its heading.
+ * thing it shows, never the kind of panel. [actions] are at most two icon buttons, all of one size whatever size they
+ * ask for, which still work while it is folded; whatever else its heading can do is in its [menu], on a right press. With
+ * [onFold] it folds to its heading by a press anywhere on it, its arrow included.
+ *
+ * With nothing in it, it is only its heading, without the arrow, and shows by itself what comes first. An open one finds that
+ * out; a folded one is told by [empty], which a program says wherever its list can be. A panel that says something in place
+ * of its list, by an [EmptyState], is not empty.
  *
  * What it holds scrolls under a fade where it is too tall; a list or table that scrolls
  * by itself takes [scrolls] false, and then has the panel's whole width, so that its bar runs along the edge. Give the
@@ -78,10 +95,11 @@ public fun Panel(
     actions: @Composable RowScope.() -> Unit = {},
     menu: () -> List<MenuEntry> = { emptyList() },
     scrolls: Boolean = true,
+    empty: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     PanelFrame(
-        modifier, docked, folded, onFold, Modifier, actions, menu, scrolls,
+        modifier, docked, folded, onFold, Modifier, actions, menu, scrolls, empty,
         heading = {
             if (icon != null) Icon(icon, null, Modifier.padding(end = 6.dp), Ditto.sizes.smallIcon)
             PanelTitle(title, Modifier.weight(1f))
@@ -89,6 +107,13 @@ public fun Panel(
         content = content,
     )
 }
+
+@Deprecated("Kept for programs built against 1.0.14", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun Panel(
+    title: String, modifier: Modifier = Modifier, icon: ImageVector? = null, docked: Edge? = null, folded: Boolean = false, onFold: ((Boolean) -> Unit)? = null,
+    actions: @Composable RowScope.() -> Unit = {}, menu: () -> List<MenuEntry> = { emptyList() }, scrolls: Boolean = true, content: @Composable ColumnScope.() -> Unit,
+): Unit = Panel(title, modifier, icon, docked, folded, onFold, actions, menu, scrolls, false, content)
 
 /** The heading of a [Panel] alone, for a place whose program lays out what is under it: a pane, a window of a panel's own. */
 @Composable
@@ -119,16 +144,24 @@ public fun PanelHeading(title: String, modifier: Modifier = Modifier, icon: Imag
 internal fun PanelTitle(title: String, modifier: Modifier = Modifier, quiet: Boolean = false) =
     Text(title, modifier, Ditto.type.panelTitle, if (quiet) Ditto.colors.onSurfaceVariant else Ditto.colors.primary)
 
-/** The name in a panel's heading. A slow second press on it begins typing another, where [onRename] hears that; two quick ones fold the panel. */
+/** Whether a panel's name is being typed in its heading. */
+@Stable
+internal class PanelNaming {
+    var on: Boolean by mutableStateOf(false)
+}
+
+/**
+ * The name in a panel's heading, typed anew while [naming] says so, where [onRename] hears that. A slow second press on it
+ * begins that too, where a press doesn't fold the panel ([slow]).
+ */
 @Composable
-internal fun PanelName(title: String, onRename: ((String) -> Unit)?, modifier: Modifier) {
-    if (onRename == null) return PanelTitle(title, modifier)
-    var naming by remember { mutableStateOf(false) }
-    if (naming) return InlineEdit(title, onRename, { naming = false }, modifier, style = Ditto.type.panelTitle)
+internal fun PanelName(title: String, onRename: ((String) -> Unit)?, modifier: Modifier, naming: PanelNaming, slow: Boolean) {
+    if (onRename != null && naming.on) return InlineEdit(title, onRename, { naming.on = false }, modifier, style = Ditto.type.panelTitle)
+    if (onRename == null || !slow) return PanelTitle(title, modifier)
     Box(modifier) {
         PanelTitle(title, Modifier.pointerInput(Unit) {
             var last = 0L
-            // Only watched, so that the heading still folds the panel and carries it.
+            // Only watched, so that the heading still carries the panel.
             awaitPointerEventScope {
                 while (true) {
                     val down = awaitPointerEvent(PointerEventPass.Initial)
@@ -142,10 +175,44 @@ internal fun PanelName(title: String, onRename: ((String) -> Unit)?, modifier: M
                         still = still && (now.position - press.position).getDistance() < viewConfiguration.touchSlop
                     }
                     last = if (still) press.uptimeMillis else 0L
-                    if (still && since in viewConfiguration.doubleTapTimeoutMillis..SECOND_PRESS_MILLIS) naming = true
+                    if (still && since in viewConfiguration.doubleTapTimeoutMillis..SECOND_PRESS_MILLIS) naming.on = true
                 }
             }
         })
+    }
+}
+
+/**
+ * A panel's heading, which folds it at one press: the hand, and the theme's step of tone over all of it. No button to the keys
+ * or a screen reader, as its arrow is one, and what is typed in it must not press it.
+ */
+private fun Modifier.folds(onFold: () -> Unit): Modifier = composed {
+    val source = remember { MutableInteractionSource() }
+    // The newest, so that a panel drawn anew between press and release still hears it.
+    val fold by rememberUpdatedState(onFold)
+    pointerHoverIcon(PointerIcon.Hand).hoverable(source).indication(source, LocalIndication.current).pointerInput(source) {
+        awaitEachGesture {
+            val down = awaitFirstDown()
+            if (down.type == PointerType.Mouse && !currentEvent.buttons.isPrimaryPressed) return@awaitEachGesture
+            down.consume()
+            val press = PressInteraction.Press(down.position)
+            source.tryEmit(press)
+            var kept = false
+            try {
+                while (true) {
+                    val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                    // Once it has gone far enough to carry the panel it folds nothing, wherever it is let go.
+                    if (change.isConsumed || (change.position - down.position).getDistance() >= LIFT.toPx()) break
+                    if (change.pressed) continue
+                    change.consume()
+                    kept = true
+                    break
+                }
+            } finally {
+                source.tryEmit(if (kept) PressInteraction.Release(press) else PressInteraction.Cancel(press))
+            }
+            if (kept) fold()
+        }
     }
 }
 
@@ -163,11 +230,18 @@ internal fun PanelFrame(
     actions: @Composable RowScope.() -> Unit,
     menu: () -> List<MenuEntry>,
     scrolls: Boolean,
+    /** The program says that there is nothing in it. */
+    empty: Boolean,
     heading: @Composable RowScope.() -> Unit,
-    /** Hears whether there is nothing in it. */
-    onEmpty: (Boolean) -> Unit = {},
+    /** Hears whether there is nothing in it, said or found out. */
+    onBare: (Boolean) -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    var nothing by remember { mutableStateOf(false) }
+    val bare = empty || !folded && nothing
+    LaunchedEffect(bare) { onBare(bare) }
+    // So that its first item shows.
+    if (empty && folded && onFold != null) LaunchedEffect(Unit) { onFold(false) }
     val line = Ditto.colors.outlineVariant
     val around = remember { PanelAround() }
     val placed = modifier.tellsWhere(around)
@@ -178,20 +252,21 @@ internal fun PanelFrame(
                     Row(
                         Modifier.fillMaxWidth().height(if (Ditto.touch) 48.dp else 36.dp)
                             // The taps outside the drag: they keep each press to themselves, and the drag must see it first.
-                            .then(if (onFold == null) Modifier else Modifier.pointerInput(folded, onFold) { detectTapGestures(onDoubleTap = { onFold(!folded) }) }).then(headed)
+                            .then(if (onFold == null || bare) Modifier else Modifier.folds { onFold(!folded) }).then(headed)
                             .padding(start = Ditto.sizes.padding, end = 4.dp),
                         Arrangement.spacedBy(2.dp), Alignment.CenterVertically,
                     ) {
                         heading()
                         HeadingButtons {
                             actions()
-                            if (onFold != null) IconButton(if (folded) DittoIcons.KeyboardArrowDown else DittoIcons.KeyboardArrowUp, if (folded) Ditto.words.open else Ditto.words.fold, { onFold(!folded) })
+                            // Its place stays, so that the buttons before it stand in the same column as every panel's.
+                            if (onFold != null && bare) Spacer(Modifier.size(IconSize.Normal.box())) else if (onFold != null) IconButton(if (folded) DittoIcons.KeyboardArrowDown else DittoIcons.KeyboardArrowUp, if (folded) Ditto.words.open else Ditto.words.fold, { onFold(!folded) })
                         }
                     }
                 }
-                Unfolding(!folded) {
+                Unfolding(!folded && !empty) {
                     val inside = Modifier.fillMaxWidth()
-                    if (scrolls) ScrollColumn(inside) { PanelBody(onEmpty, content) } else Column(inside.onSizeChanged { onEmpty(it.height == 0) }.clip(if (docked == null) RoundedCornerShape(bottomStart = Floating.Panel.radius, bottomEnd = Floating.Panel.radius) else RectangleShape), content = content)
+                    if (scrolls) ScrollColumn(inside) { PanelBody({ nothing = it }, content) } else Column(inside.onSizeChanged { nothing = it.height == 0 }.clip(if (docked == null) RoundedCornerShape(bottomStart = Floating.Panel.radius, bottomEnd = Floating.Panel.radius) else RectangleShape), content = content)
                 }
             }
             // The one line a docked panel has, on the edge that faces the work.

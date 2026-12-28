@@ -38,6 +38,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.layout.onPlaced
@@ -55,7 +60,7 @@ import kotlin.math.roundToInt
 public class PanelSpec(
     public val key: String,
     public val title: String,
-    /** Hears a new [title], typed in the heading after a slow second press on it; without, a press there does nothing. */
+    /** Hears a new [title], typed in the heading: F2 in the panel begins that, Rename in the heading's menu, and a slow second press on it where there is nothing to fold. */
     public val onRename: ((String) -> Unit)?,
     public val icon: ImageVector? = null,
     public val actions: @Composable RowScope.() -> Unit = {},
@@ -66,24 +71,38 @@ public class PanelSpec(
     public val scrolls: Boolean = true,
     /** For an [icon] whose colour says its kind, as in a tree; without, the quiet ink. */
     public val iconColor: Color = Color.Unspecified,
+    /** There is nothing in it, as [Panel] has it. */
+    public val empty: Boolean = false,
     public val content: @Composable ColumnScope.() -> Unit,
 ) {
     public constructor(
         key: String, title: String, icon: ImageVector? = null, actions: @Composable RowScope.() -> Unit = {}, menu: () -> List<MenuEntry> = { emptyList() }, named: Boolean = false,
+        scrolls: Boolean = true, iconColor: Color = Color.Unspecified, empty: Boolean = false, content: @Composable ColumnScope.() -> Unit,
+    ) : this(key, title, null, icon, actions, menu, named, scrolls, iconColor, empty, content)
+
+    @Deprecated("Kept for programs built against 1.0.14", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        key: String, title: String, icon: ImageVector? = null, actions: @Composable RowScope.() -> Unit = {}, menu: () -> List<MenuEntry> = { emptyList() }, named: Boolean = false,
         scrolls: Boolean = true, iconColor: Color = Color.Unspecified, content: @Composable ColumnScope.() -> Unit,
-    ) : this(key, title, null, icon, actions, menu, named, scrolls, iconColor, content)
+    ) : this(key, title, null, icon, actions, menu, named, scrolls, iconColor, false, content)
+
+    @Deprecated("Kept for programs built against 1.0.14", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        key: String, title: String, onRename: ((String) -> Unit)?, icon: ImageVector? = null, actions: @Composable RowScope.() -> Unit = {}, menu: () -> List<MenuEntry> = { emptyList() },
+        named: Boolean = false, scrolls: Boolean = true, iconColor: Color = Color.Unspecified, content: @Composable ColumnScope.() -> Unit,
+    ) : this(key, title, onRename, icon, actions, menu, named, scrolls, iconColor, false, content)
 
     @Deprecated("Kept for programs built against 1.0.10", level = DeprecationLevel.HIDDEN)
     public constructor(
         key: String, title: String, icon: ImageVector? = null, actions: @Composable RowScope.() -> Unit = {}, menu: () -> List<MenuEntry> = { emptyList() }, named: Boolean = false,
         scrolls: Boolean = true, content: @Composable ColumnScope.() -> Unit,
-    ) : this(key, title, null, icon, actions, menu, named, scrolls, Color.Unspecified, content)
+    ) : this(key, title, null, icon, actions, menu, named, scrolls, Color.Unspecified, false, content)
 
     @Deprecated("Kept for programs built against 1.0.10", level = DeprecationLevel.HIDDEN)
     public constructor(
         key: String, title: String, onRename: ((String) -> Unit)?, icon: ImageVector? = null, actions: @Composable RowScope.() -> Unit = {}, menu: () -> List<MenuEntry> = { emptyList() },
         named: Boolean = false, scrolls: Boolean = true, content: @Composable ColumnScope.() -> Unit,
-    ) : this(key, title, onRename, icon, actions, menu, named, scrolls, Color.Unspecified, content)
+    ) : this(key, title, onRename, icon, actions, menu, named, scrolls, Color.Unspecified, false, content)
 }
 
 /** Panels that share one place, as tabs in one heading: [front] shows. */
@@ -346,12 +365,18 @@ private fun BoxScope.PlacedPanel(slot: Slot, specs: List<PanelSpec>, places: Pan
         }
     }
     val lone = specs.size == 1
+    val bare = id in bounds.empty
+    val naming = remember(front.key) { PanelNaming() }
+    val renames = lone && front.onRename != null
     PanelFrame(
-        Modifier.fillMaxWidth(), docked = null, slot.folded, { fold -> places.change(front.key) { it.copy(folded = fold) } }, handles(slot.keys, true) { Offset.Zero }, front.actions,
+        Modifier.fillMaxWidth().then(
+            if (!renames) Modifier else Modifier.onKeyEvent { event ->
+                (event.key == Key.F2 && event.type == KeyEventType.KeyDown && !naming.on).also { if (it) naming.on = true }
+            },
+        ), docked = null, slot.folded, { fold -> places.change(front.key) { it.copy(folded = fold) } }, handles(slot.keys, true) { Offset.Zero }, front.actions,
         menu = {
-            val every = listOf(
-                MenuItem(if (now.folded) words.open else words.fold) { places.change(front.key) { it.copy(folded = !it.folded) } },
-            ) + listOfNotNull(
+            val every = listOfNotNull(
+                MenuItem(if (now.folded) words.open else words.fold) { places.change(front.key) { it.copy(folded = !it.folded) } }.takeIf { !bare },
                 MenuItem(words.dockLeft) { places.land(listOf(front.key), Landing.Beside(Edge.Left, null)) }.takeIf { now.at != null || now.side != Edge.Left },
                 MenuItem(words.dockRight) { places.land(listOf(front.key), Landing.Beside(Edge.Right, null)) }.takeIf { now.at != null || now.side != Edge.Right },
                 MenuItem(words.float) {
@@ -360,27 +385,31 @@ private fun BoxScope.PlacedPanel(slot: Slot, specs: List<PanelSpec>, places: Pan
                     places.land(listOf(front.key), Landing.Free(with(density) { DpOffset(from.left.toDp() + away, from.top.toDp() + 24.dp) }))
                 }.takeIf { now.at == null },
             )
-            val own = front.menu()
+            val said = front.menu()
+            // First of all, but where the program has one of its own, as a thing's own menu does.
+            val own = if (!renames || said.any { it is MenuItem && it.text.trimEnd('…', '.') == words.rename }) said else listOf(MenuItem(words.rename, keys = "F2") { naming.on = true }) + said
             if (front.named && own.isNotEmpty()) own else if (own.isEmpty()) every else own + MenuLine + every
         },
         scrolls = front.scrolls,
+        empty = front.empty,
         heading = {
             if (lone && front.icon != null) Icon(front.icon, null, Modifier.padding(end = 6.dp), Ditto.sizes.smallIcon, front.iconColor.takeOrElse { Ditto.quietInk })
-            if (lone) PanelName(front.title, front.onRename, Modifier.weight(1f)) else Row(Modifier.weight(1f), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            if (lone) PanelName(front.title, front.onRename, Modifier.weight(1f), naming, slow = bare) else Row(Modifier.weight(1f), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 specs.forEach { spec ->
                     key(spec.key) {
                         var x by remember { mutableFloatStateOf(0f) }
                         PanelTitle(
                             spec.title,
                             Modifier.weight(1f, fill = false).onPlaced { x = it.positionInParent().x }.then(handles(listOf(spec.key), false) { Offset(x, 0f) })
-                                .pressable(RoundedCornerShape(4.dp)) { places.change(spec.key) { it.copy(front = spec.key) } },
+                                // The tab in front folds the panel, as its heading does; another comes to the front, open.
+                                .pressable(RoundedCornerShape(4.dp)) { places.change(spec.key) { it.copy(front = spec.key, folded = it.front == spec.key && !it.folded && !bare) } },
                             quiet = spec !== front,
                         )
                     }
                 }
             }
         },
-        onEmpty = { if (it) bounds.empty[id] = Unit else bounds.empty -= id },
+        onBare = { if (it) bounds.empty[id] = Unit else bounds.empty -= id },
         content = front.content,
     )
     if (!slot.folded) Sizers(slot, places, bounds)
@@ -394,7 +423,8 @@ private fun BoxScope.Sizers(slot: Slot, places: PanelPlaces, bounds: Bounds) {
     val sign = if (inner == Alignment.CenterStart) -1 else 1
     Box(Modifier.matchParentSize()) {
         Box(
-            Modifier.align(inner).width(6.dp).fillMaxHeight().acrossPointer().pointerInput(slot.side, sign) {
+            // Below the heading, which is pressed from edge to edge.
+            Modifier.align(inner).padding(top = if (Ditto.touch) 48.dp else HEADING).width(6.dp).fillMaxHeight().acrossPointer().pointerInput(slot.side, sign) {
                 detectTapGestures(onDoubleTap = { places.widths -= slot.side })
             }.pointerInput(slot.side, sign) {
                 var from = 0.dp

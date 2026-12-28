@@ -25,6 +25,7 @@ public open class DittoWords {
     public open val more: String get() = "More"
     public open val none: String get() = "None"
     public open val remove: String get() = "Remove"
+    public open val rename: String get() = "Rename"
     public open val search: String get() = "Search"
     public open val view: String get() = "View"
     public open val loading: String get() = "Loading"

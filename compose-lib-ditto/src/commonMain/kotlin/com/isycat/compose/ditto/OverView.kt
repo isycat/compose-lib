@@ -140,10 +140,10 @@ public fun SecondView(
     Box(modifier.floating(Floating.Panel)) {
         FloatingContent {
             Column(Modifier.fillMaxWidth()) {
-                Row(Modifier.fillMaxWidth().height(if (Ditto.touch) 48.dp else 36.dp).carried(onDrag).padding(start = if (tabs.isEmpty()) Ditto.sizes.padding else Ditto.sizes.padding - TAB_SIDE, end = 8.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().height(if (Ditto.touch) 48.dp else 36.dp).carried(onDrag).padding(start = if (tabs.isEmpty()) Ditto.sizes.padding else Ditto.sizes.padding - TAB_SIDE, end = 4.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
                     if (tabs.isEmpty()) {
                         PanelTitle(name)
-                        Text(remark, Modifier.weight(1f).padding(start = 4.dp), Ditto.type.caption, Ditto.colors.onSurfaceVariant)
+                        Text(remark, Modifier.weight(1f).padding(start = 6.dp), Ditto.type.caption, Ditto.colors.onSurfaceVariant)
                     } else Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                         // They scroll where they have no room; what they leave free drags the view.
                         Row(Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState()).selectableGroup()) {
@@ -151,9 +151,11 @@ public fun SecondView(
                         }
                         if (remark.isNotEmpty()) Text(remark, Modifier.padding(start = 4.dp).widthIn(max = 120.dp), Ditto.type.caption, Ditto.colors.onSurfaceVariant)
                     }
-                    if (onSwap != null) IconButton(DittoIcons.SwapHoriz, Ditto.words.swapViews, onSwap, size = IconSize.Small)
-                    if (onExpand != null) IconButton(DittoIcons.OpenInFull, Ditto.words.expandView, onExpand, size = IconSize.Small)
-                    IconButton(DittoIcons.Close, Ditto.words.close, onClose, size = IconSize.Small)
+                    HeadingButtons {
+                        if (onSwap != null) IconButton(DittoIcons.SwapHoriz, Ditto.words.swapViews, onSwap)
+                        if (onExpand != null) IconButton(DittoIcons.OpenInFull, Ditto.words.expandView, onExpand)
+                        IconButton(DittoIcons.Close, Ditto.words.close, onClose)
+                    }
                 }
                 Box(Modifier.weight(1f).fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp).clip(RoundedCornerShape(8.dp)).background(Ditto.colors.surfaceLowest), content = content)
             }

@@ -46,7 +46,7 @@ internal suspend fun PointerInputScope.carries(escapes: Escapes, within: Boolean
             if (!change.pressed) break
             if (change.isConsumed && !lifted) return@awaitEachGesture
             by += change.positionChange()
-            if (!lifted && by.getDistance() > LIFT.toPx()) {
+            if (!lifted && by.getDistance() >= LIFT.toPx()) {
                 lifted = true
                 escapes.add(back)
             }
@@ -63,4 +63,4 @@ internal suspend fun PointerInputScope.carries(escapes: Escapes, within: Boolean
     }
 }
 
-private val LIFT = 8.dp
+internal val LIFT = 8.dp

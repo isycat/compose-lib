@@ -20,9 +20,14 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpRect
@@ -82,6 +87,35 @@ class PanelHeadingTest {
             waitForIdle()
             assertEquals(36.dp + 36.dp + 12.dp, at("panel").height)
         }
+    }
+
+    /** Folded or not, and it opens with what comes first; its plus stays in the column it has in every panel. */
+    @Test
+    fun anEmptyPanelHasNoArrowAndOpensWithItsFirstItem() {
+        val places = PanelPlaces(listOf("a", "b"), emptyList(), setOf("a", "b"))
+        var items by mutableStateOf(emptyList<ListItem<Int>>())
+        shown({
+            PanelArea(places, listOf(
+                PanelSpec("a", "First", actions = { Plus("empty", IconSize.Small) }, empty = items.isEmpty()) { ItemList(items, picked = null, onPick = {}) },
+                PanelSpec("b", "Next", actions = { Plus("full", IconSize.Normal) }) { Text("In that") },
+            ))
+        }) {
+            onAllNodesWithContentDescription(DittoWords().open).assertCountEquals(1)
+            onAllNodesWithContentDescription(DittoWords().fold).assertCountEquals(0)
+            assertEquals(at("full").left, at("empty").left)
+            onNodeWithText("First").performClick()
+            items = listOf(ListItem(1, "Bevel"))
+            waitForIdle()
+            onNodeWithText("Bevel").assertIsDisplayed()
+            onAllNodesWithContentDescription(DittoWords().fold).assertCountEquals(1)
+        }
+    }
+
+    @Test
+    fun aSmallSecondViewHasTheSameButtons() = shown({ SecondView("Front", {}, Modifier.size(320.dp, 200.dp).testTag("view"), onSwap = {}) {} }) {
+        val (swap, close) = listOf(DittoWords().swapViews, DittoWords().close).map { onNodeWithContentDescription(it).getBoundsInRoot() }
+        assertEquals(listOf(32.dp, 32.dp), listOf(swap.width, close.width))
+        assertEquals(2.dp to 4.dp, close.left - swap.right to at("view").right - close.right)
     }
 
     @Test

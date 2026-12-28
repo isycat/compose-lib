@@ -46,7 +46,7 @@ internal val WINDOWS: Map<String, Sample> = mapOf(
                 PropertyRow("Bevel") { NumberField(2.0, {}, "Bevel", unit = Measure.Millimetres) }
                 Section("Sizes", actions = { IconButton(DittoIcons.Add, "Add a size", {}, size = IconSize.Small, opensMenu = true) }) {}
             }
-            Panel("Retopology", Modifier.width(288.dp), folded = true, onFold = {}) {}
+            Panel("Retopology", Modifier.width(288.dp), folded = false, onFold = {}) { PropertyRow("Faces") { NumberField(5000.0, {}, "Faces", decimals = 0) } }
             Panel("Face groups", Modifier.width(288.dp), folded = false, onFold = {}, actions = { IconButton(DittoIcons.Add, "Add", {}) }) { ItemList(emptyList<ListItem<Int>>(), picked = null, onPick = {}) }
         }
     },
