@@ -2,10 +2,14 @@ package com.isycat.compose.ditto
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -68,9 +72,12 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.utf16CodePoint
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -146,10 +153,12 @@ private val TILE = RoundedCornerShape(14.dp)
 
 @Composable
 private fun Tile(name: String, onClick: () -> Unit, modifier: Modifier, chosen: Boolean, tip: String, line: String, picture: @Composable () -> Unit) {
+    val source = remember { MutableInteractionSource() }
     Tooltip(tip, modifier) {
-        Column(Modifier.width(128.dp), Arrangement.spacedBy(8.dp)) {
+        // One button, name and all; the picture alone shows the press.
+        Column(Modifier.width(128.dp).pointerHoverIcon(PointerIcon.Hand).clickable(source, null, role = Role.Button, onClick = onClick), Arrangement.spacedBy(8.dp)) {
             Box(
-                Modifier.fillMaxWidth().height(92.dp).pressable(TILE, ground = if (chosen) Ditto.colors.primaryContainer else Ditto.colors.card, onClick = onClick)
+                Modifier.fillMaxWidth().height(92.dp).focusRing(TILE, source).background(if (chosen) Ditto.colors.primaryContainer else Ditto.colors.card, TILE).clip(TILE).indication(source, LocalIndication.current)
                     .border(if (chosen) 2.dp else 1.dp, if (chosen) Ditto.colors.primary else Ditto.colors.line, TILE),
                 Alignment.Center,
             ) { picture() }
@@ -414,7 +423,7 @@ private fun Begins(action: StartAction, main: Boolean) {
             Text(action.name, style = Ditto.type.page.copy(fontWeight = FontWeight.SemiBold), color = ink)
             if (action.about.isNotEmpty()) Text(action.about, style = Ditto.type.caption, color = ink.copy(alpha = 0.8f), lines = 3)
         }
-        if (!Ditto.touch) Keycaps(action.keys)
+        if (!Ditto.touch) Keycaps(action.keys, Modifier, refused = false, ink = ink)
     }
 }
 

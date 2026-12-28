@@ -634,6 +634,14 @@ class FrameTest {
     }
 
     @Test
+    fun aPresetIsPressedByItsNameToo() {
+        shown({ PictureTile("Laser", { said += "laser" }, line = "A saw") { Text("a wave") } }) {
+            for (text in listOf("Laser", "A saw", "a wave")) onNodeWithText(text, useUnmergedTree = true).performClick()
+            assertEquals(List(3) { "laser" }, said)
+        }
+    }
+
+    @Test
     fun aStartPageScrollsToItsFormAsThatComes() {
         var width by mutableStateOf(1000.dp)
         var asks by mutableStateOf(false)
