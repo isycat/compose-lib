@@ -93,12 +93,20 @@ public class SettingsSection(
     /** Whether its settings are things of one kind, as commands, each a piece on a ground of its own. */
     public val list: Boolean = false,
     /** What stands at the end of its heading, as a button that adds to it. */
-    public val action: (@Composable () -> Unit)?,
+    public val action: (@Composable () -> Unit)? = null,
+    /** What its settings are for or how they are set, written out under its heading. */
+    public val note: String = "",
     public val more: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
+    @Deprecated("Kept for programs built against 1.0.11", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        name: String, settings: List<Setting> = emptyList(), list: Boolean = false, action: (@Composable () -> Unit)?, more: (@Composable ColumnScope.() -> Unit)? = null,
+    ) : this(name, settings, list, action, "", more)
+
+    @Deprecated("Kept for programs built against 1.0.11", level = DeprecationLevel.HIDDEN)
     public constructor(
         name: String, settings: List<Setting> = emptyList(), list: Boolean = false, more: (@Composable ColumnScope.() -> Unit)? = null,
-    ) : this(name, settings, list, action = null, more)
+    ) : this(name, settings, list, null, "", more)
 }
 
 /**
@@ -380,6 +388,7 @@ private fun Sections(
                         .onFocusChanged { if (it.hasFocus) view.focused = at else if (view.focused == at) view.focused = -1 },
                 ) {
                     heading(at, section)
+                    if (section.note.isNotEmpty()) Text(section.note, Modifier.widthIn(max = NOTE), Ditto.type.caption, Ditto.colors.onSurfaceVariant, lines = 4)
                     if (at == 0 && corner != null && section.name.isEmpty() && sections.size > 1) Cornered(corner, column) { Settings(section) } else Settings(section)
                     section.more?.invoke(this)
                 }
@@ -489,7 +498,7 @@ private fun Found(pages: List<SettingsPage>, query: String, view: PageView, modi
             // A table of the person's own has no settings to match: its section's name finds it.
             val more = section.more.takeIf { section.settings.isEmpty() && section.name.ifEmpty { page.name }.contains(query, ignoreCase = true) }
             val name = if (section.name.isEmpty() || page.sections.size == 1) page.name else "${page.name}, ${section.name.replaceFirstChar { it.lowercase() }}"
-            if (hits == null && more == null) null else SettingsSection(name, hits?.first.orEmpty(), section.list, more) to (hits?.second ?: FoundBy.Inside)
+            if (hits == null && more == null) null else SettingsSection(name, hits?.first.orEmpty(), section.list, note = section.note, more = more) to (hits?.second ?: FoundBy.Inside)
         }
     }.sortedBy { it.second }.map { it.first }
     // A page with a layout of its own is opened, as nothing of it can be shown here.

@@ -483,6 +483,17 @@ class FrameTest {
     }
 
     @Test
+    fun aSectionsNoteStandsBetweenItsHeadingAndItsSettings() {
+        val page = SettingsPage("Mouse", "Mouse", DittoIcons.Rotation3d, listOf(SettingsSection("Buttons", listOf(Setting("Menu") {}), note = "Press one to set it.") { Text("More of them") }, SettingsSection("Speed")))
+        shown({ Preferences(listOf(page), "Mouse", {}) }) {
+            val parts = listOf("Press one to set it.", "Menu", "More of them").map { onNodeWithText(it).getUnclippedBoundsInRoot() }
+            val heading = onAllNodesWithText("Buttons")[1].getUnclippedBoundsInRoot()
+            assertEquals(heading.left, parts[0].left)
+            (listOf(heading) + parts).zipWithNext { over, under -> assertTrue(over.bottom <= under.top) }
+        }
+    }
+
+    @Test
     fun aPageBeginsWithSettingsWithoutANameAndAHeadingHoldsAnAction() {
         fun page(vararg sections: SettingsSection) = SettingsPage("View", "View page", DittoIcons.Tune, sections.toList(), onReset = { said += "reset" }, changed = true)
         val fog = Setting("Fog") {}
