@@ -591,7 +591,7 @@ private fun Path.outline(cell: RoundRect, top: Boolean, right: Boolean, bottom: 
     }
 }
 
-private val HEAD = 24.dp
+private val HEAD = 32.dp
 
 /** Room at the sides of a cell. */
 private val CELL = 16.dp

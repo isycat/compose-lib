@@ -64,6 +64,14 @@ class CompactSizeTest {
     }
 
     @Test
+    fun aTablesColumnNames() = shown(content = {
+        Table(listOf("Oak", "Elm"), listOf(TableColumn("wood", "Wood", { it })), { it }, Modifier.size(300.dp, 200.dp).testTag("table"))
+    }) {
+        val first = onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Selected))[0].getUnclippedBoundsInRoot()
+        assertEquals(32.dp to 32.dp, first.top - onNodeWithTag("table").getUnclippedBoundsInRoot().top to first.height)
+    }
+
+    @Test
     fun settingsInADialogButNotItsOwnFields() = shown(content = {
         Dialog("Export", "Export", {}, {}) {
             DialogRow("Name") { Field("bolt", {}, "Name", Modifier.testTag("own")) }

@@ -266,7 +266,7 @@ public fun SocketKey(kinds: List<SocketKind>, modifier: Modifier = Modifier) {
 public fun NodeBox(name: String, color: Color, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(12.dp)
     Box(modifier.clip(shape).background(color.copy(alpha = 0.08f)).border(1.dp, color.copy(alpha = 0.33f), shape)) {
-        Box(Modifier.fillMaxWidth().height(28.dp).background(color.copy(alpha = 0.2f)).padding(horizontal = 12.dp), Alignment.CenterStart) {
+        Box(Modifier.fillMaxWidth().height(32.dp).background(color.copy(alpha = 0.2f)).padding(horizontal = 12.dp), Alignment.CenterStart) {
             Text(name, style = Ditto.type.small.copy(fontWeight = FontWeight.SemiBold), color = Ditto.colors.onSurface)
         }
     }
