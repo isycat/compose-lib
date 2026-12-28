@@ -29,6 +29,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.MouseButton
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
@@ -44,6 +45,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
@@ -52,6 +54,7 @@ import androidx.compose.ui.test.rightClick
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -466,7 +469,7 @@ class FrameTest {
             assertTrue(switch.left > name.right && switch.top < name.bottom, "A switch ends its name's line: $name, $switch")
             val path = onNodeWithTag("path").getUnclippedBoundsInRoot()
             assertTrue(path.top >= onNodeWithText("Path of Look").getUnclippedBoundsInRoot().bottom && path.right == switch.right, "A field has the width below its name: $path")
-            onNodeWithContentDescription("Reset this page").performClick()
+            onNodeWithText("Restore defaults").performClick()
             assertEquals(listOf("reset Look"), said)
             onNodeWithContentDescription("Back").performClick()
             waitForIdle()
@@ -478,20 +481,35 @@ class FrameTest {
         }
     }
 
-    /** Beside a control that takes all the room it gets, and over it in a narrow window. */
+    /** Under the last row at the column's left, at the end of what scrolls, and only while there is something to put back. */
     @Test
-    fun whatPutsAPageBackNeverLiesOverItsFirstSetting() {
+    fun whatPutsAPageBackStandsAtItsEnd() {
         var wide by mutableStateOf(1000.dp)
-        val page = SettingsPage(
+        var changed by mutableStateOf(true)
+        fun page() = SettingsPage(
             "View", "View page", DittoIcons.Tune,
-            listOf(SettingsSection("", listOf(Setting("Fog") { Box(Modifier.testTag("control").fillMaxWidth().height(28.dp)) })), SettingsSection("Shading")), onReset = {}, changed = true,
+            listOf(SettingsSection("", listOf(Setting("Fog") { Box(Modifier.fillMaxWidth().height(3000.dp)) })), SettingsSection("Shading", listOf(Setting("Grid") { Box(Modifier.testTag("last").fillMaxWidth().height(32.dp)) }))),
+            onReset = { said += "reset" }, changed = changed,
         )
-        shown({ Box(Modifier.requiredWidth(wide)) { Preferences(listOf(page), "View", {}) } }) {
-            fun bounds() = onNodeWithTag("control").getUnclippedBoundsInRoot() to onNodeWithText("Reset this page").getUnclippedBoundsInRoot()
-            bounds().let { (control, reset) -> assertTrue(control.right <= reset.left && control.top < reset.bottom, "$control, $reset") }
-            wide = 640.dp
+        shown({ Box(Modifier.requiredWidth(wide)) { Preferences(listOf(page()), "View", {}, listed = false) } }) {
+            fun place(high: Dp) {
+                val button = onNodeWithText("Restore defaults").getUnclippedBoundsInRoot()
+                val name = onNodeWithText("Grid").getUnclippedBoundsInRoot()
+                val last = onNodeWithTag("last").getUnclippedBoundsInRoot()
+                // The icon stands 14 inside the button.
+                assertEquals(listOf(last.bottom + 16.dp, name.left - 14.dp), listOf(button.top, button.left))
+                assertEquals(high, button.bottom - button.top)
+            }
+            place(32.dp)
+            onNodeWithText("Restore defaults").assertIsNotDisplayed()
+            onNodeWithText("Restore defaults").performScrollTo().performClick()
+            assertEquals(listOf("reset"), said)
+            wide = 500.dp
             waitForIdle()
-            bounds().let { (control, reset) -> assertTrue(reset.bottom <= control.top, "$control, $reset") }
+            place(48.dp)
+            changed = false
+            waitForIdle()
+            onNodeWithText("Restore defaults").assertDoesNotExist()
         }
     }
 
@@ -532,16 +550,12 @@ class FrameTest {
             // Its name stands in the list alone, and what follows the unnamed settings is lit.
             onAllNodesWithText("View page").assertCountEquals(1)
             onAllNodesWithText("Shading")[0].assertIsSelected()
-            val row = onNodeWithText("Fog").getUnclippedBoundsInRoot()
-            val reset = onNodeWithText("Reset this page").getUnclippedBoundsInRoot()
-            assertTrue(reset.top < row.bottom && reset.left > row.right, "The page is put back from its first line")
 
             shown = page(SettingsSection("Bar", listOf(fog), action = { Button("Add one", { said += "add" }) }), SettingsSection("Menu"))
             waitForIdle()
             onNodeWithText("Add one").performClick()
-            onNodeWithText("Reset this page").performClick()
+            onNodeWithText("Restore defaults").performClick()
             assertEquals(listOf("add", "reset"), said)
-            assertTrue(onNodeWithText("Reset this page").getUnclippedBoundsInRoot().bottom <= onNodeWithText("Add one").getUnclippedBoundsInRoot().top)
         }
     }
 
@@ -550,11 +564,11 @@ class FrameTest {
         fun command(name: String, group: String = "") = Setting(name, group = group, row = { Text(name) })
         val page = SettingsPage(
             "Keys", "Keys", DittoIcons.Tune, listOf(SettingsSection("Text", listOf(command("Find"), command("Bold", "The bar"), command("Italic", "The bar")), list = true)),
-            onReset = { said += "reset" }, changed = true, top = { reset -> Row { Text("Keys by"); reset() } },
+            onReset = { said += "reset" }, changed = true, top = { Text("Keys by") },
         )
         shown({ SettingsPageBody(page) }) {
             onNodeWithText("The bar").assertIsDisplayed()
-            onNodeWithText("Reset this page").performClick()
+            onNodeWithText("Restore defaults").performClick()
             assertEquals(listOf("reset"), said)
         }
     }

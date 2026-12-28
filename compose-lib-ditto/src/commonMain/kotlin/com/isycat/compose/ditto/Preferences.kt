@@ -43,13 +43,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -123,7 +121,10 @@ public class SettingsAside(
     public val content: @Composable ColumnScope.() -> Unit,
 )
 
-/** A page of [Preferences]. [onReset] puts all of it back; a list the person made has none. */
+/**
+ * A page of [Preferences]. [onReset] puts all of it back, by “Restore defaults” at its end, which is there only while
+ * something on it is [changed]; a list the person made has none.
+ */
 public class SettingsPage(
     public val key: String,
     public val name: String,
@@ -136,7 +137,7 @@ public class SettingsPage(
     public val about: String = "",
     /** The pages under it in the list, as a language's under Code. */
     public val pages: List<SettingsPage> = emptyList(),
-    /** What stays above its sections as they scroll, as a search of its own; it places the button that puts the page back. */
+    /** What stays above its sections as they scroll, as a search of its own. What it is given draws nothing: what puts the page back stands at the page's end. */
     public val top: (@Composable ColumnScope.(reset: @Composable () -> Unit) -> Unit)? = null,
     /** All of the page, for one with a layout of its own in place of sections. */
     public val content: (@Composable (Modifier) -> Unit)? = null,
@@ -241,7 +242,7 @@ public fun Preferences(
                 // It takes the page's place as the page took the list's.
                 Box(Modifier.fillMaxSize()) {
                     if (aside == null) Column(Modifier.fillMaxSize()) {
-                        PageHead(page) { list(true) }
+                        Head(page.name, { list(true) }) {}
                         key(page.key) { PageBody(page, view, Modifier.weight(1f).fillMaxWidth(), headed = true) }
                     } else Looking(true, aside.onClose, Modifier.fillMaxSize()) {
                         Column(Modifier.fillMaxSize().lookedAt()) {
@@ -297,12 +298,7 @@ public fun Preferences(
 /** Less than this and there is room for the list or a page, not both. */
 private val NARROW = 600.dp
 
-/** What stands over a page that took the list's place: the way back to it, the page's name, and what puts the page back. */
-@Composable
-private fun PageHead(page: SettingsPage, onBack: () -> Unit) = Head(page.name, onBack) {
-    if (page.onReset != null) IconButton(DittoIcons.RestartAlt, Ditto.words.resetPage, page.onReset, size = IconSize.Tool, enabled = page.changed)
-}
-
+/** What stands over what took the list's place, or the page's: the way back, its [name], and what else is done from there. */
 @Composable
 private fun Head(name: String, onBack: () -> Unit, end: @Composable RowScope.() -> Unit) {
     Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
@@ -346,36 +342,34 @@ private fun PageAndAside(page: SettingsPage, view: PageView, modifier: Modifier)
 @Composable
 private fun PageBody(page: SettingsPage, view: PageView, modifier: Modifier, headed: Boolean = false, covered: Dp = 0.dp) {
     if (page.content != null) return page.content.invoke(modifier)
-    val reset: @Composable () -> Unit = {
-        if (page.onReset != null && !headed) Button(Ditto.words.resetPage, page.onReset, kind = if (page.changed) ButtonKind.Plain else ButtonKind.Text, icon = DittoIcons.Undo, enabled = page.changed)
-    }
     Column(modifier) {
-        if (page.top != null) Column(Modifier.padding(start = side(), end = side(), top = if (headed) 4.dp else 20.dp).widthIn(max = WIDE_COLUMN).fillMaxWidth()) { page.top.invoke(this, reset) }
-        // An action has the end of its heading to itself: the button that puts the page back then takes a line of its own.
-        val crowded = !headed && page.onReset != null && page.sections.firstOrNull()?.action != null
+        if (page.top != null) Column(Modifier.padding(start = side(), end = side(), top = if (headed) 4.dp else 20.dp).widthIn(max = WIDE_COLUMN).fillMaxWidth()) { page.top.invoke(this) {} }
         Sections(
             view, Modifier.weight(1f), page.sections, underTop = page.top != null, covered = covered,
-            before = { if (crowded && page.top == null) Row(Modifier.widthIn(max = columnOf(page.sections)).fillMaxWidth().padding(bottom = 10.dp), Arrangement.End) { reset() } },
-            corner = reset.takeIf { page.top == null && !headed },
-        ) { at, section ->
+            after = {
+                // The last setting has a little room of its own below it.
+                val below = page.sections.lastOrNull()?.takeIf { it.more == null && !it.list && it.settings.isNotEmpty() } != null
+                if (page.onReset != null && page.changed) RestoreButton(page.onReset, LocalNarrow.current, Modifier.padding(top = 16.dp - if (below) settingRoom() else 0.dp))
+            },
+        ) { section ->
             // A page without sections keeps its name.
             val name = if (page.sections.size == 1 && section.name.isEmpty()) page.name else section.name
             if (name.isNotEmpty() && !(headed && name == page.name)) Heading(name) {
-                if (section.action != null) section.action.invoke() else if (at == 0 && page.top == null) reset()
+                section.action?.invoke()
             }
         }
     }
 }
 
 /**
- * [sections] one under another in a page's column, which [view] follows, each under its [heading]. Where the first of
- * several has none, [corner] stands at the end of its first setting, or over it where there is little room. [underTop], they scroll out of sight a little below
- * what stands still over them, fading out there rather than cut off. [covered] is how much of its right something lies over.
+ * [sections] one under another in a page's column, which [view] follows, each under its [heading], between what
+ * stands [before] and [after] them and scrolls with them. [underTop], they scroll out of sight a little below what stands
+ * still over them, fading out there rather than cut off. [covered] is how much of its right something lies over.
  */
 @Composable
 private fun Sections(
-    view: PageView, modifier: Modifier, sections: List<SettingsSection>, underTop: Boolean = false, covered: Dp = 0.dp, before: @Composable () -> Unit = {}, corner: (@Composable () -> Unit)? = null,
-    heading: @Composable (Int, SettingsSection) -> Unit,
+    view: PageView, modifier: Modifier, sections: List<SettingsSection>, underTop: Boolean = false, covered: Dp = 0.dp, before: @Composable () -> Unit = {}, after: @Composable () -> Unit = {},
+    heading: @Composable (SettingsSection) -> Unit,
 ) = Box(modifier) {
     val gap = if (underTop) UNDER_TOP else 0.dp
     val narrow = LocalNarrow.current
@@ -391,30 +385,16 @@ private fun Sections(
                     Modifier.widthIn(max = column).fillMaxWidth().padding(top = if (at == 0) 0.dp else if (narrow) 17.dp else 22.dp).onGloballyPositioned { view.tops[at] = it.positionInParent().y.toInt() }
                         .onFocusChanged { if (it.hasFocus) view.focused = at else if (view.focused == at) view.focused = -1 },
                 ) {
-                    heading(at, section)
+                    heading(section)
                     if (section.note.isNotEmpty()) Text(section.note, Modifier.widthIn(max = NOTE), Ditto.type.caption, Ditto.colors.onSurfaceVariant, lines = 4)
-                    if (at == 0 && corner != null && section.name.isEmpty() && sections.size > 1) Cornered(corner, column) { Settings(section) } else Settings(section)
+                    Settings(section)
                     section.more?.invoke(this)
                 }
             }
+            after()
         }
     }
     Scrollbar(scrolled(view.scroll), Modifier.align(Alignment.CenterEnd).padding(end = covered))
-}
-
-/** [content] with [corner] at its top right, in a room of its own there; or on a line over it, where both would be cramped. */
-@Composable
-private fun Cornered(corner: @Composable () -> Unit, column: Dp, content: @Composable () -> Unit) = Layout(
-    { Box { corner() }; Column { content() } }, Modifier.widthIn(max = column).fillMaxWidth(),
-) { (first, second), room ->
-    val end = first.measure(Constraints(maxWidth = room.maxWidth))
-    val beside = room.maxWidth >= COLUMN.roundToPx()
-    val rows = second.measure(Constraints(maxWidth = if (beside && end.width > 0) room.maxWidth - end.width - 16.dp.roundToPx() else room.maxWidth))
-    val down = if (beside || end.height == 0) 0 else end.height + 10.dp.roundToPx()
-    layout(room.maxWidth, maxOf(end.height, down + rows.height)) {
-        end.placeRelative(room.maxWidth - end.width, 0)
-        rows.placeRelative(0, down)
-    }
 }
 
 /** Beside a page's column. */
@@ -434,8 +414,12 @@ private fun Settings(section: SettingsSection) {
     }
 }
 
+/** Over and under each setting that has no ground of its own. */
 @Composable
-private fun SettingRow(setting: Setting) = Column(Modifier.padding(vertical = if (LocalNarrow.current) 7.dp else 2.dp)) {
+private fun settingRoom(): Dp = if (LocalNarrow.current) 7.dp else 2.dp
+
+@Composable
+private fun SettingRow(setting: Setting) = Column(Modifier.padding(vertical = settingRoom())) {
     if (setting.row != null) Column(Modifier.fillMaxWidth()) { setting.row.invoke(this, false) }
     else PropertyRow(setting.name, changed = setting.default, onBack = setting.onDefault, tip = setting.about, onPage = true, value = setting.value)
     Note(setting)
@@ -510,7 +494,7 @@ private fun Found(pages: List<SettingsPage>, query: String, view: PageView, modi
     Sections(view, modifier, found, before = {
         if (found.isEmpty() && whole.isEmpty()) Text(Ditto.words.nothingByThatName, color = Ditto.colors.onSurfaceVariant)
         for (page in whole) Row(Modifier.padding(bottom = if (page === whole.last()) 14.dp else 2.dp)) { Button(page.name, { onOpen(page.key) }, kind = ButtonKind.Text, icon = page.icon) }
-    }) { _, section -> Heading(section.name) {} }
+    }) { section -> Heading(section.name) {} }
 }
 
 @Composable

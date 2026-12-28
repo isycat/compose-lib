@@ -60,7 +60,7 @@ public data class DittoColors(
     public val errorContainer: Color,
     /** Text on error-container. */
     public val onErrorContainer: Color,
-    /** Worth knowing, nothing failed. Drivable and changed marks. */
+    /** Worth knowing, nothing failed. Drivable marks. */
     public val warning: Color,
     /** Ground of warning notices and badges. */
     public val warningContainer: Color,
@@ -76,6 +76,8 @@ public data class DittoColors(
     public val axisY: Color,
     /** Z, as above. */
     public val axisZ: Color,
+    /** The thin line at a panel's edge beside a value that was changed. */
+    public val changed: Color,
     /** Selection outline in a viewport full of coloured things (moonshine). Lavender elsewhere. */
     public val pick: Color,
     /** What a cut takes away, drawn see-through. */
@@ -185,6 +187,7 @@ public val DarkColors: DittoColors = DittoColors(
     axisX = Color(0xFFE5534B),
     axisY = Color(0xFF57AB5A),
     axisZ = Color(0xFF6B9CF6),
+    changed = Color(0xFFF0A050),
     pick = Color(0xFFFFB35C),
     cut = Color(0xFFDC5050),
     constructing = Color(0xFFDAAA3F),
@@ -255,6 +258,7 @@ public val LightColors: DittoColors = DittoColors(
     axisX = Color(0xFFC62828),
     axisY = Color(0xFF2E7D32),
     axisZ = Color(0xFF1D5FD6),
+    changed = Color(0xFFB45F00),
     pick = Color(0xFFB45F00),
     cut = Color(0xFFB3261E),
     constructing = Color(0xFF7A5900),
@@ -325,6 +329,7 @@ public val ContrastColors: DittoColors = DittoColors(
     axisX = Color(0xFFFF8080),
     axisY = Color(0xFF8DF07F),
     axisZ = Color(0xFF86B0FF),
+    changed = Color(0xFFFFC98A),
     pick = Color(0xFFFFC98A),
     cut = Color(0xFFFF8A8A),
     constructing = Color(0xFFFFD66E),

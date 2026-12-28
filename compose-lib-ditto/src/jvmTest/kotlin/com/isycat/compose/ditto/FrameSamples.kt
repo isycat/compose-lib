@@ -154,7 +154,7 @@ internal val FRAME: Map<String, Sample> = mapOf(
                 SettingsPage("view", "View", DittoIcons.Tune, listOf(
                     SettingsSection("", listOf(
                         Setting("Interface size") { ButtonGroup(listOf(Choice(90, "90%"), Choice(100, "100%"), Choice(125, "125%")), 125, {}) },
-                        Setting("Blur dialog backgrounds") { Switch(true, {}, "Blur dialog backgrounds") },
+                        Setting("Blur dialog backgrounds", default = "Off") { Switch(true, {}, "Blur dialog backgrounds") },
                     )),
                     SettingsSection("Channels", listOf(Setting("Base color") { Switch(true, {}, "Base color") }), note = "Press a channel to pick what it is made from.", action = { Button("Add channel", {}, icon = DittoIcons.Add) }),
                 ), onReset = {}, changed = true),

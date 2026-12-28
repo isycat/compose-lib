@@ -111,7 +111,7 @@ public open class DittoWords {
     public open val maximise: String get() = "Maximise"
     public open val putBack: String get() = "Put back"
     public open val searchSettings: String get() = "Search settings"
-    public open val resetPage: String get() = "Reset this page"
+    public open val resetPage: String get() = "Restore defaults"
     public open val preferences: String get() = "Preferences"
     public open val recent: String get() = "Recent"
     public open val nothingRecent: String get() = "Nothing opened yet"

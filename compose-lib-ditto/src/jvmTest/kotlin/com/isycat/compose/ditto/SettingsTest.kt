@@ -1,11 +1,12 @@
 package com.isycat.compose.ditto
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.requiredSize
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -13,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
@@ -21,6 +23,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.MouseButton
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.isRoot
@@ -293,16 +296,47 @@ class SettingsTest {
     }
 
     @Test
-    fun aValueTakenFromElsewhereSaysWhoseItGoesBackToAndHasNoDot() {
+    fun aValueTakenFromElsewhereSaysWhoseItGoesBackTo() {
         var back by mutableStateOf("Back to the project’s")
         shown({ PropertyRow("Frame rate", changed = "30 fps", back = back, onBack = { said += "back" }) {} }) {
-            val name = onNodeWithText("Frame rate").getUnclippedBoundsInRoot().left
             onNodeWithContentDescription("Back to the project’s: 30 fps").performClick()
             assertEquals(listOf("back"), said)
             back = ""
             waitForIdle()
             onNodeWithContentDescription("Back to the default: 30 fps").assertIsDisplayed()
-            assertTrue(onNodeWithText("Frame rate").getUnclippedBoundsInRoot().left > name, "after its dot")
+        }
+    }
+
+    /** In a panel's part that folds too, in a row that is pressed whole, and on a page, 12 left of its names. */
+    @Test
+    fun aChangedValueHasALineAtThePanelsEdgeAndItsNameStaysInPlace() {
+        var changed by mutableStateOf<String?>(null)
+        val rows: @Composable ColumnScope.() -> Unit = {
+            PropertyRow("Clearance", changed = changed) {}
+            SwitchRow("Shadows", true, {}, changed = changed)
+            AxisField("Place", changed = changed) { _, place -> Box(place) }
+            PropertyRow("On a page", changed = changed, onPage = true) {}
+        }
+        shown({ Panel("Bolt", Modifier.width(300.dp).testTag("panel")) { Section("Size", content = rows) } }) {
+            val names = listOf("Clearance", "Shadows", "Place", "On a page")
+            fun places() = names.map { onNodeWithText(it).getUnclippedBoundsInRoot() }
+            val before = places()
+            /** How many pixels of each row's height have the line's colour at the panel's edge, and beside that. */
+            fun lines(x: Int): List<Int> {
+                val picture = onNodeWithTag("panel").captureToImage().toPixelMap()
+                val top = onNodeWithTag("panel").getUnclippedBoundsInRoot().top
+                return places().map { name ->
+                    val middle = ((name.top + name.bottom) / 2 - top).value.toInt()
+                    (middle - 16..middle + 16).count { picture[x, it] == DarkColors.changed }
+                }
+            }
+            assertEquals(listOf(0, 0, 0, 0), lines(0))
+            changed = "0.1 mm"
+            waitForIdle()
+            assertEquals(before.map { it.left to it.top }, places().map { it.left to it.top })
+            // Its outer corners are rounded, so the second pixel is a little shorter.
+            assertEquals(listOf(16, 16, 16, 16), lines(0))
+            assertEquals(listOf(0, 0, 0, 0), lines(2))
         }
     }
 }

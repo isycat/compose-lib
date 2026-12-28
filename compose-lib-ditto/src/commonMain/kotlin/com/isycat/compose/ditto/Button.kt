@@ -79,6 +79,13 @@ public fun Button(
     picture: (@Composable () -> Unit)? = null,
 ): Unit = SizedButton(text, onClick, modifier, kind, icon, enabled, busy, tip, large = false, keys, picture)
 
+/** What puts a page of settings back, at its end: its icon begins where the page's column does, and it is [tall] where the page is all there is. */
+@Composable
+internal fun RestoreButton(onClick: () -> Unit, tall: Boolean, modifier: Modifier = Modifier) {
+    val height = if (tall) 48.dp else Ditto.sizes.button
+    SizedButton(Ditto.words.resetPage, onClick, modifier.offset(x = -Ditto.sizes.buttonPadding), ButtonKind.Text, DittoIcons.Undo, enabled = true, busy = false, tip = "", large = false, height = height)
+}
+
 @Deprecated("Kept for programs built against 1.0.8", level = DeprecationLevel.HIDDEN)
 @Composable
 public fun Button(
@@ -96,11 +103,10 @@ public fun PageButton(text: String, onClick: () -> Unit, modifier: Modifier = Mo
 @Composable
 private fun SizedButton(
     text: String, onClick: () -> Unit, modifier: Modifier, kind: ButtonKind, icon: ImageVector?, enabled: Boolean, busy: Boolean, tip: String, large: Boolean, keys: List<String> = emptyList(),
-    picture: (@Composable () -> Unit)? = null,
+    picture: (@Composable () -> Unit)? = null, height: Dp = if (large) 40.dp else Ditto.sizes.button,
 ) {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val height = if (large) 40.dp else Ditto.sizes.button
     // The pill squares its corners while pressed, on the spring.
     val radius by animateDpAsState(if (kind.filled && !pressed) height / 2 else 8.dp, settle())
     val shape = RoundedCornerShape(radius)

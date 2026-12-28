@@ -31,7 +31,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.Layout
@@ -40,9 +46,12 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
@@ -81,10 +90,10 @@ public fun PropertyRows(modifier: Modifier = Modifier, column: LabelColumn = Dit
 
 /**
  * A [name] and its value on one line; by touch the name stands above. [changed] is what a value set here by hand would
- * go back to, as it reads: it has a dot before its name and a button back. [about] explains it on a second line, on
+ * go back to, as it reads: it has a brighter name, a line at the panel's left edge and a button back. [about] explains it on a second line, on
  * pages. [menu] is what a right press on the name offers, and [label] goes on the name where a program hears that press
  * itself. A value that is another thing's until one is set here, as a target's of its project, says with [back] whose it
- * goes back to, as “Back to the project’s”: that button is round, and there is no dot. [tip] explains the name in a tooltip. Values that [wraps] make the row taller, the name beside their first line.
+ * goes back to, as “Back to the project’s”: that button is round. [tip] explains the name in a tooltip. Values that [wraps] make the row taller, the name beside their first line.
  * On a page of settings ([onPage]) a name is as bright as other text and takes a second line where it is long; above its
  * value, as under 600 wide, a lone switch still stands at the end of its line.
  *
@@ -106,18 +115,19 @@ public fun PropertyRow(
     value: @Composable RowScope.() -> Unit,
 ): Unit = DittoSized(DittoSizes.Compact) {
     val named: @Composable (Modifier) -> Unit = { place ->
-        if (menu == null) RowName(name, changed != null && back.isEmpty(), tip, place.then(label), onPage) else ContextMenu(menu, place.then(label)) { RowName(name, changed != null && back.isEmpty(), tip, onPage = onPage) }
+        if (menu == null) RowName(name, changed != null, tip, place.then(label), onPage) else ContextMenu(menu, place.then(label)) { RowName(name, changed != null, tip, onPage = onPage) }
     }
     val end: @Composable RowScope.() -> Unit = {
         value()
         if (changed != null) BackButton(changed, back, onBack)
     }
     Column(modifier.fillMaxWidth()) {
-        if (onPage && (Ditto.touch || LocalNarrow.current)) PageRow({ named(Modifier) }, end)
-        else if (Ditto.touch) {
+        val marked = if (changed == null) Modifier else Modifier.changedLine(if (onPage) PAGE_EDGE else Ditto.sizes.padding, firstLine = wraps && !Ditto.touch)
+        if (onPage && (Ditto.touch || LocalNarrow.current)) PageRow(marked, { named(Modifier) }, end)
+        else if (Ditto.touch) Column(marked) {
             named(Modifier.padding(bottom = 4.dp))
             Row(Modifier.fillMaxWidth().heightIn(min = Ditto.sizes.control), Arrangement.spacedBy(6.dp), Alignment.CenterVertically, end)
-        } else Row(Modifier.fillMaxWidth().heightIn(min = Ditto.sizes.control), verticalAlignment = if (wraps) Alignment.Top else Alignment.CenterVertically) {
+        } else Row(marked.fillMaxWidth().heightIn(min = Ditto.sizes.control), verticalAlignment = if (wraps) Alignment.Top else Alignment.CenterVertically) {
             NameCell(name) { named(if (wraps) Modifier.height(Ditto.sizes.control).wrapContentHeight() else Modifier) }
             if (onPage) OnPageValue(Modifier.weight(1f), end) else Row(Modifier.weight(1f), Arrangement.spacedBy(6.dp), Alignment.CenterVertically, end)
         }
@@ -180,12 +190,12 @@ private fun OnPageValue(modifier: Modifier, value: @Composable RowScope.() -> Un
 
 /** A setting under 600 wide: [name] with [value] below it, or at its end where that is a switch. */
 @Composable
-private fun PageRow(name: @Composable () -> Unit, value: @Composable RowScope.() -> Unit) {
+private fun PageRow(modifier: Modifier, name: @Composable () -> Unit, value: @Composable RowScope.() -> Unit) {
     val kind = remember { PageRowKind(above = true) }
     Layout({
         Box { name() }
         CompositionLocalProvider(LocalPageRow provides kind) { Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically, content = value) }
-    }, Modifier.fillMaxWidth()) { (first, second), room ->
+    }, modifier.fillMaxWidth()) { (first, second), room ->
         val wide = room.maxWidth
         if (kind.switches) {
             val end = second.measure(Constraints(maxWidth = wide))
@@ -218,12 +228,12 @@ public fun SwitchRow(
 ): Unit = DittoSized(DittoSizes.Compact) {
     Column(modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = Ditto.sizes.control).then(if (value == null) Modifier.switchable(RoundedCornerShape(8.dp), on == true, enabled, onChange = onChange) else Modifier),
+            (if (changed == null) Modifier else Modifier.changedLine()).fillMaxWidth().heightIn(min = Ditto.sizes.control).then(if (value == null) Modifier.switchable(RoundedCornerShape(8.dp), on == true, enabled, onChange = onChange) else Modifier),
             Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
         ) {
-            if (value == null) Box(Modifier.weight(1f)) { RowName(name, changed != null && back.isEmpty()) }
+            if (value == null) Box(Modifier.weight(1f)) { RowName(name, changed != null) }
             else Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                NameCell(name) { RowName(name, changed != null && back.isEmpty()) }
+                NameCell(name) { RowName(name, changed != null) }
                 Row(Modifier.weight(1f), Arrangement.spacedBy(6.dp), Alignment.CenterVertically, value)
             }
             if (changed != null) BackButton(changed, back, onBack)
@@ -246,12 +256,39 @@ public fun SwitchRow(
 internal fun RowName(name: String, changed: Boolean = false, tip: String = "", modifier: Modifier = Modifier, onPage: Boolean = false) {
     var cut by remember { mutableStateOf(false) }
     Tooltip(if (!cut) tip else if (tip.isEmpty()) name else "$name: $tip", modifier) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            // On a page the button back after its value says so alone.
-            if (changed && !onPage) ChangedDot()
-            val above = onPage && (Ditto.touch || LocalNarrow.current)
-            Text(name, style = if (above) Ditto.type.page else Ditto.type.body, color = if (onPage) Ditto.ink else Ditto.quietInk, lines = if (onPage) 2 else 1, onLayout = { it: TextLayoutResult -> cut = it.hasVisualOverflow })
-        }
+        val style = if (onPage && (Ditto.touch || LocalNarrow.current)) Ditto.type.page else Ditto.type.body
+        Text(
+            name, style = if (changed) style.changed() else style, color = if (onPage || changed) Ditto.ink else Ditto.quietInk, lines = if (onPage) 2 else 1,
+            onLayout = { it: TextLayoutResult -> cut = it.hasVisualOverflow },
+        )
+    }
+}
+
+/** The name of a value that was changed. */
+internal fun TextStyle.changed(): TextStyle = copy(fontWeight = FontWeight.Medium)
+
+/** How far left of the names of a page of settings the line of a changed one stands. */
+private val PAGE_EDGE = 12.dp
+
+/**
+ * The line that marks a row whose value was changed, [edge] left of where the row begins: in a panel that is the panel's
+ * own edge. It is centred on the row, or on its [firstLine] where the name stands beside that. It takes no room, so that
+ * all names begin at one place, and goes before whatever clips the row.
+ */
+@Composable
+internal fun Modifier.changedLine(edge: Dp = Ditto.sizes.padding, firstLine: Boolean = false): Modifier {
+    val color = Ditto.colors.changed
+    val line = Ditto.sizes.control
+    return drawBehind {
+        val wide = 2.dp.toPx()
+        val high = 16.dp.toPx()
+        val ltr = layoutDirection == LayoutDirection.Ltr
+        val left = if (ltr) -edge.toPx() else size.width + edge.toPx() - wide
+        val top = ((if (firstLine) line.toPx().coerceAtMost(size.height) else size.height) - high) / 2
+        val round = CornerRadius(1.dp.toPx())
+        val square = CornerRadius.Zero
+        val (start, end) = if (ltr) square to round else round to square
+        drawPath(Path().apply { addRoundRect(RoundRect(Rect(Offset(left, top), Size(wide, high)), topLeft = start, topRight = end, bottomRight = end, bottomLeft = start)) }, color)
     }
 }
 
@@ -265,7 +302,8 @@ internal fun NameCell(name: String, content: @Composable () -> Unit) {
     }
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
-    val style = Ditto.type.body
+    // As wide as it gets once its value is changed.
+    val style = Ditto.type.body.changed()
     val key = remember { Any() }
     DisposableEffect(name) {
         column.names[key] = name

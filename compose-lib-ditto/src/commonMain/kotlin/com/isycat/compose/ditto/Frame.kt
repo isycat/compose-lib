@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -104,10 +103,4 @@ public fun FieldButton(icon: ImageVector, name: String, modifier: Modifier = Mod
             Icon(icon, name, size = if (Ditto.touch) 20.dp else size, tint = tint)
         }
     }
-}
-
-/** Set by hand here rather than inherited: the dot before a row's name. */
-@Composable
-internal fun ChangedDot(modifier: Modifier = Modifier) {
-    Box(modifier.size(6.dp).background(Ditto.colors.warning, CircleShape))
 }
