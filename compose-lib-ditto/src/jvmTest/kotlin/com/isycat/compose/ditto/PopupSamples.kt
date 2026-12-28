@@ -37,8 +37,8 @@ internal val POPUPS: Map<String, Sample> = mapOf(
                 list = {
                     DialogKinds(
                         listOf(
-                            DialogKind(0, "Linux", DittoIcons.DesktopWindows, "This computer"), DialogKind(1, "Windows", DittoIcons.DesktopWindows, "From any computer"),
-                            DialogKind(2, "macOS", DittoIcons.DesktopWindows, "From any computer"), DialogKind(3, "Android", DittoIcons.DesktopWindows, "Phones and tablets"),
+                            DialogKind(0, "Linux", DittoIcons.Terminal, "This computer"), DialogKind(1, "Windows", DittoIcons.DesktopWindows, "From any computer"),
+                            DialogKind(2, "macOS", DittoIcons.LaptopMac, "From any computer"), DialogKind(3, "Android", DittoIcons.Android, "Phones and tablets"),
                         ), 3, {},
                     )
                 },
@@ -65,12 +65,13 @@ internal val POPUPS: Map<String, Sample> = mapOf(
             DateRangePicker(Days(Day(2026, 12, 14), Day(2026, 12, 20)), today, {}, {}, shortcuts = listOf("7d", "30d", "This month", "90d", "YTD").map { DaysShortcut(it, Days(today, today)) })
         }
     },
-    "NoticeBar" to Sample(330) {
+    "NoticeBar" to Sample(400) {
         Rows {
             NoticeBar("bearing-block.step is already here. Exporting replaces it.", Modifier.width(520.dp), Tone.Warning, actions = listOf(NoticeAction("Keep both") {}), onClose = {})
             NoticeBar("The fillet is larger than the edge allows, 8.4 mm.", tone = Tone.Failed, count = 3, actions = listOf(NoticeAction("Use 8.4 mm") {}), onClose = {})
             NoticeBar("2 degrees of freedom left.", onClose = {})
             NoticeBar("Exporting bearing-block.step", Modifier.width(300.dp), progress = Progress(0.4f), inPanel = true, onClose = {})
+            NoticeBar("Exporting for Android", about = "Signing the package", progress = Progress(0.6f), actions = listOf(NoticeAction("Cancel") {}))
         }
     },
     "StatusBubble" to Sample(76) {

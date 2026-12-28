@@ -91,9 +91,11 @@ internal val FRAME: Map<String, Sample> = mapOf(
             Breadcrumbs(path, Modifier.width(160.dp))
         }
     },
-    "Splitter" to Sample(140) {
-        Box(Modifier.width(420.dp).height(100.dp)) {
-            Split(remember { SplitPlace(160f) }, least = 100.dp, first = { Pane("Tree") }, second = { Pane("Editor") })
+    "Splitter" to Sample(260) {
+        Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            for (line in listOf(false, true)) Box(Modifier.width(420.dp).height(100.dp)) {
+                Split(remember { SplitPlace(160f) }, least = 100.dp, line = line, first = { Pane("Tree") }, second = { Pane("Editor") })
+            }
         }
     },
     "Preferences" to Sample(400) {

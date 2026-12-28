@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -26,7 +27,8 @@ public class Progress(public val share: Float? = null)
 /**
  * Says what is wrong, in one sentence, where it is wrong, with a way out; it stays until that is solved or it is
  * closed. [tone] changes its mark alone: yellow is worth knowing, red has failed, and anything else informs. Over a page, the standard,
- * it floats 8 under the title bar, in the middle; [inPanel] it takes the panel's width.
+ * it floats 8 under the title bar, in the middle, as wide as its words, or with [progress] 460; [inPanel] it takes
+ * the panel's width.
  */
 @Composable
 public fun NoticeBar(
@@ -75,5 +77,5 @@ public fun NoticeBar(
         } }
     }
     if (inPanel) Box(modifier.then(spoken).background(Ditto.raised, RoundedCornerShape(8.dp)), propagateMinConstraints = true) { body() }
-    else Box(modifier.then(spoken).floating(Floating.Menu, RoundedCornerShape(12.dp)), propagateMinConstraints = true) { FloatingContent(body) }
+    else Box(modifier.then(if (progress != null) Modifier.widthIn(max = 460.dp) else Modifier).then(spoken).floating(Floating.Menu, RoundedCornerShape(12.dp)), propagateMinConstraints = true) { FloatingContent(body) }
 }

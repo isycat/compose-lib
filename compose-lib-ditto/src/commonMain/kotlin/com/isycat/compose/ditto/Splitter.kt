@@ -31,6 +31,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -44,12 +45,12 @@ import androidx.compose.ui.zIndex
 import kotlinx.coroutines.delay
 
 /**
- * The edge between two docked places: 2 of ground, 8 that take the pointer, lit once the pointer rests on it and while it
- * is dragged. [onDrag] hears how far it went, from where it was taken hold of, and [onEnd] that it was let go; a double
+ * The edge between two docked places: 2 of ground, or with [line] the one line docked places have between them; 8 that take
+ * the pointer, lit once the pointer rests on it and while it is dragged. [onDrag] hears how far it went, from where it was taken hold of, and [onEnd] that it was let go; a double
  * press is [onReset]; the arrows move it 8. A [Split] keeps the sizes too, and is what most places want.
  */
 @Composable
-public fun Splitter(vertical: Boolean, onDrag: (first: Boolean, by: Dp) -> Unit, onReset: () -> Unit, modifier: Modifier = Modifier, onEnd: () -> Unit = {}) {
+public fun Splitter(vertical: Boolean, onDrag: (first: Boolean, by: Dp) -> Unit, onReset: () -> Unit, modifier: Modifier = Modifier, onEnd: () -> Unit = {}, line: Boolean = false) {
     val source = remember { MutableInteractionSource() }
     val hovered by source.collectIsHoveredAsState()
     val focused by source.collectIsFocusedAsState()
@@ -64,8 +65,9 @@ public fun Splitter(vertical: Boolean, onDrag: (first: Boolean, by: Dp) -> Unit,
     }
     // Above both sides, so that its 8 take the pointer over either.
     Box(
-        modifier.zIndex(1f).then(if (vertical) Modifier.width(2.dp).fillMaxHeight() else Modifier.height(2.dp).fillMaxWidth())
-            .background(if (held || rested || focused) Ditto.colors.primary else Ditto.colors.surface),
+        modifier.zIndex(1f).then(if (vertical) Modifier.width(edgeSize(line)).fillMaxHeight() else Modifier.height(edgeSize(line)).fillMaxWidth())
+            .background(Ditto.colors.surface)
+            .background(if (held || rested || focused) Ditto.colors.primary else if (line) Ditto.colors.outlineVariant.copy(alpha = 0.8f) else Color.Transparent),
         Alignment.Center,
     ) {
         Box(
@@ -116,6 +118,13 @@ public fun Splitter(vertical: Boolean, onDrag: (first: Boolean, by: Dp) -> Unit,
     }
 }
 
+@Deprecated("Kept for programs built against 1.0.10", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun Splitter(vertical: Boolean, onDrag: (first: Boolean, by: Dp) -> Unit, onReset: () -> Unit, modifier: Modifier = Modifier, onEnd: () -> Unit = {}): Unit =
+    Splitter(vertical, onDrag, onReset, modifier, onEnd, line = false)
+
+private fun edgeSize(line: Boolean) = if (line) 1.dp else 2.dp
+
 /**
  * How large the sized side of a [Split] is: [start] in dp, as a panel beside the work, or with [share] a part of the whole,
  * 0 to 1, as split editors are. [saved] is kept by the program and given back.
@@ -136,7 +145,7 @@ public class SplitPlace(private val start: Float, internal val share: Boolean = 
 /**
  * Two docked sides with a [Splitter] between them, beside each other, or with [vertical] false one over the other. [place]
  * sizes the [first], or with [sizesSecond] the [second], and the other has the rest; neither gets smaller than its least.
- * Dragged below half of that, the sized side folds away, and the edge stays to pull it back.
+ * Dragged below half of that, the sized side folds away, and the edge stays to pull it back. [line] is the [Splitter]'s.
  */
 @Composable
 public fun Split(
@@ -147,11 +156,12 @@ public fun Split(
     leastOther: Dp = 220.dp,
     sizesSecond: Boolean = false,
     folds: Boolean = true,
+    line: Boolean = false,
     first: @Composable () -> Unit,
     second: @Composable () -> Unit,
 ) {
     BoxWithConstraints(modifier.fillMaxSize()) {
-        val room = (if (vertical) maxWidth else maxHeight) - 2.dp
+        val room = (if (vertical) maxWidth else maxHeight) - edgeSize(line)
         val most = (room - leastOther).coerceAtLeast(0.dp)
         val low = least.coerceAtMost(most)
         val size = (if (place.share) room * place.size else place.size.dp).coerceIn(low, most)
@@ -165,7 +175,7 @@ public fun Split(
                     val kept = wanted.coerceIn(low, most)
                     if (!place.folded) place.size = if (place.share) kept / room else kept.value
                 }
-            }, place::reset)
+            }, place::reset, line = line)
         }
         val sized = if (vertical) Modifier.width(size).fillMaxHeight() else Modifier.height(size).fillMaxWidth()
         val shows = !place.folded
@@ -180,6 +190,20 @@ public fun Split(
         }
     }
 }
+
+@Deprecated("Kept for programs built against 1.0.10", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun Split(
+    place: SplitPlace,
+    modifier: Modifier = Modifier,
+    vertical: Boolean = true,
+    least: Dp = 220.dp,
+    leastOther: Dp = 220.dp,
+    sizesSecond: Boolean = false,
+    folds: Boolean = true,
+    first: @Composable () -> Unit,
+    second: @Composable () -> Unit,
+): Unit = Split(place, modifier, vertical, least, leastOther, sizesSecond, folds, line = false, first, second)
 
 /** How long the pointer rests on an edge before it lights, so that crossing it lights nothing. */
 private const val RESTS = 150L

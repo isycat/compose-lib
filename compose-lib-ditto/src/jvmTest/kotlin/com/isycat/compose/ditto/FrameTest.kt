@@ -322,6 +322,23 @@ class FrameTest {
     }
 
     @Test
+    fun anEdgeThatIsALineIsOneWideAndTakesThePointerBesideIt() {
+        val place = SplitPlace(300f)
+        shown({ Split(place, line = true, first = { Text("one") }, second = { Box(Modifier.fillMaxSize().testTag("second")) }) }) {
+            assertEquals(301f, onNodeWithTag("second").fetchSemanticsNode().boundsInRoot.left, 0.5f)
+            drag(Offset(303f, 100f), Offset(403f, 100f))
+            assertEquals(400f, place.size, 0.5f)
+        }
+    }
+
+    @Test
+    fun aNoticeOfWorkUnderWayIsNoWiderThanItsPlaceOnThePage() {
+        shown({ Box(Modifier.fillMaxSize()) { NoticeBar("Exporting", Modifier.testTag("notice"), progress = Progress(0.5f)) } }) {
+            assertEquals(460f, onNodeWithTag("notice").fetchSemanticsNode().boundsInRoot.width, 0.5f)
+        }
+    }
+
+    @Test
     fun placesAreReachedByTheirNumbers() {
         val places = listOf(NavPlace("a", "Keymap", DittoIcons.Keyboard), NavPlace("b", "Lighting", DittoIcons.Tune))
         var at by mutableStateOf<Any>("a")
