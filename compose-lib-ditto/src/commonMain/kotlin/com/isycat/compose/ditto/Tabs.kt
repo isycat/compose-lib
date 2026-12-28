@@ -207,7 +207,8 @@ public fun Tabs(set: TabSet, modifier: Modifier = Modifier) {
     BoxWithConstraints(modifier.height(height)) {
         val room = maxWidth - if (set.onAdd != null) ADD else 0.dp
         val widths = shared(set.tabs.map { it.iconOnly }, natural, room)
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        // As high as the bar whatever stands in it: with no tab open the button alone would set the height.
+        Row(Modifier.fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState())) {
                 Row(
                     Modifier.selectableGroup().onGloballyPositioned { row = it; places.row = it }.then(takes).drawWithContent {

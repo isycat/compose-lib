@@ -302,6 +302,18 @@ class FrameTest {
     }
 
     @Test
+    fun theButtonAfterTheTabsStandsTheSameWithNoneOpen() {
+        var open by mutableStateOf(emptyList<String>())
+        shown({ Tabs(TabSet(open.map { DocumentTab(it, it, DittoIcons.ViewInAr) }, null, {}, onAdd = {}), Modifier.width(600.dp)) }) {
+            fun add() = onNodeWithContentDescription("New tab").getUnclippedBoundsInRoot()
+            assertEquals(6.dp to 34.dp, add().top to add().bottom)
+            open = listOf("Gearbox")
+            waitForIdle()
+            assertEquals(6.dp to 34.dp, add().top to add().bottom)
+        }
+    }
+
+    @Test
     fun aSplitIsDraggedFoldsAndGoesBack() {
         val place = SplitPlace(300f)
         shown({ Split(place, first = { Text("one") }, second = { Text("two") }) }) {
