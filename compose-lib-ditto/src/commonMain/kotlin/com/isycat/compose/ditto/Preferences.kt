@@ -8,6 +8,7 @@ import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.BoxWithConstraintsScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -208,8 +209,10 @@ public fun Preferences(
         asked[0] = open
     }
     val phoneList = rememberScrollState()
-    BoxWithConstraints(modifier.fillMaxSize()) {
-        if (maxWidth < NARROW) return@BoxWithConstraints CompositionLocalProvider(LocalNarrow provides true) {
+    // Given as state, so that it is composed anew as what it shows changes: left to the box, which composes as it is
+    // measured, the first words put in the search as it got the keyboard were never searched for.
+    val inside by rememberUpdatedState<@Composable BoxWithConstraintsScope.() -> Unit> inside@{
+        if (maxWidth < NARROW) return@inside CompositionLocalProvider(LocalNarrow provides true) {
             if (listed ?: lists) Column(Modifier.fillMaxSize()) {
                 SearchField(sought, ::seek, Ditto.words.searchSettings, Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp))
                 fun enter(key: String) {
@@ -288,6 +291,7 @@ public fun Preferences(
             } else key(page.key) { PageAndAside(page, view, place) }
         }
     }
+    BoxWithConstraints(modifier.fillMaxSize()) { inside() }
 }
 
 /** Less than this and there is room for the list or a page, not both. */
