@@ -82,7 +82,7 @@ public fun <T> PickField(
     ) { _, close ->
         FloatingContent {
             Column(Modifier.floating(Floating.Menu).width(288.dp).padding(4.dp)) {
-                PickerGrid(all, chosen, onPick, search, Modifier.padding(4.dp), onDone = close)
+                PickerGrid(all, chosen, onPick, search, Modifier.padding(4.dp), onDone = close, onEscape = { true.also { close() } })
                 if (onLoadFile != null) {
                     Spacer(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 3.dp).height(1.dp).background(Ditto.colors.outlineVariant))
                     Row(
@@ -118,6 +118,8 @@ public fun <T> PickerGrid(
     height: Dp = 356.dp,
     focused: Boolean = true,
     onDone: () -> Unit = {},
+    /** Escape once the search is empty, in place of leaving the search: false where it is still to be heard outside, as by the popup it is in. */
+    onEscape: (() -> Boolean)? = null,
 ) {
     var query by remember { mutableStateOf("") }
     fun matching(): List<Pick<T>> =
@@ -155,7 +157,7 @@ public fun <T> PickerGrid(
         return true
     }
     Column(modifier) {
-        SearchField(query, { query = it }, search, Modifier.fillMaxWidth(), onKey = ::keyed, focused = focused)
+        SearchField(query, { query = it }, search, Modifier.fillMaxWidth(), onKey = ::keyed, focused = focused, onEscape = onEscape)
         if (shown.isEmpty()) Text(Ditto.words.nothingByThatName, Modifier.padding(8.dp), color = Ditto.colors.onSurfaceVariant)
         ScrollHints(grid, Modifier.padding(top = 6.dp)) {
             LazyVerticalGrid(GridCells.Fixed(columns), Modifier.fillMaxWidth().heightIn(max = height).middleScroll(grid), grid, horizontalArrangement = Arrangement.spacedBy(3.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -164,6 +166,12 @@ public fun <T> PickerGrid(
         }
     }
 }
+
+@Deprecated("Kept for programs built against 1.0.11", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun <T> PickerGrid(
+    all: List<Pick<T>>, chosen: T?, onPick: (T) -> Unit, search: String, modifier: Modifier = Modifier, columns: Int = 4, height: Dp = 356.dp, focused: Boolean = true, onDone: () -> Unit = {},
+): Unit = PickerGrid(all, chosen, onPick, search, modifier, columns, height, focused, onDone, null)
 
 /**
  * What a panel offers to put into the work, as the elements of an interface: [groups] under a search, [columns] tiles to a
@@ -185,6 +193,11 @@ public fun <T> PickerGrid(
     height: Dp? = null,
     /** What is drawn at the pointer while one is carried, on a ground of its own, as a [CarriedLabel]; it may change meanwhile. Without, the tile's picture. */
     face: (@Composable (T) -> Unit)? = null,
+    /**
+     * Escape once the search is empty, in place of leaving the search: false where it is still to be heard outside. With a
+     * [height] it is, so that the popup it is in closes.
+     */
+    onEscape: (() -> Boolean)? = if (height != null) ({ false }) else null,
 ) {
     var query by remember { mutableStateOf("") }
     fun found(): List<PickGroup<T>> = if (query.isBlank()) groups else groups.mapNotNull { group ->
@@ -231,7 +244,7 @@ public fun <T> PickerGrid(
     Column(modifier) {
         SearchField(
             query, { query = it }, search, Modifier.fillMaxWidth().padding(horizontal = if (popup) 10.dp else 8.dp).padding(bottom = if (popup) 8.dp else 6.dp).onFocusChanged { typing = it.hasFocus },
-            onKey = ::keyed, focused = focused,
+            onKey = ::keyed, focused = focused, onEscape = onEscape,
         )
         if (shown.isEmpty()) Text(Ditto.words.nothingByThatName, Modifier.padding(horizontal = 12.dp, vertical = 8.dp), color = Ditto.colors.onSurfaceVariant)
         ScrollHints(grid, if (popup) Modifier else Modifier.weight(1f)) {
@@ -259,6 +272,13 @@ public fun <T> PickerGrid(
         }
     }
 }
+
+@Deprecated("Kept for programs built against 1.0.11", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun <T> PickerGrid(
+    groups: List<PickGroup<T>>, onPick: (T) -> Unit, search: String, modifier: Modifier = Modifier, focused: Boolean = false, carried: ((T) -> Any)? = null, columns: Int = 2, height: Dp? = null,
+    face: (@Composable (T) -> Unit)? = null,
+): Unit = PickerGrid(groups, onPick, search, modifier, focused, carried, columns, height, face, if (height != null) ({ false }) else null)
 
 @Deprecated("Kept for programs built against 1.0.10", level = DeprecationLevel.HIDDEN)
 @Composable
