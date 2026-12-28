@@ -291,7 +291,7 @@ internal fun <K : Any> OrderedRows(
                     Box {
                         val shape = RoundedCornerShape(8.dp)
                         Box(Modifier.width(with(density) { up.stood.width.toDp().coerceAtMost(CARRIED) }).outerShadow(Elevation.Popup, shape).clip(shape).background(Ditto.colors.surfaceHighest)) { row(rows.indexOf(up.by), up.by) }
-                        if (up.keys.size > 1) CountBadge(up.keys.size, Modifier.align(Alignment.TopEnd).offset(6.dp, (-6).dp))
+                        if (up.keys.size > 1) CountBadge(up.keys.size, Modifier.align(Alignment.TopEnd).offset(6.dp, (-6).dp), asks = false)
                     }
                     if (!up.refused.isNullOrEmpty()) Box(Modifier.padding(start = 12.dp)) { TooltipBody(up.refused, emptyList()) }
                 }

@@ -62,9 +62,17 @@ public interface Disk {
     public fun written(modified: Long): String
 }
 
-/** A kind of file: [name] says it, “STEP files”, and [endings] are what its files end in, `.step` first. */
-public class FileKind(public val name: String, public val endings: List<String>) {
-    internal val whole get() = "$name (${endings.joinToString(", ") { "*$it" }})"
+/**
+ * A kind of file: [name] says it, “STEP files”, and [endings] are what its files end in, `.step` first. One with no endings is
+ * a project's directory, “Project directory (for git)”, for a document that can be saved as one file or as a project: the picker
+ * then gives the path of the new directory, which the program makes. [about] is said as the pointer rests on it in the list.
+ */
+public class FileKind(public val name: String, public val endings: List<String>, public val about: String) {
+    public constructor(name: String, endings: List<String>) : this(name, endings, "")
+
+    /** Its name in the list. Beside a project's directory a kind is one file, not all that end so. */
+    internal fun whole(one: Boolean) = if (isProject) name else "$name (${endings.joinToString(", ") { if (one) it else "*$it" }})"
+    internal val isProject get() = endings.isEmpty()
     internal fun has(file: String) = endings.any { file.endsWith(it, ignoreCase = true) }
 }
 

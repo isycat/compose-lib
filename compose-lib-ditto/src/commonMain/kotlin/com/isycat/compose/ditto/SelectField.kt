@@ -71,6 +71,9 @@ public class Option<T>(
     /** How many there are of it, straight after its name in the list. */
     public val count: Int? = null,
 ) {
+    /** What it is for, said as the pointer rests on its row. */
+    internal var tip = ""
+
     @Deprecated("Kept for programs built against 1.0.10", level = DeprecationLevel.HIDDEN)
     public constructor(
         value: T, name: String, icon: ImageVector? = null, detail: String = "", group: String = "", picture: (@Composable () -> Unit)? = null, font: FontFamily? = null, enabled: Boolean = true, line: Boolean = false,
@@ -158,7 +161,7 @@ public fun <T> SelectField(
                 }
                 add(
                     MenuItem(
-                        option.name, option.icon, option.detail, checked = option.value == chosen, enabled = option.enabled, picture = option.picture, font = option.font, iconColor = option.iconColor, detail = option.count?.toString().orEmpty(),
+                        option.name, option.icon, option.detail, checked = option.value == chosen, enabled = option.enabled, picture = option.picture, font = option.font, iconColor = option.iconColor, detail = option.count?.toString().orEmpty(), about = option.tip,
                         onLit = onPreview?.let { show -> { show(option.value) } }, onClick = { onChoose(option.value) },
                     ).apply {
                         end = option.end?.let { it to option.endTip }

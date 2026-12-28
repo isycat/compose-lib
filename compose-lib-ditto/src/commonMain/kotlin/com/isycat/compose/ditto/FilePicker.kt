@@ -532,7 +532,7 @@ private fun Rows(picking: Picking, browser: FileBrowser, disk: Disk, modifier: M
                 browser.reading -> Ditto.words.readingDirectory.takeIf { slow }
                 browser.query.isNotBlank() -> Ditto.words.nothingLike(browser.query.trim())
                 browser.entries.isEmpty() -> Ditto.words.emptyDirectory
-                browser.entries.any { !it.hidden } -> browser.kind?.let { kind -> Ditto.words.noneOfThatKind(kind.endings.joinToString(", ")) }
+                browser.entries.any { !it.hidden } -> browser.kind?.takeIf { !it.isProject }?.let { kind -> Ditto.words.noneOfThatKind(kind.endings.joinToString(", ")) }
                 else -> Ditto.words.onlyHiddenFiles
             }
             if (says != null) Text(says, Modifier.align(Alignment.Center).padding(24.dp), color = Ditto.colors.onSurfaceVariant, lines = 3)
@@ -590,7 +590,8 @@ private fun NameField(picking: Picking, browser: FileBrowser, typing: Typing, mo
 
 @Composable
 private fun Kinds(picking: Picking, browser: FileBrowser) {
-    val options: List<Option<FileKind?>> = browser.kinds.map { Option<FileKind?>(it, it.whole) } + Option(null, Ditto.words.allFiles)
+    val projects = browser.kinds.any { it.isProject }
+    val options: List<Option<FileKind?>> = browser.kinds.map { kind -> Option<FileKind?>(kind, kind.whole(one = projects)).apply { tip = kind.about } } + if (projects) emptyList() else listOf(Option<FileKind?>(null, Ditto.words.allFiles))
     SelectField(options, browser.kind, picking::ofKind, Ditto.words.allFiles, Modifier.width(220.dp))
 }
 

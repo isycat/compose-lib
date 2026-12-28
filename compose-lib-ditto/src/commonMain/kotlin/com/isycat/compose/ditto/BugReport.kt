@@ -141,8 +141,8 @@ public fun BugReport(
                 Text(aboutFiles, Modifier.weight(1f), Ditto.type.caption, quiet, lines = 2)
                 if (onAttach != null) Button(words.attachFiles, onAttach, kind = ButtonKind.Text, icon = DittoIcons.AttachFile)
             }
-            if (files.isNotEmpty()) ScrollColumn(Modifier.fillMaxWidth().heightIn(max = 160.dp).clip(RoundedCornerShape(12.dp))) {
-                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) { files.forEach { AttachedRow(it) } }
+            if (files.isNotEmpty()) ScrollColumn(Modifier.fillMaxWidth().heightIn(max = 176.dp).clip(RoundedCornerShape(12.dp))) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) { files.forEach { AttachedRow(it) } }
             }
             if (offersDocument) CheckRow(words.attachDocument, feedback.document, { feedback.document = it })
         }
@@ -151,7 +151,7 @@ public fun BugReport(
 
 @Composable
 private fun AttachedRow(file: Attached) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 32.dp).background(Ditto.colors.surface).padding(start = 12.dp, end = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 36.dp).background(Ditto.colors.surface, RoundedCornerShape(4.dp)).padding(start = 12.dp, end = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         val ink = if (file.tooBig) Ditto.colors.error else Ditto.colors.onSurface
         Icon(if (file.tooBig) DittoIcons.Error else DittoIcons.AttachFile, null, size = Ditto.sizes.smallIcon, tint = if (file.tooBig) ink else Ditto.colors.onSurfaceVariant)
         Text(file.name, Modifier.weight(1f), color = ink)

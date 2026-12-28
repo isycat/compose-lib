@@ -261,7 +261,7 @@ private fun DialogShell(onClose: () -> Unit, modifier: Modifier, bare: Boolean =
 /** The line a dialog begins with, 56 high, or more under a long title. */
 @Composable
 private fun DialogHead(title: String, onClose: () -> Unit, drags: Modifier, under: String, closes: Boolean, heading: @Composable RowScope.() -> Unit, mark: (@Composable () -> Unit)?) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).then(drags).padding(start = 24.dp, end = 14.dp, top = 8.dp, bottom = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).then(drags).padding(start = 24.dp, end = 14.dp, top = if (under.isEmpty()) 8.dp else 14.dp, bottom = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         if (mark != null) Box(Modifier.padding(end = 4.dp)) { mark() }
         Column(Modifier.weight(1f)) {
             Text(title, style = Ditto.type.title, color = Ditto.colors.onSurface, lines = 3)

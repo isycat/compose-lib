@@ -172,6 +172,20 @@ class FilePickerTest {
     }
 
     @Test
+    fun aDocumentIsSavedAsOneFileOrAsAProjectsDirectory() = shown(FileWork.Save, "gearbox.step", kinds = listOf(FileKind("One file", listOf(".step")), FileKind("Project directory (for git)", emptyList(), "Each part in a file of its own"))) {
+        onNodeWithText(".step").assertExists()
+        onNodeWithText("One file (.step)").performClick()
+        waitForIdle()
+        onNodeWithText("All files").assertDoesNotExist()
+        onNodeWithText("Project directory (for git)").performClick()
+        waitForIdle()
+        onNodeWithText(".step").assertDoesNotExist()
+        onNodeWithText("Save").performClick()
+        waitForIdle()
+        assertEquals(listOf("/home/parts/gearbox"), picked)
+    }
+
+    @Test
     fun savingOverAFileAsks() = shown(FileWork.Save) {
         onNodeWithContentDescription("File name").performTextInput("a2")
         waitForIdle()

@@ -45,12 +45,12 @@ import androidx.compose.ui.zIndex
 import kotlinx.coroutines.delay
 
 /**
- * The edge between two docked places: 2 of ground, or with [line] the one line docked places have between them; 8 that take
+ * The edge between two docked places: the one line they have between them, or without [line] 2 of ground; 8 that take
  * the pointer, lit once the pointer rests on it and while it is dragged. [onDrag] hears how far it went, from where it was taken hold of, and [onEnd] that it was let go; a double
  * press is [onReset]; the arrows move it 8. A [Split] keeps the sizes too, and is what most places want.
  */
 @Composable
-public fun Splitter(vertical: Boolean, onDrag: (first: Boolean, by: Dp) -> Unit, onReset: () -> Unit, modifier: Modifier = Modifier, onEnd: () -> Unit = {}, line: Boolean = false) {
+public fun Splitter(vertical: Boolean, onDrag: (first: Boolean, by: Dp) -> Unit, onReset: () -> Unit, modifier: Modifier = Modifier, onEnd: () -> Unit = {}, line: Boolean = true) {
     val source = remember { MutableInteractionSource() }
     val hovered by source.collectIsHoveredAsState()
     val focused by source.collectIsFocusedAsState()
@@ -156,7 +156,7 @@ public fun Split(
     leastOther: Dp = 220.dp,
     sizesSecond: Boolean = false,
     folds: Boolean = true,
-    line: Boolean = false,
+    line: Boolean = true,
     first: @Composable () -> Unit,
     second: @Composable () -> Unit,
 ) {

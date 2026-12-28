@@ -46,13 +46,20 @@ public fun Badge(word: String, modifier: Modifier = Modifier, tone: Tone = Tone.
     }
 }
 
-/** How many are waiting; past ninety-nine it says 99+. */
+/**
+ * How many are waiting, in red, as messages not read yet; past ninety-nine it says 99+. One that [asks] for nothing only says how
+ * many there are, as the keys set on a layer: it is quiet, stands right after the name, and shows 0 too.
+ */
 @Composable
-public fun CountBadge(count: Int, modifier: Modifier = Modifier) {
-    Box(modifier.widthIn(min = 18.dp).height(18.dp).background(Ditto.colors.error, CircleShape).padding(horizontal = 5.dp), Alignment.Center) {
-        Text(if (count > 99) "99+" else count.toString(), style = Ditto.type.caption.copy(fontWeight = FontWeight.Bold), color = Ditto.colors.onPrimary)
+public fun CountBadge(count: Int, modifier: Modifier = Modifier, asks: Boolean = true) {
+    Box(modifier.widthIn(min = 18.dp).height(18.dp).background(if (asks) Ditto.colors.error else Ditto.colors.track, CircleShape).padding(horizontal = 5.dp), Alignment.Center) {
+        Text(if (count > 99) "99+" else count.toString(), style = Ditto.type.caption.copy(fontWeight = FontWeight.Bold), color = if (asks) Ditto.colors.onPrimary else Ditto.colors.onSurface)
     }
 }
+
+@Deprecated("Kept for programs built against 1.0.11", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun CountBadge(count: Int, modifier: Modifier = Modifier): Unit = CountBadge(count, modifier, asks = true)
 
 /** A dot with the [word] that says what its colour means. */
 @Composable
