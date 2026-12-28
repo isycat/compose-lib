@@ -68,7 +68,15 @@ public class Option<T>(
     public val endTip: String = "",
     /** Heard as its row comes into view, so that a long list reads only what is seen of it: a font, for its name in its own face. */
     public val onShown: (() -> Unit)? = null,
+    /** How many there are of it, straight after its name in the list. */
+    public val count: Int? = null,
 ) {
+    @Deprecated("Kept for programs built against 1.0.10", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        value: T, name: String, icon: ImageVector? = null, detail: String = "", group: String = "", picture: (@Composable () -> Unit)? = null, font: FontFamily? = null, enabled: Boolean = true, line: Boolean = false,
+        iconColor: Color = Color.Unspecified, end: ImageVector? = null, endTip: String = "", onShown: (() -> Unit)? = null,
+    ) : this(value, name, icon, detail, group, picture, font, enabled, line, iconColor, end, endTip, onShown, null)
+
     @Deprecated("Kept for programs built against 1.0.10", level = DeprecationLevel.HIDDEN)
     public constructor(
         value: T, name: String, icon: ImageVector? = null, detail: String = "", group: String = "", picture: (@Composable () -> Unit)? = null, font: FontFamily? = null, enabled: Boolean = true, line: Boolean = false,
@@ -150,7 +158,7 @@ public fun <T> SelectField(
                 }
                 add(
                     MenuItem(
-                        option.name, option.icon, option.detail, checked = option.value == chosen, enabled = option.enabled, picture = option.picture, font = option.font, iconColor = option.iconColor,
+                        option.name, option.icon, option.detail, checked = option.value == chosen, enabled = option.enabled, picture = option.picture, font = option.font, iconColor = option.iconColor, detail = option.count?.toString().orEmpty(),
                         onLit = onPreview?.let { show -> { show(option.value) } }, onClick = { onChoose(option.value) },
                     ).apply {
                         end = option.end?.let { it to option.endTip }

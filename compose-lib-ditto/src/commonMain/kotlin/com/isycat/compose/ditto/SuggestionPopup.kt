@@ -193,7 +193,7 @@ private fun OfferBox(rows: OfferRows, modifier: Modifier, width: Dp, code: Boole
             val drawn = remember(graphics) { DrawnOffers(graphics) }
             Layout(
                 content = { repeat(rows.slots) { OfferRow(rows, it) } },
-                Modifier.clipToBounds().scrollable(rows, Orientation.Vertical, reverseDirection = true).pointerHoverIcon(PointerIcon.Hand).pointerInput(rows) { rows.follow(this) }
+                Modifier.clipToBounds().middleScroll(rows).scrollable(rows, Orientation.Vertical, reverseDirection = true).pointerHoverIcon(PointerIcon.Hand).pointerInput(rows) { rows.follow(this) }
                     .drawBehind { drawn.draw(this, rows, ink, icons) },
             ) { slots, constraints ->
                 val high = constraints.constrainHeight(rows.natural)

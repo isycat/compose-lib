@@ -87,6 +87,12 @@ internal val LISTS: Map<String, Sample> = mapOf(
             }
         }
     },
+    "ItemListColumns" to Sample(230) {
+        Rows {
+            ItemList(List(7) { ListItem(it, "Example item ${it + 1}", if (it % 2 == 0) "12 mm" else "", DittoIcons.Tune) }, 1, {}, Modifier.width(640.dp))
+            ItemList(List(3) { ListItem(it, "Example rule ${it + 1}", on = it != 1, about = "What it holds") }, null, {}, Modifier.width(660.dp))
+        }
+    },
     "ItemListKinds" to Sample(420) {
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Panel("Clips", Modifier.width(300.dp)) {

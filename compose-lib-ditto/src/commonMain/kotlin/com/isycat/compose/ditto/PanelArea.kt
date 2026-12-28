@@ -32,6 +32,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
@@ -62,12 +64,26 @@ public class PanelSpec(
     /** It shows one named thing: [menu] is that thing's own, and stands alone. */
     public val named: Boolean = false,
     public val scrolls: Boolean = true,
+    /** For an [icon] whose colour says its kind, as in a tree; without, the quiet ink. */
+    public val iconColor: Color = Color.Unspecified,
     public val content: @Composable ColumnScope.() -> Unit,
 ) {
     public constructor(
         key: String, title: String, icon: ImageVector? = null, actions: @Composable RowScope.() -> Unit = {}, menu: () -> List<MenuEntry> = { emptyList() }, named: Boolean = false,
+        scrolls: Boolean = true, iconColor: Color = Color.Unspecified, content: @Composable ColumnScope.() -> Unit,
+    ) : this(key, title, null, icon, actions, menu, named, scrolls, iconColor, content)
+
+    @Deprecated("Kept for programs built against 1.0.10", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        key: String, title: String, icon: ImageVector? = null, actions: @Composable RowScope.() -> Unit = {}, menu: () -> List<MenuEntry> = { emptyList() }, named: Boolean = false,
         scrolls: Boolean = true, content: @Composable ColumnScope.() -> Unit,
-    ) : this(key, title, null, icon, actions, menu, named, scrolls, content)
+    ) : this(key, title, null, icon, actions, menu, named, scrolls, Color.Unspecified, content)
+
+    @Deprecated("Kept for programs built against 1.0.10", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        key: String, title: String, onRename: ((String) -> Unit)?, icon: ImageVector? = null, actions: @Composable RowScope.() -> Unit = {}, menu: () -> List<MenuEntry> = { emptyList() },
+        named: Boolean = false, scrolls: Boolean = true, content: @Composable ColumnScope.() -> Unit,
+    ) : this(key, title, onRename, icon, actions, menu, named, scrolls, Color.Unspecified, content)
 }
 
 /** Panels that share one place, as tabs in one heading: [front] shows. */
@@ -344,7 +360,7 @@ private fun BoxScope.PlacedPanel(slot: Slot, specs: List<PanelSpec>, places: Pan
         },
         scrolls = front.scrolls,
         heading = {
-            if (lone && front.icon != null) Icon(front.icon, null, Modifier.padding(end = 6.dp), Ditto.sizes.smallIcon)
+            if (lone && front.icon != null) Icon(front.icon, null, Modifier.padding(end = 6.dp), Ditto.sizes.smallIcon, front.iconColor.takeOrElse { Ditto.quietInk })
             if (lone) PanelName(front.title, front.onRename, Modifier.weight(1f)) else Row(Modifier.weight(1f), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 specs.forEach { spec ->
                     key(spec.key) {

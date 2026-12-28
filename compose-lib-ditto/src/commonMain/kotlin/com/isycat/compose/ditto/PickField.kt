@@ -153,7 +153,7 @@ public fun <T> PickerGrid(
         SearchField(query, { query = it }, search, Modifier.fillMaxWidth(), onKey = ::keyed, focused = focused)
         if (shown.isEmpty()) Text(Ditto.words.nothingByThatName, Modifier.padding(8.dp), color = Ditto.colors.onSurfaceVariant)
         ScrollHints(grid, Modifier.padding(top = 6.dp)) {
-            LazyVerticalGrid(GridCells.Fixed(columns), Modifier.fillMaxWidth().heightIn(max = height), grid, horizontalArrangement = Arrangement.spacedBy(3.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            LazyVerticalGrid(GridCells.Fixed(columns), Modifier.fillMaxWidth().heightIn(max = height).middleScroll(grid), grid, horizontalArrangement = Arrangement.spacedBy(3.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 itemsIndexed(shown) { index, pick -> PickCard(pick.name, pick.value == chosen, index == lit, { take(pick) }) { pick.picture() } }
             }
         }
@@ -175,7 +175,7 @@ public fun <T> PickerGrid(groups: List<PickGroup<T>>, onPick: (T) -> Unit, searc
         SearchField(query, { query = it }, search, Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 6.dp), onEnter = { found().firstOrNull()?.picks?.firstOrNull()?.let { onPick(it.value) } }, focused = focused)
         if (shown.isEmpty()) Text(Ditto.words.nothingByThatName, Modifier.padding(horizontal = 12.dp, vertical = 8.dp), color = Ditto.colors.onSurfaceVariant)
         ScrollHints(grid, Modifier.weight(1f)) {
-            LazyVerticalGrid(GridCells.Fixed(2), Modifier.fillMaxSize(), grid, PaddingValues(start = 10.dp, end = 10.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyVerticalGrid(GridCells.Fixed(2), Modifier.fillMaxSize().middleScroll(grid), grid, PaddingValues(start = 10.dp, end = 10.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (group in shown) {
                     if (group.name.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { Text(group.name, Modifier.padding(horizontal = 2.dp).semantics { heading() }, Ditto.type.caption, Ditto.colors.onSurfaceVariant) }
                     items(group.picks) { pick ->

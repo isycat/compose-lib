@@ -267,17 +267,19 @@ public fun StartPage(
     ) {
         // The mark once more, large and faint, off the corner.
         Image(mark, null, Modifier.align(Alignment.BottomEnd).offset(170.dp, 190.dp).requiredSize(640.dp).rotate(-14f).alpha(0.05f))
+        val beginnings = rememberScrollState()
+        val works = rememberScrollState()
         Row(Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxHeight().verticalScroll(rememberScrollState()).padding(start = 56.dp, end = 24.dp, top = 56.dp, bottom = 40.dp).width(300.dp), Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.fillMaxHeight().middleScroll(beginnings).verticalScroll(beginnings).padding(start = 56.dp, end = 24.dp, top = 56.dp, bottom = 40.dp).width(300.dp), Arrangement.spacedBy(4.dp)) {
                 Image(mark, null, Modifier.offset((-4).dp).size(104.dp))
                 if (wordmark != null) wordmark() else Text(name, Modifier.semantics { heading() }, Ditto.type.headline, Ditto.colors.onSurface)
-                Text(line, style = Ditto.type.page, color = Ditto.colors.onSurfaceVariant, lines = 4)
+                if (line.isNotEmpty()) Text(line, style = Ditto.type.page, color = Ditto.colors.onSurfaceVariant, lines = 4)
                 Spacer(Modifier.height(18.dp))
                 actions.take(3).forEachIndexed { at, action -> Begins(action, main = at == 0) }
                 side?.invoke(this)
             }
             Box(Modifier.weight(1f).fillMaxHeight()) {
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 40.dp, top = 56.dp, bottom = 40.dp)) {
+                Column(Modifier.fillMaxSize().middleScroll(works).verticalScroll(works).padding(start = 24.dp, end = 40.dp, top = 56.dp, bottom = 40.dp)) {
                     if (form != null) Box(Modifier.padding(bottom = 32.dp)) { form() }
                     Row(Modifier.fillMaxWidth().padding(bottom = 14.dp).heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(recentName, Modifier.weight(1f).semantics { heading() }, Ditto.type.headline, Ditto.colors.onSurface)
