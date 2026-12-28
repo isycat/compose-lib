@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -14,6 +16,40 @@ internal val POPUPS: Map<String, Sample> = mapOf(
         DialogLayer(Modifier.fillMaxSize(), {
             Dialog("Save changes to Example document?", "Save", {}, {}, about = "Your changes are lost if you don’t save them.", aside = { Button("Don’t save", {}, kind = ButtonKind.Text) })
         }) { Panel("Behind", Modifier.width(360.dp)) { EmptyState("Behind", about = "Shows through, blurred.", action = "Behind") } }
+    },
+    "DialogRow" to Sample(420, 560) {
+        DialogLayer(Modifier.fillMaxSize(), {
+            Dialog("Add channel", "Add channel", {}, {}) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf("Opacity", "Subsurface", "Coat", "Sheen").forEach { Chip(it, it == "Subsurface", {}) } }
+                DialogRow("Name") { Field("Subsurface", {}, "Name", Modifier.weight(1f)) }
+                DialogRow("Format") { SelectField(listOf(Option(0, "L8 (8-bit Gray)")), 0, {}, "Format", Modifier.weight(1f)) }
+                PropertyRows {
+                    PropertyRow("Default") { NumberField(0.0, {}, "Default", Modifier.weight(1f), Measure.Percent) }
+                    PropertyRow("Method") { ButtonGroup(listOf(Choice(0, "Low"), Choice(1, "High")), 0, {}, fill = true) }
+                }
+            }
+        }) {}
+    },
+    "ListDialog" to Sample(420, 800) {
+        DialogLayer(Modifier.fillMaxSize(), {
+            ListDialogFrame(
+                "Export", {}, Modifier.width(750.dp).height(371.dp), DialogKindsWidth, answers = { AnswerRow("Export", {}, onCancel = {}) },
+                list = {
+                    DialogKinds(
+                        listOf(
+                            DialogKind(0, "Linux", DittoIcons.DesktopWindows, "This computer"), DialogKind(1, "Windows", DittoIcons.DesktopWindows, "From any computer"),
+                            DialogKind(2, "macOS", DittoIcons.DesktopWindows, "From any computer"), DialogKind(3, "Android", DittoIcons.DesktopWindows, "Phones and tablets"),
+                        ), 3, {},
+                    )
+                },
+            ) {
+                PropertyRows(Modifier.padding(20.dp), remember { LabelColumn(128.dp) }) {
+                    PropertyRow("Build for") { SelectField(listOf(Option(0, "Export target: phone")), 0, {}, "Build for", Modifier.weight(1f)) }
+                    PropertyRow("Key alias") { Field("meadow", {}, "Key alias", Modifier.weight(1f)) }
+                    PropertyRow("Into") { PathField("~/games/Meadow-build", {}, {}, "Into", Modifier.weight(1f)) }
+                }
+            }
+        }) {}
     },
     "QuickSearch" to Sample(400) {
         val items = listOf(
@@ -58,7 +94,7 @@ internal val POPUPS: Map<String, Sample> = mapOf(
         }
     },
     "EmptyState" to Sample(230) { Panel("Layers", Modifier.width(288.dp), actions = { IconButton(DittoIcons.Add, "Add a layer", {}) }) { EmptyState("No layers yet", about = "Drop a picture here, or add a layer.", action = "Add a layer", icon = DittoIcons.Add) } },
-    "BugReport" to Sample(460) {
+    "BugReport" to Sample(620, 1000) {
         Box(Modifier.fillMaxSize()) {
             BugReport(
                 remember {

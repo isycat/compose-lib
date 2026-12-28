@@ -107,8 +107,8 @@ private fun <T> ChoiceFace(choice: Choice<T>, on: Boolean, modifier: Modifier) {
     val ink = if (!colored) quiet else if (choice.icon == null) choice.color else if (on) quiet else Ditto.colors.onSurface
     Tooltip(choice.tip.ifEmpty { if (choice.iconOnly) choice.name else "" }) {
         Row(modifier, Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
-            choice.icon?.let { Icon(it, choice.name.takeIf { choice.iconOnly }, size = Ditto.sizes.smallIcon, tint = if (colored) choice.color else quiet) }
-            if (!choice.iconOnly) Text(choice.name, style = Ditto.type.label, color = ink)
+            choice.icon?.let { Icon(it, choice.name.takeIf { choice.iconOnly }, size = Ditto.controlIcon, tint = if (colored) choice.color else quiet) }
+            if (!choice.iconOnly) Text(choice.name, style = Ditto.controlLabel, color = ink)
         }
     }
 }
@@ -128,7 +128,7 @@ public fun <T> ButtonGroup(choices: List<Choice<T>>, chosen: T, onChoose: (T) ->
             val end = if (on || at == choices.lastIndex) round else 4.dp
             ChoiceFace(
                 choice, on,
-                Modifier.choosable(RoundedCornerShape(start, end, end, start), on, choice.enabled, ground = if (on) Ditto.colors.secondaryContainer else Ditto.colors.surfaceHigh) { onChoose(choice.value) }
+                Modifier.choosable(RoundedCornerShape(start, end, end, start), on, choice.enabled, ground = if (on) Ditto.colors.secondaryContainer else Ditto.unchosen) { onChoose(choice.value) }
                     .height(height).padding(horizontal = if (fill) 6.dp else if (Ditto.touch) 18.dp else 10.dp),
             )
         }

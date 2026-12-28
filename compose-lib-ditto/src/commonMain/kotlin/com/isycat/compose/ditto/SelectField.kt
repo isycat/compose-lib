@@ -274,15 +274,15 @@ internal fun PressedField(
                 ground = ground ?: Ditto.colors.well,
                 lead = {
                     if (picture != null) picture()
-                    if (icon != null) Icon(icon, null, size = if (iconInk == null) Ditto.sizes.smallIcon else if (Ditto.touch) 20.dp else 14.dp, tint = iconInk ?: Ditto.colors.onSurfaceVariant)
+                    if (icon != null) Icon(icon, null, size = if (iconInk == null) Ditto.controlIcon else Ditto.fieldIcon, tint = iconInk ?: Ditto.colors.onSurfaceVariant)
                 },
                 trail = {
                     trail()
-                    if (arrow) Icon(DittoIcons.KeyboardArrowDown, null, size = if (Ditto.touch) 20.dp else 14.dp, tint = ink ?: Ditto.colors.onSurfaceVariant)
+                    if (arrow) Icon(DittoIcons.KeyboardArrowDown, null, size = Ditto.fieldIcon, tint = ink ?: Ditto.colors.onSurfaceVariant)
                 },
             ) {
                 Text(
-                    value.ifEmpty { placeholder.ifEmpty { Ditto.words.mixed } }, Modifier.weight(1f), if (font == null) Ditto.type.body else Ditto.type.body.copy(fontFamily = font),
+                    value.ifEmpty { placeholder.ifEmpty { Ditto.words.mixed } }, Modifier.weight(1f), if (font == null) Ditto.fieldText else Ditto.fieldText.copy(fontFamily = font),
                     ink ?: if (value.isEmpty()) Ditto.colors.onSurfaceVariant else Ditto.colors.onSurface,
                 )
             }

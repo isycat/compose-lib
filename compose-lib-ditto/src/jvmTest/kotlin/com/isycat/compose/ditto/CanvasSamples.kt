@@ -182,6 +182,13 @@ internal val CANVAS: Map<String, Sample> = mapOf(
             )
         }
     },
+    "ViewLabel" to Sample(60) {
+        Line {
+            ViewLabel("R36")
+            ViewLabel("U7, pin 7", kind = ViewLabelKind.Target)
+            ViewLabel("0.12 mm, needs 0.2", kind = ViewLabelKind.Fault)
+        }
+    },
     "DimensionText" to Sample(110) {
         Row(Modifier.fillMaxWidth().background(Color(0xFF3A3946), RoundedCornerShape(8.dp)).padding(16.dp), Arrangement.spacedBy(28.dp), Alignment.CenterVertically) {
             DimensionText(260.0, Measure.Millimetres, onOpen = {})

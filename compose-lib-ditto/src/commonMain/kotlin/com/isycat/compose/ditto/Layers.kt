@@ -26,7 +26,7 @@ public class Layers(
 
 public val LocalLayers: ProvidableCompositionLocal<Layers> = staticCompositionLocalOf { Layers() }
 
-/** Every popup of the parts, over the window where [place] says; one that takes the keys closes on a press beside it. */
+/** Every popup of the parts, over the window where [place] says; one that takes the keys closes on a press beside it. It is compact, whatever it opens from. */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun Layer(place: PopupPositionProvider, onClose: (() -> Unit)? = null, focusable: Boolean = false, content: @Composable () -> Unit) {
@@ -35,5 +35,5 @@ internal fun Layer(place: PopupPositionProvider, onClose: (() -> Unit)? = null, 
     Popup(
         place, onClose, PopupProperties(focusable = focusable, clippingEnabled = false),
         onPreviewKeyEvent = keys,
-    ) { layers.frame(content) }
+    ) { layers.frame { Sized(DittoSizes.Compact, content) } }
 }

@@ -1,12 +1,9 @@
 package com.isycat.compose.ditto
 
-import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.getBoundsInRoot
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,14 +31,17 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
@@ -494,6 +494,87 @@ class ListsTest {
             waitForIdle()
             assertEquals(listOf("Tidal", "11"), said)
             assertEquals(setOf("Ember"), chosen)
+        }
+    }
+
+    private val parts = listOf("C12", "C2", "C4", "C8")
+    private val partColumns = listOf(TableColumn<String>("part", "Part", { it }), TableColumn("value", "Value", { "value of $it" }))
+
+    @Test
+    fun aPressPicksACellAndADragOrShiftAllUpToAnother() {
+        var chosen by mutableStateOf(setOf<String>())
+        shown({ Table(parts, partColumns, { it }, Modifier.size(400.dp, 200.dp), chosen = chosen, onChoose = { chosen = it }, numbers = true) }) {
+            onNodeWithText("C2").performClick()
+            assertEquals(setOf("C2"), chosen)
+            mainClock.advanceTimeBy(500)
+            onNodeWithText("C2").performMouseInput {
+                moveTo(center)
+                press()
+                moveBy(Offset(170f, 0f))
+                moveBy(Offset(0f, 28f))
+                release()
+            }
+            assertEquals(setOf("C2", "C4"), chosen)
+            // The number picks the row whole.
+            onNodeWithText("4").performClick()
+            assertEquals(setOf("C8"), chosen)
+        }
+    }
+
+    @Test
+    fun picksAreBlocksOfCellsAndTheProgramsRowsAreWhole() {
+        val picks = CellPicks<String>()
+        val all = listOf("a", "b", "c")
+        picks.pick(setOf("1", "2"), setOf("a", "b"))
+        picks.pick(setOf("3"), setOf("c"), adds = true)
+        picks.take("1", "a")
+        assertEquals(listOf(setOf("b"), setOf("a", "b"), setOf("c")), listOf("1", "2", "3").map { picks.of(it, all) })
+        picks.take("3", "c")
+        assertEquals(setOf("1", "2"), picks.rows(all))
+        picks.given(setOf("1", "2"), all)
+        assertEquals(setOf("b"), picks.of("1", all))
+        picks.given(setOf("2"), all)
+        assertEquals(setOf("a", "b", "c"), picks.of("2", all))
+        assertEquals(emptySet(), picks.of("1", all))
+    }
+
+    @Test
+    fun aTabularListPicksWholeRowsAndADragBesideThemThoseItTouches() {
+        val state = TabularState()
+        var picked by mutableStateOf(setOf<String>())
+        shown({ TabularList(parts, partColumns, { it }, picked, { picked = it }, Modifier.size(400.dp, 260.dp).testTag("list"), state, pickable = { it != "C4" }) }) {
+            onNodeWithText("Part").performClick()
+            onNodeWithText("value of C8").performClick()
+            assertEquals(setOf("C8"), picked)
+            onNodeWithText("C2").performKeyInput { pressKey(Key.DirectionUp) }
+            // C4 can't be picked: C2 comes before C8, and after neither stands C12.
+            assertEquals(setOf("C2"), picked)
+            onNodeWithText("C4").performClick()
+            assertEquals(setOf("C2"), picked)
+            onNodeWithTag("list").performMouseInput {
+                moveTo(Offset(200f, 240f))
+                press()
+                moveTo(Offset(180f, 230f))
+                moveTo(Offset(160f, 80f))
+                release()
+            }
+            assertEquals(setOf("C8", "C12"), picked)
+            onNodeWithTag("list").performMouseInput { click(Offset(200f, 240f)) }
+            assertEquals(emptySet(), picked)
+            mainClock.advanceTimeBy(500)
+            onNodeWithText("Part").performClick()
+            assertEquals(listOf("C12", "C8", "C4", "C2"), state.sorted(parts, partColumns))
+        }
+    }
+
+    @Test
+    fun aGroupFoldsAwayUnderItsName() {
+        val state = TabularState()
+        shown({ GroupedTabularList(listOf(TabularGroup("Capacitors", parts), TabularGroup("Resistors", listOf("R1"))), partColumns, { it }, emptySet(), {}, Modifier.size(400.dp, 300.dp), state) }) {
+            onNodeWithText("Capacitors").performClick()
+            onNodeWithText("C2").assertDoesNotExist()
+            onNodeWithText("R1").assertIsDisplayed()
+            assertEquals(setOf("Capacitors"), state.folded)
         }
     }
 

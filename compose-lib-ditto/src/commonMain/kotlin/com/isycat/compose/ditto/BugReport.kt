@@ -124,12 +124,12 @@ public fun BugReport(
             if (picture != null) Box(Modifier.weight(1f, fill = false).fillMaxWidth(), Alignment.Center) { picture() }
             // On one line, or on two where the window is narrow.
             FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Arrangement.spacedBy(8.dp)) {
-                Row(Modifier.heightIn(min = 32.dp).padding(end = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                Row(Modifier.heightIn(min = Ditto.sizes.control).padding(end = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                     val missing = feedback.asked > 0 && feedback.kind == null
                     Text(if (missing) words.chooseKind else words.feedbackKind, color = if (missing) Ditto.colors.warning else quiet)
                     ButtonGroup(words.feedbackKinds.mapIndexed { at, name -> Choice(at, name) }, feedback.kind ?: -1, { feedback.kind = it }, Modifier.focusRequester(kinds).focusGroup())
                 }
-                Row(Modifier.heightIn(min = 32.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                Row(Modifier.heightIn(min = Ditto.sizes.control), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                     Text(words.vibe, color = quiet)
                     if (vibes != null) vibes() else Vibes(feedback)
                 }

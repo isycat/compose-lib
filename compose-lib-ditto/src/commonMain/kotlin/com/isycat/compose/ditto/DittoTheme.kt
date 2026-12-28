@@ -50,6 +50,9 @@ public class DittoType internal constructor(public val fonts: DittoFonts, privat
     public val page: TextStyle = style(14, 20)
     /** What stands on a button, a choice, a tab. */
     public val label: TextStyle = if (touch) style(14, 20, FontWeight.Medium) else style(13, 18, FontWeight.Medium)
+    /** A value in a field, and what stands on a button or a choice, at the standard size. */
+    internal val largeBody: TextStyle = style(14, 20)
+    internal val largeLabel: TextStyle = style(14, 20, FontWeight.Medium)
     /** A tooltip, a shortcut, a search box in a bar. */
     public val small: TextStyle = style(12, 16)
     /** Details and hints: the smallest there is. */
@@ -58,7 +61,11 @@ public class DittoType internal constructor(public val fonts: DittoFonts, privat
     public val code: TextStyle = style(13, 20, family = fonts.code)
 }
 
-/** One size for each part, and one for narrow windows, as on a phone. A part takes no height from the app that uses it. */
+/**
+ * The three sizes a part has. The place decides which, and a part takes no height from the app that uses it: [Standard] for
+ * what a dialog holds of its own, [Compact] in panels, title bars, menus and rows of settings, in a dialog too, and
+ * [Touch] everywhere in a narrow window, as on a phone. What stands on no such place, as on a page, is [Compact].
+ */
 public enum class DittoSizes(
     /** A button's height. */
     public val button: Dp,
@@ -89,8 +96,24 @@ public enum class DittoSizes(
     /** How far each level of a tree stands in. */
     public val indent: Dp,
 ) {
+    /** The size this has as [Compact]. */
     Desktop(32.dp, 28.dp, 28.dp, 32.dp, 36.dp, 18.dp, 16.dp, 28.dp, 6.dp, 12.dp, 8.dp, 8.dp, 14.dp, 96.dp, 16.dp),
     Touch(40.dp, 48.dp, 48.dp, 48.dp, 48.dp, 24.dp, 20.dp, 48.dp, 12.dp, 16.dp, 16.dp, 12.dp, 18.dp, 140.dp, 20.dp),
+    /** Rows of trees, lists and menus are as in [Compact]. */
+    Standard(40.dp, 40.dp, 28.dp, 32.dp, 36.dp, 20.dp, 16.dp, 40.dp, 8.dp, 12.dp, 12.dp, 8.dp, 18.dp, 96.dp, 16.dp),
+    ;
+
+    public companion object {
+        /** For dense places: rows of settings, title bars, floating panes. */
+        public val Compact: DittoSizes get() = Desktop
+    }
+}
+
+/** [content] with its parts at the [size] its place has: in a narrow window they keep the touch one. */
+@Composable
+internal fun Sized(size: DittoSizes, content: @Composable () -> Unit) {
+    val now = LocalSizes.current
+    if (now == DittoSizes.Touch || now == size) content() else CompositionLocalProvider(LocalSizes provides size, content = content)
 }
 
 /** How long things take, in milliseconds. With reduced motion everything that moves does so at once. */
@@ -128,6 +151,9 @@ internal val LocalWords = staticCompositionLocalOf { OwnWords }
 /** The parts' own words, one object: another each time a theme is composed would compose all in it anew. */
 private val OwnWords = DittoWords()
 internal val LocalGround = compositionLocalOf { Ground.Window }
+
+/** Whether this is the head or foot of a dialog with a list at its left: what rests there is a step lighter, as its ground is. */
+internal val LocalLifted = compositionLocalOf { false }
 internal val LocalBlurDialogs = staticCompositionLocalOf { true }
 
 /** The colour text and icons are drawn in where nothing says otherwise: a button, a chosen row and the like set it. */
@@ -146,11 +172,19 @@ public object Ditto {
 
     /** A resting button or a piece of a list, for the ground it lies on. */
     public val raised: Color
-        @Composable @ReadOnlyComposable get() = colors.raised.let { if (ground == Ground.Glass && it.alpha < 1f) it.copy(alpha = it.alpha * GLASS_SHARE) else it }
+        @Composable @ReadOnlyComposable get() = if (LocalLifted.current) lifted else colors.raised.let { if (ground == Ground.Glass && it.alpha < 1f) it.copy(alpha = it.alpha * GLASS_SHARE) else it }
 
     /** A resting tile, chip, key or badge: never two tiers above what it lies on. */
     public val tile: Color
         @Composable @ReadOnlyComposable get() = if (ground == Ground.Glass) colors.surfaceHigh else colors.surfaceHighest
+
+    /** [raised] on the head and foot of a dialog with a list, whose ground is a step lighter. */
+    private val lifted: Color
+        @Composable @ReadOnlyComposable get() = colors.raised.let { if (it.alpha < 1f) it.copy(alpha = it.alpha * 1.5f) else colors.surfaceBright }
+
+    /** One of a row of choices that isn't the one chosen. */
+    internal val unchosen: Color
+        @Composable @ReadOnlyComposable get() = if (LocalLifted.current) colors.surfaceBright else colors.surfaceHigh
 
     /** Text and icons here. */
     public val ink: Color
@@ -159,6 +193,18 @@ public object Ditto {
     /** Labels and resting icons here: quieter, unless what they lie on set a colour of its own. */
     public val quietInk: Color
         @Composable @ReadOnlyComposable get() = LocalInk.current.takeIf { it != Color.Unspecified } ?: colors.onSurfaceVariant
+
+    /** A value in a field. */
+    internal val fieldText: TextStyle @Composable @ReadOnlyComposable get() = if (sizes == DittoSizes.Standard) type.largeBody else type.body
+
+    /** What stands on a button or a choice. */
+    internal val controlLabel: TextStyle @Composable @ReadOnlyComposable get() = if (sizes == DittoSizes.Standard) type.largeLabel else type.label
+
+    /** An icon beside a word in a control. */
+    internal val controlIcon: Dp @Composable @ReadOnlyComposable get() = if (sizes == DittoSizes.Standard) 18.dp else sizes.smallIcon
+
+    /** The small icon before a value in a field, or the arrow after it. */
+    internal val fieldIcon: Dp @Composable @ReadOnlyComposable get() = if (touch) 20.dp else if (sizes == DittoSizes.Standard) 18.dp else 14.dp
 
     /** 7% on glass where it is 12% on the window. */
     private const val GLASS_SHARE = 7f / 12f
@@ -197,6 +243,7 @@ public fun DittoTheme(
         LocalWords provides words,
         LocalGround provides Ground.Window,
         LocalInk provides Color.Unspecified,
+        LocalLifted provides false,
         LocalBlurDialogs provides blurDialogs,
         LocalIndication provides StateLayer(colors),
         LocalTextSelectionColors provides TextSelectionColors(colors.primary, colors.primary.copy(alpha = 0.4f)),

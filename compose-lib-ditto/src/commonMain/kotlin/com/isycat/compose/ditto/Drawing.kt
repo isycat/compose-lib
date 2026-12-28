@@ -272,7 +272,10 @@ public enum class Floating(internal val radius: Dp, internal val elevation: Elev
  * The ground, line, corners and shadow of everything that floats, and the only place any of them is drawn. What is
  * laid on it is told so ([Ditto.ground]) by [FloatingContent]. Its blank places keep the pointer from what is under it.
  */
-public fun Modifier.floating(kind: Floating, shape: Shape = RoundedCornerShape(kind.radius)): Modifier = composed {
+public fun Modifier.floating(kind: Floating, shape: Shape = RoundedCornerShape(kind.radius)): Modifier = floating(kind, shape, bare = false)
+
+/** [bare], what is laid on it brings the grounds: here is only what lies behind, blurred where that is on. */
+internal fun Modifier.floating(kind: Floating, shape: Shape, bare: Boolean): Modifier = composed {
     val colors = Ditto.colors
     val oneOff = kind == Floating.OneOff
     val kept = LocalShadows.current
@@ -281,15 +284,16 @@ public fun Modifier.floating(kind: Floating, shape: Shape = RoundedCornerShape(k
     // Only the largest of them: the others are drawn for little, and would each keep a picture.
     val pictures = LocalPictures.current.takeIf { kind == Floating.Dialog }
     then(
-        remember(kind, shape, colors, backdrop, kept, pictures, shade) {
+        remember(kind, shape, colors, backdrop, kept, pictures, shade, bare) {
+            val glass = if (bare) Color.Transparent else colors.glass
             val pictured = pictures != null && kept != null
-            val round = if (pictured) Modifier.surface(shape, kind.elevation, shadowShare(colors), colors.line, if (backdrop == null) colors.glass else Color.Transparent, kept, pictures)
+            val round = if (pictured) Modifier.surface(shape, kind.elevation, shadowShare(colors), colors.line, if (backdrop == null) glass else Color.Transparent, kept, pictures)
             else Modifier
                 .outerShadow(kind.elevation, shape, shadowShare(colors), kept)
                 .then(if (oneOff) Modifier.glow(colors.primary, shape, kept) else Modifier)
                 .drawOutsideLine(shape, if (oneOff) 2.dp else 1.dp, if (oneOff) colors.lineTool else colors.line)
             round.clip(shape)
-                .then(if (backdrop != null) Modifier.blurredBehind(backdrop, colors.dialog, colors.glass, shade) else if (pictured) Modifier else Modifier.background(colors.glass))
+                .then(if (backdrop != null) Modifier.blurredBehind(backdrop, if (bare) Color.Transparent else colors.dialog, glass, shade) else if (pictured) Modifier else Modifier.background(glass))
                 .keepsPointer()
         },
     )
@@ -302,7 +306,7 @@ private fun Modifier.keepsPointer() = pointerInput(Unit) { awaitPointerEventScop
 @Composable
 public fun FloatingContent(content: @Composable () -> Unit) {
     // What opens from a panel is no part of it: a colour in a dialog opens beside its own field.
-    CompositionLocalProvider(LocalGround provides Ground.Glass, LocalInk provides Color.Unspecified, LocalPanelAround provides null, content = content)
+    CompositionLocalProvider(LocalGround provides Ground.Glass, LocalLifted provides false, LocalInk provides Color.Unspecified, LocalPanelAround provides null, content = content)
 }
 
 /** A card's ground on the window: a step of tone, 16 corners, no line. What lies on it is told so. */

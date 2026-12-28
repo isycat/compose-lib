@@ -80,7 +80,7 @@ public fun Field(
     /** Draws what is typed, as code in its colours. */
     draw: VisualTransformation = VisualTransformation.None,
     /** Where its text has a size or a face of its own. */
-    style: TextStyle = if (code) Ditto.type.code else Ditto.type.body,
+    style: TextStyle = if (code) Ditto.type.code else Ditto.fieldText,
     /** Hears a space typed, for a text that has none: the key is then its surroundings' to use. */
     onSpace: (() -> Unit)? = null,
     /** Enter, once what is typed is kept: true where it was used. */
@@ -98,7 +98,7 @@ public fun Field(
         FieldFrame(
             ringOf(typing.wrong != null || error != null, typing.focused, pointed), Modifier.fillMaxWidth(), enabled,
             lead = {
-                if (icon != null) Icon(icon, null, size = Ditto.sizes.smallIcon, tint = Ditto.colors.onSurfaceVariant)
+                if (icon != null) Icon(icon, null, size = Ditto.controlIcon, tint = Ditto.colors.onSurfaceVariant)
                 lead()
             }, trail = trail,
         ) {
@@ -123,7 +123,7 @@ public fun Field(
 @Composable
 public fun ReadValue(value: String, modifier: Modifier = Modifier, unit: String = "") {
     Box(modifier.heightIn(min = Ditto.sizes.control), contentAlignment = Alignment.CenterStart) {
-        Text(UnitDrawn(unit, Ditto.colors.onSurfaceVariant, Ditto.type.body.fontSize * 0.9f, written = true).filter(AnnotatedString(value)).text)
+        Text(UnitDrawn(unit, Ditto.colors.onSurfaceVariant, Ditto.fieldText.fontSize * 0.9f, written = true).filter(AnnotatedString(value)).text, style = Ditto.fieldText)
     }
 }
 
@@ -172,7 +172,7 @@ public fun TextArea(
     val typing = rememberTyping()
     val source = remember { MutableInteractionSource() }
     val pointed by source.collectIsHoveredAsState()
-    val style: TextStyle = if (code) Ditto.type.code else Ditto.type.body
+    val style: TextStyle = if (code) Ditto.type.code else Ditto.fieldText
     val line: Dp = with(LocalDensity.current) { style.lineHeight.toDp() }
     val scroll: ScrollState = rememberScrollState()
     WithReason(error, room = false, modifier) {
@@ -199,7 +199,7 @@ public fun TextArea(
 /** The ground and ring of a [TextArea] [least] lines tall, round text an app edits in its own way, as one that checks spelling. */
 @Composable
 public fun AreaFrame(focused: Boolean, modifier: Modifier = Modifier, least: Int = 3, content: @Composable () -> Unit) {
-    val line: Dp = with(LocalDensity.current) { Ditto.type.body.lineHeight.toDp() }
+    val line: Dp = with(LocalDensity.current) { Ditto.fieldText.lineHeight.toDp() }
     FieldFrame(ringOf(false, focused, false), modifier, height = line * least + 12.dp, lines = true) { Box(Modifier.weight(1f).padding(vertical = 6.dp)) { content() } }
 }
 
@@ -234,7 +234,7 @@ public fun SearchField(
     val heard = rememberUpdatedState(onText)
     FieldFrame(
         ringOf(false, typing.focused, pointed), modifier, side = Ditto.sizes.fieldPadding + 2.dp, end = 4.dp,
-        lead = { Icon(DittoIcons.Search, null, size = if (Ditto.touch) 20.dp else 14.dp, tint = Ditto.colors.onSurfaceVariant) },
+        lead = { Icon(DittoIcons.Search, null, size = Ditto.fieldIcon, tint = Ditto.colors.onSurfaceVariant) },
         trail = {
             trail()
             if (working) LoadingMark(size = 14.dp, atOnce = true)

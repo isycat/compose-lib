@@ -88,7 +88,7 @@ internal fun ChipFace(
             icon != null -> Icon(icon, null, size = Ditto.sizes.smallIcon, tint = ink)
             on -> Icon(DittoIcons.Check, null, size = 14.dp, tint = ink)
         }
-        Text(text, style = Ditto.type.label, color = ink)
+        Text(text, style = Ditto.controlLabel, color = ink)
         if (opensMenu) Icon(DittoIcons.KeyboardArrowDown, null, size = 14.dp, tint = ink)
         if (onRemove != null) Box(Modifier.size(20.dp).pressable(RoundedCornerShape(6.dp), onClick = onRemove), Alignment.Center) {
             Icon(DittoIcons.Close, Ditto.words.remove(text), size = 14.dp, tint = ink)

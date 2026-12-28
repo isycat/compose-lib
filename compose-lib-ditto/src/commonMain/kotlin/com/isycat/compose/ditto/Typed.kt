@@ -190,7 +190,7 @@ internal fun TypedText(
     onDraft: (String?) -> Unit = {},
     placeholder: String = "",
     enabled: Boolean = true,
-    style: TextStyle = Ditto.type.body,
+    style: TextStyle = Ditto.fieldText,
     chosen: Chosen = Chosen.All,
     /** What of a text is chosen as it is entered, or set anew from outside, in place of [chosen]. */
     selection: ((String) -> TextRange)? = null,

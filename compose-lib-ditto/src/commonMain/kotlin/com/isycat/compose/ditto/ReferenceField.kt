@@ -76,7 +76,7 @@ public fun ReferenceField(
     onClear: (() -> Unit)? = null,
     goIcon: ImageVector? = null,
 ): Unit = PointingField(value, onOpen, name, modifier, placeholder, open, warns, enabled, onGo, goes, onClear, goIcon) {
-    if (value != null) Box(Modifier.size(Ditto.sizes.smallIcon).clip(RoundedCornerShape(3.dp)), propagateMinConstraints = true) { picture() }
+    if (value != null) Box(Modifier.size(Ditto.controlIcon).clip(RoundedCornerShape(3.dp)), propagateMinConstraints = true) { picture() }
 }
 
 @Deprecated("Kept for programs built against 1.0.9", level = DeprecationLevel.HIDDEN)
@@ -107,7 +107,7 @@ private fun PointingField(
         trail = {
             if (onGo != null && goIcon == null) FieldButton(DittoIcons.ArrowForward, goes, onClick = onGo)
             if (onClear != null && value != null) FieldButton(DittoIcons.Close, Ditto.words.clear, onClick = onClear)
-            if (onGo != null && goIcon != null) FieldButton(goIcon, goes, onClick = onGo) else Icon(DittoIcons.KeyboardArrowDown, null, size = Ditto.sizes.smallIcon, tint = quiet)
+            if (onGo != null && goIcon != null) FieldButton(goIcon, goes, onClick = onGo) else Icon(DittoIcons.KeyboardArrowDown, null, size = Ditto.controlIcon, tint = quiet)
         },
-    ) { Text(value ?: placeholder, Modifier.weight(1f), color = if (value == null) quiet else Ditto.colors.onSurface) }
+    ) { Text(value ?: placeholder, Modifier.weight(1f), Ditto.fieldText, color = if (value == null) quiet else Ditto.colors.onSurface) }
 }

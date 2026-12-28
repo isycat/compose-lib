@@ -49,7 +49,7 @@ public fun NoticeBar(
 ) {
     val spoken = Modifier.semantics { liveRegion = if (tone == Tone.Failed) LiveRegionMode.Assertive else LiveRegionMode.Polite }
     val body: @Composable () -> Unit = {
-        Row(Modifier.heightIn(min = 48.dp).padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        Sized(DittoSizes.Compact) { Row(Modifier.heightIn(min = 48.dp).padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             Row(Modifier.weight(1f, fill = progress != null), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 if (progress != null && icon == null) LoadingMark(size = 16.dp, atOnce = true)
                 else Icon(
@@ -72,7 +72,7 @@ public fun NoticeBar(
                 if (actions.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { actions.forEach { Button(it.text, it.onClick, kind = it.kind) } }
                 if (onClose != null) IconButton(DittoIcons.Close, Ditto.words.close, onClose)
             }
-        }
+        } }
     }
     if (inPanel) Box(modifier.then(spoken).background(Ditto.raised, RoundedCornerShape(8.dp)), propagateMinConstraints = true) { body() }
     else Box(modifier.then(spoken).floating(Floating.Menu, RoundedCornerShape(12.dp)), propagateMinConstraints = true) { FloatingContent(body) }

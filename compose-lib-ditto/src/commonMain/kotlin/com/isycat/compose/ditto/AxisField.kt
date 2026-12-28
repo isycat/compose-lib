@@ -118,7 +118,7 @@ public fun PairField(
 public fun TripleField(
     name: String, words: Triple<String, String, String>, first: Part, second: Part, third: Part, modifier: Modifier = Modifier, unit: Measure? = null, step: Double = 1.0, decimals: Int = 2, written: Boolean = false,
     enabled: Boolean = true,
-) {
+): Unit = Sized(DittoSizes.Compact) {
     val label: @Composable () -> Unit = {
         Box(Modifier.height(Ditto.sizes.control).padding(end = 4.dp), Alignment.CenterStart) { RowName(name) }
     }
@@ -144,7 +144,7 @@ public fun RangeField(
 }
 
 @Composable
-private fun Folding(name: String, axes: List<Axis>, modifier: Modifier, changed: String?, onBack: () -> Unit, heading: Modifier, tip: String, field: @Composable (Axis, Modifier) -> Unit) {
+private fun Folding(name: String, axes: List<Axis>, modifier: Modifier, changed: String?, onBack: () -> Unit, heading: Modifier, tip: String, field: @Composable (Axis, Modifier) -> Unit) = Sized(DittoSizes.Compact) {
     var open by rememberSaveable(name) { mutableStateOf(false) }
     val column = LocalLabelColumn.current?.width ?: Ditto.sizes.label
     val height = Ditto.sizes.control

@@ -41,7 +41,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
 /** How a button stands out. A place has one [Main]. */
 public enum class ButtonKind {
@@ -167,8 +166,7 @@ private fun ButtonKind.ink(): Color = when (this) {
 @Composable
 private fun ButtonLabel(text: String, icon: ImageVector?, kind: ButtonKind, busy: Boolean, large: Boolean) {
     val ink = kind.ink()
-    var style = Ditto.type.label
-    if (large) style = style.copy(fontSize = 14.sp, lineHeight = 20.sp)
+    var style = if (large) Ditto.type.largeLabel else Ditto.controlLabel
     if (kind.filled || kind == ButtonKind.Run) style = style.copy(fontWeight = FontWeight.SemiBold)
     val picture = if (large) 20.dp else Ditto.sizes.smallIcon
     Row(horizontalArrangement = Arrangement.spacedBy(if (large) 8.dp else 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -283,7 +281,7 @@ private val ButtonKind.deletes get() = this == ButtonKind.Delete || this == Butt
 @Composable
 public fun AnswerRow(
     main: String, onMain: () -> Unit, modifier: Modifier = Modifier, onCancel: (() -> Unit)? = null, cancel: String = Ditto.words.cancel,
-    enabled: Boolean = true, busy: Boolean = false, gap: Dp = 12.dp, icon: ImageVector? = null,
+    enabled: Boolean = true, busy: Boolean = false, gap: Dp = if (Ditto.sizes == DittoSizes.Standard) 8.dp else 12.dp, icon: ImageVector? = null,
     /** What it answers yes to deletes something. */
     deletes: Boolean = false, aside: @Composable RowScope.() -> Unit = {},
 ) {

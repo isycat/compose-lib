@@ -1,10 +1,7 @@
 package com.isycat.compose.ditto
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -16,10 +13,10 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -42,8 +39,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -61,14 +56,9 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.isCtrlPressed
 import androidx.compose.ui.input.pointer.isMetaPressed
-import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.isShiftPressed
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.coerceAtLeast
@@ -131,38 +121,29 @@ public fun FilePicker(
         picking.part = if (work == FileWork.Save) PickerPart.Name else PickerPart.Search
     }
     val listed = places.map { it.path }
-    DialogFrame(
-        title, onCancel, modifier.widthIn(max = 1000.dp).fillMaxWidth().heightIn(max = 640.dp).fillMaxHeight().onPreviewKeyEvent { it.type == KeyEventType.KeyDown && picking.keyed(it, listed, onCancel) },
-        closes = true, onEnter = picking::confirm,
-        foot = {
-            AnswerRow(main, picking::confirm, onCancel = onCancel, enabled = picking.ready && picking.replacing == null, gap = 8.dp) { Said(picking, disk) }
-        },
-    ) {
-        DropTarget({ Dropped.Taken(words.open) }, { files -> files.firstNotNullOfOrNull { it.path }?.let(picking::reveal) }, Modifier.weight(1f), whole = true) {
-            Column {
-                Tools(picking, browser, disk)
-                Row(Modifier.weight(1f)) {
-                    val side = Modifier.width(196.dp).fillMaxHeight()
-                    if (browser.within != null) WithinTree(browser, disk, side) else Places(places, browser, picking, disk, side)
-                    Rows(picking, browser, disk, Modifier.weight(1f).fillMaxHeight())
-                }
-            }
-        }
-        Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 14.dp, bottom = 4.dp), Arrangement.spacedBy(10.dp)) {
-            if (work == FileWork.Save) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(words.fileName, color = Ditto.colors.onSurfaceVariant)
+    val named = work == FileWork.Save
+    ListDialog(
+        title, onCancel, modifier.widthIn(max = 1000.dp).fillMaxWidth().heightIn(max = 640.dp).fillMaxHeight().onPreviewKeyEvent { it.type == KeyEventType.KeyDown && picking.keyed(it, listed, onCancel) }, 204.dp,
+        onEnter = picking::confirm, heading = {}, tools = { Tools(picking, browser, disk) },
+        above = if (!named && browser.kinds.isEmpty() && options == null) null else ({
+            if (named) Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(words.fileName, Modifier.widthIn(min = 76.dp), color = Ditto.colors.onSurfaceVariant)
                 NameField(picking, browser, naming, Modifier.weight(1f))
                 Kinds(browser)
             } else if (browser.kinds.isNotEmpty()) Row(Modifier.fillMaxWidth(), Arrangement.End) { Kinds(browser) }
             if (options != null) options()
             picking.replacing?.let { file ->
                 NoticeBar(
-                    words.alreadyThere(disk.name(file)), Modifier.fillMaxWidth(), Tone.Warning, inPanel = true,
+                    words.alreadyThere(disk.name(file)), Modifier.fillMaxWidth().padding(end = 4.dp), Tone.Warning, inPanel = true,
                     actions = listOf(NoticeAction(words.keepIt, ButtonKind.Plain, picking::keep), NoticeAction(words.replace, ButtonKind.Main) { pick(listOf(file)) }),
                 )
             }
-        }
-    }
+        }),
+        answers = { AnswerRow(main, picking::confirm, onCancel = onCancel, enabled = picking.ready && picking.replacing == null) { Said(picking, disk) } },
+        apart = if (picking.replacing != null) 12.dp else 16.dp,
+        around = { inner -> DropTarget({ Dropped.Taken(words.open) }, { files -> files.firstNotNullOfOrNull { it.path }?.let(picking::reveal) }, whole = true) { inner() } },
+        list = { if (browser.within != null) WithinTree(browser, disk, Modifier.fillMaxSize()) else Places(places, browser, picking, disk, Modifier.fillMaxSize()) },
+    ) { Rows(picking, browser, disk, Modifier.fillMaxSize()) }
 }
 
 /** Where the keyboard is, or is asked to go. */
@@ -228,6 +209,20 @@ private class Picking(val browser: FileBrowser, private val disk: Disk, val work
         browser.press(row, adds, runs)
         if (work == FileWork.Save && !entry.directory) named(entry.name)
     }
+
+    /** A press beside the files, or a drag begun there: takes the pick away, where it doesn't add to it. */
+    fun clear(adds: Boolean) {
+        begun = if (adds && browser.many) browser.chosen else emptySet()
+        browser.choose(begun)
+    }
+
+    /** The drag is over the rows at [rows]; where one thing alone can be picked, over the last of them. */
+    fun touched(rows: List<Int>) {
+        val taken = rows.mapNotNull { browser.shown.getOrNull(it) }.filter { work != FileWork.Directory || it.directory }.map { it.path }
+        browser.choose(if (browser.many) begun + taken else setOfNotNull(taken.lastOrNull()))
+        if (work == FileWork.Save) browser.shown.firstOrNull { it.path in browser.chosen && !it.directory }?.let { named(it.name) }
+    }
+    private var begun = emptySet<String>()
 
     /** Enter on a row, or a second press. */
     fun enter(row: Int, pressed: Boolean) {
@@ -350,7 +345,7 @@ private fun Tools(picking: Picking, browser: FileBrowser, disk: Disk) {
     val words = Ditto.words
     val search = remember { FocusRequester() }
     fun keys(mac: String, others: String) = if (onMac) listOf("⌘", mac) else listOf("Alt", others)
-    Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(start = 14.dp, end = 14.dp, bottom = 8.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(start = 14.dp, end = 14.dp, bottom = 10.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
         IconButton(DittoIcons.ArrowBack, words.back, browser::back, keys = keys("[", "←"), enabled = browser.canGoBack)
         IconButton(DittoIcons.ArrowForward, words.forward, browser::forward, keys = keys("]", "→"), enabled = browser.canGoForward)
         IconButton(DittoIcons.ArrowUpward, words.upDirectory, browser::up, keys = keys("↑", "↑"), enabled = browser.canGoUp)
@@ -382,7 +377,7 @@ private fun PathLine(picking: Picking, browser: FileBrowser, disk: Disk, modifie
     Box(modifier) {
         FieldFrame(
             ringOf(false, typing.focused, pointed), Modifier.fillMaxWidth().hoverable(source),
-            lead = { Icon(DittoIcons.Folder, null, size = if (Ditto.touch) 20.dp else 14.dp, tint = Ditto.colors.onSurfaceVariant) },
+            lead = { Icon(DittoIcons.Folder, null, size = Ditto.fieldIcon, tint = Ditto.colors.onSurfaceVariant) },
         ) {
             Box(Modifier.weight(1f)) {
                 TypedText(
@@ -393,13 +388,13 @@ private fun PathLine(picking: Picking, browser: FileBrowser, disk: Disk, modifie
                     placeholder = Ditto.words.directoryOrFile, chosenByPress = true, onKey = offered::keyed,
                 )
                 if (!typing.focused) Row(Modifier.horizontalScroll(scroll), verticalAlignment = Alignment.CenterVertically) {
-                    if (steps.isEmpty()) Text(Ditto.words.thisComputer, style = Ditto.type.body.copy(fontWeight = FontWeight.SemiBold))
+                    if (steps.isEmpty()) Text(Ditto.words.thisComputer, style = Ditto.fieldText.copy(fontWeight = FontWeight.SemiBold))
                     steps.forEachIndexed { at, step ->
                         val last = at == steps.lastIndex
-                        if (at > 0 && !disk.name(steps[at - 1]).endsWith('/')) Text("/", Modifier.padding(horizontal = 2.dp), color = Ditto.colors.onSurfaceVariant)
+                        if (at > 0 && !disk.name(steps[at - 1]).endsWith('/')) Text("/", Modifier.padding(horizontal = 2.dp), Ditto.fieldText, color = Ditto.colors.onSurfaceVariant)
                         Text(
                             disk.name(step), (if (last) Modifier else Modifier.pressable(RoundedCornerShape(4.dp)) { browser.go(step) }).padding(horizontal = 2.dp),
-                            if (last) Ditto.type.body.copy(fontWeight = FontWeight.SemiBold) else Ditto.type.body, if (last) Ditto.ink else Ditto.colors.onSurfaceVariant,
+                            if (last) Ditto.fieldText.copy(fontWeight = FontWeight.SemiBold) else Ditto.fieldText, if (last) Ditto.ink else Ditto.colors.onSurfaceVariant,
                         )
                     }
                 }
@@ -422,7 +417,7 @@ private fun Places(places: List<FilePlace>, browser: FileBrowser, picking: Picki
         Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 8.dp, bottom = 4.dp), Arrangement.spacedBy(1.dp)) {
             places.forEachIndexed { at, place ->
                 if (at == 0 || places[at - 1].group != place.group) Text(
-                    place.group, Modifier.padding(start = 8.dp, top = if (at == 0) 6.dp else 14.dp, bottom = 6.dp), Ditto.type.caption.copy(fontWeight = FontWeight.SemiBold), Ditto.colors.onSurfaceVariant,
+                    place.group, Modifier.padding(start = 8.dp, top = if (at == 0) 14.dp else 15.dp, bottom = 7.dp), Ditto.type.caption.copy(fontWeight = FontWeight.SemiBold), Ditto.colors.onSurfaceVariant,
                 )
                 val here = place.path == inside
                 val shape = RoundedCornerShape(Ditto.sizes.fieldRadius)
@@ -464,7 +459,7 @@ private fun WithinTree(browser: FileBrowser, disk: Disk, modifier: Modifier) {
             browser.go(it)
             open[it] = true
         }
-    }, modifier.padding(start = 14.dp, end = 8.dp), onOpen = { path, now -> open[path] = now })
+    }, modifier.padding(start = 14.dp, end = 8.dp, top = 8.dp), onOpen = { path, now -> open[path] = now })
 }
 
 @Composable
@@ -475,19 +470,20 @@ private fun Rows(picking: Picking, browser: FileBrowser, disk: Disk, modifier: M
     val source = remember { MutableInteractionSource() }
     val hovered by source.collectIsHoveredAsState()
     LaunchedEffect(browser.cursor, rows) {
-        val (at, seen) = browser.cursor to list.layoutInfo.visibleItemsInfo
-        if (at < 0 || seen.isEmpty() || seen.any { it.index == at && it.offset >= 0 && it.offset + it.size <= list.layoutInfo.viewportEndOffset }) return@LaunchedEffect
-        list.scrollToItem(if (at <= seen.first().index) at else (at - seen.size + 2).coerceAtLeast(0))
+        list.keepSeen(browser.cursor)
     }
     Column(modifier) {
-        Row(Modifier.fillMaxWidth().height(28.dp).padding(start = 18.dp, end = 26.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+        TabularHead(Modifier.padding(start = 8.dp, end = 14.dp, top = 8.dp).height(if (Ditto.touch) 40.dp else 28.dp)) {
             Head(browser, FileOrder.Name, Ditto.words.name, Modifier.weight(1f))
             Head(browser, FileOrder.Modified, Ditto.words.modified, Modifier.width(DATE))
             Head(browser, FileOrder.Size, Ditto.words.size, Modifier.width(SIZE), end = true)
         }
         Box(Modifier.weight(1f).fillMaxWidth().hoverable(source)) {
-            LazyColumn(Modifier.fillMaxWidth().padding(start = 8.dp, end = 14.dp).middleScroll(list), list, verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                itemsIndexed(rows, { _, entry -> entry.path }) { at, entry -> FileRow(picking, browser, disk, entry, at) }
+            LazyColumn(
+                Modifier.fillMaxSize().padding(start = 8.dp, end = 14.dp).middleScroll(list).picksByDrag(list, isRow = { true }, onStart = picking::clear, onTouch = picking::touched), list,
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                itemsIndexed(rows, { _, entry -> entry.path }) { at, entry -> FileRow(picking, browser, disk, entry, at, at == rows.lastIndex) }
             }
             Box(Modifier.matchParentSize(), Alignment.TopEnd) { Scrollbar(scrolled(list), pointed = hovered) }
             // Said only once it has taken a while, so that a quick directory never flickers.
@@ -512,55 +508,33 @@ private fun Rows(picking: Picking, browser: FileBrowser, disk: Disk, modifier: M
 }
 
 @Composable
-private fun Head(browser: FileBrowser, by: FileOrder, name: String, modifier: Modifier, end: Boolean = false) {
-    val sorted = browser.order == by
-    Row(modifier.pressable(RoundedCornerShape(4.dp)) { browser.sort(by) }, Arrangement.spacedBy(6.dp, if (end) Alignment.End else Alignment.Start), Alignment.CenterVertically) {
-        Text(name, style = if (sorted) Ditto.type.caption.copy(fontWeight = FontWeight.SemiBold) else Ditto.type.caption, color = Ditto.colors.onSurfaceVariant)
-        if (sorted) Icon(DittoIcons.ArrowUpward, null, Modifier.rotate(if (browser.descending) 180f else 0f), 12.dp, Ditto.colors.primary)
-    }
-}
+private fun Head(browser: FileBrowser, by: FileOrder, name: String, modifier: Modifier, end: Boolean = false): Unit =
+    TabularName(name, browser.order == by, browser.descending, modifier, end) { browser.sort(by) }
 
 @Composable
-private fun FileRow(picking: Picking, browser: FileBrowser, disk: Disk, entry: FileEntry, at: Int) {
-    val colors = Ditto.colors
-    val chosen = entry.path in browser.chosen
-    val source = remember { MutableInteractionSource() }
-    val hovered by source.collectIsHoveredAsState()
+private fun FileRow(picking: Picking, browser: FileBrowser, disk: Disk, entry: FileEntry, at: Int, last: Boolean) {
     val row by rememberUpdatedState(at)
-    val dim = entry.hidden || picking.work == FileWork.Directory && !entry.directory
-    val ink = if (chosen) colors.onSecondaryContainer else if (dim) colors.onSurfaceVariant else colors.onSurface
-    val quiet = Ditto.type.caption.copy(fontFeatureSettings = "tnum")
-    val beside = if (chosen) ink else colors.onSurfaceVariant
-    val shape = RoundedCornerShape(Ditto.sizes.fieldRadius)
-    Row(
-        Modifier.fillMaxWidth().height(Ditto.sizes.row).semantics { selected = chosen }.hoverable(source).clip(shape)
-            .background(if (chosen) colors.secondaryContainer else if (hovered) colors.stateHover else Color.Transparent)
-            .then(if (browser.cursor == at && !chosen) Modifier.insideLine(1.dp, colors.outline, shape) else Modifier)
-            .pointerInput(entry.path) {
-                var last: Long? = null
-                awaitEachGesture {
-                    val down = awaitFirstDown()
-                    if (!currentEvent.buttons.isPrimaryPressed && down.type == PointerType.Mouse) return@awaitEachGesture
-                    val held = currentEvent.keyboardModifiers
-                    val adds = held.isCtrlPressed || held.isMetaPressed
-                    val again = !adds && !held.isShiftPressed && last?.let { down.uptimeMillis - it < viewConfiguration.doubleTapTimeoutMillis } == true
-                    last = if (again) null else down.uptimeMillis
-                    if (again) picking.enter(row, pressed = true) else picking.press(row, adds, held.isShiftPressed)
-                }
-            }.padding(start = 10.dp, end = 12.dp),
-        Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
-    ) {
-        Icon(entry.icon ?: if (entry.directory) if (browser.directory == null) DittoIcons.HardDrive else DittoIcons.Folder else DittoIcons.Description, null, size = if (Ditto.touch) 24.dp else 18.dp, tint = if (entry.directory) colors.primary else colors.onSurfaceVariant)
-        if (picking.renaming == entry.path) {
-            var typed by remember { mutableStateOf<String?>(null) }
-            InlineEditor(entry.name, { typed = it }, { end ->
-                picking.renaming = null
-                typed?.let { name -> picking.later { browser.rename(entry.path, name) } }
-                if (end != NameEnd.Away) picking.part = PickerPart.Search
-            }, Modifier.weight(1f), file = !entry.directory, check = { name -> disk.refuses(name.trim())?.let { Refusal(it) } })
-        } else Text(entry.name, Modifier.weight(1f), color = ink)
-        Text(entry.modified?.let(disk::written).orEmpty(), Modifier.width(DATE), quiet, beside)
-        Text(if (entry.directory) "" else entry.size?.let(::fileSize).orEmpty(), Modifier.width(SIZE), quiet, beside, align = TextAlign.End)
+    val chosen = entry.path in browser.chosen
+    TabularRow(
+        chosen, browser.cursor == at, at == 0, last, pickable = picking.work != FileWork.Directory || entry.directory, { adds, runs -> picking.press(row, adds, runs) }, { picking.enter(row, pressed = true) },
+    ) { ink, quiet ->
+        val facts = Ditto.type.body.copy(fontFeatureSettings = "tnum")
+        Row(Modifier.weight(1f), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            Icon(
+                entry.icon ?: if (entry.directory) if (browser.directory == null) DittoIcons.HardDrive else DittoIcons.Folder else DittoIcons.Description, null, size = if (Ditto.touch) 24.dp else 18.dp,
+                tint = if (entry.directory) Ditto.colors.primary else Ditto.colors.onSurfaceVariant,
+            )
+            if (picking.renaming == entry.path) {
+                var typed by remember { mutableStateOf<String?>(null) }
+                InlineEditor(entry.name, { typed = it }, { end ->
+                    picking.renaming = null
+                    typed?.let { name -> picking.later { browser.rename(entry.path, name) } }
+                    if (end != NameEnd.Away) picking.part = PickerPart.Search
+                }, Modifier.weight(1f), file = !entry.directory, check = { name -> disk.refuses(name.trim())?.let { Refusal(it) } })
+            } else Text(entry.name, Modifier.weight(1f), color = if (entry.hidden && !chosen) quiet else ink)
+        }
+        Text(entry.modified?.let(disk::written).orEmpty(), Modifier.width(DATE), facts, quiet)
+        Text(if (entry.directory) "" else entry.size?.let(::fileSize).orEmpty(), Modifier.width(SIZE), facts, quiet, align = TextAlign.End)
     }
 }
 
@@ -607,7 +581,7 @@ public fun fileSize(bytes: Long): String = when {
     else -> "${writtenNumber(bytes / 1e9, 1)} GB"
 }
 
-private val DATE = 132.dp
+private val DATE = 112.dp
 private val SIZE = 72.dp
 
 /** How many rows Page Up and Page Down go. */

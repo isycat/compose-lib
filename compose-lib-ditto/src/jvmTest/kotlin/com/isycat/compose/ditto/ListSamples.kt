@@ -134,7 +134,18 @@ internal val LISTS: Map<String, Sample> = mapOf(
             Table(
                 listOf(Triple("Ember", "Fire", 4), Triple("Grove", "Forest", 5), Triple("Tide", "Water", 3)),
                 listOf(TableColumn("name", "name", { it.first }), TableColumn("element", "element", { it.second }), TableColumn("cost", "cost", { it.third.toString() }, 80.dp, numeric = true)),
-                { it.first }, chosen = setOf("Grove"), state = remember { TableState("sort|name|false") },
+                { it.first }, chosen = setOf("Grove"), state = remember { TableState("sort|name|false") }, numbers = true,
+            )
+        }
+    },
+    "TabularList" to Sample(420) {
+        val columns = listOf(TableColumn<List<String>>("part", "Part", { it[0] }, 70.dp), TableColumn("value", "Value", { it[1] }, 80.dp), TableColumn("footprint", "Footprint", { it[2] }, 86.dp), TableColumn("maker", "Maker", { it[3] }, 76.dp))
+        val parts = listOf("C2", "C4", "C8", "C12", "C13").map { listOf(it, "100 nF", "0402", "Murata") }
+        Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            TabularList(parts, columns, { it[0] }, setOf("C8", "C12"), {}, Modifier.width(330.dp), remember { TabularState("part") })
+            GroupedTabularList(
+                listOf(TabularGroup("Capacitors", parts), TabularGroup("Resistors", listOf(listOf("R1", "10 k", "0402", "Yageo"), listOf("R2", "22 k", "0402", "Yageo"))), TabularGroup("Connectors", listOf(listOf("J1", "USB-C", "", "GCT")))),
+                columns, { it[0] }, setOf("R1"), {}, Modifier.width(330.dp), remember { TabularState(folded = setOf("Connectors")) },
             )
         }
     },

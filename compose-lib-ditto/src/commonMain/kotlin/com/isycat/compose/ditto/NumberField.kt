@@ -351,7 +351,7 @@ internal fun NumberBox(
             }
         }
     }
-    val style = Ditto.type.body.copy(fontFeatureSettings = "tnum")
+    val style = Ditto.fieldText.copy(fontFeatureSettings = "tnum")
     val quiet = Ditto.colors.onSurfaceVariant
     val small = style.fontSize * 0.9f
     if (!typing.engaged && types && sum == null && trail == null && !steppers && word.isEmpty() && error == null) {
@@ -550,7 +550,7 @@ public val LocalMaths: ProvidableCompositionLocal<Maths> = staticCompositionLoca
 
 @Composable
 internal fun drawnValue(text: String): AnnotatedString =
-    UnitDrawn("", Ditto.colors.onSurfaceVariant, Ditto.type.body.fontSize * 0.9f, written = true).filter(AnnotatedString(text)).text
+    UnitDrawn("", Ditto.colors.onSurfaceVariant, Ditto.fieldText.fontSize * 0.9f, written = true).filter(AnnotatedString(text)).text
 
 private fun wheelStep(by: Float, more: Boolean, fine: Boolean, nudge: (Double) -> Unit) = nudge((if (by < 0) 1.0 else -1.0) * if (more) 10.0 else if (fine) 0.1 else 1.0)
 

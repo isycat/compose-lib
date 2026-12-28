@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -29,12 +30,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -46,6 +50,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
@@ -79,7 +84,7 @@ public fun Dialog(
     content: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     DialogFrame(
-        title, onCancel, modifier.width(width), onEnter = { if (enabled && !busy) onMain() },
+        title, onCancel, modifier.width(width), closes = true, onEnter = { if (enabled && !busy) onMain() },
         foot = { AnswerRow(main, onMain, onCancel = onCancel, cancel = cancel, enabled = enabled, busy = busy, gap = 8.dp, deletes = deletes, aside = aside) },
     ) {
         // Leaves room for the focus ring of what stands at its edge.
@@ -97,7 +102,10 @@ public fun Dialog(
 /**
  * What every dialog is: its ground, heading and [foot], over a shaded window. It is dragged by its heading, keeps the
  * focus inside, and by touch it is a sheet from the bottom. Escape gives [onClose], and Enter [onEnter] where what has the keys
- * doesn't use it. [closes] puts a cross in the heading, where the foot has no Cancel.
+ * doesn't use it. [closes] puts a cross in the heading.
+ *
+ * What it holds has the standard size, 40: its own fields, choices, chips and buttons, a field with a name before it standing in a
+ * [DialogRow]. Settings in a [PropertyRow] are compact, 28, and so are notices and all that opens over it.
  */
 @Composable
 public fun DialogFrame(
@@ -113,6 +121,92 @@ public fun DialogFrame(
     foot: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    DialogShell(onClose, modifier, onEnter = onEnter) { head ->
+        // With no title, what it holds begins at its top, under the cross.
+        if (title.isEmpty()) Box {
+            Column(content = content)
+            if (closes) Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) { IconButton(DittoIcons.Close, Ditto.words.close, onClose) }
+        } else Column {
+            DialogHead(title, onClose, head, under, closes, heading, mark)
+            content()
+            if (foot != null) Box(Modifier.fillMaxWidth().padding(start = 24.dp, end = 20.dp, top = 12.dp, bottom = 20.dp)) { foot() }
+        }
+    }
+}
+
+/**
+ * A dialog with a [list] at its left, as Open, Save and Export are: places, or what to export. Head and foot, the list and
+ * the work at its right ([content]) each have a ground of their own, from the lightest to the darkest, edge to edge. [tools]
+ * stand under the title, on its ground. The list is [listWidth] wide, and pads itself, as the work does. [answers] stand in the
+ * foot, mostly an [AnswerRow], and [above] them what else belongs there, as a file's name.
+ *
+ * Its size comes from [modifier]; the rest is as in a [DialogFrame].
+ */
+@Composable
+public fun ListDialogFrame(
+    title: String,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+    listWidth: Dp = 204.dp,
+    onEnter: () -> Unit = {},
+    heading: @Composable RowScope.() -> Unit = {},
+    tools: (@Composable () -> Unit)? = null,
+    above: (@Composable ColumnScope.() -> Unit)? = null,
+    answers: @Composable () -> Unit,
+    list: @Composable () -> Unit,
+    content: @Composable () -> Unit,
+): Unit = ListDialog(title, onClose, modifier, listWidth, onEnter, heading, tools, above, answers, 16.dp, { it() }, list, content)
+
+/** [ListDialogFrame] with something [around] its list and its work together, as what takes files dropped on them, and its answers [apart] from what is above them. */
+@Composable
+internal fun ListDialog(
+    title: String, onClose: () -> Unit, modifier: Modifier, listWidth: Dp, onEnter: () -> Unit, heading: @Composable RowScope.() -> Unit, tools: (@Composable () -> Unit)?,
+    above: (@Composable ColumnScope.() -> Unit)?, answers: @Composable () -> Unit, apart: Dp, around: @Composable (@Composable () -> Unit) -> Unit, list: @Composable () -> Unit, content: @Composable () -> Unit,
+) {
+    val colors = Ditto.colors
+    val share = if (colors.dialog.alpha == 1f) 1f else REGION
+    fun Modifier.ground(color: Color) = background(color.copy(alpha = share))
+    val line = colors.outlineVariant.copy(alpha = 0.76f)
+    DialogShell(onClose, modifier, bare = true, onEnter) { head ->
+        Column {
+            Column(Modifier.ground(colors.surfaceHigh)) {
+                CompositionLocalProvider(LocalLifted provides true) {
+                    DialogHead(title, onClose, head, "", closes = true, heading, null)
+                    tools?.invoke()
+                }
+            }
+            Box(Modifier.weight(1f), propagateMinConstraints = true) {
+                around {
+                    Row(Modifier.fillMaxSize().drawWithContent {
+                        drawContent()
+                        // Hardly there above and below, where the grounds differ enough by themselves.
+                        for (y in listOf(0f, size.height - 1.dp.toPx())) drawRect(line.copy(alpha = 0.08f), Offset(0f, y), Size(size.width, 1.dp.toPx()))
+                    }) {
+                        Box(Modifier.width(listWidth).fillMaxHeight().ground(colors.surfaceContainer).drawWithContent {
+                            drawContent()
+                            val wide = 1.dp.toPx()
+                            drawRect(line, Offset(if (layoutDirection == LayoutDirection.Ltr) size.width - wide else 0f, 0f), Size(wide, size.height))
+                        }) { list() }
+                        Box(Modifier.weight(1f).fillMaxHeight().ground(colors.surface)) { content() }
+                    }
+                }
+            }
+            Column(Modifier.fillMaxWidth().ground(colors.surfaceHigh)) {
+                CompositionLocalProvider(LocalLifted provides true) {
+                    if (above != null) Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 20.dp, top = 16.dp), Arrangement.spacedBy(14.dp), content = above)
+                    Box(Modifier.fillMaxWidth().padding(start = 24.dp, end = 20.dp, top = if (above == null) 22.dp else apart, bottom = 20.dp)) { answers() }
+                }
+            }
+        }
+    }
+}
+
+/** How solid each ground of a dialog with a list is. */
+private const val REGION = 0.88f
+
+/** Where every dialog stands, how it opens, moves and keeps the keys. [content] is given what makes a part of it the one it is dragged by. */
+@Composable
+private fun DialogShell(onClose: () -> Unit, modifier: Modifier, bare: Boolean = false, onEnter: () -> Unit, content: @Composable (head: Modifier) -> Unit) {
     val touch = Ditto.touch
     val keys = remember { FocusRequester() }
     val opened = remember { Animatable(0f) }
@@ -147,41 +241,49 @@ public fun DialogFrame(
                     // Tab goes round in it, and a field that lets go of the keyboard leaves it to the dialog.
                     onExit = { if (requestedFocusDirection == FocusDirection.Exit) keys.requestFocus() else cancelFocusChange() }
                 }.focusGroup().focusRequester(keys).focusTarget()
-                    .floating(Floating.Dialog, if (touch) RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp) else RoundedCornerShape(18.dp))
+                    .floating(Floating.Dialog, if (touch) RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp) else RoundedCornerShape(18.dp), bare)
                     .then(if (touch) Modifier.fillMaxWidth() else modifier.widthIn(max = 1400.dp)),
             ) {
-                FloatingContent {
-                    // With no title, what it holds begins at its top, under the cross.
-                    if (title.isEmpty()) Box {
-                        Column(content = content)
-                        if (closes) Box(Modifier.align(Alignment.TopEnd).padding(14.dp)) { IconButton(DittoIcons.Close, Ditto.words.close, onClose) }
-                    } else Column {
-                        Row(
-                            Modifier.fillMaxWidth().heightIn(min = 56.dp).then(
-                                if (touch) Modifier else Modifier.pointerInput(Unit) {
-                                    detectDragGestures { change, moved ->
-                                        change.consume()
-                                        // Its heading stays where it can be taken hold of again.
-                                        val far = Offset((room.width - size.width) / 2f, (room.height - size.height) / 2f)
-                                        by = Offset((by.x + moved.x).coerceIn(-far.x.coerceAtLeast(0f), far.x.coerceAtLeast(0f)), (by.y + moved.y).coerceIn(-far.y.coerceAtLeast(0f), far.y.coerceAtLeast(0f)))
-                                    }
-                                },
-                            ).padding(start = 24.dp, end = 14.dp, top = 12.dp, bottom = 8.dp),
-                            Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
-                        ) {
-                            if (mark != null) Box(Modifier.padding(end = 4.dp)) { mark() }
-                            Column(Modifier.weight(1f)) {
-                                Text(title, style = Ditto.type.headline, color = Ditto.colors.onSurface, lines = 3)
-                                if (under.isNotEmpty()) Text(under, color = Ditto.colors.onSurfaceVariant)
-                            }
-                            heading()
-                            if (closes) IconButton(DittoIcons.Close, Ditto.words.close, onClose)
-                        }
-                        content()
-                        if (foot != null) Box(Modifier.fillMaxWidth().padding(start = 24.dp, end = 20.dp, top = 12.dp, bottom = 20.dp)) { foot() }
+                val head = if (touch) Modifier else Modifier.pointerInput(Unit) {
+                    detectDragGestures { change, moved ->
+                        change.consume()
+                        // Its heading stays where it can be taken hold of again.
+                        val far = Offset((room.width - size.width) / 2f, (room.height - size.height) / 2f)
+                        by = Offset((by.x + moved.x).coerceIn(-far.x.coerceAtLeast(0f), far.x.coerceAtLeast(0f)), (by.y + moved.y).coerceIn(-far.y.coerceAtLeast(0f), far.y.coerceAtLeast(0f)))
                     }
                 }
+                FloatingContent { Sized(DittoSizes.Standard) { content(head) } }
             }
         }
+    }
+}
+
+/** The line a dialog begins with, 56 high, or more under a long title. */
+@Composable
+private fun DialogHead(title: String, onClose: () -> Unit, drags: Modifier, under: String, closes: Boolean, heading: @Composable RowScope.() -> Unit, mark: (@Composable () -> Unit)?) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).then(drags).padding(start = 24.dp, end = 14.dp, top = 8.dp, bottom = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        if (mark != null) Box(Modifier.padding(end = 4.dp)) { mark() }
+        Column(Modifier.weight(1f)) {
+            Text(title, style = Ditto.type.title, color = Ditto.colors.onSurface, lines = 3)
+            if (under.isNotEmpty()) Text(under, color = Ditto.colors.onSurfaceVariant)
+        }
+        heading()
+        if (closes) IconButton(DittoIcons.Close, Ditto.words.close, onClose)
+    }
+}
+
+/**
+ * One of a dialog's own fields with its [name] before it, as in a short form that asks for a name: standard, 40 high. By touch the name
+ * stands above. The settings a dialog lists, as Export's, are [PropertyRow]s instead, 28 high. [column] is how wide the name stands.
+ */
+@Composable
+public fun DialogRow(name: String, modifier: Modifier = Modifier, column: Dp = 110.dp, value: @Composable RowScope.() -> Unit): Unit = Sized(DittoSizes.Standard) {
+    val values: @Composable (Modifier) -> Unit = { Row(it.heightIn(min = Ditto.sizes.control), Arrangement.spacedBy(8.dp), Alignment.CenterVertically, value) }
+    if (Ditto.touch) Column(modifier.fillMaxWidth()) {
+        RowName(name, modifier = Modifier.padding(bottom = 4.dp))
+        values(Modifier.fillMaxWidth())
+    } else Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(column).padding(end = 8.dp)) { RowName(name) }
+        values(Modifier.weight(1f))
     }
 }

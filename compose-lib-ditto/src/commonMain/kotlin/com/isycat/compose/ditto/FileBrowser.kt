@@ -178,7 +178,7 @@ public class FileBrowser(
         awaited = null
     }
 
-    private fun choose(what: Set<String>, on: String? = null) {
+    internal fun choose(what: Set<String>, on: String? = null) {
         chosen = what
         at = on
         from = on

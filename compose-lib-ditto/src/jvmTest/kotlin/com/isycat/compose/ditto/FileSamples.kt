@@ -27,7 +27,7 @@ private fun partsDisk() = MemoryDisk(
 private fun Picker(title: String, work: FileWork, name: String = "", kinds: List<FileKind> = listOf(FileKind("STEP files", listOf(".step"))), then: FileBrowser.() -> Unit = {}) {
     val disk = remember { partsDisk() }
     val browser = rememberFileBrowser(disk, "/home/parts/bearing block", kinds)
-    Box(Modifier.size(940.dp, 560.dp)) { FilePicker(title, work, disk, browser, {}, {}, name = name) }
+    Box(Modifier.size(932.dp, 588.dp)) { FilePicker(title, work, disk, browser, {}, {}, name = name) }
     LaunchedEffect(browser.shown.isNotEmpty()) { if (browser.shown.isNotEmpty()) browser.then() }
 }
 
