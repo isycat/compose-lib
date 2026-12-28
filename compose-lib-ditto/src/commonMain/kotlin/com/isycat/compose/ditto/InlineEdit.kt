@@ -124,6 +124,19 @@ internal fun InlineEditor(
     }
 }
 
+/**
+ * [InlineEditor] in a list whose program says which thing is being named: [onName] hears once how it ended, with null where
+ * the name stays as it was, and after a key ended it [onBack] takes the keyboard back.
+ */
+@Composable
+internal fun NameTyping(name: String, onName: (String?) -> Unit, onBack: () -> Unit, modifier: Modifier = Modifier, style: TextStyle = Ditto.type.body) {
+    val typed = remember { arrayOfNulls<String>(1) }
+    InlineEditor(name, { typed[0] = it.takeIf { it != name } }, { end ->
+        onName(typed[0])
+        if (end != NameEnd.Away) onBack()
+    }, modifier, style = style)
+}
+
 /** Laid out in its own room, but [by] wider to the left of it, so that what is padded by as much stands where the room starts. */
 private fun Modifier.reachingLeft(by: Dp): Modifier = layout { measurable, constraints ->
     val more = by.roundToPx()

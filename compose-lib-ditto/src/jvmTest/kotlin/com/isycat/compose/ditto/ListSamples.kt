@@ -101,7 +101,7 @@ internal val LISTS: Map<String, Sample> = mapOf(
                         ListItem("walk", "Example clip", "a long quiet summary that gives way", DittoIcons.PlayArrow, settings = {}),
                         ListItem("run", "Example clip two", icon = DittoIcons.PlayArrow, settings = { PropertyRow("Speed") { NumberField(1.0, {}, "Speed") } }, open = true),
                         ListItem("jump", "Jump", keys = listOf("Ctrl", "Space"), open = true, settings = { PropertyRow("Held") { Switch(true, {}, "Held") } }),
-                    ), "walk", {}, onRemove = {}, onOpen = { _, _ -> },
+                    ), "walk", {}, onRemove = {}, onOpen = { _, _ -> }, naming = "run",
                 )
             }
             Panel("Composition", Modifier.width(320.dp)) {
@@ -120,7 +120,7 @@ internal val LISTS: Map<String, Sample> = mapOf(
                 listOf(
                     NestedItem(0, "Example part", 0, DittoIcons.ViewInAr, true, Color(0xFF7FC97A)), NestedItem(1, "Switched off", 1, DittoIcons.ViewInAr, faded = true),
                     NestedItem(2, "In trouble", 1, DittoIcons.ViewInAr, wrong = "Example reason"),
-                ), 0, {}, lit = setOf(2),
+                ), 0, {}, lit = setOf(2), naming = 1,
             )
         }
     },

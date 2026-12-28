@@ -1,5 +1,6 @@
 package com.isycat.compose.ditto
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -69,12 +70,14 @@ public fun <K : Any> NestedList(
     lit: Set<K> = emptySet(),
     onEnter: ((K) -> Unit)? = null, onRename: ((K) -> Unit)? = null,
     onMove: ((moved: K, to: Drop<K>) -> Unit)? = null, refuses: (moved: K, to: Drop<K>) -> String? = { _, _ -> null }, takes: Takes<K>? = null,
+    /** The one whose name is being typed where it stands, as the program says; [onName] hears the name it got, or null where it stays as it was. */
+    naming: K? = null, onName: (K, String?) -> Unit = { _, _ -> },
 ) {
     val keys = remember { FocusRequester() }
     fun at(key: K?) = items.indexOfFirst { it.key == key }
     fun parent(of: Int): Int = (of - 1 downTo 0).firstOrNull { items[it].level < items[of].level } ?: -1
     fun hears(event: KeyEvent): Boolean {
-        if (event.type != KeyEventType.KeyDown || items.isEmpty()) return false
+        if (event.type != KeyEventType.KeyDown || naming != null || items.isEmpty()) return false
         val on = at(picked)
         val item = items.getOrNull(on)
         when {
@@ -101,12 +104,20 @@ public fun <K : Any> NestedList(
     ) { key ->
         val (index, item) = byKey[key] ?: return@ReorderList
         val on = key == picked || key in lit
-        NestedRow(item, on, pieceShape(items.getOrNull(index - 1)?.level != item.level, items.getOrNull(index + 1)?.level != item.level, on), { onOpen(key, it) }, { menu(key) }) {
+        NestedRow(item, on, pieceShape(items.getOrNull(index - 1)?.level != item.level, items.getOrNull(index + 1)?.level != item.level, on), { onOpen(key, it) }, if (key != naming) null else { { onName(key, it) } }, keys::requestFocus, { menu(key) }) {
             keys.requestFocus()
             onPick(key)
         }
     }
 }
+
+@Deprecated("Kept for programs built against 1.0.11", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun <K : Any> NestedList(
+    items: List<NestedItem<K>>, picked: K?, onPick: (K) -> Unit, modifier: Modifier = Modifier, onOpen: (K, Boolean) -> Unit = { _, _ -> }, menu: (K) -> List<MenuEntry> = { emptyList() },
+    lit: Set<K> = emptySet(), onEnter: ((K) -> Unit)? = null, onRename: ((K) -> Unit)? = null,
+    onMove: ((moved: K, to: Drop<K>) -> Unit)? = null, refuses: (moved: K, to: Drop<K>) -> String? = { _, _ -> null }, takes: Takes<K>? = null,
+): Unit = NestedList(items, picked, onPick, modifier, onOpen, menu, lit, onEnter, onRename, onMove, refuses, takes, null)
 
 @Deprecated("Kept for programs built against 1.0.9", level = DeprecationLevel.HIDDEN)
 @Composable
@@ -115,14 +126,15 @@ public fun <K : Any> NestedList(
 ): Unit = NestedList(items, picked, onPick, modifier, onOpen, menu, emptySet())
 
 @Composable
-private fun <K> NestedRow(item: NestedItem<K>, lit: Boolean, shape: Shape, onOpen: (Boolean) -> Unit, menu: () -> List<MenuEntry>, onPick: () -> Unit) {
+private fun <K> NestedRow(item: NestedItem<K>, lit: Boolean, shape: Shape, onOpen: (Boolean) -> Unit, onName: ((String?) -> Unit)?, onNamed: () -> Unit, menu: () -> List<MenuEntry>, onPick: () -> Unit) {
     val colors = Ditto.colors
     val ink = if (lit) colors.onSecondaryContainer else if (item.faded) colors.onSurfaceVariant else colors.onSurface
     ContextMenu(menu, Modifier.padding(start = 32.dp * item.level)) {
         Tooltip(item.tip) {
             Row(
-                // The list has the keyboard for all its rows.
-                item.modifier.fillMaxWidth().focusProperties { canFocus = false }.pressable(shape, ground = if (lit) colors.secondaryContainer else Ditto.raised, onClick = onPick).height(Ditto.sizes.row).padding(start = 8.dp, end = 4.dp),
+                item.modifier.fillMaxWidth().background(if (lit) colors.secondaryContainer else Ditto.raised, shape)
+                    // The list has the keyboard for all its rows, but for a name being typed.
+                    .then(if (onName == null) Modifier.focusProperties { canFocus = false }.pressable(shape, onClick = onPick) else Modifier).height(Ditto.sizes.row).padding(start = 8.dp, end = 4.dp),
                 Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
             ) {
                 if (item.open != null) Box(Modifier.size(14.dp).pressable(CircleShape) { onOpen(!item.open) }, Alignment.Center) {
@@ -132,7 +144,7 @@ private fun <K> NestedRow(item: NestedItem<K>, lit: Boolean, shape: Shape, onOpe
                     item.icon, null, if (item.faded) Modifier.alpha(0.5f) else Modifier, Ditto.sizes.smallIcon,
                     if (item.color != Color.Unspecified) item.color else if (lit) ink else colors.onSurfaceVariant,
                 )
-                Text(item.name, Modifier.weight(1f), color = ink)
+                if (onName != null) NameTyping(item.name, onName, onNamed, Modifier.weight(1f)) else Text(item.name, Modifier.weight(1f), color = ink)
                 if (item.wrong.isNotEmpty()) Tooltip(item.wrong) { Icon(DittoIcons.Warning, item.wrong, size = Ditto.sizes.smallIcon, tint = colors.warning) }
                 item.actions(this)
             }

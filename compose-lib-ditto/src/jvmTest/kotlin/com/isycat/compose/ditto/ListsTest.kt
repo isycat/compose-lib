@@ -224,6 +224,85 @@ class ListsTest {
         }
     }
 
+    /** Names the second of two in the list [shown] draws, in every way the typing can end. */
+    private fun named(shown: @Composable () -> Unit) = shown(shown) {
+        val field = onNode(hasSetTextAction())
+        fun typed(ends: () -> Unit): String? {
+            naming = "b"
+            waitForIdle()
+            field.assertIsFocused()
+            field.performTextReplacement("Bore hole")
+            ends()
+            waitForIdle()
+            field.assertDoesNotExist()
+            return said.removeLast()
+        }
+        assertEquals("b=Bore hole", typed { field.performKeyInput { pressKey(Key.Enter) } })
+        assertEquals("b=null", typed { field.performKeyInput { pressKey(Key.Escape) } })
+        assertEquals("b=Bore hole", typed { onNodeWithText("Alpha").performMouseInput { click() } })
+        assertEquals("b=null", typed { field.performTextReplacement("Beta"); field.performKeyInput { pressKey(Key.Enter) } })
+        // The keys go to the field alone, and a drag in it chooses text.
+        assertEquals("b=Bore hole", typed {
+            field.performKeyInput { pressKey(Key.Spacebar); pressKey(Key.DirectionUp); pressKey(Key.DirectionLeft) }
+            field.performMouseInput { moveTo(center); press(); moveBy(Offset(-10f, -40f)); moveBy(Offset(0f, -20f)); release() }
+            field.assertIsFocused()
+            field.performKeyInput { pressKey(Key.Enter) }
+        })
+    }
+
+    @Test
+    fun aNestedListsRowIsNamedWhereItStands() {
+        var picked by mutableStateOf<String?>("a")
+        named {
+            NestedList(listOf(NestedItem("a", "Alpha"), NestedItem("b", "Beta", 1)), picked, { picked = it }, onRename = { naming = it }, onMove = { key, _ -> said += "moved $key" }, naming = naming, onName = { key, name ->
+                said += "$key=$name"
+                naming = null
+            })
+        }
+        assertEquals("a", picked)
+        assertEquals(emptyList(), said)
+    }
+
+    @Test
+    fun aNestedListHasItsKeysBackAfterAName() {
+        var picked by mutableStateOf<String?>("b")
+        shown({ NestedList(listOf(NestedItem("a", "Alpha"), NestedItem("b", "Beta")), picked, { picked = it }, onRename = { naming = it }, naming = naming, onName = { _, _ -> naming = null }) }) {
+            onNodeWithText("Beta").performClick()
+            onNodeWithText("Beta").performKeyInput { pressKey(Key.F2) }
+            onNode(hasSetTextAction()).performKeyInput { pressKey(Key.Escape) }
+            waitForIdle()
+            onNodeWithText("Beta").performKeyInput { pressKey(Key.DirectionUp) }
+            assertEquals("a", picked)
+        }
+    }
+
+    @Test
+    fun aPieceIsNamedWhereItStands() {
+        for (about in listOf("", "Another line")) {
+            var picked by mutableStateOf<String?>("a")
+            named {
+                ItemList(listOf(ListItem("a", "Alpha"), ListItem("b", "Beta", "12 mm", about = about)), picked, { picked = it }, onMove = { key, _ -> said += "moved $key" }, naming = naming, onName = { key, name ->
+                    said += "$key=$name"
+                    naming = null
+                })
+            }
+            assertEquals(emptyList(), said)
+        }
+    }
+
+    @Test
+    fun aPieceHasTheKeyboardBackAfterItsName() {
+        var picked by mutableStateOf<String?>(null)
+        shown({ ItemList(listOf(ListItem("a", "Alpha"), ListItem("b", "Beta")), picked, { picked = it }, naming = naming, onName = { _, _ -> naming = null }) }) {
+            naming = "b"
+            waitForIdle()
+            onNode(hasSetTextAction()).performKeyInput { pressKey(Key.Enter) }
+            waitForIdle()
+            assertEquals(null, picked)
+            onNodeWithText("Beta").assertIsFocused()
+        }
+    }
+
     @Test
     fun aProgramKeepsItsLettersAndHearsAMiddlePress() {
         shown({ Tree(tree, chosen, { chosen = it }, onMiddle = { said += "middle $it" }, letters = false) }) {

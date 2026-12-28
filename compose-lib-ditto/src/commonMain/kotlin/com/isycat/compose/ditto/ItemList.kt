@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -23,6 +24,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -43,6 +46,7 @@ import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -147,10 +151,21 @@ public fun <K : Any> ItemList(
     intoRows: Boolean = false,
     /** What it does with things dragged to it from elsewhere in the window. */
     takes: Takes<K>? = null,
+    /** The one whose name is being typed where it stands, as the program says; [onName] hears the name it got, or null where it stays as it was. */
+    naming: K? = null,
+    onName: (K, String?) -> Unit = { _, _ -> },
 ): Unit = Pieces(
     items, setOfNotNull(picked), { key -> onPick(if (key == picked) null else key) }, modifier, onSwitch, onHide, onRemove, onMove?.let { move -> { moved, to -> move(moved.first(), to) } },
-    { moved, to -> refuses(moved.first(), to) }, menu, onOpen, intoRows, takes,
+    { moved, to -> refuses(moved.first(), to) }, menu, onOpen, intoRows, takes, naming, onName,
 )
+
+@Deprecated("Kept for programs built against 1.0.11", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun <K : Any> ItemList(
+    items: List<ListItem<K>>, picked: K?, onPick: (K?) -> Unit, modifier: Modifier = Modifier, onSwitch: (K, Boolean) -> Unit = { _, _ -> }, onHide: (K, hidden: Boolean) -> Unit = { _, _ -> },
+    onRemove: ((K) -> Unit)? = null, onMove: ((K, Drop<K>) -> Unit)? = null, refuses: (K, Drop<K>) -> String? = { _, _ -> null }, menu: (K) -> List<MenuEntry> = { emptyList() },
+    onOpen: ((K, Boolean) -> Unit)? = null, intoRows: Boolean = false, takes: Takes<K>? = null,
+): Unit = ItemList(items, picked, onPick, modifier, onSwitch, onHide, onRemove, onMove, refuses, menu, onOpen, intoRows, takes, null)
 
 @Deprecated("Kept for programs built against 1.0.9", level = DeprecationLevel.HIDDEN)
 @Composable
@@ -178,6 +193,8 @@ public fun <K : Any> ItemList(
     onOpen: ((K, Boolean) -> Unit)? = null,
     intoRows: Boolean = false,
     takes: Takes<K>? = null,
+    naming: K? = null,
+    onName: (K, String?) -> Unit = { _, _ -> },
 ) {
     val window = LocalWindowInfo.current
     // The keys held as the pointer went down: the window itself only knows those it was told of while it had the keyboard.
@@ -212,14 +229,23 @@ public fun <K : Any> ItemList(
             // The menu speaks of what is chosen, so a right press outside it chooses first.
             if (key !in chosen) onChoose(setOf(key))
             menu(key)
-        }, onOpen, intoRows, takes,
+        }, onOpen, intoRows, takes, naming, onName,
     )
 }
+
+@Deprecated("Kept for programs built against 1.0.11", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun <K : Any> ItemList(
+    items: List<ListItem<K>>, chosen: Set<K>, onChoose: (Set<K>) -> Unit, modifier: Modifier = Modifier, onSwitch: (K, Boolean) -> Unit = { _, _ -> }, onHide: (K, hidden: Boolean) -> Unit = { _, _ -> },
+    onRemove: ((K) -> Unit)? = null, onMove: ((List<K>, Drop<K>) -> Unit)? = null, refuses: (List<K>, Drop<K>) -> String? = { _, _ -> null }, menu: (K) -> List<MenuEntry> = { emptyList() },
+    onOpen: ((K, Boolean) -> Unit)? = null, intoRows: Boolean = false, takes: Takes<K>? = null,
+): Unit = ItemList(items, chosen, onChoose, modifier, onSwitch, onHide, onRemove, onMove, refuses, menu, onOpen, intoRows, takes, null)
 
 @Composable
 private fun <K : Any> Pieces(
     items: List<ListItem<K>>, chosen: Set<K>, onPress: (K) -> Unit, modifier: Modifier, onSwitch: (K, Boolean) -> Unit, onHide: (K, Boolean) -> Unit, onRemove: ((K) -> Unit)?,
     onMove: ((List<K>, Drop<K>) -> Unit)?, refuses: (List<K>, Drop<K>) -> String?, menu: (K) -> List<MenuEntry>, onOpen: ((K, Boolean) -> Unit)?, intoRows: Boolean, takes: Takes<K>?,
+    naming: K?, onName: (K, String?) -> Unit,
 ) {
     val byKey = remember(items) { items.associateBy { it.key } }
     val step = Ditto.sizes.indent
@@ -230,7 +256,7 @@ private fun <K : Any> Pieces(
             val key = item.key
             key(key) {
                 val lit = key in chosen
-                Piece(item, pieceShape(first, last, lit), lit, chosen.isNotEmpty(), { onPress(key) }, { onSwitch(key, it) }, { onHide(key, it) }, onRemove?.let { remove -> { remove(key) } }, null) { menu(key) }
+                Piece(item, pieceShape(first, last, lit), lit, chosen.isNotEmpty(), { onPress(key) }, { onSwitch(key, it) }, { onHide(key, it) }, onRemove?.let { remove -> { remove(key) } }, null, if (key == naming) { { onName(key, it) } } else null) { menu(key) }
             }
         }
     }
@@ -243,7 +269,7 @@ private fun <K : Any> Pieces(
         val lit = key in chosen
         Piece(
             item, pieceShape(first = at == 0, last = at == items.lastIndex, lit), lit, chosen.isNotEmpty(), { onPress(key) }, { onSwitch(key, it) }, { onHide(key, it) }, onRemove?.let { remove -> { remove(key) } },
-            onOpen?.takeIf { item.open != null }?.let { open -> { open(key, item.open != true) } },
+            onOpen?.takeIf { item.open != null }?.let { open -> { open(key, item.open != true) } }, if (key == naming) { { onName(key, it) } } else null,
         ) { menu(key) }
     }
 }
@@ -316,8 +342,17 @@ internal fun pieceShape(first: Boolean, last: Boolean, lit: Boolean): Shape {
 private fun <K> Piece(
     item: ListItem<K>, shape: Shape, lit: Boolean,
     /** Whether one of the list is picked, which another then takes the place of. */
-    turns: Boolean, onPick: () -> Unit, onSwitch: (Boolean) -> Unit, onHide: (Boolean) -> Unit, onRemove: (() -> Unit)?, onOpen: (() -> Unit)?, menu: () -> List<MenuEntry>,
+    turns: Boolean, onPick: () -> Unit, onSwitch: (Boolean) -> Unit, onHide: (Boolean) -> Unit, onRemove: (() -> Unit)?, onOpen: (() -> Unit)?,
+    /** Given while its name is being typed. */
+    onName: ((String?) -> Unit)?, menu: () -> List<MenuEntry>,
 ) {
+    val keys = remember { FocusRequester() }
+    var returns by remember { mutableStateOf(false) }
+    LaunchedEffect(onName == null) {
+        // The piece takes the keyboard once it can be pressed again.
+        if (onName == null && returns) keys.requestFocus()
+        returns = false
+    }
     val colors = Ditto.colors
     val quiet = if (lit) colors.onSecondaryContainer else colors.onSurfaceVariant
     val open = item.open ?: (item.settings != null && lit)
@@ -327,7 +362,7 @@ private fun <K> Piece(
         Column(item.modifier.fillMaxWidth().then(if (lit) Modifier.lookedAt() else Modifier).background(if (lit) colors.secondaryContainer else Ditto.raised, shape)) {
             Tooltip(item.tip) {
                 Row(
-                    Modifier.fillMaxWidth().then(if (item.pickable) Modifier.pressable(shape, onClick = onPick) else Modifier)
+                    Modifier.fillMaxWidth().focusRequester(keys).then(if (item.pickable && onName == null) Modifier.pressable(shape, onClick = onPick) else Modifier)
                         .then(if (turns && !lit && item.pickable) Modifier.lookedAt() else Modifier).heightIn(min = Ditto.sizes.item)
                         .padding(start = if (arrow) 6.dp else 12.dp, end = if (item.hidden != null || onRemove != null || item.trail != null) 6.dp else 12.dp),
                     Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
@@ -343,11 +378,11 @@ private fun <K> Piece(
                     if (item.icon != null && item.picture == null) Icon(item.icon, null, size = Ditto.sizes.smallIcon, tint = if (item.color != Color.Unspecified) item.color else quiet)
                     if (item.field == null && item.about.isEmpty()) Row(Modifier.weight(1f), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                         // The name takes what it needs, and a long value gives way.
-                        PieceName(item, lit)
-                        if (item.value.isNotEmpty()) Box(Modifier.weight(1f), Alignment.CenterEnd) { PieceValue(item) }
+                        if (onName != null) NameTyping(item.name, onName, { returns = true }, Modifier.weight(1f), nameStyle(item)) else PieceName(item, lit)
+                        if (item.value.isNotEmpty() && onName == null) Box(Modifier.weight(1f), Alignment.CenterEnd) { PieceValue(item) }
                     } else {
                         Column(if (item.field == null) Modifier.weight(1f) else Modifier.weight(0.4f)) {
-                            PieceName(item, lit)
+                            if (onName != null) NameTyping(item.name, onName, { returns = true }, style = nameStyle(item)) else PieceName(item, lit)
                             if (item.about.isNotEmpty()) Text(item.about, Modifier.padding(bottom = 6.dp), Ditto.type.caption, quiet, lines = 2)
                         }
                         if (item.field != null) Row(Modifier.weight(0.6f).then(own), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { OnPiece(lit) { item.field.invoke(this) } }
@@ -372,18 +407,22 @@ private fun <K> Piece(
 private fun <K> PieceName(item: ListItem<K>, lit: Boolean) {
     if (item.keys.isNotEmpty()) return Keycaps(item.keys, Modifier.semantics(mergeDescendants = true) { contentDescription = item.name })
     val colors = Ditto.colors
-    val slanted = !item.pickable || item.look == NameLook.Inherited
-    val off = item.on == false || item.hidden == true || slanted || item.look == NameLook.Removed
-    val style = (if (item.mono) Ditto.type.code.copy(fontSize = Ditto.type.body.fontSize, lineHeight = Ditto.type.body.lineHeight) else Ditto.type.body).let {
+    val off = item.on == false || item.hidden == true || item.isSlanted() || item.look == NameLook.Removed
+    Text(item.name, style = nameStyle(item), color = if (off) colors.onSurfaceVariant else if (lit) colors.onSecondaryContainer else colors.onSurface)
+}
+
+private fun ListItem<*>.isSlanted() = !pickable || look == NameLook.Inherited
+
+@Composable
+private fun nameStyle(item: ListItem<*>): TextStyle =
+    (if (item.mono) Ditto.type.code.copy(fontSize = Ditto.type.body.fontSize, lineHeight = Ditto.type.body.lineHeight) else Ditto.type.body).let {
         when {
-            slanted -> it.copy(fontStyle = FontStyle.Italic)
+            item.isSlanted() -> it.copy(fontStyle = FontStyle.Italic)
             item.look == NameLook.Strong -> it.copy(fontWeight = FontWeight.SemiBold)
             item.look == NameLook.Removed -> it.copy(textDecoration = TextDecoration.LineThrough)
             else -> it
         }
     }
-    Text(item.name, style = style, color = if (off) colors.onSurfaceVariant else if (lit) colors.onSecondaryContainer else colors.onSurface)
-}
 
 @Composable
 private fun <K> PieceValue(item: ListItem<K>) =
