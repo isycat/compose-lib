@@ -426,7 +426,7 @@ internal val PLACES = listOf(Key.One, Key.Two, Key.Three, Key.Four, Key.Five, Ke
 private val LEAST = 96.dp
 private val MOST = 220.dp
 private val SIDE = 12.dp
-private val ICON = 14.dp
+private val ICON = 16.dp
 private val GAP = 7.dp
 private val END = 24.dp
 
