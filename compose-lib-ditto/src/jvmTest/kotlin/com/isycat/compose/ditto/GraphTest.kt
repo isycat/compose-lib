@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
@@ -44,6 +45,27 @@ class GraphTest {
     private val said = mutableListOf<String>()
     private val number = SocketKind("Number", Color.Yellow, SocketShape.Diamond)
     private val picture = SocketKind("Picture", Color.Blue)
+
+    /** A kind says how large its sockets are, as a jack is larger than a dot, and one that fits is 2 larger. */
+    @Test
+    fun aSocketIsAsLargeAsItsKindSays() {
+        val drawn = mutableSetOf<Float>()
+        val jack = object : SocketKind("Sound", Color.Green) {
+            override val radius get() = 7.dp
+            override fun DrawScope.socket(at: Offset, radius: Float, wired: Boolean, ground: Color, color: Color) {
+                drawn += radius / density
+            }
+        }
+        var state by mutableStateOf(SocketState.Rest)
+        runComposeUiTest {
+            setContent { DittoTheme { NodeCard(GraphNode("a", "A", Offset.Zero, NodeWork.Makes, listOf(NodeRow.Output("out", "Out", jack))), state = { state }) } }
+            waitForIdle()
+            assertEquals(setOf(7f), drawn)
+            state = SocketState.Fits
+            waitForIdle()
+            assertEquals(setOf(7f, 9f), drawn)
+        }
+    }
     private val nodes = listOf(
         GraphNode("A", "A", Offset.Zero, NodeWork.Makes, listOf(NodeRow.Output("out", "Out", number)), width = 160.dp),
         GraphNode("B", "B", Offset(300f, 0f), NodeWork.Changes, listOf(NodeRow.Input("in", "In", number), NodeRow.Input("pic", "Picture", picture)), width = 160.dp),

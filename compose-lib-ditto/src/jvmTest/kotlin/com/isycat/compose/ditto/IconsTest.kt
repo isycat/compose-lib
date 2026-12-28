@@ -60,7 +60,7 @@ class IconsTest {
 
     @Test
     fun anIconLooksAsComposesOwn() {
-        for (icon in listOf(DittoIcons.Edit, DittoIcons.History, DittoIcons.ViewInAr, lines, parts)) for (density in listOf(1f, 1.25f, 1.5f, 2f)) for (tint in listOf(Color.Black, Color(0x80AA3366))) {
+        for (icon in listOf(DittoIcons.Edit, DittoIcons.History, DittoIcons.ViewInAr, DittoIcons.Row, DittoIcons.Column, DittoIcons.Spacer, DittoIcons.Noise, DittoIcons.Curve, lines, parts)) for (density in listOf(1f, 1.25f, 1.5f, 2f)) for (tint in listOf(Color.Black, Color(0x80AA3366))) {
             assertTrue(IconPictures.holds(icon))
             val own = drawn(density) { Image(icon, null, Modifier.size(18.dp), colorFilter = ColorFilter.tint(tint)) }
             val ours = drawn(density) { Icon(icon, null, size = 18.dp, tint = tint) }

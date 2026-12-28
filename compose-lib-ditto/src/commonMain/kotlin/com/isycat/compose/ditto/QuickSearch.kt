@@ -44,6 +44,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -335,9 +336,9 @@ private fun SearchRow(item: SearchItem, query: String, lit: Boolean, number: Int
             Line(AnnotatedString(item.mark), style = Ditto.type.caption.copy(fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold), color = tint)
         } else if (item.icon != null) Icon(item.icon, null, size = Ditto.sizes.smallIcon, tint = tint)
         else if (iconed) Spacer(Modifier.size(Ditto.sizes.smallIcon))
-        Row(Modifier.weight(1f), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-            Line(found(item.name, query, at = item.matched), Modifier.weight(1f, fill = false), color = ink)
-            if (item.detail.isNotEmpty()) Line(AnnotatedString(item.detail), Modifier.weight(1f, fill = false), Ditto.type.caption, quiet)
+        NameFirst(Modifier.weight(1f)) {
+            Line(found(item.name, query, at = item.matched), color = ink)
+            if (item.detail.isNotEmpty()) Line(AnnotatedString(item.detail), style = Ditto.type.caption, color = quiet)
         }
         if (item.keys.isNotEmpty() && !Ditto.touch) KeySequence(remember(item.keys) { capsOf(item.keys) })
         // In a column of their own, so that the keys end alike.
@@ -345,7 +346,24 @@ private fun SearchRow(item: SearchItem, query: String, lit: Boolean, number: Int
     }
 }
 
+/** A name and its detail in one line: the name has the room it needs, and what it leaves is the detail's, which keeps [DETAIL] where it is cut. */
+@Composable
+private fun NameFirst(modifier: Modifier, content: @Composable () -> Unit): Unit = Layout(content, modifier) { parts, room ->
+    val height = room.copy(minWidth = 0, minHeight = 0)
+    val gap = 10.dp.roundToPx()
+    // Its least first: a line is measured again only where its room is another.
+    val kept = if (parts.size < 2) 0 else gap + minOf(parts[1].maxIntrinsicWidth(room.maxHeight), DETAIL.roundToPx())
+    val name = parts[0].measure(height.copy(maxWidth = (room.maxWidth - kept).coerceAtLeast(0)))
+    val detail = parts.getOrNull(1)?.measure(height.copy(maxWidth = (room.maxWidth - name.width - gap).coerceAtLeast(0)))
+    val tall = maxOf(name.height, detail?.height ?: 0, room.minHeight)
+    layout(room.maxWidth, tall) {
+        name.placeRelative(0, (tall - name.height) / 2)
+        detail?.placeRelative(name.width + gap, (tall - detail.height) / 2)
+    }
+}
+
 private val ROW = 36.dp
+private val DETAIL = 72.dp
 private val KIND = 72.dp
 private const val ROWS = 14
 

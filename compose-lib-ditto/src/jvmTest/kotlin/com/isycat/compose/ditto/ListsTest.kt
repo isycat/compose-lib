@@ -39,6 +39,7 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
@@ -182,6 +183,35 @@ class ListsTest {
             assertEquals("tile Into b", said.last())
             drag(Offset(10f, 107f), Offset(100f, 400f))
             assertEquals(2, said.size)
+        }
+    }
+
+    /** A row that marks a place of its own while something is over it hears when to stop: as that goes elsewhere, and as it is let go. */
+    @Test
+    fun aTreeHearsWhatWasOverItLeave() {
+        shown({
+            Column {
+                Tree(listOf(TreeItem("a", "Alpha")), emptySet(), {}, Modifier.size(300.dp, 60.dp), takes = Takes({ it == "tile" }, onLeave = { said += "left" }) { thing, drop, at -> said += "$thing ${drop.at} ${at.x}" })
+                Carriable("tile", face = { Text("Face") }) { Text("Tile") }
+            }
+        }) {
+            drag(Offset(10f, 69f), Offset(100f, 400f))
+            assertEquals(emptyList(), said, "it was never over it")
+            onAllNodes(isRoot())[0].performMouseInput {
+                moveTo(Offset(10f, 69f))
+                press()
+                moveTo(Offset(60f, 40f))
+                moveTo(Offset(100f, 16f))
+                moveTo(Offset(100f, 400f))
+            }
+            waitForIdle()
+            assertEquals(listOf("left"), said)
+            onAllNodes(isRoot())[0].performMouseInput {
+                moveTo(Offset(100f, 16f))
+                release()
+            }
+            waitForIdle()
+            assertEquals(listOf("left", "tile a 100.0", "left"), said)
         }
     }
 

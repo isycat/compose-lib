@@ -230,6 +230,19 @@ class PopupsTest {
         assertNotEquals(20, state.chosen, "moved, it chooses the row it is on")
     }
 
+    /** A long name is cut only once what stands after it has given its room. */
+    @Test
+    fun aNameInQuickSearchHasTheRoomItsDetailLeaves() {
+        val long = "Example hill with a longer name than half of its row has room for"
+        val items = listOf(SearchItem(long, "Entity", detail = "hill") {}, SearchItem("$long, and longer still so that it is cut", "Entity", detail = "in Example environment") {})
+        shown({ QuickSearch(items, {}) }) {
+            fun edges(text: String) = onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            val whole = edges("hill").left - edges(long).left - 10
+            assertTrue(whole > 330, "more than the half it had, $whole")
+            assertEquals(72f, edges("in Example environment").width, 1f)
+        }
+    }
+
     /** What a letter costs in quick search, counted: the lines laid out, of which each row has up to four. */
     @Test
     fun aLetterTypedInQuickSearchLaysOutOnlyTheNamesItMarks() {

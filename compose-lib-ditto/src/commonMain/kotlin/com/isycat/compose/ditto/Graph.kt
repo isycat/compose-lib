@@ -48,10 +48,13 @@ public enum class SocketShape { Disc, Diamond, Square }
  * One that draws sockets of its own, as the sound editor's jacks, draws them in [socket] and its wires' ends in [plug].
  */
 public open class SocketKind(public val name: String, public val color: Color, public val shape: SocketShape = SocketShape.Disc) {
+    /** How large its socket is, from the middle to the edge: 5, and more for one that has more to draw, as a jack. */
+    public open val radius: Dp get() = 5.dp
+
     /** How far out of its socket a wire starts, where a plug stands in it. */
     public open val plugLength: Dp get() = 0.dp
 
-    /** The socket at [at], [radius] big: full with a wire in it, an outline on [ground] without. */
+    /** The socket at [at], [radius] big, which is more than its own where a wire that fits is pulled: full with a wire in it, an outline on [ground] without. */
     public open fun DrawScope.socket(at: Offset, radius: Float, wired: Boolean, ground: Color, color: Color) {
         val line = Stroke(1.6.dp.toPx(), join = StrokeJoin.Round)
         val inner = radius - line.width / 2
@@ -251,7 +254,7 @@ public fun SocketKey(kinds: List<SocketKind>, modifier: Modifier = Modifier) {
                 Canvas(if (plugged) Modifier.size(38.dp, 14.dp) else Modifier.size(12.dp)) {
                     val at = if (plugged) Offset(size.width - 7.dp.toPx(), center.y) else center
                     with(kind) {
-                        socket(at, (if (plugged) 5.5.dp else 5.dp).toPx(), true, ground, color)
+                        socket(at, (if (plugged) 5.5.dp else minOf(kind.radius, 6.dp)).toPx(), true, ground, color)
                         if (plugged) plug(at, false, 1.1f * density)
                     }
                 }

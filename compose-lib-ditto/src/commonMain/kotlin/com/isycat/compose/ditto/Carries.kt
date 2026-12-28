@@ -103,13 +103,22 @@ public class Takes<K> private constructor(
     public val onDrop: (thing: Any, Drop<K>) -> Unit,
     internal val refusesAt: (thing: Any, Drop<K>, inWindow: Offset) -> String?,
     internal val dropsAt: (thing: Any, Drop<K>, inWindow: Offset) -> Unit,
+    internal val leaves: () -> Unit,
 ) {
     public constructor(takes: (thing: Any) -> Boolean = { true }, refuses: (thing: Any, Drop<K>) -> String? = { _, _ -> null }, onDrop: (thing: Any, Drop<K>) -> Unit) :
-        this(takes, refuses, onDrop, { thing, drop, _ -> refuses(thing, drop) }, { thing, drop, _ -> onDrop(thing, drop) })
+        this(takes, refuses, onDrop, { thing, drop, _ -> refuses(thing, drop) }, { thing, drop, _ -> onDrop(thing, drop) }, {})
 
     /** [refuses] and [onDrop] are also told where in the window the pointer is, for a row that has places of its own in it. */
     public constructor(takes: (thing: Any) -> Boolean = { true }, refuses: (thing: Any, Drop<K>, inWindow: Offset) -> String? = { _, _, _ -> null }, onDrop: (thing: Any, Drop<K>, inWindow: Offset) -> Unit) :
-        this(takes, { thing, drop -> refuses(thing, drop, Offset.Unspecified) }, { thing, drop -> onDrop(thing, drop, Offset.Unspecified) }, refuses, onDrop)
+        this(takes, { thing, drop -> refuses(thing, drop, Offset.Unspecified) }, { thing, drop -> onDrop(thing, drop, Offset.Unspecified) }, refuses, onDrop, {})
+
+    /** [onLeave] hears that nothing is over the list any more, once something was: it went elsewhere, was taken back, or was let go here, after [onDrop]. */
+    public constructor(takes: (thing: Any) -> Boolean = { true }, refuses: (thing: Any, Drop<K>) -> String? = { _, _ -> null }, onLeave: () -> Unit, onDrop: (thing: Any, Drop<K>) -> Unit) :
+        this(takes, refuses, onDrop, { thing, drop, _ -> refuses(thing, drop) }, { thing, drop, _ -> onDrop(thing, drop) }, onLeave)
+
+    /** Both: told where in the window the pointer is, and that it left, as for a row that marks a place of its own in it. */
+    public constructor(takes: (thing: Any) -> Boolean = { true }, refuses: (thing: Any, Drop<K>, inWindow: Offset) -> String? = { _, _, _ -> null }, onLeave: () -> Unit, onDrop: (thing: Any, Drop<K>, inWindow: Offset) -> Unit) :
+        this(takes, { thing, drop -> refuses(thing, drop, Offset.Unspecified) }, { thing, drop -> onDrop(thing, drop, Offset.Unspecified) }, refuses, onDrop, onLeave)
 }
 
 /**

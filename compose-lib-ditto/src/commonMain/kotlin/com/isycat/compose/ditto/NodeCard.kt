@@ -59,7 +59,7 @@ public fun NodeCard(
                 val kind = row.socketKind ?: return@forEachIndexed
                 val shown = state(row)
                 val color = if (shown == SocketState.Dim) kind.color.copy(alpha = 0.35f) else kind.color
-                with(kind) { socket(node.socketAt(index, Offset.Zero) * density, (if (shown == SocketState.Fits) 7.dp else 5.dp).toPx(), wired(row) != null, colors.surface, color) }
+                with(kind) { socket(node.socketAt(index, Offset.Zero) * density, (if (shown == SocketState.Fits) kind.radius + 2.dp else kind.radius).toPx(), wired(row) != null, colors.surface, color) }
             }
         },
     ) {

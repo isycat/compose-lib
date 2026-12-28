@@ -183,6 +183,7 @@ internal fun <K : Any> OrderedRows(
 
                 override fun leave() {
                     coming = null
+                    taking.leaves()
                 }
 
                 override fun drop(thing: Any): Boolean {
