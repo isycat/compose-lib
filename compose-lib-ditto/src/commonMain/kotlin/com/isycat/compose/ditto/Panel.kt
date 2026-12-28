@@ -47,17 +47,21 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 
 /** The edge of the window a docked panel fills. */
 public enum class Edge { Left, Right, Bottom }
 
 /**
  * A titled place for one thing, floating over the view or filling a side of the window ([docked]). [title] names the
- * thing it shows, never the kind of panel. [actions] are at most two small icon buttons, which still work while it is
- * folded; whatever else its heading can do is in its [menu], on a right press. With [onFold] it folds to its heading
- * by the arrow or a double press.
+ * thing it shows, never the kind of panel. [actions] are at most two icon buttons, all of one size
+ * whatever size they ask for, which still work while it is folded; whatever else its heading can do is in its [menu], on a right press. With [onFold] it folds to its heading
+ * by the arrow or a double press. With nothing in it, it is only its heading.
  *
  * What it holds scrolls under a fade where it is too tall; a list or table that scrolls
  * by itself takes [scrolls] false, and then has the panel's whole width, so that its bar runs along the edge. Give the
@@ -101,7 +105,7 @@ public fun PanelHeading(
         ) {
             if (icon != null) Icon(icon, null, Modifier.padding(end = 6.dp), Ditto.sizes.smallIcon, iconColor)
             PanelTitle(title, Modifier.weight(1f))
-            actions()
+            HeadingButtons { actions() }
         }
     }
 }
@@ -160,6 +164,8 @@ internal fun PanelFrame(
     menu: () -> List<MenuEntry>,
     scrolls: Boolean,
     heading: @Composable RowScope.() -> Unit,
+    /** Hears whether there is nothing in it. */
+    onEmpty: (Boolean) -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val line = Ditto.colors.outlineVariant
@@ -177,13 +183,15 @@ internal fun PanelFrame(
                         Arrangement.spacedBy(2.dp), Alignment.CenterVertically,
                     ) {
                         heading()
-                        actions()
-                        if (onFold != null) IconButton(if (folded) DittoIcons.KeyboardArrowDown else DittoIcons.KeyboardArrowUp, if (folded) Ditto.words.open else Ditto.words.fold, { onFold(!folded) })
+                        HeadingButtons {
+                            actions()
+                            if (onFold != null) IconButton(if (folded) DittoIcons.KeyboardArrowDown else DittoIcons.KeyboardArrowUp, if (folded) Ditto.words.open else Ditto.words.fold, { onFold(!folded) })
+                        }
                     }
                 }
                 Unfolding(!folded) {
                     val inside = Modifier.fillMaxWidth()
-                    if (scrolls) ScrollColumn(inside) { PanelBody(content) } else Column(inside.clip(if (docked == null) RoundedCornerShape(bottomStart = Floating.Panel.radius, bottomEnd = Floating.Panel.radius) else RectangleShape), content = content)
+                    if (scrolls) ScrollColumn(inside) { PanelBody(onEmpty, content) } else Column(inside.onSizeChanged { onEmpty(it.height == 0) }.clip(if (docked == null) RoundedCornerShape(bottomStart = Floating.Panel.radius, bottomEnd = Floating.Panel.radius) else RectangleShape), content = content)
                 }
             }
             // The one line a docked panel has, on the edge that faces the work.
@@ -206,8 +214,18 @@ private fun PanelContent(around: PanelAround, content: @Composable () -> Unit) =
     FloatingContent { CompositionLocalProvider(LocalPanelAround provides around, content) }
 
 @Composable
-private fun PanelBody(content: @Composable ColumnScope.() -> Unit) =
-    PropertyRows(Modifier.fillMaxWidth().padding(start = Ditto.sizes.padding, end = Ditto.sizes.padding, bottom = Ditto.sizes.padding), content = content)
+private fun PanelBody(onEmpty: (Boolean) -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    val foot = Ditto.sizes.padding
+    PropertyRows(
+        Modifier.fillMaxWidth().onSizeChanged { onEmpty(it.height == 0) }.layout { rows, room ->
+            // Nothing has no foot either, or an empty strip would hang under the heading.
+            val under = foot.roundToPx()
+            val placed = rows.measure(room.offset(vertical = -under))
+            layout(placed.width, if (placed.height == 0) 0 else room.constrainHeight(placed.height + under)) { placed.place(0, 0) }
+        }.padding(horizontal = foot),
+        content = content,
+    )
+}
 
 /** [content] while [open], which folds away to nothing: at once with reduced motion. */
 @Composable

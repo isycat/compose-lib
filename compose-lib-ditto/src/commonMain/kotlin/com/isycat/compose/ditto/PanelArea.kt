@@ -209,6 +209,11 @@ private class Bounds {
 
     /** How high each panel is where nothing holds it: what a short one leaves goes to those above it. */
     val asks = mutableStateMapOf<String, Int>()
+
+    /** Those with nothing in them, which are only their headings whatever height they were given by hand. */
+    val empty = mutableStateMapOf<String, Unit>()
+
+    fun height(slot: Slot): Dp? = slot.height?.takeIf { !slot.folded && slot.keys.first() !in empty }
 }
 
 /**
@@ -281,7 +286,7 @@ public fun PanelArea(
                     // Each takes what it asks for as long as those after it keep enough to be read; so the last one scrolls.
                     val after = slots.drop(at + 1).sumOf { (if (it.folded) HEADING.roundToPx() else least.coerceAtMost(bounds.asks[it.keys.first()] ?: least)) + between }
                     val room = (foot - y - after).coerceAtLeast(HEADING.roundToPx())
-                    val asked = slot.height?.takeIf { !slot.folded }?.roundToPx()?.coerceAtMost(room)
+                    val asked = bounds.height(slot)?.roundToPx()?.coerceAtMost(room)
                     val panel = byId.getValue(id).measure(Constraints(minWidth = lane, maxWidth = lane, minHeight = asked ?: 0, maxHeight = asked ?: room))
                     if (!slot.folded) {
                         if (panel.height < room) bounds.asks[id] = panel.height
@@ -305,7 +310,7 @@ public fun PanelArea(
                 val x = at.x.roundToPx().coerceIn(0, (width - lane).coerceAtLeast(0))
                 val y = at.y.roundToPx().coerceIn(0, (height - HEADING.roundToPx()).coerceAtLeast(0))
                 val room = (height - y).coerceAtLeast(HEADING.roundToPx())
-                val asked = slot.height?.takeIf { !slot.folded }?.roundToPx()?.coerceAtMost(room)
+                val asked = bounds.height(slot)?.roundToPx()?.coerceAtMost(room)
                 val panel = byId.getValue(id).measure(Constraints(minWidth = lane, maxWidth = lane, minHeight = asked ?: 0, maxHeight = asked ?: room))
                 val shift = if (lifted) carried!!.by else Offset.Zero
                 if (!lifted) bounds.slots[id] = Rect(x.toFloat(), y.toFloat(), (x + lane).toFloat(), (y + panel.height).toFloat())
@@ -375,6 +380,7 @@ private fun BoxScope.PlacedPanel(slot: Slot, specs: List<PanelSpec>, places: Pan
                 }
             }
         },
+        onEmpty = { if (it) bounds.empty[id] = Unit else bounds.empty -= id },
         content = front.content,
     )
     if (!slot.folded) Sizers(slot, places, bounds)
@@ -398,7 +404,7 @@ private fun BoxScope.Sizers(slot: Slot, places: PanelPlaces, bounds: Bounds) {
                 }
             },
         )
-        Box(
+        if (key !in bounds.empty) Box(
             Modifier.align(Alignment.BottomCenter).height(6.dp).fillMaxWidth().upDownPointer().pointerInput(key) {
                 detectTapGestures(onDoubleTap = { places.change(key) { it.copy(height = null) } })
             }.pointerInput(key) {

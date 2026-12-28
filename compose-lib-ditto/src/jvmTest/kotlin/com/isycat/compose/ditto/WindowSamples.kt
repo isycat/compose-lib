@@ -39,6 +39,17 @@ internal val WINDOWS: Map<String, Sample> = mapOf(
             }
         }
     },
+    // What a heading asks for in small has the one size all the same, and a panel with nothing in it is its heading.
+    "PanelHeadings" to Sample(400, 330) {
+        Rows(8) {
+            Panel("Modifiers", Modifier.width(288.dp), folded = false, onFold = {}, actions = { IconButton(DittoIcons.Add, "Add", {}, size = IconSize.Small, opensMenu = true) }) {
+                PropertyRow("Bevel") { NumberField(2.0, {}, "Bevel", unit = Measure.Millimetres) }
+                Section("Sizes", actions = { IconButton(DittoIcons.Add, "Add a size", {}, size = IconSize.Small, opensMenu = true) }) {}
+            }
+            Panel("Retopology", Modifier.width(288.dp), folded = true, onFold = {}) {}
+            Panel("Face groups", Modifier.width(288.dp), folded = false, onFold = {}, actions = { IconButton(DittoIcons.Add, "Add", {}) }) { ItemList(emptyList<ListItem<Int>>(), picked = null, onPick = {}) }
+        }
+    },
     "OneOffPanel" to Sample(290) {
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             OneOffPanel("Bevel", {}, {}, Modifier.width(288.dp), main = "Done") {

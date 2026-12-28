@@ -58,7 +58,7 @@ public class PanelTab(
 
 /**
  * The heading of docked panels that share a place: their names, of which the [chosen] one is lit with a line under it.
- * [word] says what kind of thing that one shows, and [end] holds its few small buttons.
+ * [word] says what kind of thing that one shows, and [end] holds its few buttons, of one size as in every panel's heading.
  */
 @Composable
 public fun PanelTabs(tabs: List<PanelTab>, chosen: Any?, onChoose: (key: Any) -> Unit, modifier: Modifier = Modifier, word: String = "", end: @Composable RowScope.() -> Unit = {}) {
@@ -86,7 +86,7 @@ public fun PanelStrip(modifier: Modifier = Modifier, word: String = "", end: @Co
     Row(modifier.height(if (Ditto.touch) 48.dp else 34.dp).padding(start = 2.dp, end = 6.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
         Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).selectableGroup(), content = tabs)
         if (word.isNotEmpty()) Text(word, Modifier.padding(horizontal = 8.dp).widthIn(max = 120.dp), Ditto.type.caption, Ditto.colors.onSurfaceVariant)
-        end()
+        HeadingButtons { end() }
     }
 }
 

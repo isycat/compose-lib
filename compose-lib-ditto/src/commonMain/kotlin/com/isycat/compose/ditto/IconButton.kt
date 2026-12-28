@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -23,12 +25,21 @@ import androidx.compose.ui.unit.dp
 
 /** The sizes an icon button comes in, by where it stands. */
 public enum class IconSize {
-    /** Inside a field, a row or a heading. */
+    /** Inside a field, a row or a [Section]'s heading. */
     Small,
+    /** Also every button in a panel's heading, whatever size it asks for. */
     Normal,
     /** In an action bar, and the bare eye over a view. */
     Tool,
 }
+
+/** Whether this is among the buttons of a panel's heading, which all have one size. */
+internal val LocalInHeading = staticCompositionLocalOf { false }
+
+/** The buttons of a panel's heading: compact on a page too, and [IconSize.Normal] whatever they ask for, so that they stand in the same columns in every panel. */
+@Composable
+internal fun HeadingButtons(content: @Composable () -> Unit) =
+    DittoSized(DittoSizes.Compact) { CompositionLocalProvider(LocalInHeading provides true, content = content) }
 
 /**
  * An action known by its icon alone: its [name] and [keys] are the tooltip, and what a screen reader says. [on] fills
@@ -50,8 +61,9 @@ public fun IconButton(
     tipSide: Side = Side.Below,
     bare: Boolean = false,
 ) {
+    val sized = if (LocalInHeading.current) IconSize.Normal else size
     Tooltip(name, modifier, keys, tipSide) {
-        IconButtonFace(icon, name, size, on, opensMenu, tint, Modifier.pressable(size.shape(), enabled, Role.Button, ground = if (on) Ditto.colors.primaryContainer else Color.Transparent, onClick = onClick), bare)
+        IconButtonFace(icon, name, sized, on, opensMenu, tint, Modifier.pressable(sized.shape(), enabled, Role.Button, ground = if (on) Ditto.colors.primaryContainer else Color.Transparent, onClick = onClick), bare)
     }
 }
 
@@ -71,9 +83,11 @@ internal fun IconButtonFace(icon: ImageVector, name: String, size: IconSize, on:
         else -> Ditto.quietInk
     }
     val corner = Ditto.colors.onSurfaceVariant
+    // In the smallest box it is nearer the edge and smaller, or it would lie on the icon.
+    val tight = size.box() - size.icon() < 8.dp
     Box(
         Modifier.size(size.box()).then(pressed).then(if (on) Modifier.semantics { selected = true } else Modifier)
-            .then(if (opensMenu) Modifier.drawWithContent { drawContent(); drawCorner(corner) } else Modifier),
+            .then(if (opensMenu) Modifier.drawWithContent { drawContent(); if (tight) drawCorner(corner, 1.dp, 4.dp) else drawCorner(corner, 3.dp, 6.dp) } else Modifier),
         Alignment.Center,
     ) {
         if (bare) IconShadow(icon, size.icon())
@@ -92,11 +106,11 @@ private fun IconShadow(icon: ImageVector, size: Dp) = Icon(
     size, Color.Black.copy(alpha = 0.8f),
 )
 
-/** The mark of a button that holds more under it: a triangle in its bottom right corner. */
-private fun DrawScope.drawCorner(color: Color) {
-    val right = size.width - 3.dp.toPx()
-    val foot = size.height - 3.dp.toPx()
-    val side = 6.dp.toPx()
+/** The mark of a button that holds more under it: a triangle of [length] in its bottom right corner, [away] from the edges. It never touches the icon. */
+private fun DrawScope.drawCorner(color: Color, away: Dp, length: Dp) {
+    val right = size.width - away.toPx()
+    val foot = size.height - away.toPx()
+    val side = length.toPx()
     drawPath(Path().apply { moveTo(right, foot); lineTo(right - side, foot); lineTo(right, foot - side); close() }, color)
 }
 
