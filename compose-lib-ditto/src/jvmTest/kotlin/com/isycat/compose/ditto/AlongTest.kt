@@ -3,14 +3,17 @@ package com.isycat.compose.ditto
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.MouseInjectionScope
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performKeyInput
@@ -82,6 +85,21 @@ class AlongTest {
             mouse { drag(Offset(10f, 300f), Offset(180f, 310f)) }
             assertEquals(listOf("add upright 110.0"), said)
         }
+
+    /** At 2 pixels to a millimetre the numbers go by 20: 200 stands at 500 of the view, and 260 at 620. */
+    @Test
+    fun aNumberWithoutRoomForAllOfItIsLeftOut() {
+        fun marks(width: Int): Int {
+            var seen = 0
+            shown({ Box(Modifier.width(width.dp)) { Rulers(Offset(100f, 100f), 2f, Measure.Millimetres) } }) {
+                val pixels = onNodeWithTag("room").captureToImage().toPixelMap()
+                seen = (485 until width).sumOf { x -> (3 until 19).count { y -> pixels[x, y] != pixels[x, 2] } }
+            }
+            return seen
+        }
+        assertTrue(marks(515) > 0)
+        assertEquals(0, marks(505))
+    }
 
     @Test
     fun aGuideDroppedOnItsRulerIsNone() = rulers {

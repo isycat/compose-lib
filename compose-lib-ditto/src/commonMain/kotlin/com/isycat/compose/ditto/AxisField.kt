@@ -92,20 +92,34 @@ public fun AxisField(
 
 /**
  * Two numbers that belong together but have no axis: U and V, width and height. Small grey letters ([words]) mark them.
- * [linked], where they can keep their proportions, says whether they do.
+ * [linked], where they can keep their proportions, says whether they do. The name gives up what it can of its column for
+ * them, and with no room even then they stand on the line under it.
  */
 @Composable
 public fun PairField(
     name: String, words: Pair<String, String>, first: Part, second: Part, modifier: Modifier = Modifier, unit: Measure? = null, step: Double = 1.0, decimals: Int = 2, written: Boolean = false,
     enabled: Boolean = true, linked: Boolean? = null, onLinked: (Boolean) -> Unit = {},
 ) {
-    PropertyRow(name, modifier) {
-        listOf(first to words.first, second to words.second).forEach { (part, word) ->
-            NumberField(part.value, part.onSet, "$name $word", Modifier.weight(1f), unit, part.onLive, part.limits, step, decimals, part.sum, part.onSum, written, word = word, enabled = enabled, error = part.error)
-        }
+    val field: @Composable (Int, Modifier) -> Unit = { at, place ->
+        val part = if (at == 0) first else second
+        val word = if (at == 0) words.first else words.second
+        NumberField(part.value, part.onSet, "$name $word", place, unit, part.onLive, part.limits, step, decimals, part.sum, part.onSum, written, word = word, enabled = enabled, error = part.error)
+    }
+    val link: @Composable () -> Unit = {
         if (linked != null) IconButton(
             if (linked) DittoIcons.Link else DittoIcons.LinkOff, if (linked) Ditto.words.proportionsKept else Ditto.words.keepProportions, { onLinked(!linked) }, size = IconSize.Small, on = linked, enabled = enabled,
         )
+    }
+    // By touch the name stands above them anyway.
+    if (Ditto.touch) PropertyRow(name, modifier) {
+        repeat(2) { field(it, Modifier.weight(1f)) }
+        link()
+    } else DittoSized(DittoSizes.Compact) {
+        Row(modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
+            val label: @Composable () -> Unit = { Box(Modifier.height(Ditto.sizes.control).padding(end = 6.dp), Alignment.CenterStart) { RowName(name) } }
+            InOneRow(label, LocalLabelColumn.current?.width ?: Ditto.sizes.label, 4.dp, 2, Modifier.weight(1f)) { field(it, Modifier) }
+            if (linked != null) Box(Modifier.height(Ditto.sizes.control), Alignment.Center) { link() }
+        }
     }
 }
 

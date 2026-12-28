@@ -217,6 +217,8 @@ private class Marks(private val across: Boolean, private val scale: Scale, unit:
     private val step: Double = numberStep(scale.perUnit, with(density) { 40.dp.toPx() })
     private val parts: Int = partsOf(step)
     private val pill: Float = with(density) { 36.dp.toPx() }
+    /** How far a number stands beside its tick on a small one. */
+    private val beside: Float = with(density) { 3.dp.toPx() }
     private val origin: Float = if (across) scale.origin.x else scale.origin.y
     /** How far into the view it begins. */
     private val from: Float = if (across) 0f else scale.depth
@@ -228,8 +230,16 @@ private class Marks(private val across: Boolean, private val scale: Scale, unit:
     private val first: Int = floor((from - origin) / scale.perUnit / step * parts).toInt()
     private val last: Int = ceil((length - origin) / scale.perUnit / step * parts).toInt()
     private val numbers: List<Pair<Double, TextLayoutResult>> = (first..last).filter { it % parts == 0 }.map { it / parts * step }.map { it to measurer.measure(writtenNumber(it, decimals(step)), style) }
-        // One that would touch a pill is left out.
+        // One that the ruler has no room for is left out, as is one that would touch a pill.
+        .filter { (value, text) -> begins(value, text).let { it >= -0.5f && it + (if (across) text.size.width else text.size.height) <= length - from + 0.5f } }
         .filter { (value, text) -> pills.none { (at, _) -> !small && abs(along(at) - along(value)) < if (across) (pill + text.size.width) / 2 + 4 else with(density) { 18.dp.toPx() } / 2 + text.size.height / 2f } }
+
+    /** Where a number begins along the ruler. */
+    private fun begins(value: Double, text: TextLayoutResult): Float = when {
+        !across -> along(value) - text.size.height / 2f
+        small -> along(value) + beside
+        else -> along(value) - text.size.width / 2f
+    }
 
     fun draw(scope: DrawScope, colors: DittoColors, pointer: Offset?) = with(scope) {
         // Where the ticks end, and beside the page where they begin.
@@ -248,9 +258,9 @@ private class Marks(private val across: Boolean, private val scale: Scale, unit:
         }
         for ((value, text) in numbers) {
             val at = when {
-                !across -> Offset(head - 6.dp.toPx() - text.size.width, along(value) - text.size.height / 2f)
-                small -> Offset(along(value) + 3.dp.toPx(), 0f)
-                else -> Offset(along(value) - text.size.width / 2f, middle - text.size.height / 2f)
+                !across -> Offset(head - 6.dp.toPx() - text.size.width, begins(value, text))
+                small -> Offset(begins(value, text), 0f)
+                else -> Offset(begins(value, text), middle - text.size.height / 2f)
             }
             drawText(text, colors.onSurfaceVariant, at)
         }

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ProvidableCompositionLocal
@@ -53,7 +54,6 @@ import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -64,7 +64,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -363,7 +362,7 @@ internal fun NumberBox(
             (if (enabled) source else null), { pointed || dragged != null },
         )
         RestingNumber(
-            text.ifEmpty { if (value == null) placeholder.ifEmpty { Ditto.words.mixed } else placeholder }, text.isEmpty(), behind, written, units, style, look,
+            text.ifEmpty { if (value == null) placeholder.ifEmpty { Ditto.words.mixed } else placeholder }, text.isEmpty(), behind, units, style, look,
             modifier, Modifier.onSizeChanged { width = it.width.coerceAtLeast(1) }.then(dragging).then(if (drags) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier).then(ranged(limits, shown)),
         )
         return
@@ -388,6 +387,8 @@ internal fun NumberBox(
     val short = result != null && !typing.focused && remember(text, result, room, style) {
         measurer.measure(text, style).size.width + measurer.measure("= $result", style).size.width > room
     }
+    // Said by the number at rest, and kept while it is typed in.
+    var cut by remember { mutableStateOf(false) }
     val field: @Composable () -> Unit = {
         FieldFrame(
             ringOf(typing.wrong != null || error != null, typing.focused, pointed || dragged != null),
@@ -456,6 +457,7 @@ internal fun NumberBox(
                             }
                         },
                         source = source, rests = true, onSpace = onSpace,
+                        onCut = { if (cut != it) cut = it },
                         selection = if (typed == null) null else ({ TextRange(0, it.length) }),
                     )
                     if (short) Text(drawnValue(result), style = style)
@@ -464,7 +466,7 @@ internal fun NumberBox(
             }
         }
     }
-    WithReason(typing.wrong ?: error, room = false, modifier) { if (short) Tooltip(text) { field() } else field() }
+    WithReason(typing.wrong ?: error, room = false, modifier) { if (short || cut) Tooltip(if (short) text else text + behind) { field() } else field() }
 }
 
 private fun ranged(limits: Limits?, shown: Double?): Modifier =
@@ -479,18 +481,14 @@ private class Resting(
  * shows hundreds of them, and every one changes as time or a drag goes on. Cut short, it says its number whole in a tooltip.
  */
 @Composable
-private fun RestingNumber(text: String, quietly: Boolean, unit: String, written: Boolean, units: Boolean, style: TextStyle, look: Resting, modifier: Modifier, pressed: Modifier) {
+private fun RestingNumber(text: String, quietly: Boolean, unit: String, units: Boolean, style: TextStyle, look: Resting, modifier: Modifier, pressed: Modifier) {
     val quiet = Ditto.colors.onSurfaceVariant
     val ink = if (quietly) quiet else Ditto.colors.onSurface
     val lines = LocalLines.current ?: rememberLines()
     // Drawn as the text field would, so that nothing moves as the keyboard comes.
-    val whole = remember(text, quietly, unit, units, style, quiet) {
-        UnitDrawn(if (quietly) "" else unit, quiet, style.fontSize * 0.9f, units).filter(AnnotatedString(text)).text
-    }
-    val number = remember(text, written) {
-        val unitAt = if (written) UnitDrawn.WRITTEN.find(text)?.takeIf { it.range.last == text.lastIndex }?.let { text.length - it.groupValues[2].length } else null
-        AnnotatedString(text.take(unitAt ?: text.length).trimEnd())
-    }
+    val drawn = UnitDrawn(if (quietly) "" else unit, quiet, style.fontSize * 0.9f, units)
+    val whole = remember(text, drawn) { drawn.filter(AnnotatedString(text)).text }
+    val unitAt = remember(text, drawn) { if (quietly) null else drawn.unitAt(text) }
     var cut by remember { mutableStateOf(false) }
     val measured = look.axis != Color.Unspecified
     val side = look.side
@@ -500,21 +498,7 @@ private fun RestingNumber(text: String, quietly: Boolean, unit: String, written:
                 .semantics { this[SemanticsProperties.Text] = listOf(AnnotatedString(text + unit)) }
                 .alpha(if (look.enabled) 1f else OFF).height(Ditto.sizes.control).fieldDrawn(look, Ditto.colors, Ditto.sizes.fieldRadius)
                 .padding(start = if (measured) side + 3.dp else side, end = side)
-                .layout { measurable, constraints ->
-                    val wide = lines.of(whole, style, this).size.width
-                    val placed = measurable.measure(constraints)
-                    // Asked how wide it would be, as beside others that share a row, it says its text's width.
-                    val width = if (constraints.hasBoundedWidth) placed.width else maxOf(placed.width, wide)
-                    if (constraints.hasBoundedWidth && cut != wide > width) cut = wide > width
-                    layout(width, placed.height) { placed.place(0, 0) }
-                }.drawBehind {
-                    val room = size.width.toInt()
-                    if (room <= 0 || size.height <= 0f) return@drawBehind
-                    // Without room for both, the unit goes first: cut short, the number has all of it.
-                    val line = lines.of(whole, style, this).let { if (it.size.width <= room) it else lines.of(number, style, this, room) }
-                    val left = if (layoutDirection == LayoutDirection.Rtl) size.width - line.size.width else 0f
-                    drawText(line, ink, Offset(left, ((size.height - line.size.height) / 2).roundToInt().toFloat()))
-                },
+                .wrapContentHeight().numberDrawn(lines, whole, unitAt, ink, style) { if (cut != it) cut = it },
         )
     }
     if (cut) Tooltip(text + unit, modifier) { field(Modifier) } else field(modifier)

@@ -7,11 +7,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.unit.dp
@@ -81,10 +83,15 @@ internal val FRAME: Map<String, Sample> = mapOf(
             }
         }
     },
-    "StatusLine" to Sample(110) {
+    "StatusLine" to Sample(210) {
         Column(Modifier.width(640.dp), Arrangement.spacedBy(12.dp)) {
             StatusLine(listOf(Fact("No problems", state = Tone.Good), Fact("fields")), listOf(Fact("23:63", 40.dp), Fact("UTF-8"), Fact("Kotlin")))
             StatusLine(listOf(Fact("Evaluated in 40 ms", state = Tone.Good)), listOf(Fact("x 62.4  y 18.0  z 42.0 mm"), Fact("100%")), onView = true)
+            val place = remember { BarPlace() }
+            Box(Modifier.fillMaxWidth().height(78.dp)) {
+                StatusLine(listOf(Fact("No problems", state = Tone.Good), Fact("Nothing selected")), listOf(Fact("A4 210 × 297 mm"), Fact("87%")), Modifier.align(Alignment.BottomStart), onView = true, bar = place)
+                ActionBar(listOf(List(5) { Tool("Example", DittoIcons.Add) {} }), place)
+            }
         }
     },
     "NavRail" to Sample(320) {
@@ -181,6 +188,13 @@ internal val FRAME: Map<String, Sample> = mapOf(
                 )
             }
         }
+    },
+    "StartPageBeside" to Sample(700) {
+        StartPage(
+            "Example", "", rememberVectorPainter(DittoIcons.JoinInner), listOf(StartAction("Blank page", "A4, to draw on", DittoIcons.Add, listOf("Ctrl", "N")) {}), emptyList(),
+            listOf(PresetGroup("Cards", List(5) { Preset("Example", Diagrams.Cards, chosen = it == 1, line = "Plugin", badge = DittoIcons.Extension) {} })), foot = "1.2.3",
+            beside = { Panel("Card sheet", Modifier.width(260.dp)) { PropertyRow("Size") { Field("A4", {}, "Size", Modifier.weight(1f)) } } }, presetsName = "New from a preset",
+        )
     },
     "StartPageNew" to Sample(1000) {
         StartPage(
