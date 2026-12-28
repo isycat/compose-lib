@@ -208,7 +208,7 @@ public fun TitleBar(
         if (Ditto.touch) return@BoxWithConstraints PhoneTitle(name, mark, markTint, window, menu, menuState, onHome, atHome, tabs, onSearch, searchKeys, doors, owned) {
             if (window != null && drawsButtons) WindowButtons(window, ownedButtons.onGloballyPositioned { own.buttons = it })
         }.also { window?.TopEdge() }
-        val sides = (window?.systemButtons ?: 0.dp) + 4.dp + (if (mark != null) 36.dp else 16.dp) + button * listOf(menu, onHome).count { it != null } + 8.dp +
+        val sides = (window?.systemButtons ?: 0.dp) + 4.dp + (if (mark != null) 36.dp else 16.dp) + (if (menu != null) button else 0.dp) + (if (onHome != null) ICON_TAB else 0.dp) + 8.dp +
             (if (history != null) (button + IconSize.Small.box()) * 2 + 8.dp else 0.dp) + (if (drawsButtons) window.buttonWidth * 3 + BETWEEN_BUTTONS * 2 else 0.dp)
         val wished = sides + if (tabs != null) wishedWidth(tabs) else 0.dp
         val searchWide = if (onSearch != null) SEARCH + 12.dp else 0.dp
@@ -220,8 +220,9 @@ public fun TitleBar(
                 if (nameShows) BasicText(name, Modifier.widthIn(max = MOST_NAME), style.copy(color = Ditto.colors.onSurface), overflow = TextOverflow.Ellipsis, maxLines = 1)
             }
             if (menu != null) TitleMenuButton(menuState, doors, owned, IconSize.Normal, menu)
-            if (onHome != null) IconButton(DittoIcons.Home, Ditto.words.home, onHome, owned, keys = homeKeys, on = atHome)
             Spacer(Modifier.width(4.dp))
+            // Beside what scrolls, so that it stays in sight.
+            if (onHome != null) HomeTab(atHome, homeKeys, tabs, owned, onHome)
             // What the tabs leave is where the window is dragged by.
             Box(Modifier.weight(1f).fillMaxHeight().onGloballyPositioned { tabs?.places?.bar = it }) { if (tabs != null) Tabs(tabs, owned) }
             Row(owned, verticalAlignment = Alignment.CenterVertically, content = actions)

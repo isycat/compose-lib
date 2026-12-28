@@ -65,6 +65,13 @@ internal val FRAME: Map<String, Sample> = mapOf(
             Bar(460)
         }
     },
+    "HomeTab" to Sample(210) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (look in TabLook.entries) for (home in listOf(true, false)) {
+                TitleBar("dittoCAD", Modifier.width(680.dp), rememberVectorPainter(DittoIcons.JoinInner), menu = { emptyList() }, onHome = {}, atHome = home, tabs = TabSet(openTabs().tabs, if (home) null else "a", {}, look = look))
+            }
+        }
+    },
     "PhoneBar" to Sample(420) {
         DittoTheme(Scheme.Dark, touch = true) {
             Column(Modifier.width(390.dp).height(400.dp).background(Ditto.colors.surface)) {

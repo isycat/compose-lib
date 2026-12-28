@@ -248,8 +248,16 @@ public fun Tabs(set: TabSet, modifier: Modifier = Modifier) {
 /** The tab [key] on its way: it [stood] here, was taken hold of at [press] and is now [at], [off] the bar or to be put at [to]. */
 private class Pulled(val key: Any, val stood: Offset, val at: Offset, val press: Offset, val off: Boolean, val to: Int?)
 
+/** A program's start page as the tab before those of [beside], and marked as they are. It stays where it is, and open. */
 @Composable
-private fun Tab(tab: DocumentTab, set: TabSet, modifier: Modifier) {
+internal fun HomeTab(front: Boolean, keys: List<String>, beside: TabSet?, modifier: Modifier, onHome: () -> Unit) {
+    val home = DocumentTab(HOME, Ditto.words.home, DittoIcons.Home, iconOnly = true, fixed = true)
+    val set = TabSet(listOf(home), if (front) HOME else null, { onHome() }, look = beside?.look ?: TabLook.Filled, ground = beside?.ground ?: Color.Unspecified)
+    Tab(home, set, modifier.selectableGroup().width(ICON_TAB).fillMaxHeight(), keys)
+}
+
+@Composable
+private fun Tab(tab: DocumentTab, set: TabSet, modifier: Modifier, keys: List<String> = emptyList()) {
     val front = tab.key == set.front
     val colors = Ditto.colors
     val source = remember { MutableInteractionSource() }
@@ -261,7 +269,7 @@ private fun Tab(tab: DocumentTab, set: TabSet, modifier: Modifier) {
     val filled = front && set.look == TabLook.Filled
     val ink = if (!front) colors.onSurfaceVariant else if (filled) colors.onSurface else colors.accentText
     val ground = if (set.ground == Color.Unspecified) colors.surface else set.ground
-    Tooltip(tab.tip(), modifier) {
+    Tooltip(tab.tip(), modifier, keys) {
         ContextMenu(entries) {
             Box(
                 Modifier.fillMaxHeight().bringIntoViewRequester(seen).hoverable(source).middlePressed(tab.onClose)
@@ -310,6 +318,8 @@ internal fun tabEntries(tab: DocumentTab, set: TabSet): () -> List<MenuEntry> {
             else if (tab.whyNoReveal.isNotEmpty()) add(MenuItem(words.reveal, enabled = false, why = tab.whyNoReveal))
             add(MenuLine)
             addAll(tab.menu())
+            // Lines alone are no menu.
+            if (all { it === MenuLine }) clear()
         }
     }
 }
@@ -345,7 +355,7 @@ private fun TextStyle.of(tab: DocumentTab) = if (tab.passing) copy(fontStyle = F
 internal fun DocumentTab.placed(set: TabSet): String = if (directory.isNotEmpty() && set.tabs.any { it !== this && it.name == name }) directory else ""
 
 private fun DocumentTab.naturalWidth(directory: String, style: TextStyle, measurer: TextMeasurer, density: Density): Dp {
-    if (iconOnly) return if (onClose == null) SIDE * 2 + ICON else SIDE + ICON + 4.dp + END + 6.dp
+    if (iconOnly) return if (onClose == null) ICON_TAB else SIDE + ICON + 4.dp + END + 6.dp
     // A pixel over, as a layout's width is cut to whole ones.
     val text = with(density) { (measurer.measure(name, style.of(this@naturalWidth), maxLines = 1).size.width + 1).toDp() }
     val more = if (directory.isEmpty()) 0.dp else with(density) { (measurer.measure(directory, style.copy(fontSize = style.fontSize * 0.85f), maxLines = 1).size.width + 1).toDp() } + 6.dp
@@ -430,6 +440,13 @@ private val MOST = 220.dp
 private val SIDE = 12.dp
 private val ICON = 16.dp
 private val GAP = 7.dp
+
+/** How wide a tab is that is its icon alone and has no cross. */
+internal val ICON_TAB = SIDE * 2 + ICON
+
+/** The key of the [HomeTab]. */
+private const val HOME = "home"
+
 private val END = 24.dp
 
 /** The button after the last tab, with the room before it. */

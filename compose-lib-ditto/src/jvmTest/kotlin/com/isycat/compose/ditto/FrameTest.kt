@@ -24,6 +24,12 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.MouseButton
@@ -263,6 +269,36 @@ class FrameTest {
         assertEquals("Game", DocumentTab("g", "Game", DittoIcons.ViewInAr, iconOnly = true).tip())
         assertEquals("a/Game.scene", DocumentTab("g", "Game", DittoIcons.ViewInAr, path = "a/Game.scene", iconOnly = true).tip())
         assertEquals("Game\nCtrl+1", DocumentTab("g", "Game", DittoIcons.ViewInAr, about = "Ctrl+1", iconOnly = true).tip())
+    }
+
+    /** Of the same part as the others, right before the first of them, and there however narrow they get. */
+    @Test
+    fun homeIsATabBeforeTheOthers() {
+        var home by mutableStateOf(false)
+        var wide by mutableStateOf(1000.dp)
+        shown({
+            Box(Modifier.width(wide)) {
+                TitleBar(AnnotatedString("ditto"), menu = { emptyList() }, onHome = { said += "home" }, atHome = home, tabs = TabSet(tabs().tabs, if (home) null else "Alpha", { said += "front $it" }))
+            }
+        }) {
+            val tab = onNode(hasContentDescription("Start") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+            tab.assertIsNotSelected()
+            val at = tab.getBoundsInRoot()
+            assertEquals(listOf(40.dp, 0.dp, 40.dp), listOf(at.right - at.left, at.top, at.bottom))
+            assertEquals(at.right, onNodeWithText("Alpha").getUnclippedBoundsInRoot().left)
+            tab.performMouseInput { rightClick() }
+            onAllNodes(isPopup()).assertCountEquals(0)
+            tab.performClick()
+            drag(Offset(at.left.value + 20f, 20f), Offset(at.left.value + 300f, 20f))
+            assertEquals("home", said.distinct().single())
+            home = true
+            wide = 300.dp
+            waitForIdle()
+            tab.assertIsSelected()
+            onNodeWithText("Alpha").assertIsNotSelected()
+            onNodeWithText("Gamma").performScrollTo()
+            tab.assertIsDisplayed()
+        }
     }
 
     @Test
