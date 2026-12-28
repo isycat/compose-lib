@@ -147,6 +147,20 @@ class PopupsTest {
     }
 
     @Test
+    fun quickSearchShowsWholeWhatItsKeysReach() {
+        val rows = List(40) { SearchItem("Row ${100 + it}") {} }
+        shown({ QuickSearch({ rows }, {}) }) {
+            fun tall(row: Int) = onNodeWithText("Row $row", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.height
+            val whole = tall(100)
+            for ((key, reached) in listOf(Key.DirectionDown to (101..139), Key.DirectionUp to (138 downTo 100))) for (row in reached) {
+                onNode(hasSetTextAction()).performKeyInput { pressKey(key) }
+                waitForIdle()
+                assertEquals(whole, tall(row), 0.5f, "Row $row")
+            }
+        }
+    }
+
+    @Test
     fun quickSearchRunsWhatIsTypedAndCounts() {
         val use = SearchUse()
         shown({ QuickSearch(items("Extrude", "Export", "Fit to window"), { said += "closed" }, use = use) }) {

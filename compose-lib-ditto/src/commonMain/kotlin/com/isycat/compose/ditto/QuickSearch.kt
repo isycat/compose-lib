@@ -262,7 +262,14 @@ internal fun QuickSearchBox(
         if (found.isEmpty()) return@LaunchedEffect
         // Once what is found now is laid out: the last text may have found fewer.
         val seen = snapshotFlow { list.layoutInfo }.first { it.totalItemsCount == found.size && it.visibleItemsInfo.isNotEmpty() }.visibleItemsInfo
-        if (seen.none { it.index == chosen && it.offset >= 0 && it.offset + it.size <= list.layoutInfo.viewportEndOffset }) list.scrollToItem((if (chosen < seen.first().index) chosen else chosen - seen.size + 2).coerceAtLeast(0))
+        // Without the room above and under the rows, where they show too as they are scrolled.
+        val room = list.layoutInfo.run { viewportEndOffset - afterContentPadding }
+        val row = seen.find { it.index == chosen }
+        when {
+            row != null && row.offset >= 0 && row.offset + row.size <= room -> {}
+            chosen < (seen.find { it.offset >= 0 } ?: seen.first()).index -> list.scrollToItem(chosen)
+            else -> list.scrollToItem(chosen, (row ?: seen.last()).size - room)
+        }
     }
     fun run(item: SearchItem) {
         use?.note(item.key)
