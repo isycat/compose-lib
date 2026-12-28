@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
@@ -21,6 +22,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -36,11 +38,11 @@ class FilePickerTest {
     private var picked: List<String>? = null
     private var cancelled = false
 
-    private fun shown(work: FileWork, name: String = "", many: Boolean = false, within: String? = null, kinds: List<FileKind> = step, test: ComposeUiTest.(FileBrowser) -> Unit) = runComposeUiTest {
+    private fun shown(work: FileWork, name: String = "", many: Boolean = false, within: String? = null, kinds: List<FileKind> = step, width: Dp = 1000.dp, test: ComposeUiTest.(FileBrowser) -> Unit) = runComposeUiTest {
         val browser = FileBrowser(disk, "/home/parts", kinds, many, within)
         setContent {
             DittoTheme(Scheme.Dark, touch = false, reduceMotion = true) {
-                Box(Modifier.size(1000.dp, 640.dp)) { FilePicker("Files", work, disk, remember { browser }, { picked = it }, { cancelled = true }, name = name) }
+                Box(Modifier.size(width, 640.dp)) { FilePicker("Files", work, disk, remember { browser }, { picked = it }, { cancelled = true }, name = name) }
             }
         }
         waitForIdle()
@@ -73,6 +75,31 @@ class FilePickerTest {
         waitForIdle()
         press(Key.Enter)
         assertEquals(listOf("/home/parts/a10.step"), picked)
+    }
+
+    @Test
+    fun escapeAndOpeningADirectoryEmptyTheSearchWithItsField() = shown(FileWork.Open) { browser ->
+        fun typed() = onNodeWithContentDescription("Search this directory").fetchSemanticsNode().config[SemanticsProperties.EditableText].text
+        onNode(isFocused()).performTextInput("a1")
+        waitForIdle()
+        press(Key.Escape)
+        assertEquals("", typed())
+        assertEquals(3, browser.names.size)
+        assertFalse(cancelled)
+        onNode(isFocused()).performTextInput("old")
+        waitForIdle()
+        press(Key.Enter)
+        assertEquals("/home/parts/old", browser.directory)
+        assertEquals("", typed())
+        assertEquals("", browser.query)
+    }
+
+    @Test
+    fun thePathHasRoomInANarrowWindowToo() = shown(FileWork.Open, width = 560.dp) {
+        val path = onNodeWithContentDescription("A directory or file").fetchSemanticsNode().boundsInRoot
+        val search = onNodeWithContentDescription("Search this directory").fetchSemanticsNode().boundsInRoot
+        assertTrue(path.width >= 200f, "$path")
+        assertTrue(search.top >= path.bottom, "$search under $path")
     }
 
     @Test

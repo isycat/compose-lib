@@ -8,6 +8,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -344,21 +345,46 @@ private fun Modifier.part(picking: Picking, part: PickerPart, requester: FocusRe
 private fun Tools(picking: Picking, browser: FileBrowser, disk: Disk) {
     val words = Ditto.words
     val search = remember { FocusRequester() }
+    val typing = rememberTyping()
+    // What is typed goes too where the search is emptied, as by Escape or on opening a directory.
+    LaunchedEffect(browser.query) { if (browser.query.isEmpty()) typing.clear() }
     fun keys(mac: String, others: String) = if (onMac) listOf("⌘", mac) else listOf("Alt", others)
-    Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(start = 14.dp, end = 14.dp, bottom = 10.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+    val ways: @Composable () -> Unit = {
         IconButton(DittoIcons.ArrowBack, words.back, browser::back, keys = keys("[", "←"), enabled = browser.canGoBack)
         IconButton(DittoIcons.ArrowForward, words.forward, browser::forward, keys = keys("]", "→"), enabled = browser.canGoForward)
         IconButton(DittoIcons.ArrowUpward, words.upDirectory, browser::up, keys = keys("↑", "↑"), enabled = browser.canGoUp)
-        PathLine(picking, browser, disk, Modifier.weight(1f))
-        Box(Modifier.width(200.dp).focusRequester(search).focusGroup().part(picking, PickerPart.Search, search)) {
-            SearchField(browser.query, browser::search, words.searchDirectory, Modifier.fillMaxWidth())
+    }
+    val finds: @Composable (Modifier) -> Unit = { where ->
+        Box(where.focusRequester(search).focusGroup().part(picking, PickerPart.Search, search)) {
+            SearchField(typing, browser.query, browser::search, words.searchDirectory, Modifier.fillMaxWidth())
         }
+    }
+    val does: @Composable () -> Unit = {
         IconButton(DittoIcons.CreateNewFolder, words.newDirectory, picking::make, keys = if (onMac) listOf("⇧", "⌘", "N") else listOf("Ctrl", "Shift", "N"), enabled = browser.directory != null)
         IconButton(
             if (browser.showHidden) DittoIcons.Visibility else DittoIcons.VisibilityOff, if (browser.showHidden) words.hideHiddenFiles else words.showHiddenFiles, { browser.showHidden = !browser.showHidden },
             keys = if (onMac) listOf("⇧", "⌘", ".") else listOf("Ctrl", "H"), on = browser.showHidden,
         )
         IconButton(DittoIcons.Refresh, words.readAgain, { picking.later(browser::read) }, keys = listOf("F5"))
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 10.dp)) {
+        val row = Modifier.fillMaxWidth().heightIn(min = 40.dp)
+        // In a narrow window the search and what stands after it go under the path, which would have no room beside them.
+        if (maxWidth < Ditto.sizes.control * 6 + FIND + LEAST_PATH + 6.dp * 7) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(row, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+                ways()
+                PathLine(picking, browser, disk, Modifier.weight(1f))
+            }
+            Row(row, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+                finds(Modifier.weight(1f))
+                does()
+            }
+        } else Row(row, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+            ways()
+            PathLine(picking, browser, disk, Modifier.weight(1f))
+            finds(Modifier.width(FIND))
+            does()
+        }
     }
 }
 
@@ -582,6 +608,8 @@ public fun fileSize(bytes: Long): String = when {
 }
 
 private val DATE = 112.dp
+private val FIND = 200.dp
+private val LEAST_PATH = 160.dp
 private val SIZE = 72.dp
 
 /** How many rows Page Up and Page Down go. */

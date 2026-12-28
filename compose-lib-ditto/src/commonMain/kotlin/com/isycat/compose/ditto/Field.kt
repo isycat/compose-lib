@@ -223,8 +223,14 @@ public fun SearchField(
     /** Escape with nothing in it, in place of leaving: false where it is still to be heard outside, as by a dialog. */
     onEscape: (() -> Boolean)? = null,
     trail: @Composable RowScope.() -> Unit = {},
+): Unit = SearchField(rememberTyping(), text, onText, placeholder, modifier, onDown, onEnter, onKey, focused, working, onEscape, trail)
+
+/** [SearchField] whose [typing] is held by what it is in, which may empty it too. */
+@Composable
+internal fun SearchField(
+    typing: Typing, text: String, onText: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier, onDown: () -> Unit = {}, onEnter: () -> Unit = {},
+    onKey: (KeyEvent) -> Boolean = { false }, focused: Boolean = false, working: Boolean = false, onEscape: (() -> Boolean)? = null, trail: @Composable RowScope.() -> Unit = {},
 ) {
-    val typing = rememberTyping()
     if (focused) LaunchedEffect(Unit) { typing.requester.requestFocus() }
     val source = remember { MutableInteractionSource() }
     val pointed by source.collectIsHoveredAsState()
