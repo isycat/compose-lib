@@ -51,7 +51,6 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.flow.first
@@ -144,7 +143,7 @@ internal fun ranked(items: List<SearchItem>, query: String, use: SearchUse?): Li
 /**
  * The one box that finds and runs anything the program can do now: give it only what can run. While nothing is typed,
  * the [quick] ones stand first and run by their number, 1 to 9 and then 0. Escape clears it, then closes. [shades]
- * darkens the window behind it. It is [width] wide at most and stands [top] under the window's top, but 16 where fingers use it.
+ * darkens the window behind it a little, as over text, and never over a view.
  */
 @Composable
 public fun QuickSearch(
@@ -155,17 +154,7 @@ public fun QuickSearch(
     use: SearchUse? = null,
     placeholder: String = Ditto.words.searchEverything,
     shades: Boolean = false,
-    width: Dp = SEARCH_WIDTH,
-    top: Dp = SEARCH_TOP,
-): Unit = QuickSearch(remember(items, quick, use) { finding(items, quick, use) }, onClose, modifier, quick, use, placeholder, shades, width = width, top = top)
-
-/** As it was in 1.0.11, for programs compiled against that. */
-@Deprecated("Has width and top", level = DeprecationLevel.HIDDEN)
-@Composable
-public fun QuickSearch(
-    items: List<SearchItem>, onClose: () -> Unit, modifier: Modifier = Modifier, quick: List<SearchItem> = emptyList(), use: SearchUse? = null,
-    placeholder: String = Ditto.words.searchEverything, shades: Boolean = false,
-): Unit = QuickSearch(items, onClose, modifier, quick, use, placeholder, shades, SEARCH_WIDTH, SEARCH_TOP)
+): Unit = QuickSearch(remember(items, quick, use) { finding(items, quick, use) }, onClose, modifier, quick, use, placeholder, shades)
 
 private fun finding(items: List<SearchItem>, quick: List<SearchItem>, use: SearchUse?): (String) -> List<SearchItem> {
     val all = (quick + items).distinct()
@@ -193,18 +182,7 @@ public fun QuickSearch(
     tag: String? = null,
     /** Hears each key it has no use for, before its field does. */
     onPreviewKey: (KeyEvent) -> Boolean = { false },
-    width: Dp = SEARCH_WIDTH,
-    top: Dp = SEARCH_TOP,
-): Unit = QuickSearch(remember { SearchState(query) }, find, onClose, modifier, quick, use, placeholder, shades, nothing, tag, onPreviewKey, width, top)
-
-/** As it was in 1.0.11, for programs compiled against that. */
-@Deprecated("Has width and top", level = DeprecationLevel.HIDDEN)
-@Composable
-public fun QuickSearch(
-    find: (query: String) -> List<SearchItem>, onClose: () -> Unit, modifier: Modifier = Modifier, quick: List<SearchItem> = emptyList(), use: SearchUse? = null,
-    placeholder: String = Ditto.words.searchEverything, shades: Boolean = false, query: String = "",
-    nothing: (query: String) -> String = Ditto.words.nothingByThatName.let { words -> { "$words." } }, tag: String? = null, onPreviewKey: (KeyEvent) -> Boolean = { false },
-): Unit = QuickSearch(find, onClose, modifier, quick, use, placeholder, shades, query, nothing, tag, onPreviewKey, SEARCH_WIDTH, SEARCH_TOP)
+): Unit = QuickSearch(remember { SearchState(query) }, find, onClose, modifier, quick, use, placeholder, shades, nothing, tag, onPreviewKey)
 
 /** The same with its [state] the program's to hold. */
 @Composable
@@ -220,33 +198,21 @@ public fun QuickSearch(
     nothing: (query: String) -> String = Ditto.words.nothingByThatName.let { words -> { "$words." } },
     tag: String? = null,
     onPreviewKey: (KeyEvent) -> Boolean = { false },
-    width: Dp = SEARCH_WIDTH,
-    top: Dp = SEARCH_TOP,
 ) {
-    val shade = if (shades) Ditto.colors.scrim else Color.Transparent
+    val shade = if (shades) Ditto.colors.scrim.copy(alpha = Ditto.colors.scrim.alpha / 2) else Color.Transparent
     Box(
         modifier.fillMaxSize().shade(shade).pointerInput(Unit) { detectTapGestures { onClose() } }
-            .padding(start = 16.dp, end = 16.dp, top = if (Ditto.touch) 16.dp else top, bottom = 16.dp),
+            .padding(start = 16.dp, end = 16.dp, top = if (Ditto.touch) 16.dp else 80.dp, bottom = 16.dp),
         Alignment.TopCenter,
     ) {
-        CompositionLocalProvider(LocalShade provides shade) { QuickSearchBox(find, onClose, Modifier.pointerInput(Unit) { detectTapGestures {} }, quick, use, placeholder, state, nothing, tag, onPreviewKey, width) }
+        CompositionLocalProvider(LocalShade provides shade) { QuickSearchBox(find, onClose, Modifier.pointerInput(Unit) { detectTapGestures {} }, quick, use, placeholder, state, nothing, tag, onPreviewKey) }
     }
 }
-
-/** As it was in 1.0.11, for programs compiled against that. */
-@Deprecated("Has width and top", level = DeprecationLevel.HIDDEN)
-@Composable
-public fun QuickSearch(
-    state: SearchState, find: (query: String) -> List<SearchItem>, onClose: () -> Unit, modifier: Modifier = Modifier, quick: List<SearchItem> = emptyList(), use: SearchUse? = null,
-    placeholder: String = Ditto.words.searchEverything, shades: Boolean = false, nothing: (query: String) -> String = Ditto.words.nothingByThatName.let { words -> { "$words." } },
-    tag: String? = null, onPreviewKey: (KeyEvent) -> Boolean = { false },
-): Unit = QuickSearch(state, find, onClose, modifier, quick, use, placeholder, shades, nothing, tag, onPreviewKey, SEARCH_WIDTH, SEARCH_TOP)
 
 @Composable
 internal fun QuickSearchBox(
     find: (query: String) -> List<SearchItem>, onClose: () -> Unit, modifier: Modifier, quick: List<SearchItem>, use: SearchUse?, placeholder: String,
     state: SearchState = remember { SearchState() }, nothing: (String) -> String = { "" }, tag: String? = null, onPreviewKey: (KeyEvent) -> Boolean = { false },
-    width: Dp = SEARCH_WIDTH,
 ) {
     val query = state.query
     val chosen = state.chosen
@@ -281,7 +247,7 @@ internal fun QuickSearchBox(
         if (now.isNotEmpty()) state.chosen = (state.chosen + by).mod(now.size)
     }
     Box(
-        modifier.widthIn(max = width).fillMaxWidth().then(mouse.over).floating(Floating.Dialog).onPreviewKeyEvent {
+        modifier.widthIn(max = 600.dp).fillMaxWidth().then(mouse.over).floating(Floating.Dialog).onPreviewKeyEvent {
             if (it.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
             when (it.key) {
                 Key.DirectionDown -> move(1)
@@ -379,8 +345,6 @@ private fun SearchRow(item: SearchItem, query: String, lit: Boolean, number: Int
     }
 }
 
-private val SEARCH_WIDTH = 600.dp
-private val SEARCH_TOP = 80.dp
 private val ROW = 36.dp
 private val KIND = 72.dp
 private const val ROWS = 14

@@ -4,6 +4,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performTouchInput
@@ -95,6 +97,19 @@ class GraphTest {
     private val inB = Offset(350f, 100f)
     private val picB = Offset(350f, 128f)
     private val inC = Offset(170f, 300f)
+
+    @Test
+    fun aNodeIsAsHighFromAfar() = runComposeUiTest {
+        var far by mutableStateOf(false)
+        val node = GraphNode("A", "A", Offset.Zero, NodeWork.Makes, listOf(NodeRow.Output("out", "Out", number)), trouble = "Nothing reads it") { Box(Modifier.testTag("picture").size(100.dp)) }
+        setContent { DittoTheme(Scheme.Dark, touch = false, reduceMotion = true) { NodeCard(node, Modifier.testTag("node"), far = far) } }
+        val near = onNodeWithTag("node").getUnclippedBoundsInRoot()
+        onNodeWithTag("picture").assertIsDisplayed()
+        far = true
+        waitForIdle()
+        assertEquals(near, onNodeWithTag("node").getUnclippedBoundsInRoot())
+        onNodeWithTag("picture").assertIsNotDisplayed()
+    }
 
     @Test
     fun aNodeSaysHowMuchRoomItsNamesHave() = runComposeUiTest {

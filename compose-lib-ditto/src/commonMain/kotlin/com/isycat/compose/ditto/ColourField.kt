@@ -9,6 +9,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -90,28 +91,6 @@ public fun ColourField(
     onNone: (() -> Unit)? = null,
     /** Gives a first colour where there is none: the field then has a plus, and a press on it does that. */
     onAdd: (() -> Unit)? = null,
-): Unit = SwatchField(paint, onSet, name, modifier, onLive, swatches, opacity, filled, enabled, onPipette, onNone, onAdd, null)
-
-/**
- * A [ColourField] whose colour may be brighter than white: three numbers can be typed in what it opens, and while one is
- * above 1 it is a [LightColourField]. [linear] says of which kind the numbers are, as there. Null is things chosen that disagree.
- */
-@Composable
-public fun ColourField(
-    colour: LightColour?, onSet: (LightColour) -> Unit, name: String, modifier: Modifier = Modifier, onLive: (LightColour) -> Unit = {}, linear: Boolean = false, swatches: List<Color> = emptyList(),
-    opacity: Boolean = false, enabled: Boolean = true, onPipette: (() -> Unit)? = null,
-) {
-    if (colour != null && colour.peak > 1f) LightColourField(colour, onSet, name, modifier, onLive, linear, swatches, enabled, onPipette = onPipette, opacity = opacity)
-    else SwatchField(
-        if (colour == null) Paint.Mixed else Paint.Solid(colour.drawn(linear)), { onSet(LightColour.of(it, linear)) }, name, modifier, { onLive(LightColour.of(it, linear)) }, swatches, opacity,
-        enabled = enabled, onPipette = onPipette, onNumbers = onSet,
-    )
-}
-
-@Composable
-private fun SwatchField(
-    paint: Paint, onSet: (Color) -> Unit, name: String, modifier: Modifier, onLive: (Color) -> Unit, swatches: List<Color>, opacity: Boolean, filled: Boolean = false, enabled: Boolean, onPipette: (() -> Unit)?,
-    onNone: (() -> Unit)? = null, onAdd: (() -> Unit)? = null, onNumbers: ((LightColour) -> Unit)?,
 ) {
     val adds = onAdd.takeIf { paint == Paint.None }
     val color = (paint as? Paint.Solid)?.color
@@ -130,24 +109,30 @@ private fun SwatchField(
         var last by remember { mutableStateOf<Color?>(null) }
         DisposableEffect(Unit) { onDispose { last?.let(onSet) } }
         FloatingContent {
-            Picker(
+            ColourPicker(
                 last ?: color ?: Color.White,
                 {
                     last = it
                     onLive(it)
                 },
                 Modifier.floating(Floating.Panel).padding(12.dp), swatches, opacity, onPipette, onNone,
-                onNumbers?.let { set ->
-                    {
-                        // What was picked before it is no longer what it is set to.
-                        last = null
-                        set(it)
-                    }
-                },
             )
         }
     }
 }
+
+/**
+ * A [ColourField] whose colour may be brighter than white: it then shows as the colour and its strength, “#FF8000 ×4”, and
+ * the picker has its intensity. [linear] says that its numbers are amounts of light, as in a [LightColourField]. Null is
+ * things chosen that disagree.
+ */
+@Composable
+public fun ColourField(
+    colour: LightColour?, onSet: (LightColour) -> Unit, name: String, modifier: Modifier = Modifier, onLive: (LightColour) -> Unit = {}, linear: Boolean = false, swatches: List<Color> = emptyList(),
+    opacity: Boolean = false, enabled: Boolean = true, onPipette: (() -> Unit)? = null,
+): Unit = PressedField(
+    name, colour?.written(linear, opacity).orEmpty(), modifier, enabled, null, picture = colour?.let { { Swatch(it.drawn(linear), 16.dp) } }, side = Side.Left, gap = 10, arrow = colour != null,
+) { _, _ -> LightPicker(colour ?: LightColour(1f, 1f, 1f), onSet, onLive, linear, swatches, opacity, onPipette) }
 
 @Deprecated("Kept for programs built against 1.0.9", level = DeprecationLevel.HIDDEN)
 @Composable
@@ -173,6 +158,9 @@ public data class LightColour(val red: Float, val green: Float, val blue: Float,
         return if (linear) Color(r, g, b, alpha, ColorSpaces.LinearSrgb).convert(ColorSpaces.Srgb) else Color(r, g, b, alpha)
     }
 
+    /** As a colour's code, and over 1 how many times as strong. */
+    internal fun written(linear: Boolean, opacity: Boolean): String = hexOf(drawn(linear), opacity && alpha < 1f) + if (peak > 1f) " ×${writtenNumber(peak.toDouble(), 2)}" else ""
+
     internal companion object {
         fun of(color: Color, linear: Boolean, peak: Float = 1f): LightColour {
             val own = if (linear) color.convert(ColorSpaces.LinearSrgb) else color
@@ -182,8 +170,18 @@ public data class LightColour(val red: Float, val green: Float, val blue: Float,
         /** Three numbers, one for all three, or a colour as a [ColourField] takes it. */
         fun typed(text: String, linear: Boolean): LightColour? {
             val one = text.trim().takeIf { it.length < 6 }?.let(::amount)
-            return if (one != null) LightColour(one, one, one) else numbers(text) ?: colourOf(text)?.let { of(it, linear) }
+            return if (one != null) LightColour(one, one, one) else read(text, linear)
         }
+
+        /** A colour as a [ColourField] takes it, with how many times as strong it is behind a cross where it says so; or [numbers]. */
+        fun read(text: String, linear: Boolean): LightColour? {
+            numbers(text)?.let { return it }
+            val strength = STRENGTH.find(text)
+            val times = if (strength == null) 1f else amount(strength.groupValues[1]) ?: return null
+            return colourOf(if (strength == null) text else text.take(strength.range.first))?.let { of(it, linear, times) }
+        }
+
+        private val STRENGTH = Regex("\\s*[×x*]\\s*([0-9.]+)\\s*$")
 
         /** Three numbers, and how opaque it is where there is a fourth. */
         fun numbers(text: String): LightColour? {
@@ -234,19 +232,40 @@ private fun LightSwatch(colour: LightColour, onSet: (LightColour) -> Unit, name:
     Box {
         Swatch(colour.drawn(linear), 16.dp, Modifier.semantics { contentDescription = name }.pressable(shape, enabled, Role.DropdownList) { open = true })
         if (open) Layer(remember(away, panel) { Beside(Side.Left, Along.Start, away, clear = panel) }, { open = false }, focusable = true) {
-            var last by remember { mutableStateOf<Color?>(null) }
-            val bright = remember { colour.peak }
-            DisposableEffect(Unit) { onDispose { last?.let { onSet(LightColour.of(it, linear, bright)) } } }
-            FloatingContent {
-                ColourPicker(
-                    last ?: colour.drawn(linear),
-                    {
-                        last = it
-                        onLive(LightColour.of(it, linear, bright))
-                    },
-                    Modifier.floating(Floating.Panel).padding(12.dp), swatches, opacity, onPipette,
-                )
-            }
+            LightPicker(colour, onSet, onLive, linear, swatches, opacity, onPipette)
+        }
+    }
+}
+
+/** The [ColourPicker] of a light, with how strong it is. What is set in it is one undo step for each time it is open. */
+@Composable
+internal fun LightPicker(colour: LightColour, onSet: (LightColour) -> Unit, onLive: (LightColour) -> Unit, linear: Boolean, swatches: List<Color>, opacity: Boolean, onPipette: (() -> Unit)?) {
+    var last by remember { mutableStateOf<LightColour?>(null) }
+    // Held apart, so that a darker colour picked leaves the strength where it was set.
+    var picked by remember { mutableStateOf<Color?>(null) }
+    var strength by remember { mutableStateOf(colour.peak) }
+    DisposableEffect(Unit) { onDispose { last?.let(onSet) } }
+    fun change(to: LightColour, color: Color = to.drawn(linear), times: Float = to.peak) {
+        val alpha = if (opacity) to.alpha else colour.alpha
+        picked = color.copy(alpha = alpha)
+        strength = times
+        to.copy(alpha = alpha).let {
+            last = it
+            onLive(it)
+        }
+    }
+    val color = picked ?: colour.drawn(linear)
+    FloatingContent {
+        Picker(
+            color, { change(LightColour.of(it, linear, strength), it, strength) }, Modifier.floating(Floating.Panel).padding(12.dp), swatches, opacity, onPipette, null,
+            { typed ->
+                // A code alone changes the colour, as the square does, and leaves how strong it is.
+                val code = colourOf(typed)
+                if (code != null) ({ change(LightColour.of(code, linear, strength), code, strength) }) else LightColour.read(typed, linear)?.let { { change(it) } }
+            },
+        ) {
+            val set = { to: Double -> change(LightColour.of(color, linear, to.toFloat()), color, to.toFloat()) }
+            PropertyRow(Ditto.words.intensity) { NumberField(strength.toDouble(), set, Ditto.words.intensity, Modifier.weight(1f), onLive = set, limits = Limits(1.0, 100.0, soft = true, fills = false), decimals = 2) }
         }
     }
 }
@@ -303,12 +322,13 @@ private fun DrawScope.checker(cell: Float) {
 @Composable
 public fun ColourPicker(
     color: Color, onLive: (Color) -> Unit, modifier: Modifier = Modifier, swatches: List<Color> = emptyList(), opacity: Boolean = false, onPipette: (() -> Unit)? = null, onNone: (() -> Unit)? = null,
-): Unit = Picker(color, onLive, modifier, swatches, opacity, onPipette, onNone, null)
+): Unit = Picker(color, onLive, modifier, swatches, opacity, onPipette, onNone, null) {}
 
-/** [ColourPicker]. Given [onNumbers], three numbers can be typed for a colour, which may be above 1. */
+/** [ColourPicker], with what a program's field [reads] besides of what is typed for a colour, as what then sets it, and [more] under the value. */
 @Composable
 private fun Picker(
-    color: Color, onLive: (Color) -> Unit, modifier: Modifier, swatches: List<Color>, opacity: Boolean, onPipette: (() -> Unit)?, onNone: (() -> Unit)?, onNumbers: ((LightColour) -> Unit)?,
+    color: Color, onLive: (Color) -> Unit, modifier: Modifier, swatches: List<Color>, opacity: Boolean, onPipette: (() -> Unit)?, onNone: (() -> Unit)?, reads: ((String) -> (() -> Unit)?)?,
+    more: @Composable ColumnScope.() -> Unit,
 ) {
     // Held as hue, strength and light, so a grey keeps the hue it was made from.
     var held by remember { mutableStateOf(Hsv.of(color)) }
@@ -345,13 +365,10 @@ private fun Picker(
         SegmentedChoice(listOf(Choice(0, "Hex"), Choice(1, "RGB"), Choice(2, "HSV")), way, { way = it })
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
             if (way == 0) {
-                val no = if (onNumbers == null) Ditto.words.notAColour else Ditto.words.notALight
-                fun numbers(typed: String) = if (onNumbers == null) null else LightColour.numbers(typed)?.let { if (opacity) it else it.copy(alpha = color.alpha) }
-                Field(
-                    hexOf(color, opacity),
-                    { typed -> numbers(typed)?.let { onNumbers?.invoke(it) } ?: colourOf(typed)?.let { to -> change(Hsv.of(to, held), to.alpha) } }, "Hex", Modifier.weight(1f),
-                    check = { if (colourOf(it) == null && numbers(it) == null) Refusal(no, onNumbers != null || it.length < 7) else null },
-                )
+                val no = if (reads == null) Ditto.words.notAColour else Ditto.words.notALight
+                // A change to hear, or null where it is no colour.
+                fun read(typed: String): (() -> Unit)? = if (reads != null) reads(typed) else colourOf(typed)?.let { to -> { change(Hsv.of(to, held), to.alpha) } }
+                Field(hexOf(color, opacity), { read(it)?.invoke() }, "Hex", Modifier.weight(1f), check = { if (read(it) == null) Refusal(no, reads != null || it.length < 7) else null })
             } else {
                 val argb = color.toArgb()
                 val parts = if (way == 1) listOf("R" to (argb shr 16 and 255), "G" to (argb shr 8 and 255), "B" to (argb and 255))
@@ -367,6 +384,7 @@ private fun Picker(
             }
             if (onPipette != null) IconButton(DittoIcons.Colorize, Ditto.words.pickFromScreen, onPipette)
         }
+        more()
         if (swatches.isNotEmpty() || onNone != null) FlowRow(Modifier.padding(top = 2.dp), Arrangement.spacedBy(6.dp), Arrangement.spacedBy(6.dp)) {
             if (onNone != null) Tooltip(Ditto.words.none) { Swatch(null, 20.dp, Modifier.pressable(RoundedCornerShape(4.dp), onClick = onNone)) }
             swatches.forEach { swatch -> Tooltip(hexOf(swatch, swatch.alpha < 1f)) { Swatch(swatch, 20.dp, Modifier.pressable(RoundedCornerShape(4.dp)) { change(Hsv.of(swatch, held), swatch.alpha) }) } }

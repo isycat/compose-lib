@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -479,6 +480,22 @@ class FrameTest {
             wide = 640.dp
             waitForIdle()
             bounds().let { (control, reset) -> assertTrue(reset.bottom <= control.top, "$control, $reset") }
+        }
+    }
+
+    @Test
+    fun aSwitchLinesUpWithTheTextOfFields() {
+        val rows = listOf<Pair<String, @Composable RowScope.() -> Unit>>(
+            "Path" to { Field("", {}, "Path", Modifier.testTag("Path")) },
+            "Fog" to { Switch(true, {}, "Fog", Modifier.testTag("Fog")) },
+            "Grid" to { Checkbox(true, {}, "Grid", Modifier.testTag("Grid")) },
+            "Detail" to { Field("", {}, "Detail", Modifier.width(100.dp)); Switch(true, {}, "Detail on", Modifier.testTag("Detail")) },
+        )
+        val page = SettingsPage("View", "View", DittoIcons.Tune, listOf(SettingsSection("", rows.map { (name, value) -> Setting(name, value = value) })))
+        shown({ Preferences(listOf(page), "View", {}) }) {
+            fun left(tag: String) = onNodeWithTag(tag).getUnclippedBoundsInRoot().left
+            val edge = left("Path")
+            assertEquals(listOf(8.dp, 8.dp, 106.dp), listOf("Fog", "Grid", "Detail").map { left(it) - edge })
         }
     }
 

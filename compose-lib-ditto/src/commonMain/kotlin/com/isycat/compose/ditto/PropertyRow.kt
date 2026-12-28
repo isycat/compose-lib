@@ -31,15 +31,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 
 /**
  * How wide the names of a panel's rows stand, which dragging the line between a name and its value changes for all of
@@ -113,7 +119,7 @@ public fun PropertyRow(
             Row(Modifier.fillMaxWidth().heightIn(min = Ditto.sizes.control), Arrangement.spacedBy(6.dp), Alignment.CenterVertically, end)
         } else Row(Modifier.fillMaxWidth().heightIn(min = Ditto.sizes.control), verticalAlignment = if (wraps) Alignment.Top else Alignment.CenterVertically) {
             NameCell(name) { named(if (wraps) Modifier.height(Ditto.sizes.control).wrapContentHeight() else Modifier) }
-            Row(Modifier.weight(1f), Arrangement.spacedBy(6.dp), Alignment.CenterVertically, end)
+            if (onPage) OnPageValue(Modifier.weight(1f), end) else Row(Modifier.weight(1f), Arrangement.spacedBy(6.dp), Alignment.CenterVertically, end)
         }
         if (about.isNotEmpty()) Text(about, Modifier.padding(top = 2.dp, bottom = 2.dp), Ditto.type.caption, Ditto.quietInk, lines = 6)
     }
@@ -136,18 +142,46 @@ private fun BackButton(changed: String, back: String, onBack: () -> Unit) {
 /** Whether a page of settings stands where there is room for one column only. */
 internal val LocalNarrow: ProvidableCompositionLocal<Boolean> = staticCompositionLocalOf { false }
 
-/** Told by a [Switch] that it is what a row of a narrow page sets. */
+/** Told by a [Switch] that it is what a row of a page sets, and by a [Checkbox] where its name is not [above] it. */
 @Stable
-internal class PageRowKind {
+internal class PageRowKind(val above: Boolean) {
     var switches by mutableStateOf(false)
+
+    /** Whether something else stands before it in the row. */
+    var later by mutableStateOf(false)
+    var row: LayoutCoordinates? = null
+
+    val placed: Modifier = Modifier.onPlaced { at -> row?.takeIf { it.isAttached }?.let { later = it.localPositionOf(at, Offset.Zero).x > 0f } }
+
+    @Composable
+    fun Told(): Unit = DisposableEffect(this) {
+        switches = true
+        onDispose { switches = false }
+    }
 }
 
 internal val LocalPageRow: ProvidableCompositionLocal<PageRowKind?> = staticCompositionLocalOf { null }
 
+/** A setting's [value] beside its name. A switch or a checkbox there lines up with the text of the fields in other rows, which stands 8 inside them. */
+@Composable
+private fun OnPageValue(modifier: Modifier, value: @Composable RowScope.() -> Unit) {
+    val kind = remember { PageRowKind(above = false) }
+    CompositionLocalProvider(LocalPageRow provides kind) {
+        Row(
+            modifier.layout { measurable, room ->
+                val inset = if (kind.switches && !kind.later) 8.dp.roundToPx() else 0
+                val placed = measurable.measure(room.offset(-inset))
+                layout(room.constrainWidth(placed.width + inset), placed.height) { placed.placeRelative(inset, 0) }
+            }.onPlaced { kind.row = it },
+            Arrangement.spacedBy(6.dp), Alignment.CenterVertically, value,
+        )
+    }
+}
+
 /** A setting under 600 wide: [name] with [value] below it, or at its end where that is a switch. */
 @Composable
 private fun PageRow(name: @Composable () -> Unit, value: @Composable RowScope.() -> Unit) {
-    val kind = remember { PageRowKind() }
+    val kind = remember { PageRowKind(above = true) }
     Layout({
         Box { name() }
         CompositionLocalProvider(LocalPageRow provides kind) { Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically, content = value) }

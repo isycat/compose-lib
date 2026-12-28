@@ -323,7 +323,7 @@ public fun StartPage(
                 Column(Modifier.widthIn(max = 456.dp).fillMaxWidth().padding(bottom = 32.dp), Arrangement.spacedBy(4.dp), content = begin)
                 work()
             } else Row(Modifier.fillMaxSize()) {
-                Column(Modifier.fillMaxHeight().middleScroll(beginnings).verticalScroll(beginnings).padding(start = 56.dp, end = 24.dp, top = 56.dp, bottom = 40.dp).width(300.dp), Arrangement.spacedBy(4.dp), content = begin)
+                Column(Modifier.fillMaxHeight().middleScroll(beginnings).verticalScroll(beginnings).padding(start = 56.dp, end = 24.dp, top = 56.dp, bottom = 40.dp).width(276.dp), Arrangement.spacedBy(4.dp), content = begin)
                 Column(Modifier.weight(1f).fillMaxHeight().middleScroll(works).verticalScroll(works).padding(start = 24.dp, end = 40.dp, top = 56.dp, bottom = 40.dp), content = work)
             }
             if (beside != null) Box(Modifier.align(Alignment.TopEnd).padding(16.dp)) { beside() }

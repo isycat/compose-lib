@@ -80,11 +80,13 @@ class FieldsTest {
         // Drawn as bright as a screen is, whatever it is.
         assertEquals(Color(1f, 0.5f, 0f), LightColour(4f, 2f, 0f).drawn(linear = false))
         assertEquals(LightColour(4f, 1f, 0f, 0.5f), LightColour.typed("4, 1, 0, 0.5", linear = false))
+        assertEquals(LightColour(4f, 0f, 0f), LightColour.typed("#FF0000 ×4", linear = true))
+        assertEquals(null, LightColour.typed("×4", linear = true))
         assertEquals(Color(1f, 0.5f, 0f, 0.5f), LightColour(4f, 2f, 0f, 0.5f).drawn(linear = false))
     }
 
     @Test
-    fun aColourBecomesALightOnceANumberIsAboveOne() {
+    fun aColourAboveWhiteIsItsCodeAndItsStrength() {
         var colour by mutableStateOf(LightColour(1f, 0f, 0f))
         val set = mutableListOf<LightColour>()
         shown({
@@ -97,21 +99,23 @@ class FieldsTest {
                 onNodeWithContentDescription(into).performKeyInput { pressKey(Key.Enter) }
                 waitForIdle()
             }
+            onNodeWithText("#FF0000").assertExists()
             onNodeWithContentDescription("Glow").performClick()
-            // A colour picked and then numbers typed: only the numbers stay.
+            onNodeWithContentDescription("Intensity").performClick()
+            typed("4", "Intensity")
+            assertEquals(LightColour(4f, 0f, 0f), colour)
+            // Another colour is as strong; numbers and a strength typed behind a code say it themselves.
             typed("#00FF00", "Hex")
-            assertEquals(LightColour(0f, 1f, 0f), colour)
+            assertEquals(LightColour(0f, 4f, 0f), colour)
             typed("3, 1.5, 0", "Hex")
             assertEquals(LightColour(3f, 1.5f, 0f), colour)
-            assertEquals(listOf(colour), set)
-            onNodeWithContentDescription("Hex").assertDoesNotExist()
-            val field = onNode(hasSetTextAction())
-            assertEquals("3, 1.5, 0", field.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
-            field.performTextReplacement("#FF0000")
-            field.performKeyInput { pressKey(Key.Enter) }
+            typed("#0000FF x2.5", "Hex")
+            assertEquals(LightColour(0f, 0f, 2.5f), colour)
+            assertEquals(emptyList(), set)
+            onNodeWithContentDescription("Glow").performClick()
             waitForIdle()
-            assertEquals(LightColour(1f, 0f, 0f), colour)
-            field.assertDoesNotExist()
+            assertEquals(listOf(colour), set)
+            onNodeWithText("#0000FF ×2.5").assertExists()
         }
     }
 

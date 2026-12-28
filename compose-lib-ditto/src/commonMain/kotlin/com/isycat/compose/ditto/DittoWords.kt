@@ -164,6 +164,8 @@ public open class DittoWords {
     public open fun besides(what: String): String = "Beside $what"
     public open fun close(what: String): String = "Close $what"
     public open fun backTo(what: String): String = "Back to $what"
+    /** How many times as strong a light's colour is as its code says. */
+    public open val intensity: String get() = "Intensity"
     public open val notALight: String get() = "Three numbers, or a colour"
     public open fun jobs(count: Int): String = "$count jobs"
     public open fun inApp(app: String): String = "in $app"

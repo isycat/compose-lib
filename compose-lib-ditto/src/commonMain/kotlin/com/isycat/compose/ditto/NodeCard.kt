@@ -28,6 +28,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -71,12 +72,15 @@ public fun NodeCard(
                     if (!far && node.kind.isNotEmpty() && !node.kind.equals(node.name, ignoreCase = true)) Text(node.kind, style = Ditto.type.small, color = Color.White.copy(alpha = 0.75f))
                     if (!far && node.actions != null) CompositionLocalProvider(LocalInk provides Color.White) { node.actions.invoke(this) }
                 }
-                if (far) return@FloatingContent Spacer(Modifier.height((2 * PAD + NODE_ROW * node.rows.size).dp))
-                Column(Modifier.padding(vertical = PAD.dp)) { node.rows.forEach { Entry(it, node.names, wired(it), onUnplug) } }
-                if (node.picture != null) Box(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp).clip(RoundedCornerShape(8.dp)).background(colors.well)) { node.picture() }
-                if (node.trouble.isNotEmpty()) Row(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp), Arrangement.spacedBy(6.dp)) {
-                    Icon(DittoIcons.Error, null, size = 16.dp, tint = colors.error)
-                    Text(node.trouble, style = Ditto.type.small, color = colors.error, lines = 3)
+                if (far) Spacer(Modifier.height((2 * PAD + NODE_ROW * node.rows.size).dp))
+                else Column(Modifier.padding(vertical = PAD.dp)) { node.rows.forEach { Entry(it, node.names, wired(it), onUnplug) } }
+                // Seen from afar it takes the same room, and is not there to see or press.
+                Column(if (far) Modifier.layout { measurable, room -> measurable.measure(room).let { layout(it.width, it.height) {} } } else Modifier) {
+                    if (node.picture != null) Box(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp).clip(RoundedCornerShape(8.dp)).background(colors.well)) { node.picture() }
+                    if (node.trouble.isNotEmpty()) Row(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp), Arrangement.spacedBy(6.dp)) {
+                        Icon(DittoIcons.Error, null, size = 16.dp, tint = colors.error)
+                        Text(node.trouble, style = Ditto.type.small, color = colors.error, lines = 3)
+                    }
                 }
             }
         }

@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,15 +37,12 @@ public fun Switch(on: Boolean?, onChange: (Boolean) -> Unit, name: String, modif
     val touch = Ditto.touch
     val colors = Ditto.colors
     val row = LocalPageRow.current
-    if (row != null) DisposableEffect(row) {
-        row.switches = true
-        onDispose { row.switches = false }
-    }
+    if (row != null) row.Told()
     val track by animateColorAsState(if (on == true) colors.primary else colors.track, tween(Ditto.motion.fast))
     val knob by animateColorAsState(if (on == null) colors.outline else if (on) colors.surfaceHigh else colors.onSurface, tween(Ditto.motion.fast))
     val at by animateDpAsState(if (on == true) 22.dp else if (on == null) 12.dp else 2.dp, settle())
     Box(
-        modifier.size(if (touch) 52.dp else 44.dp, if (touch) 32.dp else 24.dp)
+        modifier.then(if (row != null) row.placed else Modifier).size(if (touch) 52.dp else 44.dp, if (touch) 32.dp else 24.dp)
             .semantics { contentDescription = name }
             .switchable(CircleShape, on == true, enabled, Role.Switch, track, onChange)
             .onKeyEvent {
@@ -69,7 +65,9 @@ public fun Switch(on: Boolean?, onChange: (Boolean) -> Unit, name: String, modif
 /** Marks some of many. [on] is null for some of them. One thing that applies at once is a [Switch]. */
 @Composable
 public fun Checkbox(on: Boolean?, onChange: (Boolean) -> Unit, name: String, modifier: Modifier = Modifier, enabled: Boolean = true) {
-    Box(modifier.semantics { contentDescription = name }.switchable(TICK_BOX, on == true, enabled, onChange = onChange)) { TickBox(on) }
+    val row = LocalPageRow.current
+    if (row != null && !row.above) row.Told()
+    Box(modifier.then(if (row != null) row.placed else Modifier).semantics { contentDescription = name }.switchable(TICK_BOX, on == true, enabled, onChange = onChange)) { TickBox(on) }
 }
 
 /** A [Checkbox] with its name beside it, all of which presses. Before the name may stand a [dot] in the colour of what it marks, as a layer's. */

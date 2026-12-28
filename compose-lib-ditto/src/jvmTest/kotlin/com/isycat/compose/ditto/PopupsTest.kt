@@ -132,16 +132,16 @@ class PopupsTest {
         assertEquals(listOf(listOf("Page Up")), capsOf("Page Up"))
     }
 
-    /** The box where the program puts it, its keys before what the thing is, and what it is in one column. */
+    /** The box 600 wide and 80 down, its keys before what the thing is, and what it is in one column. */
     @Test
-    fun quickSearchStandsWhereTheProgramPutsIt() {
+    fun quickSearchStandsUnderTheWindowsTopWithItsKindsInOneColumn() {
         val found = listOf(SearchItem("Find", "Command", keys = "Ctrl+F", detail = "Code editor") {}, SearchItem("Find.kt", "File") {})
-        shown({ QuickSearch({ found }, {}, Modifier, width = 680.dp, top = 120.dp, tag = "field") }) {
+        shown({ QuickSearch({ found }, {}, tag = "field") }) {
             val box = onNodeWithTag("field").fetchSemanticsNode().boundsInRoot
-            assertEquals(120f + 56f / 2, box.center.y, 1f)
+            assertEquals(80f + 56f / 2, box.center.y, 1f)
             val kinds = listOf("Command", "File").map { onNodeWithText(it, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot }
             assertEquals(kinds[0].right, kinds[1].right, 0.5f)
-            assertEquals(110f + 680 - 8 - 12, kinds[0].right, 1f)
+            assertEquals(150f + 600 - 8 - 12, kinds[0].right, 1f)
             assertTrue(onNodeWithText("F", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.right < kinds[0].left)
         }
     }
