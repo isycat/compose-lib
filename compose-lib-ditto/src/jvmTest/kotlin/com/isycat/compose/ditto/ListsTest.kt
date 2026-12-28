@@ -940,4 +940,17 @@ class ListsTest {
             assertEquals(lefts.sorted(), lefts)
         }
     }
+
+    @Test
+    fun severalRowsDraggedStayChosen() {
+        chosen = setOf("b", "c")
+        shown({ Shown() }) {
+            // Rows are 28 high and 1 apart: Beta at 29, Delta at 87.
+            drag(Offset(100f, 43f), Offset(100f, 113f))
+            assertEquals(listOf("[b, c] After d"), said)
+            assertEquals(setOf("b", "c"), chosen)
+            onNodeWithText("Beta").performMouseInput { click() }
+            assertEquals(setOf("b"), chosen)
+        }
+    }
 }

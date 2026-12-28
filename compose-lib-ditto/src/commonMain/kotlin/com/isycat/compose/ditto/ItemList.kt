@@ -426,7 +426,7 @@ private fun nameStyle(item: ListItem<*>): TextStyle =
 
 @Composable
 private fun <K> PieceValue(item: ListItem<K>) =
-    Text(item.value, style = if (item.pickable) Ditto.type.caption else Ditto.type.caption.copy(fontStyle = FontStyle.Italic), color = Ditto.colors.onSurfaceVariant)
+    Text(item.value, style = if (item.isSlanted()) Ditto.type.caption.copy(fontStyle = FontStyle.Italic) else Ditto.type.caption, color = Ditto.colors.onSurfaceVariant)
 
 /** What a program puts on a piece: its text and icons take the lit piece's colour, the quiet ones too. */
 @Composable

@@ -281,6 +281,7 @@ public fun <K : Any> Tree(
         press(key, adds, runs)
         if (!adds && !runs) onPress?.invoke(key)
     }
+    acts.onDragged = { keys.requestFocus() }
     acts.onTwice = onEnter
     acts.onLock = { key, to -> item(key)?.onLock?.invoke(to) }
     acts.onRemove = { key -> item(key)?.onRemove?.invoke() }
@@ -380,6 +381,7 @@ private class TreeActs<K> {
     lateinit var onEye: (TreeItem<K>) -> Unit
     lateinit var onLight: (K?) -> Unit
     lateinit var onPress: (K, adds: Boolean, runs: Boolean, again: Boolean) -> Unit
+    lateinit var onDragged: () -> Unit
     lateinit var onTwice: (K) -> Unit
     var onMiddle: ((K) -> Unit)? = null
     lateinit var onLock: (K, Boolean) -> Unit
@@ -418,6 +420,12 @@ private fun <K> TreeRow(item: TreeItem<K>, chosen: Boolean, above: Boolean, belo
                 while (up.pressed && (carried || !mouse)) {
                     up = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture
                     if (up.isConsumed) return@awaitEachGesture
+                    // The list, or what scrolls, hears a movement after the row, and makes it its own only then.
+                    if (up.pressed && awaitPointerEvent(PointerEventPass.Final).changes.any { it.id == down.id && it.isConsumed }) {
+                        // Dragged, it is Escape that puts it back, so the tree has to hear the keys.
+                        if (mouse) acts.onDragged()
+                        return@awaitEachGesture
+                    }
                 }
                 up.consume()
                 acts.onPress(key, held.isCtrlPressed || held.isMetaPressed, held.isShiftPressed, again[0])
@@ -458,7 +466,7 @@ private fun <K> TreeRow(item: TreeItem<K>, chosen: Boolean, above: Boolean, belo
                     if (item.hits.isEmpty()) Text(item.name, style = style, color = ink) else Text(marked(item.name, item.hits, if (chosen) ink else colors.primary), style = style, color = ink)
                     item.marks.forEach { Icon(it, null, size = 12.dp) }
                     if (item.troubled) Dot(Tone.Failed)
-                    if (item.detail.isNotEmpty()) Box(Modifier.weight(1f), Alignment.CenterEnd) { Text(item.detail, style = Ditto.type.caption, color = if (chosen) ink else colors.onSurfaceVariant) }
+                    if (item.detail.isNotEmpty()) Box(Modifier.weight(1f), Alignment.CenterEnd) { Text(item.detail, style = if (item.suppressed) Ditto.type.caption.copy(fontStyle = FontStyle.Italic) else Ditto.type.caption, color = if (chosen) ink else colors.onSurfaceVariant) }
                 }
             }
             if (item.wrong.isNotEmpty()) Icon(DittoIcons.Error, null, size = Ditto.sizes.smallIcon, tint = colors.error)
