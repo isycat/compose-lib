@@ -65,7 +65,7 @@ public class DittoType internal constructor(public val fonts: DittoFonts, privat
  * The three sizes a part has. The place decides which, and a part takes no height from the app that uses it: [Standard] for
  * what a dialog holds of its own, [Compact] in panels, title bars, menus and rows of settings, in a dialog too, and
  * [Touch] everywhere in a narrow window, as on a phone. What stands on no such place is
- * [Compact]; a page has its own parts at the standard size inside [DittoSized].
+ * [Compact]; a page has its own parts at the standard size inside [DittoPage].
  */
 public enum class DittoSizes(
     /** A button's height. */
@@ -117,7 +117,17 @@ public enum class DittoSizes(
 @Composable
 public fun DittoSized(size: DittoSizes, content: @Composable () -> Unit) {
     val now = LocalSizes.current
-    if (now == DittoSizes.Touch || now == size) content() else CompositionLocalProvider(LocalSizes provides size, content = content)
+    if (now == DittoSizes.Touch || now == size && !LocalPage.current) content() else CompositionLocalProvider(LocalSizes provides size, LocalPage provides false, content = content)
+}
+
+/**
+ * [content] as what a page holds of its own, as the filters above its list: at [DittoSizes.Standard], as in a dialog, but its
+ * [Chip]s are 32 high, 8 apart, where a dialog's are 40. In a narrow window it keeps the touch size. A dialog, a menu, a panel's
+ * rows or a [DittoSized] within it are none of the page.
+ */
+@Composable
+public fun DittoPage(content: @Composable () -> Unit) {
+    if (Ditto.touch) content() else CompositionLocalProvider(LocalSizes provides DittoSizes.Standard, LocalPage provides true, content = content)
 }
 
 /** How long things take, in milliseconds. With reduced motion everything that moves does so at once. */
@@ -149,6 +159,9 @@ public enum class Ground { Window, Card, Glass }
 internal val LocalColors = staticCompositionLocalOf { DarkColors }
 internal val LocalType = staticCompositionLocalOf { DittoType(carriedFonts() ?: DittoFonts.System, touch = false) }
 internal val LocalSizes = staticCompositionLocalOf { DittoSizes.Desktop }
+
+/** Whether what is at the standard size stands on a page ([DittoPage]), not in a dialog. */
+internal val LocalPage = staticCompositionLocalOf { false }
 internal val LocalMotion = staticCompositionLocalOf { DittoMotion(reduced = false) }
 internal val LocalWords = staticCompositionLocalOf { OwnWords }
 
@@ -243,6 +256,7 @@ public fun DittoTheme(
         LocalColors provides colors,
         LocalType provides remember(fonts, touch) { DittoType(fonts, touch) },
         LocalSizes provides if (touch) DittoSizes.Touch else DittoSizes.Desktop,
+        LocalPage provides false,
         LocalMotion provides remember(reduceMotion) { DittoMotion(reduceMotion) },
         LocalWords provides words,
         LocalGround provides Ground.Window,

@@ -26,7 +26,7 @@ import androidx.compose.ui.unit.dp
  * [dot] is a colour of its own, [opensMenu] gives it an arrow, and [onRemove] a cross at its end. With [onDot]
  * the dot presses by itself, to choose another colour, named [dotName].
  *
- * On a page, as filters above a list, it is Material 3's, 32 high and round while on: at [DittoSizes.Standard].
+ * On a page, as filters above a list, it is Material 3's, 32 high and round while on: inside [DittoPage]. A dialog's own is 40.
  */
 @Composable
 public fun Chip(
@@ -84,10 +84,10 @@ internal class ChipLook(
     companion object {
         /** Those of a chip standing here, [on] or not. */
         @Composable
-        fun here(on: Boolean): ChipLook = when (Ditto.sizes) {
-            DittoSizes.Standard -> ChipLook(32.dp, 16.dp, 8.dp, 8.dp, 4.dp, if (on) CircleShape else PAGE_CHIP, 18.dp, 18.dp, page = true)
-            DittoSizes.Touch -> ChipLook(40.dp, 16.dp, icon = Ditto.sizes.smallIcon)
-            DittoSizes.Desktop -> ChipLook(Ditto.sizes.control, 10.dp, icon = Ditto.sizes.smallIcon)
+        fun here(on: Boolean): ChipLook = when {
+            LocalPage.current -> ChipLook(32.dp, 16.dp, 8.dp, 8.dp, 4.dp, if (on) CircleShape else PAGE_CHIP, 18.dp, 18.dp, page = true)
+            Ditto.touch -> ChipLook(40.dp, 16.dp, icon = Ditto.sizes.smallIcon)
+            else -> ChipLook(Ditto.sizes.control, 10.dp, icon = Ditto.sizes.smallIcon)
         }
     }
 }

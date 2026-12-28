@@ -1,6 +1,7 @@
 package com.isycat.compose.ditto
 
 import androidx.compose.foundation.layout.Row
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
@@ -19,13 +20,13 @@ import androidx.compose.ui.unit.width
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** A chip's sizes on a page, in a compact view and in a narrow window. */
+/** A chip's sizes on a page, in a dialog, in a compact view and in a narrow window. */
 @OptIn(ExperimentalTestApi::class)
 class ChipTest {
-    private fun shown(size: DittoSizes, test: ComposeUiTest.() -> Unit) = runComposeUiTest {
+    private fun shown(place: @Composable (@Composable () -> Unit) -> Unit, touch: Boolean = false, test: ComposeUiTest.() -> Unit) = runComposeUiTest {
         setContent {
-            DittoTheme(touch = size == DittoSizes.Touch) {
-                DittoSized(size) {
+            DittoTheme(touch = touch) {
+                place {
                     Row {
                         Chip("Off", false, {}, Modifier.testTag("off"))
                         Chip("On", true, {}, Modifier.testTag("on"))
@@ -46,7 +47,7 @@ class ChipTest {
         (onNodeWithTag(tag).getBoundsInRoot().width - onNodeWithText(word, useUnmergedTree = true).getBoundsInRoot().width).value
 
     @Test
-    fun onAPageItIsMaterials() = shown(DittoSizes.Standard) {
+    fun onAPageItIsMaterials() = shown({ DittoPage(it) }) {
         for (tag in listOf("off", "on", "icon", "both", "menu")) assertEquals(32.dp, height(tag), tag)
         assertEquals(16f + 16f, beside("off", "Off"), 1f)
         // The icon, or the check in its place: 8 before it, 18 wide, 4 after it.
@@ -55,23 +56,43 @@ class ChipTest {
 
     @Test
     fun aCompactOneAndOneByTouchStayAsTheyWere() {
-        shown(DittoSizes.Compact) {
+        shown({ it() }) {
             assertEquals(28.dp, height("off"))
             assertEquals(20f, beside("off", "Off"), 1f)
             assertEquals(20f + 14f + 6f, beside("on", "On"), 1f)
             assertEquals(20f + 16f + 6f, beside("both", "Both"), 1f)
         }
-        shown(DittoSizes.Touch) {
+        shown({ DittoPage(it) }, touch = true) {
             assertEquals(40.dp, height("off"))
             assertEquals(32f, beside("off", "Off"), 1f)
         }
+    }
+
+    private fun ComposeUiTest.asADialogs() {
+        for (tag in listOf("off", "on", "icon", "both", "menu")) assertEquals(40.dp, height(tag), tag)
+        assertEquals(20f, beside("off", "Off"), 1f)
+        assertEquals(20f + 14f + 6f, beside("on", "On"), 1f)
+        assertEquals(20f + 16f + 6f, beside("both", "Both"), 1f)
+    }
+
+    @Test
+    fun aDialogsOwnAreAsHighAsItsFields() {
+        shown({ Dialog("Import", "Import", {}, {}, width = 700.dp) { it() } }) { asADialogs() }
+        // A dialog that is a window of a program's own.
+        shown({ DittoSized(DittoSizes.Standard, it) }) { asADialogs() }
+    }
+
+    @Test
+    fun aDialogOpenedFromAPageIsNoneOfThePage() {
+        shown({ DittoPage { Dialog("Import", "Import", {}, {}, width = 700.dp) { it() } } }) { asADialogs() }
+        shown({ DittoPage { DittoSized(DittoSizes.Compact, it) } }) { assertEquals(28.dp, height("off")) }
     }
 
     @Test
     fun aPressJustBesideThePagesCrossRemoves() = runComposeUiTest {
         var removed = 0
         var changed = 0
-        setContent { DittoTheme { DittoSized(DittoSizes.Standard) { Chip("panels", true, { changed++ }, Modifier.testTag("chip"), onRemove = { removed++ }) } } }
+        setContent { DittoTheme { DittoPage { Chip("panels", true, { changed++ }, Modifier.testTag("chip"), onRemove = { removed++ }) } } }
         onNodeWithTag("chip").performMouseInput { click(Offset(width - 6.5f * density, height / 2f)) }
         assertEquals(1 to 0, removed to changed)
         onNodeWithTag("chip").performMouseInput { click(Offset(20f * density, height / 2f)) }

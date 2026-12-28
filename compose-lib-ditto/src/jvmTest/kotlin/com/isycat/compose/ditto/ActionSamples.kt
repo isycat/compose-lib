@@ -62,10 +62,11 @@ internal val ACTIONS: Map<String, Sample> = mapOf(
         }
     },
     "ViewSwitch" to Sample(74) { ViewSwitch(listOf(Choice(0, "Live"), Choice(1, "Source"), Choice(2, "Split")), 0, {}) },
-    "Chip" to Sample(230) {
+    "Chip" to Sample(330) {
         Rows {
             Chips()
-            DittoSized(DittoSizes.Standard) { Chips(8) }
+            DittoPage { Chips(8) }
+            DittoSized(DittoSizes.Standard) { Chips() }
         }
     },
     "Keycap" to Sample(60) {
