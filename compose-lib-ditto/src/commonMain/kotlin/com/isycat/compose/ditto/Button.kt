@@ -51,9 +51,9 @@ public enum class ButtonKind {
     Text,
     /** Deletes: red, and at the right end of its row. */
     Delete,
-    /** The one main action where that deletes, as a question's likely answer: the pill, filled red. */
+    /** The likely answer of a question over a view ([Prompt]) where that deletes: the pill, filled red. */
     MainDelete,
-    /** Cannot be undone at all: red and outlined. */
+    /** Cannot be undone at all, or what a dialog asked about deletes ([AnswerRow]): red and outlined. */
     Danger,
     /** Runs or plays: green, in every app. */
     Run,
@@ -282,12 +282,12 @@ private val ButtonKind.deletes get() = this == ButtonKind.Delete || this == Butt
 public fun AnswerRow(
     main: String, onMain: () -> Unit, modifier: Modifier = Modifier, onCancel: (() -> Unit)? = null, cancel: String = Ditto.words.cancel,
     enabled: Boolean = true, busy: Boolean = false, gap: Dp = if (Ditto.sizes == DittoSizes.Standard) 8.dp else 12.dp, icon: ImageVector? = null,
-    /** What it answers yes to deletes something. */
+    /** What it answers yes to deletes something: the main button is outlined in red, and no pill. */
     deletes: Boolean = false, aside: @Composable RowScope.() -> Unit = {},
 ) {
     Row(modifier.fillMaxWidth(), Arrangement.spacedBy(gap), Alignment.CenterVertically) {
         Row(Modifier.weight(1f), Arrangement.spacedBy(gap), Alignment.CenterVertically, aside)
         if (onCancel != null) Button(cancel, onCancel)
-        Button(main, onMain, kind = if (deletes) ButtonKind.MainDelete else ButtonKind.Main, icon = icon, enabled = enabled, busy = busy)
+        Button(main, onMain, kind = if (deletes) ButtonKind.Danger else ButtonKind.Main, icon = icon, enabled = enabled, busy = busy)
     }
 }

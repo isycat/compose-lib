@@ -77,7 +77,8 @@ public fun PropertyRows(modifier: Modifier = Modifier, column: LabelColumn = Dit
  * A [name] and its value on one line; by touch the name stands above. [changed] is what a value set here by hand would
  * go back to, as it reads: it has a dot before its name and a button back. [about] explains it on a second line, on
  * pages. [menu] is what a right press on the name offers, and [label] goes on the name where a program hears that press
- * itself. [tip] explains the name in a tooltip. Values that [wraps] make the row taller, the name beside their first line.
+ * itself. A value that is another thing's until one is set here, as a target's of its project, says with [back] whose it
+ * goes back to, as “Back to the project’s”: that button is round, and there is no dot. [tip] explains the name in a tooltip. Values that [wraps] make the row taller, the name beside their first line.
  * On a page of settings ([onPage]) a name is as bright as other text and takes a second line where it is long; above its
  * value, as under 600 wide, a lone switch still stands at the end of its line.
  *
@@ -95,14 +96,15 @@ public fun PropertyRow(
     tip: String = "",
     wraps: Boolean = false,
     onPage: Boolean = false,
+    back: String = "",
     value: @Composable RowScope.() -> Unit,
 ): Unit = DittoSized(DittoSizes.Compact) {
     val named: @Composable (Modifier) -> Unit = { place ->
-        if (menu == null) RowName(name, changed != null, tip, place.then(label), onPage) else ContextMenu(menu, place.then(label)) { RowName(name, changed != null, tip, onPage = onPage) }
+        if (menu == null) RowName(name, changed != null && back.isEmpty(), tip, place.then(label), onPage) else ContextMenu(menu, place.then(label)) { RowName(name, changed != null && back.isEmpty(), tip, onPage = onPage) }
     }
     val end: @Composable RowScope.() -> Unit = {
         value()
-        if (changed != null) FieldButton(DittoIcons.Undo, "${Ditto.words.backToDefault}: $changed", tint = Ditto.quietInk, onClick = onBack)
+        if (changed != null) BackButton(changed, back, onBack)
     }
     Column(modifier.fillMaxWidth()) {
         if (onPage && (Ditto.touch || LocalNarrow.current)) PageRow({ named(Modifier) }, end)
@@ -115,6 +117,20 @@ public fun PropertyRow(
         }
         if (about.isNotEmpty()) Text(about, Modifier.padding(top = 2.dp, bottom = 2.dp), Ditto.type.caption, Ditto.quietInk, lines = 6)
     }
+}
+
+@Deprecated("Kept for programs built against 1.0.11", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun PropertyRow(
+    name: String, modifier: Modifier = Modifier, changed: String? = null, onBack: () -> Unit = {}, about: String = "", menu: (() -> List<MenuEntry>)? = null, label: Modifier = Modifier, tip: String = "",
+    wraps: Boolean = false, onPage: Boolean = false, value: @Composable RowScope.() -> Unit,
+): Unit = PropertyRow(name, modifier, changed, onBack, about, menu, label, tip, wraps, onPage, "", value)
+
+/** What puts a row's value back to [changed]: to the default, or where [back] says so to what it is elsewhere. */
+@Composable
+private fun BackButton(changed: String, back: String, onBack: () -> Unit) {
+    val to = back.ifEmpty { Ditto.words.backToDefault }
+    FieldButton(if (back.isEmpty()) DittoIcons.Undo else DittoIcons.BackToSource, if (changed.isEmpty()) to else "$to: $changed", tint = Ditto.quietInk, onClick = onBack)
 }
 
 /** Whether a page of settings stands where there is room for one column only. */
@@ -161,6 +177,8 @@ private fun PageRow(name: @Composable () -> Unit, value: @Composable RowScope.()
 @Composable
 public fun SwitchRow(
     name: String, on: Boolean?, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, about: String = "", changed: String? = null, onBack: () -> Unit = {},
+    /** Whose value it goes back to, as a [PropertyRow]'s. */
+    back: String = "",
     /** A value that can be switched off stands before its switch, in the same row. */
     value: (@Composable RowScope.() -> Unit)? = null,
 ): Unit = DittoSized(DittoSizes.Compact) {
@@ -169,18 +187,25 @@ public fun SwitchRow(
             Modifier.fillMaxWidth().heightIn(min = Ditto.sizes.control).then(if (value == null) Modifier.switchable(RoundedCornerShape(8.dp), on == true, enabled, onChange = onChange) else Modifier),
             Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
         ) {
-            if (value == null) Box(Modifier.weight(1f)) { RowName(name, changed != null) }
+            if (value == null) Box(Modifier.weight(1f)) { RowName(name, changed != null && back.isEmpty()) }
             else Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                NameCell(name) { RowName(name, changed != null) }
+                NameCell(name) { RowName(name, changed != null && back.isEmpty()) }
                 Row(Modifier.weight(1f), Arrangement.spacedBy(6.dp), Alignment.CenterVertically, value)
             }
-            if (changed != null) FieldButton(DittoIcons.Undo, "${Ditto.words.backToDefault}: $changed", tint = Ditto.quietInk, onClick = onBack)
+            if (changed != null) BackButton(changed, back, onBack)
             // Dimmed once, by the row where the row is what is pressed.
             Switch(on, onChange, name, enabled = enabled || value == null)
         }
         if (about.isNotEmpty()) Text(about, Modifier.padding(top = 2.dp, bottom = 2.dp), Ditto.type.caption, Ditto.quietInk, lines = 6)
     }
 }
+
+@Deprecated("Kept for programs built against 1.0.11", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun SwitchRow(
+    name: String, on: Boolean?, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, about: String = "", changed: String? = null, onBack: () -> Unit = {},
+    value: (@Composable RowScope.() -> Unit)? = null,
+): Unit = SwitchRow(name, on, onChange, modifier, enabled, about, changed, onBack, "", value)
 
 /** A row's name: cut where its column ends, with all of it in a tooltip then. */
 @Composable

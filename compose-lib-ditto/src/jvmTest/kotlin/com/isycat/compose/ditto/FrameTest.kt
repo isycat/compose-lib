@@ -619,6 +619,50 @@ class FrameTest {
     }
 
     @Test
+    fun aNarrowStartPageIsOneColumnAndAWideOneTwo() {
+        var width by mutableStateOf(600.dp)
+        val recent = listOf(RecentDocument("Valley", "/work/Valley", onOpen = {}) {})
+        shown({ Box(Modifier.requiredWidth(width).height(500.dp)) { StartPage("ditto", "", rememberVectorPainter(DittoIcons.Home), listOf(StartAction("New project", "", DittoIcons.Add) { said += "new" }), recent, emptyList()) } }) {
+            val action = onNodeWithText("New project").getUnclippedBoundsInRoot()
+            val heading = onNodeWithText("Recent").getUnclippedBoundsInRoot()
+            assertTrue(heading.top > action.bottom, "$heading under $action")
+            assertEquals(action.left, heading.left)
+            width = 1000.dp
+            waitForIdle()
+            assertTrue(onNodeWithText("Recent").getUnclippedBoundsInRoot().left > onNodeWithText("New project").getUnclippedBoundsInRoot().right)
+        }
+    }
+
+    @Test
+    fun aStartPageScrollsToItsFormAsThatComes() {
+        var width by mutableStateOf(1000.dp)
+        var asks by mutableStateOf(false)
+        val recent = List(40) { RecentDocument("Project $it", "/work/$it", onOpen = {}) {} }
+        shown({
+            Box(Modifier.requiredWidth(width).height(500.dp)) {
+                StartPage(
+                    "ditto", "", rememberVectorPainter(DittoIcons.Home), emptyList(), recent, emptyList(), Modifier.testTag("page"),
+                    form = if (asks) ({ StartForm("New project", "Create project", {}, {}) { PropertyRow("Name") { Field("", {}, "Name") } } }) else null,
+                )
+            }
+        }) {
+            for (wide in listOf(1000.dp, 600.dp)) {
+                width = wide
+                waitForIdle()
+                onNodeWithTag("page").performMouseInput { moveTo(Offset(this.width * 0.7f, 250f)); scroll(400f) }
+                waitForIdle()
+                assertTrue(onNodeWithText("Recent").getUnclippedBoundsInRoot().bottom < 0.dp, "scrolled down at $wide")
+                asks = true
+                waitForIdle()
+                val form = onNodeWithText("New project").getUnclippedBoundsInRoot()
+                assertTrue(form.top >= 0.dp && form.bottom < 200.dp, "$form at $wide")
+                asks = false
+                waitForIdle()
+            }
+        }
+    }
+
+    @Test
     fun theFirstRunIsAnsweredByAPressOnEitherPicture() {
         shown({ FirstRun({ said += it.name }, slick = {}, clicky = { ActionBar(listOf(listOf(Tool("Hide", DittoIcons.VisibilityOff) { said += "hide" })), remember { BarPlace() }) }) }) {
             onNodeWithText("Clicky").performMouseInput { click(Offset(195f, 115f)) }

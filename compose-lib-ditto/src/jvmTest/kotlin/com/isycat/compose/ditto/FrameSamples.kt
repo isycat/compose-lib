@@ -191,6 +191,15 @@ internal val FRAME: Map<String, Sample> = mapOf(
             },
         )
     },
+    "StartPageNarrow" to Sample(1100) {
+        Box(Modifier.width(520.dp).fillMaxHeight()) {
+            StartPage(
+                "Example", "Example line on what it is for", rememberVectorPainter(DittoIcons.JoinInner), listOf(StartAction("New project", "", DittoIcons.Add) {}, StartAction("Open…", "", DittoIcons.FolderOpen) {}),
+                listOf(RecentDocument("Example item", "", line = "14 min ago", onOpen = {}) { Diagrams.Bracket.Drawn() }, RecentDocument("Example item", "", onOpen = {}) { Diagrams.Cube.Drawn() }),
+                listOf(PresetGroup("Examples", List(4) { Preset("Example", Diagrams.Page) {} })),
+            )
+        }
+    },
     "About" to Sample(400) {
         About("dittoCAD", "Precise parts, from sketch to solid", "0.9.4", rememberVectorPainter(DittoIcons.Home), {}, onCopy = {})
     },

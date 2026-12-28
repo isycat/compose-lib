@@ -340,7 +340,7 @@ private fun PageBody(page: SettingsPage, view: PageView, modifier: Modifier, hea
     Column(modifier) {
         if (page.top != null) Column(Modifier.padding(start = side(), end = side(), top = if (headed) 4.dp else 20.dp).widthIn(max = WIDE_COLUMN).fillMaxWidth()) { page.top.invoke(this, reset) }
         // An action has the end of its heading to itself: the button that puts the page back then takes a line of its own.
-        val crowded = !headed && page.sections.firstOrNull()?.action != null
+        val crowded = !headed && page.onReset != null && page.sections.firstOrNull()?.action != null
         Sections(
             view, Modifier.weight(1f), page.sections, underTop = page.top != null, covered = covered,
             before = { if (crowded && page.top == null) Row(Modifier.widthIn(max = columnOf(page.sections)).fillMaxWidth().padding(bottom = 10.dp), Arrangement.End) { reset() } },

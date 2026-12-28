@@ -8,6 +8,7 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
@@ -35,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -66,11 +68,16 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.utf16CodePoint
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.first
 
 /**
  * A small drawing in the theme's own colours, on a field of 96 by 72: lines, accented where they matter, and that part
@@ -214,7 +221,8 @@ public class PresetGroup(public val name: String, public val presets: List<Prese
  * [recentName], the [presets], and the program's own cards ([below]). Typing anywhere filters both, and
  * Enter opens the first. A preset that has settings opens them in a panel [beside] the tiles. Many groups of them stand side by
  * side under one [presetsName], each with a small name of its own; without it each has a large one. While something new is
- * being asked for, its [form] stands above the recent documents, as a [StartForm].
+ * being asked for, its [form] stands above the recent documents, as a [StartForm], and is scrolled to as it comes. Under 676
+ * wide all of it is one column.
  */
 @Composable
 public fun StartPage(
@@ -269,8 +277,15 @@ public fun StartPage(
         Image(mark, null, Modifier.align(Alignment.BottomEnd).offset(170.dp, 190.dp).requiredSize(640.dp).rotate(-14f).alpha(0.05f))
         val beginnings = rememberScrollState()
         val works = rememberScrollState()
-        Row(Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxHeight().middleScroll(beginnings).verticalScroll(beginnings).padding(start = 56.dp, end = 24.dp, top = 56.dp, bottom = 40.dp).width(300.dp), Arrangement.spacedBy(4.dp)) {
+        // How far down the form begins, once it is placed.
+        var formAt by remember { mutableStateOf(-1) }
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val single = maxWidth < ONE_COLUMN
+            val density = LocalDensity.current
+            LaunchedEffect(form != null, single) {
+                if (form == null) formAt = -1 else works.animateScrollTo((snapshotFlow { formAt }.first { it >= 0 } - with(density) { 56.dp.roundToPx() }).coerceAtLeast(0))
+            }
+            val begin: @Composable ColumnScope.() -> Unit = {
                 Image(mark, null, Modifier.offset((-4).dp).size(104.dp))
                 if (wordmark != null) wordmark() else Text(name, Modifier.semantics { heading() }, Ditto.type.headline, Ditto.colors.onSurface)
                 if (line.isNotEmpty()) Text(line, style = Ditto.type.page, color = Ditto.colors.onSurfaceVariant, lines = 4)
@@ -278,27 +293,38 @@ public fun StartPage(
                 actions.take(3).forEachIndexed { at, action -> Begins(action, main = at == 0) }
                 side?.invoke(this)
             }
-            Box(Modifier.weight(1f).fillMaxHeight()) {
-                Column(Modifier.fillMaxSize().middleScroll(works).verticalScroll(works).padding(start = 24.dp, end = 40.dp, top = 56.dp, bottom = 40.dp)) {
-                    if (form != null) Box(Modifier.padding(bottom = 32.dp)) { form() }
-                    Row(Modifier.fillMaxWidth().padding(bottom = 14.dp).heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(recentName, Modifier.weight(1f).semantics { heading() }, Ditto.type.headline, Ditto.colors.onSurface)
-                        if (search != null || query.isNotEmpty() || typing) SearchField(query, { query = it }, search ?: Ditto.words.search, Modifier.width(240.dp).onFocusChanged { typing = it.hasFocus }, onEnter = ::openFirst)
+            val work: @Composable ColumnScope.() -> Unit = {
+                if (form != null) Box(Modifier.onPlaced { formAt = it.positionInParent().y.roundToInt() }.padding(bottom = 32.dp)) { form() }
+                Row(Modifier.fillMaxWidth().padding(bottom = 14.dp).heightIn(min = 32.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                    Text(recentName, Modifier.weight(1f).semantics { heading() }, Ditto.type.headline, Ditto.colors.onSurface)
+                    if (search != null || query.isNotEmpty() || typing) {
+                        SearchField(query, { query = it }, search ?: Ditto.words.search, (if (single) Modifier.weight(1f).widthIn(max = 240.dp) else Modifier.width(240.dp)).onFocusChanged { typing = it.hasFocus }, onEnter = ::openFirst)
                     }
-                    val (pictured, plain) = documents.partition { it.picture != null }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) { pictured.forEach { Document(it) } }
-                    if (pictured.isNotEmpty() && plain.isNotEmpty()) Spacer(Modifier.height(16.dp))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { plain.forEach { PlainDocument(it) } }
-                    if (documents.isEmpty() && (query.isEmpty() || groups.isEmpty())) Text(if (query.isEmpty()) Ditto.words.nothingRecent else Ditto.words.nothingByThatName, color = Ditto.colors.onSurfaceVariant)
-                    if (presetsName.isEmpty()) groups.forEach { Presets(it) } else if (groups.isNotEmpty()) PresetsTogether(presetsName, groups)
-                    below?.invoke(this)
                 }
-                if (beside != null) Box(Modifier.align(Alignment.TopEnd).padding(16.dp)) { beside() }
+                val (pictured, plain) = documents.partition { it.picture != null }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) { pictured.forEach { Document(it) } }
+                if (pictured.isNotEmpty() && plain.isNotEmpty()) Spacer(Modifier.height(16.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { plain.forEach { PlainDocument(it) } }
+                if (documents.isEmpty() && (query.isEmpty() || groups.isEmpty())) Text(if (query.isEmpty()) Ditto.words.nothingRecent else Ditto.words.nothingByThatName, color = Ditto.colors.onSurfaceVariant)
+                if (presetsName.isEmpty()) groups.forEach { Presets(it) } else if (groups.isNotEmpty()) PresetsTogether(presetsName, groups)
+                below?.invoke(this)
             }
+            // One column of both, where there is no room for the works beside the rest.
+            if (single) Column(Modifier.fillMaxSize().middleScroll(works).verticalScroll(works).padding(start = 24.dp, end = 24.dp, top = 32.dp, bottom = 40.dp)) {
+                Column(Modifier.widthIn(max = 456.dp).fillMaxWidth().padding(bottom = 32.dp), Arrangement.spacedBy(4.dp), content = begin)
+                work()
+            } else Row(Modifier.fillMaxSize()) {
+                Column(Modifier.fillMaxHeight().middleScroll(beginnings).verticalScroll(beginnings).padding(start = 56.dp, end = 24.dp, top = 56.dp, bottom = 40.dp).width(300.dp), Arrangement.spacedBy(4.dp), content = begin)
+                Column(Modifier.weight(1f).fillMaxHeight().middleScroll(works).verticalScroll(works).padding(start = 24.dp, end = 40.dp, top = 56.dp, bottom = 40.dp), content = work)
+            }
+            if (beside != null) Box(Modifier.align(Alignment.TopEnd).padding(16.dp)) { beside() }
         }
         if (foot.isNotEmpty()) Text(foot, Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 12.dp), Ditto.type.caption, Ditto.colors.onSurfaceVariant)
     }
 }
+
+/** Less than this and a recent document no longer fits beside what the page begins with. */
+private val ONE_COLUMN = 676.dp
 
 @Deprecated("Kept for programs built against 1.0.8", level = DeprecationLevel.HIDDEN)
 @Composable

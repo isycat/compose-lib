@@ -275,4 +275,30 @@ class SettingsTest {
             onNodeWithText("Bug").assertIsSelected()
         }
     }
+
+    @Test
+    fun aFirstHeadingStandsAsHighWithAnActionAsWithout() {
+        var acts by mutableStateOf(false)
+        shown({ SettingsPageBody(SettingsPage("Targets", "Targets", DittoIcons.Tune, listOf(SettingsSection("Targets", listOf(Setting("Name") {}), action = if (acts) ({ Button("Add", {}) }) else null)))) }) {
+            val without = onNodeWithText("Targets").getUnclippedBoundsInRoot()
+            acts = true
+            waitForIdle()
+            onNodeWithText("Add").assertIsDisplayed()
+            assertEquals(without.top, onNodeWithText("Targets").getUnclippedBoundsInRoot().top)
+        }
+    }
+
+    @Test
+    fun aValueTakenFromElsewhereSaysWhoseItGoesBackToAndHasNoDot() {
+        var back by mutableStateOf("Back to the project’s")
+        shown({ PropertyRow("Frame rate", changed = "30 fps", back = back, onBack = { said += "back" }) {} }) {
+            val name = onNodeWithText("Frame rate").getUnclippedBoundsInRoot().left
+            onNodeWithContentDescription("Back to the project’s: 30 fps").performClick()
+            assertEquals(listOf("back"), said)
+            back = ""
+            waitForIdle()
+            onNodeWithContentDescription("Back to the default: 30 fps").assertIsDisplayed()
+            assertTrue(onNodeWithText("Frame rate").getUnclippedBoundsInRoot().left > name, "after its dot")
+        }
+    }
 }

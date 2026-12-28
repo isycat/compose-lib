@@ -17,6 +17,9 @@ internal val POPUPS: Map<String, Sample> = mapOf(
             Dialog("Save changes to Example document?", "Save", {}, {}, about = "Your changes are lost if you don’t save them.", aside = { Button("Don’t save", {}, kind = ButtonKind.Text) })
         }) { Panel("Behind", Modifier.width(360.dp)) { EmptyState("Behind", about = "Shows through, blurred.", action = "Behind") } }
     },
+    "DialogDeletes" to Sample(240) {
+        DialogLayer(Modifier.fillMaxSize(), { Dialog("Delete Example file?", "Delete", {}, {}, about = "It goes to the recycle bin.", deletes = true) }) {}
+    },
     "DialogRow" to Sample(420, 560) {
         DialogLayer(Modifier.fillMaxSize(), {
             Dialog("Add channel", "Add channel", {}, {}) {

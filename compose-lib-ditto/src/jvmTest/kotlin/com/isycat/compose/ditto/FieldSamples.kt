@@ -230,13 +230,14 @@ internal val FIELDS: Map<String, Sample> = mapOf(
         val picks = List(5) { at -> Pick(at, "Example") { Text("Example", style = Ditto.type.page) } }
         Ground(260.dp) { PickerGrid(listOf(PickGroup("Examples", picks.take(3)), PickGroup("More examples", picks.drop(3))), {}, "Search examples", Modifier.height(290.dp)) }
     },
-    "PropertyRow" to Sample(330) {
+    "PropertyRow" to Sample(364) {
         val mm = Measure.Millimetres
         Ground(300.dp) {
             PropertyRow("Radius") { NumberField(2.0, {}, "Radius", Modifier.weight(1f), unit = mm, limits = Limits(0.0, 30.0)) }
             PropertyRow("Profile") { SegmentedChoice(listOf(Choice(0, "Round"), Choice(1, "Chamfer")), 0, {}, fill = true) }
             AxisField("Position", Part(0.0, {}), Part(0.0, {}), Part(12.4, {}), unit = mm)
             PropertyRow("Clearance", changed = "0.1 mm") { NumberField(0.2, {}, "Clearance", Modifier.weight(1f), unit = mm) }
+            PropertyRow("Roughness", changed = "0.5", back = "Back to its parent’s") { NumberField(0.7, {}, "Roughness", Modifier.weight(1f)) }
             PropertyRow("Volume") { ReadValue("1 482.6", unit = "cm³") }
             SwitchRow("Cast shadows", true, {})
             SwitchRow("Limit", true, {}) { NumberField(40.0, {}, "Limit", Modifier.weight(1f), unit = mm) }
