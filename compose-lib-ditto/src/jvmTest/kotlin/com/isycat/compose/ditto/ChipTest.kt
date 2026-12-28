@@ -57,7 +57,7 @@ class ChipTest {
     @Test
     fun aCompactOneAndOneByTouchStayAsTheyWere() {
         shown({ it() }) {
-            assertEquals(28.dp, height("off"))
+            assertEquals(32.dp, height("off"))
             assertEquals(20f, beside("off", "Off"), 1f)
             assertEquals(20f + 14f + 6f, beside("on", "On"), 1f)
             assertEquals(20f + 16f + 6f, beside("both", "Both"), 1f)
@@ -85,7 +85,7 @@ class ChipTest {
     @Test
     fun aDialogOpenedFromAPageIsNoneOfThePage() {
         shown({ DittoPage { Dialog("Import", "Import", {}, {}, width = 700.dp) { it() } } }) { asADialogs() }
-        shown({ DittoPage { DittoSized(DittoSizes.Compact, it) } }) { assertEquals(28.dp, height("off")) }
+        shown({ DittoPage { DittoSized(DittoSizes.Compact, it) } }) { assertEquals(32.dp, height("off")) }
     }
 
     @Test

@@ -55,7 +55,7 @@ public fun Breadcrumbs(path: List<Crumb>, modifier: Modifier = Modifier, docked:
             left -= widths[hidden] + step
             if (hidden == 1) left += 12.dp + step
         }
-        val ground = if (docked) Modifier.height(if (Ditto.touch) 48.dp else 28.dp) else Modifier.floating(Floating.Bar, CircleShape).height(if (Ditto.touch) 48.dp else 32.dp)
+        val ground = if (docked) Modifier.height(Ditto.sizes.row) else Modifier.floating(Floating.Bar, CircleShape).height(if (Ditto.touch) 48.dp else 32.dp)
         Row(ground.padding(horizontal = edge - 4.dp), verticalAlignment = Alignment.CenterVertically) {
             val names: @Composable () -> Unit = {
                 path.forEachIndexed { at, crumb ->

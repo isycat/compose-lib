@@ -306,10 +306,10 @@ class FrameTest {
         var open by mutableStateOf(emptyList<String>())
         shown({ Tabs(TabSet(open.map { DocumentTab(it, it, DittoIcons.ViewInAr) }, null, {}, onAdd = {}), Modifier.width(600.dp)) }) {
             fun add() = onNodeWithContentDescription("New tab").getUnclippedBoundsInRoot()
-            assertEquals(6.dp to 34.dp, add().top to add().bottom)
+            assertEquals(4.dp to 36.dp, add().top to add().bottom)
             open = listOf("Gearbox")
             waitForIdle()
-            assertEquals(6.dp to 34.dp, add().top to add().bottom)
+            assertEquals(4.dp to 36.dp, add().top to add().bottom)
         }
     }
 

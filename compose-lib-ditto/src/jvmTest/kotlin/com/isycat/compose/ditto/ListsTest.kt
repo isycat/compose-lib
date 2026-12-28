@@ -140,13 +140,13 @@ class ListsTest {
         }
     }
 
-    // Rows are 28 high and 1 apart.
+    // Rows are 32 high and 1 apart.
     @Test
     fun withoutAnOrderTheWholeRowTakesIn() {
         shown({ Tree(tree, chosen, { chosen = it }, ordered = false, onMove = { keys, drop -> said += "$keys ${drop.where} ${drop.at}" }) }) {
-            drag(Offset(100f, 101f), Offset(100f, 31f))
+            drag(Offset(100f, 115f), Offset(100f, 35f))
             assertEquals("[d] Into b", said.last())
-            drag(Offset(100f, 101f), Offset(100f, 55f))
+            drag(Offset(100f, 115f), Offset(100f, 63f))
             assertEquals(listOf("[d] Into b", "[d] Into b"), said)
         }
     }
@@ -175,12 +175,12 @@ class ListsTest {
                 Carriable("tile", face = { Text("Face") }) { Text("Tile") }
             }
         }) {
-            // The rows are 28 high and 2 apart: Module at 0, Alpha at 28, Beta at 58, and the tile at 86.
-            drag(Offset(100f, 14f), Offset(100f, 30f))
+            // The rows are 32 high and 2 apart: Module at 0, Alpha at 32, Beta at 66, and the tile at 98.
+            drag(Offset(100f, 16f), Offset(100f, 34f))
             assertEquals(listOf("[m] Before a"), said)
-            drag(Offset(10f, 95f), Offset(100f, 72f))
+            drag(Offset(10f, 107f), Offset(100f, 82f))
             assertEquals("tile Into b", said.last())
-            drag(Offset(10f, 95f), Offset(100f, 400f))
+            drag(Offset(10f, 107f), Offset(100f, 400f))
             assertEquals(2, said.size)
         }
     }
@@ -485,15 +485,15 @@ class ListsTest {
     @Test
     fun aRowCutOffAtTheEdgeComesInByWhatIsMissing() {
         val list = LazyListState()
-        shown({ Box(Modifier.height(280.dp)) { Tree((0..99).map { TreeItem("$it", "Row $it") }, chosen, { chosen = it }, lazy = list) } }) {
-            // Ten rows and gaps are 290 high: the tenth lacks its last 9.
+        shown({ Box(Modifier.height(320.dp)) { Tree((0..99).map { TreeItem("$it", "Row $it") }, chosen, { chosen = it }, lazy = list) } }) {
+            // Ten rows and gaps are 330 high: the tenth lacks its last 9.
             onNodeWithText("Row 9").performClick()
             waitForIdle()
             assertEquals(0 to 9, list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset)
-            // By the keys the next is 28 and a gap further down, and clear of a fade of 40.
+            // By the keys the next is 32 and a gap further down, and clear of a fade of 40.
             onNodeWithText("Row 9").performKeyInput { pressKey(Key.DirectionDown) }
             waitForIdle()
-            assertEquals(9 + 29 + 40, list.firstVisibleItemIndex * 29 + list.firstVisibleItemScrollOffset)
+            assertEquals(9 + 33 + 40, list.firstVisibleItemIndex * 33 + list.firstVisibleItemScrollOffset)
         }
     }
 
@@ -502,20 +502,20 @@ class ListsTest {
         var gap by mutableStateOf(1.dp)
         shown({ Tree(listOf(TreeItem("a", "Alpha"), TreeItem("b", "Beta")), emptySet(), {}, gap = gap) }) {
             fun apart() = onNodeWithText("Beta").fetchSemanticsNode().positionInRoot.y - onNodeWithText("Alpha").fetchSemanticsNode().positionInRoot.y
-            assertEquals(29f, apart())
+            assertEquals(33f, apart())
             gap = 0.dp
             waitForIdle()
-            assertEquals(28f, apart())
+            assertEquals(32f, apart())
         }
     }
 
-    // Rows are 28 high and 1 apart: a at 0, b at 29, c at 58, d at 87.
+    // Rows are 32 high and 1 apart: a at 0, b at 33, c at 66, d at 99.
     @Test
     fun aRowIsDraggedBesideAnotherOrIntoIt() {
         shown({ Shown() }) {
-            drag(Offset(100f, 101f), Offset(100f, 32f))
+            drag(Offset(100f, 115f), Offset(100f, 36f))
             assertEquals("[d] Before b", said.last())
-            drag(Offset(100f, 101f), Offset(100f, 72f))
+            drag(Offset(100f, 115f), Offset(100f, 82f))
             assertEquals("[d] Into c", said.last())
         }
     }
@@ -523,9 +523,9 @@ class ListsTest {
     @Test
     fun aRowNeverGoesIntoItselfAndEscapePutsItBack() {
         shown({ Shown() }) {
-            drag(Offset(100f, 14f), Offset(100f, 43f))
+            drag(Offset(100f, 16f), Offset(100f, 49f))
             assertEquals(emptyList(), said)
-            drag(Offset(100f, 101f), Offset(100f, 32f)) { onNodeWithText("Alpha").performKeyInput { pressKey(Key.Escape) } }
+            drag(Offset(100f, 115f), Offset(100f, 36f)) { onNodeWithText("Alpha").performKeyInput { pressKey(Key.Escape) } }
             assertEquals(emptyList(), said)
         }
     }
@@ -534,7 +534,7 @@ class ListsTest {
     fun chosenRowsAreDraggedTogether() {
         chosen = setOf("b", "c")
         shown({ Shown() }) {
-            drag(Offset(100f, 43f), Offset(100f, 112f))
+            drag(Offset(100f, 49f), Offset(100f, 127f))
             assertEquals("[b, c] After d", said.last())
         }
     }
@@ -604,7 +604,7 @@ class ListsTest {
                 moveTo(center)
                 press()
                 moveBy(Offset(170f, 0f))
-                moveBy(Offset(0f, 28f))
+                moveBy(Offset(0f, 32f))
                 release()
             }
             assertEquals(setOf("C2", "C4"), chosen)
@@ -940,8 +940,8 @@ class ListsTest {
             Tree(tree, emptySet(), {}, takes = outline)
             CarryFace(carry) { CarriedLabel("Carried $it") }
         }) {
-            // Rows are 28 high and 1 apart: Alpha at 0, Beta at 29, Gamma at 58, Delta at 87.
-            runOnIdle { assertTrue(carry.over("element", Offset(250f, 43f))) }
+            // Rows are 32 high and 1 apart: Alpha at 0, Beta at 33, Gamma at 66, Delta at 99.
+            runOnIdle { assertTrue(carry.over("element", Offset(250f, 49f))) }
             waitForIdle()
             assertEquals("element", carry.thing)
             assertEquals(null, carry.refused)
@@ -949,11 +949,11 @@ class ListsTest {
             assertEquals(listOf("element Into b 250"), said)
             assertEquals(null, carry.thing)
 
-            runOnIdle { assertTrue(carry.over("element", Offset(260f, 101f))) }
+            runOnIdle { assertTrue(carry.over("element", Offset(260f, 115f))) }
             assertEquals("Not at 260", carry.refused)
             runOnIdle { assertFalse(carry.drop(), "a place that refuses takes nothing") }
-            runOnIdle { assertFalse(carry.over("else", Offset(250f, 43f))) }
-            runOnIdle { carry.over("element", Offset(250f, 43f)); carry.leave() }
+            runOnIdle { assertFalse(carry.over("else", Offset(250f, 49f))) }
+            runOnIdle { carry.over("element", Offset(250f, 49f)); carry.leave() }
             runOnIdle { assertFalse(carry.drop(), "taken back") }
             assertEquals(1, said.size)
         }
@@ -971,8 +971,8 @@ class ListsTest {
     fun severalRowsDraggedStayChosen() {
         chosen = setOf("b", "c")
         shown({ Shown() }) {
-            // Rows are 28 high and 1 apart: Beta at 29, Delta at 87.
-            drag(Offset(100f, 43f), Offset(100f, 113f))
+            // Rows are 32 high and 1 apart: Beta at 33, Delta at 99.
+            drag(Offset(100f, 49f), Offset(100f, 127f))
             assertEquals(listOf("[b, c] After d"), said)
             assertEquals(setOf("b", "c"), chosen)
             onNodeWithText("Beta").performMouseInput { click() }

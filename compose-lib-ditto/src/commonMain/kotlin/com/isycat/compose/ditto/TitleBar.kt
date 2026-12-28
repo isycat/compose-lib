@@ -276,7 +276,7 @@ private class OwnButtons {
 private fun SearchDoor(onSearch: () -> Unit, keys: List<String>, modifier: Modifier) {
     val shape = RoundedCornerShape(8.dp)
     Row(
-        modifier.width(SEARCH).height(if (Ditto.touch) 40.dp else 28.dp).pressable(shape, ground = Ditto.colors.well, onClick = onSearch).border(1.dp, Ditto.colors.edge, shape).padding(start = 12.dp, end = 6.dp),
+        modifier.width(SEARCH).height(if (Ditto.touch) 40.dp else Ditto.sizes.control).pressable(shape, ground = Ditto.colors.well, onClick = onSearch).border(1.dp, Ditto.colors.edge, shape).padding(start = 12.dp, end = 6.dp),
         Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
     ) {
         Icon(DittoIcons.Search, null, size = 14.dp)

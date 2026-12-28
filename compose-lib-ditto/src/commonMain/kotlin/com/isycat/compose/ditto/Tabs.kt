@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -432,7 +433,7 @@ private val GAP = 7.dp
 private val END = 24.dp
 
 /** The button after the last tab, with the room before it. */
-private val ADD = 32.dp
+private val ADD: Dp @Composable @ReadOnlyComposable get() = Ditto.sizes.control + 4.dp
 
 /** How far off the bar a tab is pulled before it comes loose. */
 private val TEAR = 28.dp

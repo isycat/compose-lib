@@ -98,10 +98,10 @@ public enum class DittoSizes(
     public val indent: Dp,
 ) {
     /** The size this has as [Compact]. */
-    Desktop(32.dp, 28.dp, 28.dp, 32.dp, 36.dp, 18.dp, 16.dp, 28.dp, 6.dp, 12.dp, 8.dp, 8.dp, 14.dp, 96.dp, 16.dp),
+    Desktop(32.dp, 32.dp, 32.dp, 32.dp, 36.dp, 18.dp, 16.dp, 28.dp, 6.dp, 12.dp, 8.dp, 8.dp, 14.dp, 96.dp, 16.dp),
     Touch(40.dp, 48.dp, 48.dp, 48.dp, 48.dp, 24.dp, 20.dp, 48.dp, 12.dp, 16.dp, 16.dp, 12.dp, 18.dp, 140.dp, 20.dp),
     /** Rows of trees, lists and menus are as in [Compact]. */
-    Standard(40.dp, 40.dp, 28.dp, 32.dp, 36.dp, 20.dp, 16.dp, 40.dp, 8.dp, 12.dp, 12.dp, 8.dp, 18.dp, 96.dp, 16.dp),
+    Standard(40.dp, 40.dp, 32.dp, 32.dp, 36.dp, 20.dp, 16.dp, 40.dp, 8.dp, 12.dp, 12.dp, 8.dp, 18.dp, 96.dp, 16.dp),
     ;
 
     public companion object {

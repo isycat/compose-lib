@@ -507,7 +507,7 @@ private fun Rows(picking: Picking, browser: FileBrowser, disk: Disk, modifier: M
         list.keepSeen(browser.cursor)
     }
     Column(modifier) {
-        TabularHead(Modifier.padding(start = 8.dp, end = 14.dp, top = 8.dp).height(if (Ditto.touch) 40.dp else 28.dp)) {
+        TabularHead(Modifier.padding(start = 8.dp, end = 14.dp, top = 8.dp)) {
             Head(browser, FileOrder.Name, Ditto.words.name, Modifier.weight(1f))
             Head(browser, FileOrder.Modified, Ditto.words.modified, Modifier.width(DATE))
             Head(browser, FileOrder.Size, Ditto.words.size, Modifier.width(SIZE), end = true)

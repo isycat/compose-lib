@@ -252,7 +252,7 @@ class WindowTest {
         shown({ Box(Modifier.width(wide)) { ViewBar(listOf(group("Move", "Turn"), group("Snap"), group("Brush"))) { IconButton(DittoIcons.Search, "Help", {}) } } }) {
             onNodeWithContentDescription("Brush").performClick()
             onNodeWithContentDescription("More").assertDoesNotExist()
-            wide = 160.dp
+            wide = 176.dp
             waitForIdle()
             onNodeWithContentDescription("Brush").assertDoesNotExist()
             onNodeWithContentDescription("Move").assertIsDisplayed()

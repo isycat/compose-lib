@@ -263,7 +263,7 @@ internal suspend fun LazyListState.keepSeen(at: Int) {
 /** The line of column names over a tabular list, on no ground. */
 @Composable
 internal fun TabularHead(modifier: Modifier = Modifier, names: @Composable RowScope.() -> Unit): Unit =
-    Row(modifier.fillMaxWidth().height(if (Ditto.touch) 40.dp else 28.dp).padding(horizontal = ROW_SIDE), Arrangement.spacedBy(ROW_GAP), Alignment.CenterVertically, names)
+    Row(modifier.fillMaxWidth().height(if (Ditto.touch) 40.dp else Ditto.sizes.row).padding(horizontal = ROW_SIDE), Arrangement.spacedBy(ROW_GAP), Alignment.CenterVertically, names)
 
 /** One column's name, with the arrow beside it where the list is [sorted] by it. */
 @Composable

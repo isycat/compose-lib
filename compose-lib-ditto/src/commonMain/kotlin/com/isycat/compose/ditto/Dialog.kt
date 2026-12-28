@@ -105,7 +105,7 @@ public fun Dialog(
  * doesn't use it. [closes] puts a cross in the heading.
  *
  * What it holds has the standard size, 40: its own fields, choices, chips and buttons, a field with a name before it standing in a
- * [DialogRow]. Settings in a [PropertyRow] are compact, 28, and so are notices and all that opens over it.
+ * [DialogRow]. Settings in a [PropertyRow] are compact, 32, and so are notices and all that opens over it.
  */
 @Composable
 public fun DialogFrame(
@@ -274,7 +274,7 @@ private fun DialogHead(title: String, onClose: () -> Unit, drags: Modifier, unde
 
 /**
  * One of a dialog's own fields with its [name] before it, as in a short form that asks for a name: standard, 40 high. By touch the name
- * stands above. The settings a dialog lists, as Export's, are [PropertyRow]s instead, 28 high. [column] is how wide the name stands.
+ * stands above. The settings a dialog lists, as Export's, are [PropertyRow]s instead, 32 high. [column] is how wide the name stands.
  */
 @Composable
 public fun DialogRow(name: String, modifier: Modifier = Modifier, column: Dp = 110.dp, value: @Composable RowScope.() -> Unit): Unit = DittoSized(DittoSizes.Standard) {

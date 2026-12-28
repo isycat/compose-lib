@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
@@ -150,7 +151,10 @@ class SettingsTest {
             "Rules", "Rules", DittoIcons.Tune,
             listOf(
                 SettingsSection("Rules", more = {
-                    ItemList(listOf(ListItem("a", "First rule", on = true), ListItem("b", "Second rule", on = on)), picked, { picked = it }, onSwitch = { key, to -> if (key == "b") on = to else said += "switched $key" })
+                    // So narrow that what is set beside it covers none of its switches.
+                    Box(Modifier.width(400.dp)) {
+                        ItemList(listOf(ListItem("a", "First rule", on = true), ListItem("b", "Second rule", on = on)), picked, { picked = it }, onSwitch = { key, to -> if (key == "b") on = to else said += "switched $key" })
+                    }
                 }),
                 SettingsSection("Look", listOf(Setting("Fog") { Switch(fog, { fog = it }, "Fog") })),
             ),

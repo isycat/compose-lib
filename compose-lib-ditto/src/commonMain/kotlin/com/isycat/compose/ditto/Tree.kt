@@ -174,7 +174,7 @@ public fun <K : Any> Tree(
     ordered: Boolean = true,
     /** What it does with things dragged to it from elsewhere in the window, as from a grid of elements. */
     takes: Takes<K>? = null,
-    /** Between two rows. None in moonshine's and dittoCODE's trees, whose rows stand 28 apart. */
+    /** Between two rows. None in moonshine's and dittoCODE's trees, whose rows stand 32 apart. */
     gap: Dp = 1.dp,
 ) {
     val now by rememberUpdatedState(items)
