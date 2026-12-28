@@ -141,6 +141,37 @@ class FilePickerTest {
     }
 
     @Test
+    fun aNameKeepsWhicheverEndingOfItsKindItHas() = shown(FileWork.Save, "bracket.stp") {
+        press(Key.Enter)
+        assertEquals(listOf("/home/parts/bracket.stp"), picked)
+    }
+
+    @Test
+    fun typingLeavesTheNamesOwnEnding() = shown(FileWork.Save, "bracket.stp") {
+        onNodeWithContentDescription("File name").performTextInput("lid")
+        waitForIdle()
+        press(Key.Enter)
+        assertEquals(listOf("/home/parts/lid.stp"), picked)
+    }
+
+    @Test
+    fun aNameKeepsItsEndingAsItIsWritten() = shown(FileWork.Save, "BRACKET.STEP") {
+        press(Key.Enter)
+        assertEquals(listOf("/home/parts/BRACKET.STEP"), picked)
+    }
+
+    @Test
+    fun anotherKindGivesTheNameItsOwnEnding() = shown(FileWork.Save, "bracket.stp", kinds = step + FileKind("STL files", listOf(".stl"))) {
+        onNodeWithText("STEP files (*.step, *.stp)").performClick()
+        waitForIdle()
+        onNodeWithText("STL files (*.stl)").performClick()
+        waitForIdle()
+        onNodeWithText("Save").performClick()
+        waitForIdle()
+        assertEquals(listOf("/home/parts/bracket.stl"), picked)
+    }
+
+    @Test
     fun savingOverAFileAsks() = shown(FileWork.Save) {
         onNodeWithContentDescription("File name").performTextInput("a2")
         waitForIdle()

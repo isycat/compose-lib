@@ -130,8 +130,8 @@ public fun FilePicker(
             if (named) Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(words.fileName, Modifier.widthIn(min = 76.dp), color = Ditto.colors.onSurfaceVariant)
                 NameField(picking, browser, naming, Modifier.weight(1f))
-                Kinds(browser)
-            } else if (browser.kinds.isNotEmpty()) Row(Modifier.fillMaxWidth(), Arrangement.End) { Kinds(browser) }
+                Kinds(picking, browser)
+            } else if (browser.kinds.isNotEmpty()) Row(Modifier.fillMaxWidth(), Arrangement.End) { Kinds(picking, browser) }
             if (options != null) options()
             picking.replacing?.let { file ->
                 NoticeBar(
@@ -202,6 +202,14 @@ private class Picking(val browser: FileBrowser, private val disk: Disk, val work
         if (text == name) return
         name = text
         replacing = null
+    }
+
+    /** Has files be of [kind]. A name to save as then takes its ending in place of the one of the kind before. */
+    fun ofKind(kind: FileKind?) {
+        val before = browser.kind
+        browser.kind = kind
+        if (work != FileWork.Save || kind == null || kind.has(name)) return
+        before?.endings?.filter { name.endsWith(it, ignoreCase = true) }?.maxByOrNull { it.length }?.let { named(name.dropLast(it.length)) }
     }
 
     fun press(row: Int, adds: Boolean, runs: Boolean) {
@@ -569,19 +577,21 @@ private fun FileRow(picking: Picking, browser: FileBrowser, disk: Disk, entry: F
 private fun NameField(picking: Picking, browser: FileBrowser, typing: Typing, modifier: Modifier) {
     val source = remember { MutableInteractionSource() }
     val pointed by source.collectIsHoveredAsState()
-    val ending = browser.kind?.takeIf { !it.has(typing.field.text) }?.endings?.firstOrNull()
+    // Asked again as the field is entered: it has no text yet where it is first drawn.
+    fun added() = browser.kind?.takeIf { !it.has(typing.field.text) }?.endings?.firstOrNull()
+    val ending = added()
     FieldFrame(ringOf(false, typing.focused, pointed), modifier, trail = { if (ending != null) Text(ending, style = Ditto.type.caption, color = Ditto.colors.onSurfaceVariant) }) {
         TypedText(
-            typing, picking.name, Ditto.words.fileName, picking::named, Modifier.weight(1f).part(picking, PickerPart.Name, typing.requester) { typing.select(if (ending == null) Chosen.NameWithoutEnding else Chosen.All) },
+            typing, picking.name, Ditto.words.fileName, picking::named, Modifier.weight(1f).part(picking, PickerPart.Name, typing.requester) { typing.select(if (added() == null) Chosen.NameWithoutEnding else Chosen.All) },
             onDraft = { if (it != null && it != picking.name) picking.named(it) }, placeholder = Ditto.words.nameTheFile, source = source,
         )
     }
 }
 
 @Composable
-private fun Kinds(browser: FileBrowser) {
+private fun Kinds(picking: Picking, browser: FileBrowser) {
     val options: List<Option<FileKind?>> = browser.kinds.map { Option<FileKind?>(it, it.whole) } + Option(null, Ditto.words.allFiles)
-    SelectField(options, browser.kind, { browser.kind = it }, Ditto.words.allFiles, Modifier.width(220.dp))
+    SelectField(options, browser.kind, picking::ofKind, Ditto.words.allFiles, Modifier.width(220.dp))
 }
 
 /** What the main button takes, where the rows alone don't show it. */
@@ -596,8 +606,8 @@ private fun RowScope.Said(picking: Picking, disk: Disk) {
     if (says != null) Text(says, Modifier.weight(1f), color = Ditto.colors.onSurfaceVariant)
 }
 
-/** [name] without the ending its kind puts back. */
-private fun bareName(name: String, browser: FileBrowser) = browser.kind?.endings?.firstOrNull { name.endsWith(it, ignoreCase = true) }?.let { name.dropLast(it.length) } ?: name
+/** [name] without the ending its kind puts back. Any other it has is its own, and stays. */
+private fun bareName(name: String, browser: FileBrowser) = browser.kind?.endings?.firstOrNull()?.let(name::removeSuffix) ?: name
 
 /** How large a file is, as a person reads it: “14 kB”. */
 public fun fileSize(bytes: Long): String = when {
