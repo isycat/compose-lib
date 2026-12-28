@@ -209,7 +209,7 @@ public fun TitleBar(
             if (window != null && drawsButtons) WindowButtons(window, ownedButtons.onGloballyPositioned { own.buttons = it })
         }.also { window?.TopEdge() }
         val sides = (window?.systemButtons ?: 0.dp) + 4.dp + (if (mark != null) 36.dp else 16.dp) + button * listOf(menu, onHome).count { it != null } + 8.dp +
-            (if (history != null) (button + IconSize.Small.box()) * 2 + 8.dp else 0.dp) + (if (drawsButtons) window.buttonWidth * 3 else 0.dp)
+            (if (history != null) (button + IconSize.Small.box()) * 2 + 8.dp else 0.dp) + (if (drawsButtons) window.buttonWidth * 3 + BETWEEN_BUTTONS * 2 else 0.dp)
         val wished = sides + if (tabs != null) wishedWidth(tabs) else 0.dp
         val searchWide = if (onSearch != null) SEARCH + 12.dp else 0.dp
         val nameShows = mark == null || maxWidth >= wished + searchWide + named + DRAG
@@ -250,7 +250,7 @@ internal fun TitleMenuButton(given: TitleMenu?, doors: Modifier, owned: Modifier
 }
 
 @Composable
-private fun WindowButtons(window: TitleWindow, modifier: Modifier) = Row(modifier) {
+private fun WindowButtons(window: TitleWindow, modifier: Modifier) = Row(modifier, Arrangement.spacedBy(BETWEEN_BUTTONS)) {
     WindowButton(window, DittoIcons.Remove, Ditto.words.minimise, onClick = window::minimise)
     WindowButton(window, if (window.maximised) DittoIcons.FilterNone else DittoIcons.CropSquare, if (window.maximised) Ditto.words.putBack else Ditto.words.maximise, 14.dp, onClick = window::toggleMaximised)
     WindowButton(window, DittoIcons.Close, Ditto.words.close, closes = true, onClick = window::close)
@@ -359,6 +359,9 @@ private val MOST_NAME = 320.dp
 
 /** Kept free between the tabs and the search, to take hold of the window by. */
 internal val DRAG = 48.dp
+
+/** Between two of the window's own buttons. */
+private val BETWEEN_BUTTONS = 2.dp
 
 /** The red Windows gives a close button under the pointer. */
 private val CLOSE_RED = Color(0xFFC42B1C)
