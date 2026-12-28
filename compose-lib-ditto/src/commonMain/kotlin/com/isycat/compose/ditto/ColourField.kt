@@ -90,6 +90,28 @@ public fun ColourField(
     onNone: (() -> Unit)? = null,
     /** Gives a first colour where there is none: the field then has a plus, and a press on it does that. */
     onAdd: (() -> Unit)? = null,
+): Unit = SwatchField(paint, onSet, name, modifier, onLive, swatches, opacity, filled, enabled, onPipette, onNone, onAdd, null)
+
+/**
+ * A [ColourField] whose colour may be brighter than white: three numbers can be typed in what it opens, and while one is
+ * above 1 it is a [LightColourField]. [linear] says of which kind the numbers are, as there. Null is things chosen that disagree.
+ */
+@Composable
+public fun ColourField(
+    colour: LightColour?, onSet: (LightColour) -> Unit, name: String, modifier: Modifier = Modifier, onLive: (LightColour) -> Unit = {}, linear: Boolean = false, swatches: List<Color> = emptyList(),
+    opacity: Boolean = false, enabled: Boolean = true, onPipette: (() -> Unit)? = null,
+) {
+    if (colour != null && colour.peak > 1f) LightColourField(colour, onSet, name, modifier, onLive, linear, swatches, enabled, onPipette = onPipette, opacity = opacity)
+    else SwatchField(
+        if (colour == null) Paint.Mixed else Paint.Solid(colour.drawn(linear)), { onSet(LightColour.of(it, linear)) }, name, modifier, { onLive(LightColour.of(it, linear)) }, swatches, opacity,
+        enabled = enabled, onPipette = onPipette, onNumbers = onSet,
+    )
+}
+
+@Composable
+private fun SwatchField(
+    paint: Paint, onSet: (Color) -> Unit, name: String, modifier: Modifier, onLive: (Color) -> Unit, swatches: List<Color>, opacity: Boolean, filled: Boolean = false, enabled: Boolean, onPipette: (() -> Unit)?,
+    onNone: (() -> Unit)? = null, onAdd: (() -> Unit)? = null, onNumbers: ((LightColour) -> Unit)?,
 ) {
     val adds = onAdd.takeIf { paint == Paint.None }
     val color = (paint as? Paint.Solid)?.color
@@ -108,13 +130,20 @@ public fun ColourField(
         var last by remember { mutableStateOf<Color?>(null) }
         DisposableEffect(Unit) { onDispose { last?.let(onSet) } }
         FloatingContent {
-            ColourPicker(
+            Picker(
                 last ?: color ?: Color.White,
                 {
                     last = it
                     onLive(it)
                 },
                 Modifier.floating(Floating.Panel).padding(12.dp), swatches, opacity, onPipette, onNone,
+                onNumbers?.let { set ->
+                    {
+                        // What was picked before it is no longer what it is set to.
+                        last = null
+                        set(it)
+                    }
+                },
             )
         }
     }
@@ -127,53 +156,77 @@ public fun ColourField(
     filled: Boolean = false, enabled: Boolean = true, onPipette: (() -> Unit)? = null, onNone: (() -> Unit)? = null,
 ): Unit = ColourField(paint, onSet, name, modifier, onLive, swatches, opacity, filled, enabled, onPipette, onNone, null)
 
-/** The colour of a light: how much of each there is, which is more than 1 where it glows. */
-public data class LightColour(val red: Float, val green: Float, val blue: Float) {
+/** The colour of a light: how much of each there is, which is more than 1 where it glows, and how opaque it is. */
+public data class LightColour(val red: Float, val green: Float, val blue: Float, val alpha: Float = 1f) {
+    @Deprecated("Kept for programs built against 1.0.11", level = DeprecationLevel.HIDDEN)
+    public constructor(red: Float, green: Float, blue: Float) : this(red, green, blue, 1f)
+
+    @Deprecated("Kept for programs built against 1.0.11", level = DeprecationLevel.HIDDEN)
+    public fun copy(red: Float = this.red, green: Float = this.green, blue: Float = this.blue): LightColour = LightColour(red, green, blue, alpha)
+
     /** What the strongest of them is over 1, else 1. */
     internal val peak: Float get() = maxOf(red, green, blue, 1f)
 
     /** As it is drawn, no brighter than a screen is. */
     internal fun drawn(linear: Boolean): Color {
         val (r, g, b) = listOf(red, green, blue).map { (it / peak).coerceIn(0f, 1f) }
-        return if (linear) Color(r, g, b, 1f, ColorSpaces.LinearSrgb).convert(ColorSpaces.Srgb) else Color(r, g, b)
+        return if (linear) Color(r, g, b, alpha, ColorSpaces.LinearSrgb).convert(ColorSpaces.Srgb) else Color(r, g, b, alpha)
     }
 
     internal companion object {
         fun of(color: Color, linear: Boolean, peak: Float = 1f): LightColour {
             val own = if (linear) color.convert(ColorSpaces.LinearSrgb) else color
-            return LightColour(own.red * peak, own.green * peak, own.blue * peak)
+            return LightColour(own.red * peak, own.green * peak, own.blue * peak, own.alpha)
         }
 
         /** Three numbers, one for all three, or a colour as a [ColourField] takes it. */
         fun typed(text: String, linear: Boolean): LightColour? {
-            val parts = text.split(',', ' ', ';').filter { it.isNotBlank() }
-            val numbers = parts.mapNotNull { it.toFloatOrNull()?.takeIf { n -> n.isFinite() && n >= 0 } }
-            if (numbers.size == parts.size && (numbers.size == 3 || numbers.size == 1 && parts[0].length < 6)) return LightColour(numbers[0], numbers.getOrElse(1) { numbers[0] }, numbers.getOrElse(2) { numbers[0] })
-            return colourOf(text)?.let { of(it, linear) }
+            val one = text.trim().takeIf { it.length < 6 }?.let(::amount)
+            return if (one != null) LightColour(one, one, one) else numbers(text) ?: colourOf(text)?.let { of(it, linear) }
         }
+
+        /** Three numbers, and how opaque it is where there is a fourth. */
+        fun numbers(text: String): LightColour? {
+            val parts = text.split(',', ' ', ';').filter { it.isNotBlank() }.map { amount(it) ?: return null }
+            return if (parts.size !in 3..4) null else LightColour(parts[0], parts[1], parts[2], parts.getOrElse(3) { 1f }.coerceAtMost(1f))
+        }
+
+        private fun amount(text: String) = text.toFloatOrNull()?.takeIf { it.isFinite() && it >= 0 }
     }
 }
 
 /**
  * The colour of a light, or of anything given by three numbers: a swatch that opens the [ColourPicker], and the numbers to
  * type, which may be above 1. The picker changes the colour and leaves how bright it is. [linear] says that they are
- * amounts of light, and not the numbers of a colour as a screen has it.
+ * amounts of light, and not the numbers of a colour as a screen has it. With [opacity] it may let light through: a fourth
+ * number says how opaque it is, where it is not wholly.
  */
 @Composable
 public fun LightColourField(
     colour: LightColour, onSet: (LightColour) -> Unit, name: String, modifier: Modifier = Modifier, onLive: (LightColour) -> Unit = {}, linear: Boolean = false, swatches: List<Color> = emptyList(),
     enabled: Boolean = true, decimals: Int = 2, /** Picks a colour from the screen, where the program can. */ onPipette: (() -> Unit)? = null,
+    opacity: Boolean = false,
 ) {
     val no = Ditto.words.notALight
+    // How opaque it is stays as it is where that can't be set.
+    val set = { to: LightColour -> onSet(if (opacity) to else to.copy(alpha = colour.alpha)) }
+    val live = { to: LightColour -> onLive(if (opacity) to else to.copy(alpha = colour.alpha)) }
     Field(
-        listOf(colour.red, colour.green, colour.blue).joinToString(", ") { writtenNumber(it.toDouble(), decimals) }, { LightColour.typed(it, linear)?.let(onSet) }, name, modifier, enabled = enabled,
+        listOfNotNull(colour.red, colour.green, colour.blue, colour.alpha.takeIf { opacity && it < 1f }).joinToString(", ") { writtenNumber(it.toDouble(), decimals) }, { LightColour.typed(it, linear)?.let(set) }, name, modifier, enabled = enabled,
         check = { if (LightColour.typed(it, linear) == null) Refusal(no, true) else null },
-        lead = { LightSwatch(colour, onSet, name, onLive, linear, swatches, enabled, onPipette) },
+        lead = { LightSwatch(colour, set, name, live, linear, swatches, enabled, opacity, onPipette) },
     )
 }
 
+@Deprecated("Kept for programs built against 1.0.11", level = DeprecationLevel.HIDDEN)
 @Composable
-private fun LightSwatch(colour: LightColour, onSet: (LightColour) -> Unit, name: String, onLive: (LightColour) -> Unit, linear: Boolean, swatches: List<Color>, enabled: Boolean, onPipette: (() -> Unit)?) {
+public fun LightColourField(
+    colour: LightColour, onSet: (LightColour) -> Unit, name: String, modifier: Modifier = Modifier, onLive: (LightColour) -> Unit = {}, linear: Boolean = false, swatches: List<Color> = emptyList(),
+    enabled: Boolean = true, decimals: Int = 2, onPipette: (() -> Unit)? = null,
+): Unit = LightColourField(colour, onSet, name, modifier, onLive, linear, swatches, enabled, decimals, onPipette, false)
+
+@Composable
+private fun LightSwatch(colour: LightColour, onSet: (LightColour) -> Unit, name: String, onLive: (LightColour) -> Unit, linear: Boolean, swatches: List<Color>, enabled: Boolean, opacity: Boolean, onPipette: (() -> Unit)?) {
     var open by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(4.dp)
     val away = with(LocalDensity.current) { 10.dp.roundToPx() }
@@ -191,7 +244,7 @@ private fun LightSwatch(colour: LightColour, onSet: (LightColour) -> Unit, name:
                         last = it
                         onLive(LightColour.of(it, linear, bright))
                     },
-                    Modifier.floating(Floating.Panel).padding(12.dp), swatches, false, onPipette,
+                    Modifier.floating(Floating.Panel).padding(12.dp), swatches, opacity, onPipette,
                 )
             }
         }
@@ -250,6 +303,12 @@ private fun DrawScope.checker(cell: Float) {
 @Composable
 public fun ColourPicker(
     color: Color, onLive: (Color) -> Unit, modifier: Modifier = Modifier, swatches: List<Color> = emptyList(), opacity: Boolean = false, onPipette: (() -> Unit)? = null, onNone: (() -> Unit)? = null,
+): Unit = Picker(color, onLive, modifier, swatches, opacity, onPipette, onNone, null)
+
+/** [ColourPicker]. Given [onNumbers], three numbers can be typed for a colour, which may be above 1. */
+@Composable
+private fun Picker(
+    color: Color, onLive: (Color) -> Unit, modifier: Modifier, swatches: List<Color>, opacity: Boolean, onPipette: (() -> Unit)?, onNone: (() -> Unit)?, onNumbers: ((LightColour) -> Unit)?,
 ) {
     // Held as hue, strength and light, so a grey keeps the hue it was made from.
     var held by remember { mutableStateOf(Hsv.of(color)) }
@@ -286,8 +345,13 @@ public fun ColourPicker(
         SegmentedChoice(listOf(Choice(0, "Hex"), Choice(1, "RGB"), Choice(2, "HSV")), way, { way = it })
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
             if (way == 0) {
-                val no = Ditto.words.notAColour
-                Field(hexOf(color, opacity), { colourOf(it)?.let { to -> change(Hsv.of(to, held), to.alpha) } }, "Hex", Modifier.weight(1f), check = { if (colourOf(it) == null) Refusal(no, it.length < 7) else null })
+                val no = if (onNumbers == null) Ditto.words.notAColour else Ditto.words.notALight
+                fun numbers(typed: String) = if (onNumbers == null) null else LightColour.numbers(typed)?.let { if (opacity) it else it.copy(alpha = color.alpha) }
+                Field(
+                    hexOf(color, opacity),
+                    { typed -> numbers(typed)?.let { onNumbers?.invoke(it) } ?: colourOf(typed)?.let { to -> change(Hsv.of(to, held), to.alpha) } }, "Hex", Modifier.weight(1f),
+                    check = { if (colourOf(it) == null && numbers(it) == null) Refusal(no, onNumbers != null || it.length < 7) else null },
+                )
             } else {
                 val argb = color.toArgb()
                 val parts = if (way == 1) listOf("R" to (argb shr 16 and 255), "G" to (argb shr 8 and 255), "B" to (argb and 255))

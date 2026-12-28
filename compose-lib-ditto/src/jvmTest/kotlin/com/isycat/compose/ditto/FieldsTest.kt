@@ -27,6 +27,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -78,6 +79,59 @@ class FieldsTest {
         assertEquals(null, LightColour.typed("-1, 0, 0", linear = false))
         // Drawn as bright as a screen is, whatever it is.
         assertEquals(Color(1f, 0.5f, 0f), LightColour(4f, 2f, 0f).drawn(linear = false))
+        assertEquals(LightColour(4f, 1f, 0f, 0.5f), LightColour.typed("4, 1, 0, 0.5", linear = false))
+        assertEquals(Color(1f, 0.5f, 0f, 0.5f), LightColour(4f, 2f, 0f, 0.5f).drawn(linear = false))
+    }
+
+    @Test
+    fun aColourBecomesALightOnceANumberIsAboveOne() {
+        var colour by mutableStateOf(LightColour(1f, 0f, 0f))
+        val set = mutableListOf<LightColour>()
+        shown({
+            Box(Modifier.padding(start = 300.dp).width(200.dp)) {
+                ColourField(colour, { colour = it; set += it }, "Glow", onLive = { colour = it }, linear = true)
+            }
+        }) {
+            fun typed(text: String, into: String) {
+                onNodeWithContentDescription(into).performTextReplacement(text)
+                onNodeWithContentDescription(into).performKeyInput { pressKey(Key.Enter) }
+                waitForIdle()
+            }
+            onNodeWithContentDescription("Glow").performClick()
+            // A colour picked and then numbers typed: only the numbers stay.
+            typed("#00FF00", "Hex")
+            assertEquals(LightColour(0f, 1f, 0f), colour)
+            typed("3, 1.5, 0", "Hex")
+            assertEquals(LightColour(3f, 1.5f, 0f), colour)
+            assertEquals(listOf(colour), set)
+            onNodeWithContentDescription("Hex").assertDoesNotExist()
+            val field = onNode(hasSetTextAction())
+            assertEquals("3, 1.5, 0", field.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+            field.performTextReplacement("#FF0000")
+            field.performKeyInput { pressKey(Key.Enter) }
+            waitForIdle()
+            assertEquals(LightColour(1f, 0f, 0f), colour)
+            field.assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun aLightsOpacityIsItsFourthNumberWhereItHasOne() {
+        var colour by mutableStateOf(LightColour(3f, 1f, 0f, 0.5f))
+        var opacity by mutableStateOf(true)
+        shown({ LightColourField(colour, { colour = it }, "Glow", opacity = opacity) }) {
+            fun typed(text: String) {
+                onNode(hasSetTextAction()).performTextReplacement(text)
+                onNode(hasSetTextAction()).performKeyInput { pressKey(Key.Enter) }
+                waitForIdle()
+            }
+            typed("2, 1, 0, 0.25")
+            assertEquals(LightColour(2f, 1f, 0f, 0.25f), colour)
+            opacity = false
+            waitForIdle()
+            typed("4, 1, 0")
+            assertEquals(LightColour(4f, 1f, 0f, 0.25f), colour)
+        }
     }
 
     @Test

@@ -169,9 +169,10 @@ internal val FIELDS: Map<String, Sample> = mapOf(
             }
         }
     },
-    "LightColourField" to Sample(150) {
+    "LightColourField" to Sample(186) {
         Column(Modifier.width(280.dp), Arrangement.spacedBy(8.dp)) {
             PropertyRow("Light") { LightColourField(LightColour(4.2f, 1.36f, 0.15f), {}, "Light", Modifier.weight(1f)) }
+            PropertyRow("Glow") { LightColourField(LightColour(2f, 1.5f, 0.2f, 0.5f), {}, "Glow", Modifier.weight(1f), opacity = true) }
             PropertyRow("Fill") { ColourField(Paint.None, {}, "Fill", Modifier.weight(1f), onAdd = {}) }
             AxisField("Scale", Part(1.0, {}), Part(-0.5, {}))
         }
