@@ -252,7 +252,7 @@ private fun DialogShell(onClose: () -> Unit, modifier: Modifier, bare: Boolean =
                         by = Offset((by.x + moved.x).coerceIn(-far.x.coerceAtLeast(0f), far.x.coerceAtLeast(0f)), (by.y + moved.y).coerceIn(-far.y.coerceAtLeast(0f), far.y.coerceAtLeast(0f)))
                     }
                 }
-                FloatingContent { Sized(DittoSizes.Standard) { content(head) } }
+                FloatingContent { DittoSized(DittoSizes.Standard) { content(head) } }
             }
         }
     }
@@ -277,7 +277,7 @@ private fun DialogHead(title: String, onClose: () -> Unit, drags: Modifier, unde
  * stands above. The settings a dialog lists, as Export's, are [PropertyRow]s instead, 28 high. [column] is how wide the name stands.
  */
 @Composable
-public fun DialogRow(name: String, modifier: Modifier = Modifier, column: Dp = 110.dp, value: @Composable RowScope.() -> Unit): Unit = Sized(DittoSizes.Standard) {
+public fun DialogRow(name: String, modifier: Modifier = Modifier, column: Dp = 110.dp, value: @Composable RowScope.() -> Unit): Unit = DittoSized(DittoSizes.Standard) {
     val values: @Composable (Modifier) -> Unit = { Row(it.heightIn(min = Ditto.sizes.control), Arrangement.spacedBy(8.dp), Alignment.CenterVertically, value) }
     if (Ditto.touch) Column(modifier.fillMaxWidth()) {
         RowName(name, modifier = Modifier.padding(bottom = 4.dp))

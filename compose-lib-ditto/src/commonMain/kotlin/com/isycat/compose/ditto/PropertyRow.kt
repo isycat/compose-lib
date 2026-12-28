@@ -70,7 +70,7 @@ public val LocalLabelColumn: ProvidableCompositionLocal<LabelColumn?> = staticCo
 /** Rows one under another, 8 apart and 12 by touch, with their names in one column. They are compact in a dialog too. */
 @Composable
 public fun PropertyRows(modifier: Modifier = Modifier, column: LabelColumn = Ditto.sizes.label.let { remember(it) { LabelColumn(it) } }, content: @Composable ColumnScope.() -> Unit) {
-    Sized(DittoSizes.Compact) { CompositionLocalProvider(LocalLabelColumn provides column) { Column(modifier, Arrangement.spacedBy(Ditto.sizes.gap), content = content) } }
+    DittoSized(DittoSizes.Compact) { CompositionLocalProvider(LocalLabelColumn provides column) { Column(modifier, Arrangement.spacedBy(Ditto.sizes.gap), content = content) } }
 }
 
 /**
@@ -96,7 +96,7 @@ public fun PropertyRow(
     wraps: Boolean = false,
     onPage: Boolean = false,
     value: @Composable RowScope.() -> Unit,
-): Unit = Sized(DittoSizes.Compact) {
+): Unit = DittoSized(DittoSizes.Compact) {
     val named: @Composable (Modifier) -> Unit = { place ->
         if (menu == null) RowName(name, changed != null, tip, place.then(label), onPage) else ContextMenu(menu, place.then(label)) { RowName(name, changed != null, tip, onPage = onPage) }
     }
@@ -163,7 +163,7 @@ public fun SwitchRow(
     name: String, on: Boolean?, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, about: String = "", changed: String? = null, onBack: () -> Unit = {},
     /** A value that can be switched off stands before its switch, in the same row. */
     value: (@Composable RowScope.() -> Unit)? = null,
-): Unit = Sized(DittoSizes.Compact) {
+): Unit = DittoSized(DittoSizes.Compact) {
     Column(modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = Ditto.sizes.control).then(if (value == null) Modifier.switchable(RoundedCornerShape(8.dp), on == true, enabled, onChange = onChange) else Modifier),

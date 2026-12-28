@@ -109,9 +109,12 @@ public enum class DittoSizes(
     }
 }
 
-/** [content] with its parts at the [size] its place has: in a narrow window they keep the touch one. */
+/**
+ * [content] with its parts at the [size] its place has: in a narrow window they keep the touch one. The library's dialogs,
+ * rows and popups do so by themselves; for a dialog that is a window of a program's own, [DittoSizes.Standard].
+ */
 @Composable
-internal fun Sized(size: DittoSizes, content: @Composable () -> Unit) {
+public fun DittoSized(size: DittoSizes, content: @Composable () -> Unit) {
     val now = LocalSizes.current
     if (now == DittoSizes.Touch || now == size) content() else CompositionLocalProvider(LocalSizes provides size, content = content)
 }

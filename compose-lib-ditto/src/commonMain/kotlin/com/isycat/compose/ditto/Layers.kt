@@ -35,5 +35,5 @@ internal fun Layer(place: PopupPositionProvider, onClose: (() -> Unit)? = null, 
     Popup(
         place, onClose, PopupProperties(focusable = focusable, clippingEnabled = false),
         onPreviewKeyEvent = keys,
-    ) { layers.frame { Sized(DittoSizes.Compact, content) } }
+    ) { layers.frame { DittoSized(DittoSizes.Compact, content) } }
 }

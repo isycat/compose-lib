@@ -107,7 +107,7 @@ private fun Foldable(
     name: String, modifier: Modifier, actions: @Composable RowScope.() -> Unit, summary: String, icon: ImageVector?,
     kept: Boolean? = null, onFold: (open: Boolean) -> Unit = {}, lead: (@Composable () -> Unit)? = null, heading: Modifier = Modifier, sub: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
-): Unit = Sized(DittoSizes.Compact) {
+): Unit = DittoSized(DittoSizes.Compact) {
     val given = LocalFolds.current
     val folds = given ?: remember { Folds() }
     if (kept == null) DisposableEffect(folds, name) {

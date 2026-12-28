@@ -49,7 +49,7 @@ public fun NoticeBar(
 ) {
     val spoken = Modifier.semantics { liveRegion = if (tone == Tone.Failed) LiveRegionMode.Assertive else LiveRegionMode.Polite }
     val body: @Composable () -> Unit = {
-        Sized(DittoSizes.Compact) { Row(Modifier.heightIn(min = 48.dp).padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        DittoSized(DittoSizes.Compact) { Row(Modifier.heightIn(min = 48.dp).padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             Row(Modifier.weight(1f, fill = progress != null), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 if (progress != null && icon == null) LoadingMark(size = 16.dp, atOnce = true)
                 else Icon(
