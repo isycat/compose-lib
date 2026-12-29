@@ -12,8 +12,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -23,6 +25,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
@@ -98,11 +101,11 @@ class TreeRowsTest {
             turn = 2
             waitForIdle()
             onNodeWithContentDescription("Locked").assertExists()
-            onNodeWithTag("mark").performMouseInput { click() }
+            onNodeWithTag("mark", useUnmergedTree = true).performMouseInput { click() }
             assertEquals(listOf("open 2"), said)
             assertEquals(emptySet(), chosen)
             mainClock.advanceTimeBy(1000)
-            onNodeWithTag("mark").performMouseInput { doubleClick() }
+            onNodeWithTag("mark", useUnmergedTree = true).performMouseInput { doubleClick() }
             assertEquals(listOf("open 2", "open 2", "open 2"), said, "two presses on a mark are not two on its row")
             mainClock.advanceTimeBy(1000)
             onNodeWithText("Plate").performMouseInput { doubleClick() }
@@ -160,6 +163,61 @@ class TreeRowsTest {
             onNodeWithText("Open a sketch first").assertExists()
             onNodeWithTag("dxf").performMouseInput { click() }
             assertEquals(emptyList(), said)
+        }
+    }
+
+    private val moved = mutableListOf<Drop<Int>>()
+
+    private fun ComposeUiTest.held(from: String, to: Offset) = onNodeWithTag("room").performMouseInput {
+        val at = this@held.onNodeWithText(from).fetchSemanticsNode().boundsInRoot.center
+        moveTo(at)
+        press()
+        (1..6).forEach { moveTo(at + (to - at) * (it / 6f)) }
+    }
+
+    @Test
+    fun aRowHeldStillAsksForNoFrameAndNearTheEndTheListScrolls() {
+        val rows = TreeRows((0 until 200).toList(), name = { "Row $it" }) { at -> TreeItem(at, "Row $at") }
+        shown({ Tree(rows, chosen, { chosen = it }, list, Modifier.size(300.dp, 330.dp), onMove = { _, to -> moved += to }) }) {
+            held("Row 2", Offset(100f, 160f))
+            // Never idle while a frame is asked for: this ends only where none is.
+            waitForIdle()
+            assertEquals(0, list.firstVisibleItemIndex)
+            onNodeWithTag("room").performMouseInput { moveTo(Offset(100f, 325f)) }
+            waitForIdle()
+            assertTrue(!list.canScrollForward, "scrolled to its end: ${list.firstVisibleItemIndex}")
+            onNodeWithTag("room").performMouseInput { release() }
+            waitForIdle()
+            assertEquals(1, moved.size)
+        }
+    }
+
+    @Test
+    fun whyARowCannotGoThereIsReadOutAndOneThatTakesNothingHasNoMiddle() {
+        val rows = TreeRows(listOf(0, 1, 2, 3), name = { "Row $it" }) { at -> TreeItem(at, "Row $at", detail = "part") }
+        val refuses = { _: List<Int>, to: Drop<Int> -> if (to.at == 2) "Row 2 is locked" else if (to.where == Drop.Where.Into) "" else null }
+        shown({ Tree(rows, chosen, { chosen = it }, list, Modifier.size(300.dp, 330.dp), onMove = { _, to -> moved += to }, refuses = refuses) }) {
+            fun at(row: Int) = onNodeWithText("Row $row").fetchSemanticsNode().boundsInRoot
+            held("Row 0", at(2).center)
+            waitForIdle()
+            onNodeWithText("Row 2 is locked").assertExists()
+            onNodeWithTag("room").performMouseInput { moveTo(at(3).center + Offset(0f, 2f)) }
+            waitForIdle()
+            onNodeWithTag("room").performMouseInput { release() }
+            waitForIdle()
+            assertEquals(listOf(3 to Drop.Where.After), moved.map { it.at to it.where })
+        }
+    }
+
+    @Test
+    fun aRowIsReadAsOneThingAndPressedAsOneApartFromItsButtons() {
+        val row = TreeItem(1, "Plate", detail = "Part", hidden = false, modifier = Modifier.testTag("row"))
+        shown({ Tree(listOf(row), chosen, { chosen = it }, onHide = { _, hide -> said += "hide $hide" }) }) {
+            onNodeWithTag("row").assertTextContains("Plate").assertTextContains("Part").performSemanticsAction(SemanticsActions.OnClick)
+            assertEquals(setOf(1), chosen)
+            assertEquals(emptyList(), said)
+            onNodeWithContentDescription("Hide Plate").performSemanticsAction(SemanticsActions.OnClick)
+            assertEquals(listOf("hide true"), said)
         }
     }
 }
