@@ -28,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -121,7 +122,7 @@ public fun DialogFrame(
     foot: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    DialogShell(onClose, modifier, onEnter = onEnter) { head ->
+    DialogShell(onClose, modifier, onEnter = onEnter, begins = true) { head ->
         // With no title, what it holds begins at its top, under the cross.
         if (title.isEmpty()) Box {
             Column(content = content)
@@ -204,15 +205,38 @@ internal fun ListDialog(
 /** How solid each ground of a dialog with a list is. */
 private const val REGION = 0.88f
 
+/** Where the keyboard begins in a dialog: at its first field, or with none at its main button. Each says so as it is first composed. */
+internal class DialogStart {
+    private var field: FocusRequester? = null
+    private var main: FocusRequester? = null
+
+    fun field(asked: FocusRequester) {
+        if (field == null) field = asked
+    }
+
+    fun main(asked: FocusRequester) {
+        main = asked
+    }
+
+    /** Never by touch at a field, which would bring the keys up over the sheet. */
+    fun begin(touch: Boolean) {
+        (if (field != null) field.takeUnless { touch } else main)?.requestFocus()
+    }
+}
+
+internal val LocalDialogStart = staticCompositionLocalOf<DialogStart?> { null }
+
 /** Where every dialog stands, how it opens, moves and keeps the keys. [content] is given what makes a part of it the one it is dragged by. */
 @Composable
-private fun DialogShell(onClose: () -> Unit, modifier: Modifier, bare: Boolean = false, onEnter: () -> Unit, content: @Composable (head: Modifier) -> Unit) {
+private fun DialogShell(onClose: () -> Unit, modifier: Modifier, bare: Boolean = false, onEnter: () -> Unit, begins: Boolean = false, content: @Composable (head: Modifier) -> Unit) {
     val touch = Ditto.touch
     val keys = remember { FocusRequester() }
     val opened = remember { Animatable(0f) }
     val slow = Ditto.motion.standard
+    val start = remember { DialogStart() }
     LaunchedEffect(Unit) {
         keys.requestFocus()
+        if (begins) start.begin(touch)
         opened.animateTo(1f, tween(slow))
     }
     var by by remember { mutableStateOf(Offset.Zero) }
@@ -223,7 +247,7 @@ private fun DialogShell(onClose: () -> Unit, modifier: Modifier, bare: Boolean =
             .padding(if (touch) 0.dp else 16.dp),
         if (touch) Alignment.BottomCenter else Alignment.Center,
     ) {
-        CompositionLocalProvider(LocalShade provides Ditto.colors.scrim) {
+        CompositionLocalProvider(LocalShade provides Ditto.colors.scrim, LocalDialogStart provides start, LocalRings provides null) {
             Box(
                 Modifier.offset { IntOffset(by.x.roundToInt(), by.y.roundToInt()) }.onSizeChanged { size = it }.graphicsLayer {
                     val scale = 0.96f + 0.04f * opened.value

@@ -240,6 +240,7 @@ internal fun TypedText(
     /** Hears whether a number at rest is cut short, for a tooltip with all of it. */
     onCut: (Boolean) -> Unit = {},
 ) {
+    if (enabled) BeginsDialog(typing)
     val draft by rememberUpdatedState(onDraft)
     typing.check = check
     typing.keep = keep
@@ -406,6 +407,13 @@ private fun RestingText(typing: Typing, name: String, draw: VisualTransformation
         modifier.engages(typing, name, enabled),
         if (text.isEmpty()) style.copy(color = Ditto.colors.onSurfaceVariant) else style, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false,
     )
+}
+
+/** Where the first of a dialog's fields is this one, the dialog opens with the keyboard in it. */
+@Composable
+internal fun BeginsDialog(typing: Typing) {
+    val start = LocalDialogStart.current ?: return
+    remember(start) { start.field(typing.requester) }
 }
 
 /** Takes the keyboard for [typing]'s text field, which then stands. */

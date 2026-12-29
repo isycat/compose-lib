@@ -12,16 +12,22 @@ import androidx.compose.runtime.staticCompositionLocalOf
 public class Escapes {
     private val dragged = mutableListOf<() -> Unit>()
 
+    /** Heard as the first drag begins (true) and the last ends, so that Escape is heard also where nothing has the keyboard. */
+    internal var listens: (Boolean) -> Unit = {}
+
+    internal val any: Boolean get() = dragged.isNotEmpty()
+
     /** Escape pressed: takes back what is dragged, or says there was nothing. */
     public fun escape(): Boolean = dragged.lastOrNull()?.let { it(); true } ?: false
 
     /** Has [onEscape] called on Escape, until [remove]d as the drag ends. */
     public fun add(onEscape: () -> Unit) {
         dragged += onEscape
+        if (dragged.size == 1) listens(true)
     }
 
     public fun remove(onEscape: () -> Unit) {
-        dragged -= onEscape
+        if (dragged.remove(onEscape) && dragged.isEmpty()) listens(false)
     }
 }
 

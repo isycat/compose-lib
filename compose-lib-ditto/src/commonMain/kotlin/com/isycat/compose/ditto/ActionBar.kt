@@ -240,8 +240,8 @@ private fun Bar(groups: List<List<Tool>>, more: List<MenuEntry>, upright: Boolea
     FloatingContent {
         val long = if (Ditto.touch) 58.dp else 46.dp
         val held = if (stock != null) Modifier.onGloballyPositioned { carrying.bar = it.boundsInWindow() } else Modifier
-        if (upright) Column(held.floating(Floating.Bar).width(long).padding(vertical = PADDING), Arrangement.spacedBy(GAP), Alignment.CenterHorizontally) { tools() }
-        else Row(held.floating(Floating.Bar).height(long).padding(horizontal = PADDING), Arrangement.spacedBy(GAP), Alignment.CenterVertically) { tools() }
+        if (upright) Column(held.oneStop(arrows = true).floating(Floating.Bar).width(long).padding(vertical = PADDING), Arrangement.spacedBy(GAP), Alignment.CenterHorizontally) { tools() }
+        else Row(held.oneStop(arrows = true).floating(Floating.Bar).height(long).padding(horizontal = PADDING), Arrangement.spacedBy(GAP), Alignment.CenterVertically) { tools() }
     }
 }
 
@@ -295,7 +295,7 @@ public fun ToolButton(tool: Tool, modifier: Modifier = Modifier, side: Side = Si
 @Composable
 public fun ToolStrip(groups: List<List<Tool>>, modifier: Modifier = Modifier) {
     FloatingContent {
-        Column(modifier.floating(Floating.Bar, RoundedCornerShape(10.dp)).width(IconSize.Normal.box() + STRIP * 2).padding(STRIP), Arrangement.spacedBy(GAP)) {
+        Column(modifier.oneStop(arrows = true).floating(Floating.Bar, RoundedCornerShape(10.dp)).width(IconSize.Normal.box() + STRIP * 2).padding(STRIP), Arrangement.spacedBy(GAP)) {
             groups.filter { it.isNotEmpty() }.forEachIndexed { at, group ->
                 if (at > 0) Spacer(Modifier.padding(horizontal = 4.dp, vertical = 3.dp).fillMaxWidth().height(1.dp).background(Ditto.colors.outlineVariant))
                 group.forEach { HeldTool(it, Modifier, Side.Right, carried = false, IconSize.Normal) }

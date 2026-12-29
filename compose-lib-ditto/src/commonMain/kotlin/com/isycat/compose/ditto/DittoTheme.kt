@@ -9,16 +9,23 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusTarget
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -274,8 +281,16 @@ public fun DittoTheme(
         LocalIconPictures provides (LocalIconPictures.current ?: remember { IconPictures() }),
         LocalPictures provides (LocalPictures.current ?: remember { Pictures() }),
     ) {
+        val keys = remember { FocusRequester() }
+        val focus = LocalFocusManager.current
+        // Whether the keyboard is in the theme, and whether it is only here, for the time of a drag.
+        val has = remember { booleanArrayOf(false, false) }
+        SideEffect {
+            escapes.listens = { drags -> if (drags) { if (!has[0]) keys.requestFocus() } else if (has[1]) focus.clearFocus() }
+        }
         Box(
-            telling.onPreviewKeyEvent { it.type == KeyEventType.KeyDown && it.key == Key.Escape && escapes.escape() },
+            telling.onPreviewKeyEvent { it.type == KeyEventType.KeyDown && it.key == Key.Escape && escapes.escape() }
+                .onFocusChanged { has[0] = it.hasFocus; has[1] = it.isFocused }.focusRequester(keys).focusProperties { canFocus = escapes.any || has[1] }.focusTarget(),
             propagateMinConstraints = true,
         ) { content() }
     }

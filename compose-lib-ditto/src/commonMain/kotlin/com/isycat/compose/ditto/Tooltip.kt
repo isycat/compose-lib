@@ -22,7 +22,9 @@ import androidx.compose.ui.focus.FocusEventModifierNode
 import androidx.compose.ui.focus.FocusState
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.KeyInputModifierNode
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -218,6 +220,8 @@ private class RestsNode(private val open: MutableState<Boolean>, var shows: Bool
     override fun onFocusEvent(focusState: FocusState) {
         if (focused == focusState.hasFocus) return
         focused = focusState.hasFocus
+        // As with the pointer: what put it away is over once the keyboard has left.
+        if (!focused && !hovered) put = false
         if (focused) onObservedReadsChanged() else look()
     }
 
@@ -228,6 +232,8 @@ private class RestsNode(private val open: MutableState<Boolean>, var shows: Bool
     }
 
     override fun onPreKeyEvent(event: KeyEvent): Boolean {
+        // Letting go of the Tab that brought the keyboard here is heard here too, and hides nothing.
+        if (event.type != KeyEventType.KeyDown) return false
         put = true
         look()
         return false

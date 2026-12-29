@@ -3,7 +3,10 @@ package com.isycat.compose.ditto
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.scrollBy
@@ -48,9 +51,11 @@ import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
@@ -200,10 +205,37 @@ public fun ScrollHints(state: ScrollableState, modifier: Modifier = Modifier, ki
 @Composable
 public fun ScrollHints(state: ScrollableState, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit): Unit = ScrollHints(state, modifier, null, content)
 
+/** What the keys go to in what scrolls comes out from under the fade at its edges. What the pointer presses is seen already, and stays where it is. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun rememberClearOfFade(): BringIntoViewSpec {
+    val mode = LocalInputModeManager.current
+    val fade = with(LocalDensity.current) { FADE.toPx() }
+    return remember(mode, fade) {
+        object : BringIntoViewSpec {
+            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+                val clear = if (mode.inputMode == InputMode.Keyboard) fade.coerceAtMost((containerSize - size).coerceAtLeast(0f) / 2) else 0f
+                val end = offset + size
+                return when {
+                    offset >= clear && end <= containerSize - clear -> 0f
+                    // Longer than the area: what is seen of it is enough.
+                    offset < 0f && end > containerSize -> 0f
+                    offset < clear && (size <= containerSize || offset > 0f) -> offset - clear
+                    else -> end - containerSize + clear
+                }
+            }
+        }
+    }
+}
+
 /** A column that scrolls with its [ScrollHints], a fade or a bar as they decide or [kind] says. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 public fun ScrollColumn(modifier: Modifier = Modifier, state: ScrollState = rememberScrollState(), kind: ScrollKind? = null, content: @Composable ColumnScope.() -> Unit) {
-    CompositionLocalProvider(LocalScroll provides state) { ScrollHints(state, modifier.middleScroll(state), kind) { Column(Modifier.verticalScroll(state), content = content) } }
+    val rings = remember { RingHost() }
+    CompositionLocalProvider(LocalScroll provides state, LocalRings provides rings, LocalBringIntoViewSpec provides rememberClearOfFade()) {
+        ScrollHints(state, modifier.middleScroll(state).then(remember(state) { rings.drawn(state::value) }), kind) { Column(Modifier.verticalScroll(state), content = content) }
+    }
 }
 
 /** As it was in 1.0.2, for programs compiled against that. */
