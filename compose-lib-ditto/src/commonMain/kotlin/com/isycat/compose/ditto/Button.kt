@@ -106,10 +106,8 @@ private fun SizedButton(
     picture: (@Composable () -> Unit)? = null, height: Dp = if (large) 40.dp else Ditto.sizes.button,
 ) {
     val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
-    // The pill squares its corners while pressed, on the spring.
-    val radius by animateDpAsState(if (kind.filled && !pressed) height / 2 else 8.dp, settle())
-    val shape = RoundedCornerShape(radius)
+    val pointed by source.collectIsHoveredAsState()
+    val shape = RoundedCornerShape(if (kind.filled) height / 2 else 8.dp)
     Tooltip(tip, modifier) {
         Box(
             Modifier.height(height).pressable(shape, enabled, source = source, ground = kind.ground(), onClick = onClick)
@@ -117,10 +115,10 @@ private fun SizedButton(
                 .padding(horizontal = if (large) 16.dp else Ditto.sizes.buttonPadding),
             Alignment.Center,
         ) {
-            if (keys.isEmpty() && picture == null) ButtonLabel(text, icon, kind, busy, large)
+            if (keys.isEmpty() && picture == null) ButtonLabel(text, icon, kind, busy, large, pointed)
             else Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 picture?.invoke()
-                ButtonLabel(text, if (picture == null) icon else null, kind, busy, large)
+                ButtonLabel(text, if (picture == null) icon else null, kind, busy, large, pointed)
                 if (keys.isNotEmpty() && !Ditto.touch) Keycaps(keys)
             }
         }
@@ -170,8 +168,9 @@ private fun ButtonKind.ink(): Color = when (this) {
 }
 
 @Composable
-private fun ButtonLabel(text: String, icon: ImageVector?, kind: ButtonKind, busy: Boolean, large: Boolean) {
-    val ink = kind.ink()
+private fun ButtonLabel(text: String, icon: ImageVector?, kind: ButtonKind, busy: Boolean, large: Boolean, pointed: Boolean = false) {
+    // Words with no ground of their own are brighter under the pointer, as icons are.
+    val ink = if (pointed && kind == ButtonKind.Text) Ditto.ink else kind.ink()
     var style = if (large) Ditto.type.largeLabel else Ditto.controlLabel
     if (kind.filled || kind == ButtonKind.Run) style = style.copy(fontWeight = FontWeight.SemiBold)
     val picture = if (large) 20.dp else Ditto.sizes.smallIcon
@@ -273,7 +272,8 @@ public fun ActionRow(actions: List<Action>, modifier: Modifier = Modifier) {
         else if (it.tip.isEmpty()) IconButton(it.icon, it.name, it.onClick, it.modifier, keys = it.keys, enabled = it.enabled, tint = tint)
         // Its name first, as nothing else says that here.
         else RichTooltip(it.name, it.tip, it.modifier, it.keys) {
-            IconButtonFace(it.icon, it.name, IconSize.Normal, on = false, opensMenu = false, tint, Modifier.pressable(IconSize.Normal.shape(), it.enabled, onClick = it.onClick))
+            val source = remember { MutableInteractionSource() }
+            IconButtonFace(it.icon, it.name, IconSize.Normal, on = false, opensMenu = false, tint, source, Modifier.pressable(IconSize.Normal.shape(), it.enabled, source = source, onClick = it.onClick))
         }
     }
     SubcomposeLayout(modifier) { constraints ->

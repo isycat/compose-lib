@@ -16,7 +16,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -100,19 +99,11 @@ private fun scrolledOf(state: ScrollableState): Pair<Scrolled, () -> Int>? = whe
  * it, under an arrow that scrolls on when pressed; the hint paints no ground of its own. What is longer than 3 heights, or
  * 200 rows, has a [Scrollbar] over its right edge instead. Which of the two is decided as the area opens; it changes past
  * those marks, back to the fade only under 2 heights, and never while the person scrolls. The fade begins with the frame in
- * which something no longer fits, or before it, as soon as something in the area begins to unfold that won't. [kind] fixes it. By touch it is the
+ * which something no longer fits, and is there whole with it where that is because something unfolded. [kind] fixes it. By touch it is the
  * fade, however long: a finger scrolls anywhere, and a bar would stand in its way.
  */
 @Composable
-public fun ScrollHints(state: ScrollableState, modifier: Modifier = Modifier, kind: ScrollKind? = null, content: @Composable BoxScope.() -> Unit): Unit =
-    HintedArea(state, modifier, kind, { false }, { 0 }, content)
-
-/**
- * [ScrollHints] of an area whose lowest [cut] pixels aren't seen yet, as it unfolds: the hint stands at the edge that is
- * seen and goes down with it. [short] says that it will have less room than it needs, before it has.
- */
-@Composable
-internal fun HintedArea(state: ScrollableState, modifier: Modifier, kind: ScrollKind?, short: () -> Boolean, cut: () -> Int, content: @Composable BoxScope.() -> Unit) {
+public fun ScrollHints(state: ScrollableState, modifier: Modifier = Modifier, kind: ScrollKind? = null, content: @Composable BoxScope.() -> Unit) {
     val of = scrolledOf(state)
     val source = remember { MutableInteractionSource() }
     val pointed by source.collectIsHoveredAsState()
@@ -144,27 +135,16 @@ internal fun HintedArea(state: ScrollableState, modifier: Modifier, kind: Scroll
     val below = rememberFading(state)
     val touch = Ditto.touch
     val step = with(LocalDensity.current) { 240.dp.toPx() }
-    val around = LocalGrowth.current
-    val growth = remember { Growth() }
-    // How high the area may become, and how high it is.
-    val room = remember { intArrayOf(0, 0) }
-    DisposableEffect(around, growth) {
-        val gone = around?.add { growth.total().coerceAtMost(room[0] - room[1]) }
-        onDispose { gone?.invoke() }
-    }
+    val unfolded = LocalUnfolded.current ?: rememberUnfolded()
     Box(
         // What scrolls hears the middle button by itself; this is for the room beside it, where that is narrower than its area.
         modifier.middleScroll(state).layout { measurable, constraints ->
             val area = measurable.measure(constraints)
-            room[0] = constraints.maxHeight
-            room[1] = area.height
             layout(area.width, area.height) {
                 // What it scrolls has been measured by now, so the hint is decided with the very frame that needs it.
                 val fades = !bar && area.height > 0 && (measured || kind != null || touch || of == null || !barred(false, of.first.content, of.first.viewport, of.second()))
-                val all = !state.canScrollForward && !state.canScrollBackward
-                val soon = all && (short() || constraints.hasBoundedHeight && growth.total().let { it > 0 && area.height + it > constraints.maxHeight })
-                above.toward(fades && state.canScrollBackward, atOnce = true)
-                below.toward(fades && (state.canScrollForward || soon), atOnce = cut() == 0)
+                above.toward(fades && state.canScrollBackward, atOnce = unfolded.now)
+                below.toward(fades && state.canScrollForward, atOnce = unfolded.now)
                 area.place(0, 0)
                 placed = true
             }
@@ -178,15 +158,14 @@ internal fun HintedArea(state: ScrollableState, modifier: Modifier, kind: Scroll
                 val up = if (bar) 0f else above.share
                 val down = if (bar) 0f else below.share
                 if (up == 0f && down == 0f) return@drawWithContent drawContent()
-                val seen = (size.height - cut()).coerceAtLeast(0f)
-                drawFading(0f, up, seen, down, FADE.toPx().coerceAtMost(seen / 2).roundToInt().toFloat())
+                drawFading(0f, up, size.height, down, FADE.toPx().coerceAtMost(size.height / 2).roundToInt().toFloat())
             },
-        ) { CompositionLocalProvider(LocalGrowth provides growth) { content() } }
+        ) { CompositionLocalProvider(LocalUnfolded provides unfolded) { content() } }
         if (bar) Box(Modifier.matchParentSize(), Alignment.TopEnd) { Scrollbar(of.first, pointed = pointed) }
         // Over it and no part of its size: what holds nothing stays without a height.
         else Box(Modifier.matchParentSize()) {
             HintArrow(DittoIcons.KeyboardArrowUp, above, state, -step, Modifier.align(Alignment.TopCenter))
-            HintArrow(DittoIcons.KeyboardArrowDown, below, state, step, Modifier.align(Alignment.BottomCenter), cut)
+            HintArrow(DittoIcons.KeyboardArrowDown, below, state, step, Modifier.align(Alignment.BottomCenter))
         }
     }
 }
@@ -199,13 +178,7 @@ public fun ScrollHints(state: ScrollableState, modifier: Modifier = Modifier, co
 /** A column that scrolls with its [ScrollHints], a fade or a bar as they decide or [kind] says. */
 @Composable
 public fun ScrollColumn(modifier: Modifier = Modifier, state: ScrollState = rememberScrollState(), kind: ScrollKind? = null, content: @Composable ColumnScope.() -> Unit) {
-    HintedColumn(modifier, state, kind, { false }, { 0 }, content)
-}
-
-/** A [ScrollColumn] that is a [HintedArea]. */
-@Composable
-internal fun HintedColumn(modifier: Modifier, state: ScrollState, kind: ScrollKind?, short: () -> Boolean, cut: () -> Int, content: @Composable ColumnScope.() -> Unit) {
-    CompositionLocalProvider(LocalScroll provides state) { HintedArea(state, modifier, kind, short, cut) { Column(Modifier.verticalScroll(state), content = content) } }
+    CompositionLocalProvider(LocalScroll provides state) { ScrollHints(state, modifier, kind) { Column(Modifier.verticalScroll(state), content = content) } }
 }
 
 /** As it was in 1.0.2, for programs compiled against that. */

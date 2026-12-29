@@ -1,11 +1,6 @@
 package com.isycat.compose.ditto
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -26,7 +21,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.isAltPressed
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -142,16 +136,11 @@ private fun Foldable(
     }
     val open = kept ?: (name !in folds.folded)
     val source = remember { MutableInteractionSource() }
-    val over = remember { MutableInteractionSource() }
-    val pointed by over.collectIsHoveredAsState()
-    val focused by source.collectIsFocusedAsState()
     val window = LocalWindowInfo.current
-    // A sub-section's arrow stands before its name and always shows.
-    val arrow by animateFloatAsState(if (sub || !open || pointed || focused || Ditto.touch) 1f else 0f, tween(Ditto.motion.fast))
     val said = if (open) Ditto.words.fold(name) else Ditto.words.unfold(name)
     Column(modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxWidth().padding(top = if (sub) 0.dp else 8.dp).then(heading).hoverable(over).heightIn(min = if (Ditto.touch) 48.dp else 24.dp)
+            Modifier.fillMaxWidth().padding(top = if (sub) 0.dp else 8.dp).then(heading).heightIn(min = if (Ditto.touch) 48.dp else 24.dp)
                 .wordsPressable(RoundedCornerShape(6.dp), source = source) { if (kept != null) onFold(!open) else if (window.keyboardModifiers.isAltPressed) folds.foldAll(open) else folds.fold(name, open) }
                 .semantics { stateDescription = said },
             Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
@@ -165,8 +154,7 @@ private fun Foldable(
             }
             if (!open && summary.isNotEmpty()) Text(summary, style = Ditto.type.caption, color = Ditto.colors.onSurfaceVariant)
             actions()
-            // Always in its place, seen or not, so that the buttons before it stay where they are.
-            if (!sub) Icon(if (open) DittoIcons.KeyboardArrowUp else DittoIcons.KeyboardArrowDown, null, Modifier.alpha(arrow), 14.dp, Ditto.colors.onSurfaceVariant)
+            if (!sub) Icon(if (open) DittoIcons.KeyboardArrowUp else DittoIcons.KeyboardArrowDown, null, Modifier, 14.dp, Ditto.colors.onSurfaceVariant)
         }
         Unfolding(open) { Column(Modifier.fillMaxWidth().padding(top = Ditto.sizes.gap), Arrangement.spacedBy(Ditto.sizes.gap), content = content) }
     }

@@ -1,6 +1,8 @@
 package com.isycat.compose.ditto
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -15,6 +17,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -100,9 +104,11 @@ internal const val FIELD_FILL = 0.52f
 @Composable
 public fun FieldButton(icon: ImageVector, name: String, modifier: Modifier = Modifier, tint: Color = Ditto.colors.onSurfaceVariant, size: Dp = 14.dp, enabled: Boolean = true, onClick: () -> Unit) {
     val box = if (Ditto.touch) 40.dp else 20.dp
+    val source = remember { MutableInteractionSource() }
+    val pointed by source.collectIsHoveredAsState()
     Tooltip(name) {
-        Box(modifier.size(box).pressable(RoundedCornerShape(6.dp), enabled, onClick = onClick), Alignment.Center) {
-            Icon(icon, name, size = if (Ditto.touch) 20.dp else size, tint = tint)
+        Box(modifier.size(box).pressable(RoundedCornerShape(6.dp), enabled, source = source, onClick = onClick), Alignment.Center) {
+            Icon(icon, name, size = if (Ditto.touch) 20.dp else size, tint = if (pointed && (tint == Ditto.colors.onSurfaceVariant || tint == Ditto.quietInk)) Ditto.ink else tint)
         }
     }
 }

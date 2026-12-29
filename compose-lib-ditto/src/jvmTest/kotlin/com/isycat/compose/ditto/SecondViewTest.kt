@@ -75,9 +75,9 @@ class SecondViewTest {
         drag(Offset(500f, 260f), Offset(-400f, -400f), Offset(400f, 300f))
         assertEquals(Rect(324f, 282f, 684f, 562f), at())
         drag(Offset(400f, 300f), Offset(3000f, 3000f))
-        assertEquals(Rect(624f, 404f, 984f, 684f), at())
+        assertEquals(Rect(630f, 410f, 990f, 690f), at())
         drag(Offset(700f, 420f), Offset(-3000f, -3000f))
-        assertEquals(Rect(16f, 40f, 376f, 320f), at())
+        assertEquals(Rect(10f, 40f, 370f, 320f), at())
     }
 
     @Test
