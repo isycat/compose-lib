@@ -267,6 +267,20 @@ private class Drags(private val place: SecondViewPlace) {
     fun unsize() = place.unsize()
 }
 
+/** Hears how far a drag has gone since the press, once that is [STILL]: less is a hand that shakes, so that a double press stays one. */
+private suspend fun PointerInputScope.dragged(onDrag: PointerInputScope.(first: Boolean, by: Offset) -> Unit) = awaitEachGesture {
+    val down = awaitFirstDown(requireUnconsumed = false)
+    var by = Offset.Zero
+    var begun = false
+    drag(down.id) {
+        by += it.positionChange()
+        if (!begun && by.getDistance() < STILL.toPx()) return@drag
+        it.consume()
+        this@dragged.onDrag(!begun, by)
+        begun = true
+    }
+}
+
 /** What sizes the view at [grip], mostly outside its line: inside, the heading and the view take the pointer. The corners lie over the edges. */
 @Composable
 private fun BoxScope.SizingEdge(grip: Grip, drags: Drags) {
