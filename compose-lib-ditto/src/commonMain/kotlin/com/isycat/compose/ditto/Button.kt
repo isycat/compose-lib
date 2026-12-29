@@ -19,7 +19,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,6 +40,8 @@ import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -107,9 +112,23 @@ private fun SizedButton(
     text: String, onClick: () -> Unit, modifier: Modifier, kind: ButtonKind, icon: ImageVector?, enabled: Boolean, busy: Boolean, tip: String, large: Boolean, keys: List<String> = emptyList(),
     picture: (@Composable () -> Unit)? = null, height: Dp = if (large) 40.dp else Ditto.sizes.button,
 ) {
+    val row = LocalButtonRow.current
+    if (row != null && picture == null) {
+        DisposableEffect(row) {
+            row.buttons++
+            onDispose { row.buttons-- }
+        }
+        if (icon != null && row.alone && !kind.filled) return IconAction(icon, text, onClick, modifier, kind, enabled, tip, keys)
+    }
+    val alone = row?.alone == true && icon != null && picture == null
     val source = remember { MutableInteractionSource() }
     val pointed by source.collectIsHoveredAsState()
     val shape = RoundedCornerShape(if (kind.filled) height / 2 else 8.dp)
+    if (alone) return Tooltip(if (tip.isEmpty()) text else "$text: $tip", modifier) {
+        Box(Modifier.height(height).pressable(shape, enabled, source = source, ground = kind.ground(), onClick = onClick).padding(horizontal = Ditto.sizes.buttonPadding), Alignment.Center) {
+            if (busy) LoadingMark(size = Ditto.sizes.smallIcon, color = kind.ink(), atOnce = true) else Icon(icon, text, size = Ditto.sizes.smallIcon, tint = kind.ink())
+        }
+    }
     Tooltip(tip, modifier) {
         Box(
             Modifier.height(height).pressable(shape, enabled, source = source, ground = kind.ground(), onClick = onClick)
@@ -269,14 +288,8 @@ public class Action(
 @Composable
 public fun ActionRow(actions: List<Action>, modifier: Modifier = Modifier) {
     @Composable fun row(named: Boolean) = actions.forEach {
-        val tint = if (it.kind.deletes) Ditto.colors.error else Color.Unspecified
         if (named) Button(it.name, it.onClick, it.modifier, kind = it.kind, icon = it.icon, enabled = it.enabled, tip = it.tip)
-        else if (it.tip.isEmpty()) IconButton(it.icon, it.name, it.onClick, it.modifier, keys = it.keys, enabled = it.enabled, tint = tint)
-        // Its name first, as nothing else says that here.
-        else RichTooltip(it.name, it.tip, it.modifier, it.keys) {
-            val source = remember { MutableInteractionSource() }
-            IconButtonFace(it.icon, it.name, IconSize.Normal, on = false, opensMenu = false, tint, source, Modifier.pressable(IconSize.Normal.shape(), it.enabled, source = source, onClick = it.onClick))
-        }
+        else IconAction(it.icon, it.name, it.onClick, it.modifier, it.kind, it.enabled, it.tip, it.keys)
     }
     SubcomposeLayout(modifier) { constraints ->
         val gap = 6.dp.roundToPx()
@@ -298,13 +311,60 @@ public fun ActionRow(actions: List<Action>, modifier: Modifier = Modifier) {
     }
 }
 
+/** An action whose name has no room: its icon, the name its tooltip. */
+@Composable
+private fun IconAction(icon: ImageVector, name: String, onClick: () -> Unit, modifier: Modifier, kind: ButtonKind, enabled: Boolean, tip: String, keys: List<String>) {
+    val tint = if (kind.deletes) Ditto.colors.error else Color.Unspecified
+    if (tip.isEmpty()) IconButton(icon, name, onClick, modifier, keys = keys, enabled = enabled, tint = tint)
+    // Its name first, as nothing else says that here.
+    else RichTooltip(name, tip, modifier, keys) {
+        val source = remember { MutableInteractionSource() }
+        IconButtonFace(icon, name, IconSize.Normal, on = false, opensMenu = false, tint, source, Modifier.pressable(IconSize.Normal.shape(), enabled, source = source, onClick = onClick))
+    }
+}
+
+/** A row whose buttons become [icons] together where their words have no room, and how many [buttons] a program put in it beside its [answers]. */
+private class ButtonRow {
+    var icons by mutableStateOf(false)
+        private set
+    var buttons = 0
+
+    /** How wide the words were that had no room. */
+    private var words = 0
+
+    /** The part of the row whose buttons are its own, and are not counted. */
+    val answers: ButtonRow by lazy { ButtonRow(this) }
+    private var of: ButtonRow = this
+
+    constructor()
+    private constructor(row: ButtonRow) { of = row }
+
+    val alone: Boolean get() = of.icons
+
+    /** Takes that what it has now needs [needed] of [room]; whether it turns from words to icons or back for that. */
+    fun fits(needed: Int, room: Int): Boolean {
+        val turns = if (icons) words <= room else needed > room
+        if (turns) {
+            if (!icons) words = needed
+            icons = !icons
+        }
+        return turns
+    }
+}
+
+private val LocalButtonRow = compositionLocalOf<ButtonRow?> { null }
+
 private val ON_ERROR = Color(0xFF2A0006)
 
 private val ButtonKind.filled get() = this == ButtonKind.Main || this == ButtonKind.MainDelete
 
 private val ButtonKind.deletes get() = this == ButtonKind.Delete || this == ButtonKind.MainDelete || this == ButtonKind.Danger
 
-/** The foot of what ends in an answer: whatever is offered [aside] at the left, then Cancel and the main button at the right, never joined. */
+/**
+ * The foot of what ends in an answer: whatever is offered [aside] at the left, then at the right Cancel, any [others] and the main button, never
+ * joined. Where their words do not all fit, all of them become icons with the words in tooltips: those of the [others], [cancelIcon], the [icon]
+ * of the main one, or a tick, and those of the buttons that stand [aside], which need one for that.
+ */
 @Composable
 public fun AnswerRow(
     main: String, onMain: () -> Unit, modifier: Modifier = Modifier, onCancel: (() -> Unit)? = null, cancel: String = Ditto.words.cancel,
@@ -312,20 +372,61 @@ public fun AnswerRow(
     /** What it answers yes to deletes something: the main button is outlined in red, and no pill. */
     deletes: Boolean = false,
     /** Why the main button can't be pressed, in its tooltip while it is not [enabled]. */
-    why: String = "", aside: @Composable RowScope.() -> Unit = {},
+    why: String = "",
+    /** Answers between the way out and the main one, as “Keep anyway”. Their icons show only where words have no room. */
+    others: List<Action> = emptyList(),
+    cancelIcon: ImageVector = DittoIcons.Close,
+    aside: @Composable RowScope.() -> Unit = {},
 ) {
     val start = LocalDialogStart.current
     val keys = remember(start) { FocusRequester().also { start?.main(it) } }
-    Row(modifier.fillMaxWidth(), Arrangement.spacedBy(gap), Alignment.CenterVertically) {
-        Row(Modifier.weight(1f), Arrangement.spacedBy(gap), Alignment.CenterVertically, aside)
-        if (onCancel != null) Button(cancel, onCancel)
-        Button(main, onMain, Modifier.focusRequester(keys), kind = if (deletes) ButtonKind.Danger else ButtonKind.Main, icon = icon, enabled = enabled, busy = busy, tip = if (enabled) "" else why)
+    val kind = if (deletes) ButtonKind.Danger else ButtonKind.Main
+    // Anew where the words are others, which may fit.
+    val row = remember(main, cancel, onCancel == null, others.map { it.name }, icon) { ButtonRow() }
+    Layout({
+        CompositionLocalProvider(LocalButtonRow provides row) {
+            Row(Modifier, Arrangement.spacedBy(gap), Alignment.CenterVertically, aside)
+            CompositionLocalProvider(LocalButtonRow provides row.answers) {
+                if (onCancel != null) Button(cancel, onCancel, icon = cancelIcon.takeIf { row.icons })
+                others.forEach { Button(it.name, it.onClick, it.modifier, it.kind, it.icon.takeIf { row.icons }, it.enabled, tip = it.tip) }
+                Button(main, onMain, Modifier.focusRequester(keys), kind = kind, icon = icon ?: DittoIcons.Check.takeIf { row.icons }, enabled = enabled, busy = busy, tip = if (enabled) "" else why)
+            }
+        }
+    }, modifier.fillMaxWidth()) { parts, constraints ->
+        val between = gap.roundToPx()
+        val free = Constraints(maxHeight = constraints.maxHeight)
+        val answers = parts.drop(1).map { it.measure(free) }
+        val taken = answers.sumOf { it.width } + between * (answers.size - 1)
+        // Only buttons there make icons of all; words, as of a box to tick, give way themselves.
+        val gives = row.icons || row.buttons == 0
+        val beside = parts[0].measure(if (gives && constraints.hasBoundedWidth) free.copy(maxWidth = (constraints.maxWidth - taken - between).coerceAtLeast(0)) else free)
+        val needed = taken + if (beside.width > 0 && (!gives || row.icons || !constraints.hasBoundedWidth)) between + beside.width else 0
+        val width = if (constraints.hasBoundedWidth) constraints.maxWidth else needed
+        val turns = row.fits(needed, width)
+        val height = maxOf(answers.maxOf { it.height }, beside.height)
+        layout(width, height.coerceAtLeast(constraints.minHeight)) {
+            // For the one frame until it has turned nothing shows cut.
+            fun Placeable.at(x: Int) = placeRelativeWithLayer(x, (height - this.height) / 2) { alpha = if (turns) 0f else 1f }
+            beside.at(0)
+            var x = width - taken
+            answers.forEach {
+                it.at(x)
+                x += it.width + between
+            }
+        }
     }
 }
+
+@Deprecated("Kept for programs built against 1.0.49", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun AnswerRow(
+    main: String, onMain: () -> Unit, modifier: Modifier = Modifier, onCancel: (() -> Unit)? = null, cancel: String = Ditto.words.cancel, enabled: Boolean = true, busy: Boolean = false,
+    gap: Dp = if (Ditto.sizes == DittoSizes.Standard) 8.dp else 12.dp, icon: ImageVector? = null, deletes: Boolean = false, why: String = "", aside: @Composable RowScope.() -> Unit = {},
+): Unit = AnswerRow(main, onMain, modifier, onCancel, cancel, enabled, busy, gap, icon, deletes, why, emptyList(), DittoIcons.Close, aside)
 
 @Deprecated("Kept for programs built against 1.0.16", level = DeprecationLevel.HIDDEN)
 @Composable
 public fun AnswerRow(
     main: String, onMain: () -> Unit, modifier: Modifier = Modifier, onCancel: (() -> Unit)? = null, cancel: String = Ditto.words.cancel, enabled: Boolean = true, busy: Boolean = false,
     gap: Dp = if (Ditto.sizes == DittoSizes.Standard) 8.dp else 12.dp, icon: ImageVector? = null, deletes: Boolean = false, aside: @Composable RowScope.() -> Unit = {},
-): Unit = AnswerRow(main, onMain, modifier, onCancel, cancel, enabled, busy, gap, icon, deletes, "", aside)
+): Unit = AnswerRow(main, onMain, modifier, onCancel, cancel, enabled, busy, gap, icon, deletes, "", emptyList(), DittoIcons.Close, aside)
