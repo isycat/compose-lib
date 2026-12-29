@@ -126,6 +126,9 @@ internal class Typing(private val focus: FocusManager, private val back: KeysBac
     /** Whether the text field is composed in the resting text's place, whose going then takes the keyboard from neither. */
     internal var stands = false
     internal var given = ""
+
+    /** Typed for it from elsewhere before its text field came, which then takes it in place of what is chosen. */
+    internal var early = ""
     internal var check: (String) -> Refusal? = { null }
     internal var keep: (String) -> Unit = {}
     internal var reverted: () -> Unit = {}
@@ -375,6 +378,8 @@ internal fun TypedText(
             if (it.isFocused) {
                 if (rests) typing.engaged = true
                 if (asking[0]) Unit else if (!pressing[0] || byKeys.inputMode == InputMode.Keyboard) enter() else entering = chosenByPress
+                if (typing.early.isNotEmpty()) typing.type(typing.early)
+                typing.early = ""
             } else {
                 if (rests) typing.engaged = false
                 if (!typing.commit()) typing.revert()
@@ -488,7 +493,10 @@ internal fun BeginsDialog(typing: Typing) {
 internal fun Modifier.engages(typing: Typing, name: String, enabled: Boolean): Modifier {
     typing.stands = false
     return (if (enabled) asksMenu(typing.menu) { typing.engage() } else this).getsKeysBack(typing.requester).focusRequester(typing.requester).onFocusChanged {
-        if (it.isFocused) typing.engaged = true else if (!typing.stands) typing.engaged = false
+        if (it.isFocused) typing.engaged = true else if (!typing.stands) {
+            typing.engaged = false
+            typing.early = ""
+        }
     }.focusable(enabled).semantics { contentDescription = name }
 }
 
