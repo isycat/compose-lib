@@ -403,6 +403,56 @@ class FieldsTest {
         }
     }
 
+    /** The pointer may lie still once Escape is pressed, so the number is back before it moves again. */
+    @Test
+    fun escapePutsADraggedNumberBackAtOnce() {
+        var value by mutableStateOf(10.0)
+        var kept = 0
+        val escapes = Escapes()
+        shown({
+            CompositionLocalProvider(LocalEscapes provides escapes) {
+                NumberField(value, { value = it; kept++ }, "Width", Modifier.width(150.dp), onLive = { value = it })
+            }
+        }) {
+            val field = onNodeWithContentDescription("Width")
+            field.performMouseInput {
+                moveTo(center)
+                press()
+                repeat(10) { moveBy(Offset(4f, 0f)) }
+            }
+            waitForIdle()
+            assertTrue(value > 10.0)
+            runOnIdle { assertTrue(escapes.escape()) }
+            waitForIdle()
+            assertEquals(10.0, value)
+            field.performMouseInput {
+                moveBy(Offset(8f, 0f))
+                release()
+            }
+            waitForIdle()
+            assertEquals(10.0 to 0, value to kept)
+        }
+    }
+
+    /** Also the movement that makes it a drag counts a tenth, however far that one went. */
+    @Test
+    fun aDragBegunWithShiftIsSlowFromItsFirstMovement() {
+        var value by mutableStateOf(10.0)
+        shown({ NumberField(value, { value = it }, "Width", Modifier.width(150.dp), onLive = { value = it }) }) {
+            val field = onNodeWithContentDescription("Width")
+            field.performKeyInput { keyDown(Key.ShiftLeft) }
+            field.performMouseInput {
+                moveTo(center)
+                press()
+                moveBy(Offset(43f, 0f))
+            }
+            waitForIdle()
+            assertEquals(11.0, value, 0.05)
+            field.performMouseInput { release() }
+            field.performKeyInput { keyUp(Key.ShiftLeft) }
+        }
+    }
+
     /** Across the whole field it goes from the least to the most, evenly by what it multiplies. */
     @Test
     fun aWideRangeIsDraggedByWhatItMultiplies() {
