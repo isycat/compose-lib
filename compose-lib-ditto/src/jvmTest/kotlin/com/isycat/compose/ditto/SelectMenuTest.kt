@@ -25,6 +25,9 @@ import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -82,5 +85,21 @@ class SelectMenuTest {
         search().performKeyInput { pressKey(Key.Enter) }
         waitForIdle()
         assertEquals(12, chosen)
+    }
+
+    /** A whole sentence shows, however narrow the field is that the list hangs from. */
+    @Test
+    fun anEmptyListSaysWhyInTheProgramsWords() = runComposeUiTest {
+        val why = "The preview model has no bones, so there are none to choose"
+        setContent {
+            DittoTheme(Scheme.Dark, touch = false, reduceMotion = true) {
+                Box(Modifier.size(600.dp, 700.dp)) { SelectMenu<Int>(emptyList(), null, {}, {}, AtPoint(IntOffset(20, 20)), empty = why) }
+            }
+        }
+        waitForIdle()
+        val said = mutableListOf<TextLayoutResult>()
+        onNodeWithText(why).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(said) }
+        assertFalse(said.single().hasVisualOverflow)
+        assertFalse(said.single().isLineEllipsized(said.single().lineCount - 1))
     }
 }

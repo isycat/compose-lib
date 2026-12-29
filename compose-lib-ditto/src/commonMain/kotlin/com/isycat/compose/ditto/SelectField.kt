@@ -144,6 +144,8 @@ public fun <T> SelectField(
     filters: (@Composable ColumnScope.() -> Unit)? = null,
     passes: (T) -> Boolean = { true },
     warns: Boolean = false,
+    /** What the list says while it holds nothing at all: what would be in it, and why there is none. */
+    empty: String = Ditto.words.noOptions,
 ) {
     val now = options.firstOrNull { it.value == chosen }
     RowChoice(options.filter { it.enabled }.map { it.name to it.value }, now?.name, enabled, onChoose)
@@ -166,7 +168,7 @@ public fun <T> SelectField(
             to != null || letter == null
         },
     ) { width, close ->
-        Choices(options, chosen, onChoose, close, width, filters != null || options.size > MOST_UNSEARCHED, onPreview, search, actions, filters, passes)
+        Choices(options, chosen, onChoose, close, width, filters != null || options.size > MOST_UNSEARCHED, onPreview, search, actions, filters, passes, empty)
     }
 }
 
@@ -189,10 +191,19 @@ public fun <T> SelectMenu(
     onPreview: ((T?) -> Unit)? = null,
     actions: List<MenuItem> = emptyList(),
     onKey: (KeyEvent) -> Boolean = { false },
+    /** What the list says while it holds nothing at all: what would be in it, and why there is none. */
+    empty: String = Ditto.words.noOptions,
     foot: (@Composable ColumnScope.() -> Unit)? = null,
 ): Unit = Layer(place, onClose, focusable = true) {
-    Box(Modifier.onPreviewKeyEvent(onKey)) { Choices(options, chosen, onChoose, onClose, least, true, onPreview, search, actions, null, { true }, foot) }
+    Box(Modifier.onPreviewKeyEvent(onKey)) { Choices(options, chosen, onChoose, onClose, least, true, onPreview, search, actions, null, { true }, empty, foot) }
 }
+
+@Deprecated("Kept for programs built against 1.0.41", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun <T> SelectMenu(
+    options: List<Option<T>>, chosen: T?, onChoose: (T) -> Unit, onClose: () -> Unit, place: PopupPositionProvider, search: String = Ditto.words.search, least: Dp = 200.dp, onPreview: ((T?) -> Unit)? = null,
+    actions: List<MenuItem> = emptyList(), onKey: (KeyEvent) -> Boolean = { false }, foot: (@Composable ColumnScope.() -> Unit)? = null,
+): Unit = SelectMenu(options, chosen, onChoose, onClose, place, search, least, onPreview, actions, onKey, Ditto.words.noOptions, foot)
 
 /** A press in it leaves the keys with the search. */
 private fun Modifier.leavesKeysTo(search: FocusRequester) = pointerInput(search) {
@@ -203,7 +214,7 @@ private fun Modifier.leavesKeysTo(search: FocusRequester) = pointerInput(search)
 @Composable
 private fun <T> Choices(
     options: List<Option<T>>, chosen: T?, onChoose: (T) -> Unit, close: () -> Unit, width: Dp, searched: Boolean, onPreview: ((T?) -> Unit)?, search: String, actions: List<MenuItem>,
-    filters: (@Composable ColumnScope.() -> Unit)?, passes: (T) -> Boolean, foot: (@Composable ColumnScope.() -> Unit)? = null,
+    filters: (@Composable ColumnScope.() -> Unit)?, passes: (T) -> Boolean, empty: String, foot: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     var query by remember { mutableStateOf("") }
     fun matching() = options.filter { passes(it.value) }.let { all -> if (query.isBlank()) all else all.mapNotNull { option -> matchScore(option.name, query)?.let { option to it } }.sortedByDescending { it.second }.map { it.first } }
@@ -227,7 +238,7 @@ private fun <T> Choices(
                 },
             )
         }
-        if (shown.isEmpty()) add(MenuHeading(if (options.isEmpty()) Ditto.words.noOptions else Ditto.words.nothingByThatName))
+        if (shown.isEmpty()) add(MenuHeading(if (options.isEmpty()) empty else Ditto.words.nothingByThatName))
         if (actions.isNotEmpty()) {
             add(MenuLine)
             addAll(actions)
@@ -266,6 +277,14 @@ private fun <T> Choices(
         },
     )
 }
+
+@Deprecated("Kept for programs built against 1.0.41", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun <T> SelectField(
+    options: List<Option<T>>, chosen: T?, onChoose: (T) -> Unit, name: String, modifier: Modifier = Modifier, placeholder: String = "", enabled: Boolean = true, error: String? = null,
+    onPreview: ((T?) -> Unit)? = null, search: String = Ditto.words.search, actions: List<MenuItem> = emptyList(), icon: ImageVector? = null, filters: (@Composable ColumnScope.() -> Unit)? = null,
+    passes: (T) -> Boolean = { true }, warns: Boolean = false,
+): Unit = SelectField(options, chosen, onChoose, name, modifier, placeholder, enabled, error, onPreview, search, actions, icon, filters, passes, warns, Ditto.words.noOptions)
 
 /** As it was in 1.0.8, for programs compiled against that. */
 @Deprecated("Has filters and passes", level = DeprecationLevel.HIDDEN)
