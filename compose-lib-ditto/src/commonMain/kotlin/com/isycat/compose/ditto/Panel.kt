@@ -12,14 +12,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -40,11 +39,13 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusTarget
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
@@ -64,6 +65,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
@@ -75,7 +77,8 @@ public enum class Edge { Left, Right, Bottom }
  * A titled place for one thing, floating over the view or filling a side of the window ([docked]). [title] names the
  * thing it shows, never the kind of panel. [actions] are at most two icon buttons, all of one size whatever size they
  * ask for, which are there while it is open; whatever else its heading can do is in its [menu], on a right press. With
- * [onFold] it folds to its heading, at once, by a press anywhere on it. A title too long for one line goes on in the next.
+ * [onFold] it folds to its heading, at once, by a press anywhere on it, which is one button; its arrow only shows whether it is
+ * open. A title too long for one line goes on in the next.
  *
  * With nothing in it, it is only its heading, without the arrow, and shows by itself what comes first. An open one finds that
  * out; a folded one is told by [empty], which a program says wherever its list can be. A panel that says something in place
@@ -100,7 +103,7 @@ public fun Panel(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     PanelFrame(
-        modifier, docked, folded, onFold, Modifier, actions, menu, scrolls, empty,
+        title, modifier, docked, folded, onFold, Modifier, actions, menu, scrolls, empty,
         heading = {
             if (icon != null) Icon(icon, null, Modifier.padding(end = 6.dp), Ditto.sizes.smallIcon)
             PanelTitle(title, Modifier.weight(1f), lines = if (folded) 1 else TITLE_LINES)
@@ -203,13 +206,22 @@ internal fun Modifier.headingLight(): Modifier = composed {
 }
 
 /**
- * A panel's heading, which folds it at one press, as that is let go: the hand over all of it. No button to the keys or a
- * screen reader, as its arrow is one, and what is typed in it must not press it.
+ * A panel's heading, which folds it at one press, as that is let go: the hand over all of it, and one stop for the keys,
+ * with a ring inside its edges. A screen reader is told its [name], and by [says] what a press does. What is typed in it, or pressed on a button
+ * of it, doesn't press it.
  */
-private fun Modifier.folds(onFold: () -> Unit): Modifier = composed {
+private fun Modifier.folds(name: String, says: String, onFold: () -> Unit): Modifier = composed {
     // The newest, so that a panel drawn anew between press and release still hears it.
     val fold by rememberUpdatedState(onFold)
-    pointerHoverIcon(PointerIcon.Hand).pointerInput(Unit) {
+    val source = remember { MutableInteractionSource() }
+    val keys = remember { HeadingKeys() }
+    focusRing(RoundedCornerShape(Floating.Panel.radius - 4.dp), source, (-3).dp).semantics {
+        contentDescription = name
+        role = Role.Button
+        stateDescription = says
+        onClick(says) { fold(); true }
+    }.onFocusChanged { keys.here(it.isFocused) }.onKeyEvent { event -> keys.hear(event) { fold() } }.focusable(interactionSource = source)
+        .pointerHoverIcon(PointerIcon.Hand).pointerInput(Unit) {
         awaitEachGesture {
             val down = awaitFirstDown()
             if (down.type == PointerType.Mouse && !currentEvent.buttons.isPrimaryPressed) return@awaitEachGesture
@@ -227,32 +239,33 @@ private fun Modifier.folds(onFold: () -> Unit): Modifier = composed {
     }
 }
 
+/** Enter and Space on a heading that has the keyboard itself: they press it as they are let go, once however long they are held. */
+private class HeadingKeys {
+    private var here = false
+    private var held: Key? = null
+
+    fun here(now: Boolean) {
+        here = now
+        held = null
+    }
+
+    fun hear(event: KeyEvent, press: () -> Unit): Boolean {
+        if (!here || event.key != Key.Enter && event.key != Key.NumPadEnter && event.key != Key.Spacebar) return false
+        if (event.type == KeyEventType.KeyDown) held = event.key else if (event.type == KeyEventType.KeyUp && held == event.key) {
+            held = null
+            press()
+        }
+        return true
+    }
+}
+
 /** How long after the first press a second one on a panel's name still belongs to it. */
 private const val SECOND_PRESS_MILLIS = 3000L
 
-/** The arrow at the end of a panel's heading: only a mark, as the whole heading is pressed, and yet what the keys and a screen reader fold it by. */
-@Composable
-private fun FoldMark(folded: Boolean, onPress: () -> Unit) {
-    val source = remember { MutableInteractionSource() }
-    val press by rememberUpdatedState(onPress)
-    val name = if (folded) Ditto.words.open else Ditto.words.fold
-    Box(
-        Modifier.size(IconSize.Normal.box()).focusRing(IconSize.Normal.shape(), source).semantics {
-            role = Role.Button
-            contentDescription = name
-            onClick { press(); true }
-        }.onKeyEvent {
-            val mine = it.key == Key.Enter || it.key == Key.NumPadEnter || it.key == Key.Spacebar
-            if (mine && it.type == KeyEventType.KeyDown) press()
-            mine
-        }.focusable(interactionSource = source),
-        Alignment.Center,
-    ) { Icon(if (folded) DittoIcons.KeyboardArrowDown else DittoIcons.KeyboardArrowUp, null, size = Ditto.sizes.icon) }
-}
-
-/** A panel, [headed] being the gestures its heading has beyond folding. */
+/** A panel called [name], [headed] being the gestures its heading has beyond folding. */
 @Composable
 internal fun PanelFrame(
+    name: String,
     modifier: Modifier,
     docked: Edge?,
     folded: Boolean,
@@ -283,7 +296,7 @@ internal fun PanelFrame(
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = if (Ditto.touch) 48.dp else 36.dp)
                             // The taps outside the drag: they keep each press to themselves, and the drag must see it first.
-                            .then(if (onFold == null || bare) Modifier else Modifier.folds { onFold(!folded) }).then(headed)
+                            .then(if (onFold == null || bare) Modifier else Modifier.folds(name, if (folded) Ditto.words.open else Ditto.words.fold) { onFold(!folded) }).then(headed)
                             .then(if (docked == null) Modifier.headingLight() else Modifier)
                             .padding(start = Ditto.sizes.padding, end = 4.dp),
                         Arrangement.spacedBy(2.dp), Alignment.CenterVertically,
@@ -292,7 +305,9 @@ internal fun PanelFrame(
                         HeadingButtons {
                             if (!folded || bare) Row(Modifier, Arrangement.spacedBy(2.dp), Alignment.CenterVertically, actions)
                             // Its place stays, so that the buttons before it stand in the same column as every panel's.
-                            if (onFold != null && bare) Spacer(Modifier.size(IconSize.Normal.box())) else if (onFold != null) FoldMark(folded) { onFold(!folded) }
+                            if (onFold != null) Box(Modifier.size(IconSize.Normal.box()), Alignment.Center) {
+                                if (!bare) Icon(if (folded) DittoIcons.KeyboardArrowDown else DittoIcons.KeyboardArrowUp, null, size = IconSize.Normal.icon(), tint = Ditto.quietInk)
+                            }
                         }
                     }
                 }

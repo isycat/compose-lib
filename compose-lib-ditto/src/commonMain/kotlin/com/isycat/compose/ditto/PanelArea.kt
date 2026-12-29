@@ -712,6 +712,7 @@ private fun BoxScope.PlacedPanel(slot: Slot, specs: List<PanelSpec>, places: Pan
     val naming = remember(front.key) { PanelNaming() }
     val renames = lone && front.onRename != null
     PanelFrame(
+        front.title,
         Modifier.fillMaxWidth().then(
             if (!renames) Modifier else Modifier.onKeyEvent { event ->
                 (event.key == Key.F2 && event.type == KeyEventType.KeyDown && !naming.on).also { if (it) naming.on = true }

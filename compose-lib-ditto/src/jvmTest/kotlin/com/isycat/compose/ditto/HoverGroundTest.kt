@@ -90,6 +90,13 @@ class HoverGroundTest {
         assertTrue(lit.left <= 4 && lit.right >= 284 && lit.top <= 1 && lit.bottom in 30..36, "$lit")
     }
 
+    /** Its arrow only shows whether it is open: the pointer on it lights what it does anywhere else on the heading. */
+    @Test
+    fun aHeadingsArrowHasNoGround() {
+        val panel: @Composable () -> Unit = { Panel("Cards", onFold = {}) { Text("In it") } }
+        assertEquals(lit(NAME, panel), assertNotNull(lit(Offset(268f, 18f), panel)))
+    }
+
     /** A docked one is flush with the window, and has none. */
     @Test
     fun aDockedHeadingLightsNothing() = assertNull(lit(NAME) { Panel("Grid", docked = Edge.Right, onFold = {}) { Text("In it") } })
