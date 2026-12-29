@@ -1,5 +1,10 @@
 package com.isycat.compose.ditto
 
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -190,7 +195,7 @@ private val EDGE = 16.dp
 internal enum class Grip(val x: Int, val y: Int) {
     Left(-1, 0), Right(1, 0), Top(0, -1), Bottom(0, 1), TopLeft(-1, -1), TopRight(1, -1), BottomLeft(-1, 1), BottomRight(1, 1);
 
-    val pointer: PointerIcon get() = if (y == 0) across else if (x == 0) upDown else if (x == y) falling else rising
+    val way: Resizes get() = if (y == 0) Resizes.Across else if (x == 0) Resizes.UpDown else if (x == y) Resizes.Falling else Resizes.Rising
     val place: Alignment
         get() = when (this) {
             Left -> Alignment.CenterStart
@@ -261,12 +266,26 @@ private class Drags(private val place: SecondViewPlace) {
         place.move(from, DpOffset(by.x.toDp(), by.y.toDp()))
     }
 
-    suspend fun size(scope: PointerInputScope, grip: Grip) = scope.dragged { first, by ->
+    fun size(grip: Grip, first: Boolean, by: DpOffset) {
         if (first) from = place.stands()
-        place.size(from, grip, DpOffset(by.x.toDp(), by.y.toDp()))
+        place.size(from, grip, by)
     }
 
     fun unsize() = place.unsize()
+}
+
+/** Hears how far a drag has gone since the press, once that is [STILL]: less is a hand that shakes, so that a double press stays one. */
+private suspend fun PointerInputScope.dragged(onDrag: PointerInputScope.(first: Boolean, by: Offset) -> Unit) = awaitEachGesture {
+    val down = awaitFirstDown(requireUnconsumed = false)
+    var by = Offset.Zero
+    var begun = false
+    drag(down.id) {
+        by += it.positionChange()
+        if (!begun && by.getDistance() < STILL.toPx()) return@drag
+        it.consume()
+        this@dragged.onDrag(!begun, by)
+        begun = true
+    }
 }
 
 /** What sizes the view at [grip], mostly outside its line: inside, the heading and the view take the pointer. The corners lie over the edges. */
@@ -279,11 +298,7 @@ private fun BoxScope.SizingEdge(grip: Grip, drags: Drags) {
         grip == Grip.BottomRight -> Modifier.offset(OUTSIDE, OUTSIDE).size(OUTSIDE + 14.dp)
         else -> Modifier.offset(OUTSIDE * grip.x, OUTSIDE * grip.y).size(OUTSIDE + 8.dp)
     }
-    Box(
-        Modifier.align(grip.place).then(area).pointerHoverIcon(grip.pointer)
-            .pointerInput(drags, grip) { detectTapGestures(onDoubleTap = { drags.unsize() }) }
-            .pointerInput(drags, grip) { drags.size(this, grip) },
-    )
+    Box(Modifier.align(grip.place).then(area).resizes(grip.way, onReset = drags::unsize) { first, by -> drags.size(grip, first, by) })
 }
 
 /** How far within its line an edge sizes it. */

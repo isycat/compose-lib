@@ -1,18 +1,6 @@
 package com.isycat.compose.ditto
 
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.PointerIcon
-import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.platform.ClipboardManager
-
-/** The pointer over what drags sideways, as an edge between two panes, over what drags up and down, and over a corner that sizes: from the top left to the bottom right, or the other way. */
-internal expect val across: PointerIcon
-internal expect val upDown: PointerIcon
-internal expect val falling: PointerIcon
-internal expect val rising: PointerIcon
-
-internal fun Modifier.acrossPointer(): Modifier = pointerHoverIcon(across)
-internal fun Modifier.upDownPointer(): Modifier = pointerHoverIcon(upDown)
 
 /** Whether this is a Mac, which writes its keys with signs. */
 internal expect val onMac: Boolean

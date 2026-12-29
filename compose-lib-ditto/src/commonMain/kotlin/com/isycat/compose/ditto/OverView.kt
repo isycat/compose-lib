@@ -43,6 +43,7 @@ import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -190,7 +191,15 @@ public fun SecondView(
     shown: Int = 0,
     onTab: (Int) -> Unit = {},
     content: @Composable BoxScope.() -> Unit,
-): Unit = SecondViewFrame(name, onClose, modifier, remark, onSwap, onExpand, Modifier.carried(onDrag), Modifier.pointerHoverIcon(falling).carried(onSize), tabs, shown, onTab, content)
+) {
+    var gone by remember { mutableStateOf(DpOffset.Zero) }
+    val corner = Modifier.resizes(Resizes.Falling) { first, by ->
+        if (first) gone = DpOffset.Zero
+        onSize(by - gone)
+        gone = by
+    }
+    SecondViewFrame(name, onClose, modifier, remark, onSwap, onExpand, Modifier.carried(onDrag), corner, tabs, shown, onTab, content)
+}
 
 /** What a [SecondView] draws, its [heading] and the grip in its [corner] being what they are given to do. */
 @Composable
@@ -250,12 +259,19 @@ private fun Modifier.carried(onDrag: (DpOffset) -> Unit): Modifier {
     }
 }
 
-/** The bare floating eye at a view's bottom right, which opens its view menu: shading, overlays, the channel shown. No box and no ground, only the icon's own shadow. */
+/**
+ * The bare floating eye at a view's bottom right, which opens its view menu: shading, overlays, the channel shown. No box and no ground, only the
+ * icon's own shadow. A choice, and a tick set or taken, shows at once and leaves the menu open, so that one after another can be looked at. What is
+ * done once, as resetting the view, closes it.
+ */
 @Composable
 public fun ViewEye(modifier: Modifier = Modifier, small: Boolean = false, entries: () -> List<MenuEntry>) {
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
         IconButton(DittoIcons.Visibility, Ditto.words.view, { open = !open }, size = if (small) IconSize.Small else IconSize.Tool, tipSide = Side.Left, bare = true)
-        if (open) Menu({ open = false }, Side.Above, Along.End, entries = entries)
+        if (open) {
+            val away = with(LocalDensity.current) { 4.dp.roundToPx() }
+            MenuPopup(remember(away) { Beside(Side.Above, Along.End, away) }, { open = false }, entries, 200.dp, Int.MAX_VALUE, ticksStay = true) { open = false }
+        }
     }
 }

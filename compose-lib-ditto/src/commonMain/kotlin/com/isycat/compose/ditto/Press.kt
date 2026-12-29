@@ -43,6 +43,7 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** What cannot be pressed now is drawn at this strength, in its own colours. */
@@ -157,8 +158,8 @@ internal class RingHost {
 
 internal val LocalRings = staticCompositionLocalOf<RingHost?> { null }
 
-/** A 2 px ring, 2 px outside [shape], while the keyboard is on it; never for a press of the pointer. */
-internal fun Modifier.focusRing(shape: Shape, source: MutableInteractionSource): Modifier = composed {
+/** A 2 px ring, its middle [away] outside [shape] (2 px clear of it, unless told), while the keyboard is on it; never for a press of the pointer. */
+internal fun Modifier.focusRing(shape: Shape, source: MutableInteractionSource, away: Dp = 3.dp): Modifier = composed {
     val focused by source.collectIsFocusedAsState()
     val byKeys = LocalInputModeManager.current.inputMode == InputMode.Keyboard
     val color = Ditto.colors.primary
@@ -172,11 +173,11 @@ internal fun Modifier.focusRing(shape: Shape, source: MutableInteractionSource):
         // Told again as it moves, as while what is before it unfolds.
         drawn[0]?.let { ring -> if (host?.ring === ring) host.ring = ring }
     }.drawWithCache {
-        // The shape again, 3 px further out each way, so the ring's middle lies there with 2 px clear of the shape.
-        val away = 3.dp.toPx()
+        // The shape again, that much further out each way.
+        val out = away.toPx()
         val ring = Path().apply {
-            addOutline(shape.createOutline(Size(size.width + away * 2, size.height + away * 2), layoutDirection, this@drawWithCache))
-            translate(Offset(-away, -away))
+            addOutline(shape.createOutline(Size(size.width + out * 2, size.height + out * 2), layoutDirection, this@drawWithCache))
+            translate(Offset(-out, -out))
         }
         val stroke = Stroke(2.dp.toPx())
         val at = place[0]

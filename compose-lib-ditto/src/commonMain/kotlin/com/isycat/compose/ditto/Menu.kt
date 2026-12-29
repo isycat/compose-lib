@@ -34,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -95,6 +96,7 @@ import androidx.compose.ui.unit.round
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.window.PopupPositionProvider
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** What a menu lists. */
 public sealed interface MenuEntry
@@ -194,7 +196,7 @@ public fun Menu(
     entries: () -> List<MenuEntry>,
 ) {
     val away = with(LocalDensity.current) { gap.roundToPx() }
-    MenuPopup(remember(side, along, away) { Beside(side, along, away) }, onClose, entries, least, most, through, letters, tag, opened, onClose)
+    MenuPopup(remember(side, along, away) { Beside(side, along, away) }, onClose, entries, least, most, through, letters, tag, opened, onDone = onClose)
 }
 
 /**
@@ -372,9 +374,9 @@ internal class BesideRow(private val lift: Int) : PopupPositionProvider {
 }
 
 @Composable
-internal fun MenuPopup(place: PopupPositionProvider, onClose: () -> Unit, entries: () -> List<MenuEntry>, least: Dp, most: Int, through: Boolean = false, letters: ((List<String>) -> List<Char?>)? = null, tag: String? = null, opened: List<String> = emptyList(), onDone: () -> Unit) {
+internal fun MenuPopup(place: PopupPositionProvider, onClose: () -> Unit, entries: () -> List<MenuEntry>, least: Dp, most: Int, through: Boolean = false, letters: ((List<String>) -> List<Char?>)? = null, tag: String? = null, opened: List<String> = emptyList(), ticksStay: Boolean = false, onDone: () -> Unit) {
     Layer(place, onClose, focusable = true) {
-        MenuContent(entries(), onClose, least, most, through, letters, tag, opened, onDone)
+        FocusedMenu(entries(), onClose, least, most, through, letters, tag, opened, ticksStay, onDone)
     }
 }
 
@@ -386,10 +388,15 @@ internal fun MenuPopup(place: PopupPositionProvider, onClose: () -> Unit, entrie
 public fun MenuContent(
     entries: List<MenuEntry>, onClose: () -> Unit, least: Dp = 200.dp, most: Int = Int.MAX_VALUE, through: Boolean = false,
     letters: ((texts: List<String>) -> List<Char?>)? = null, tag: String? = null, opened: List<String> = emptyList(), onDone: () -> Unit = onClose,
+): Unit = FocusedMenu(entries, onClose, least, most, through, letters, tag, opened, ticksStay = false, onDone)
+
+@Composable
+private fun FocusedMenu(
+    entries: List<MenuEntry>, onClose: () -> Unit, least: Dp, most: Int, through: Boolean, letters: ((List<String>) -> List<Char?>)?, tag: String?, opened: List<String>, ticksStay: Boolean, onDone: () -> Unit,
 ) {
     val keys = remember { FocusRequester() }
     LaunchedEffect(Unit) { keys.requestFocus() }
-    MenuBody(entries, onDone, Modifier.focusRequester(keys), least, most, through = through, letters = letters, tag = tag, opened = opened, onLeave = onClose)
+    MenuBody(entries, onDone, Modifier.focusRequester(keys), least, most, through = through, letters = letters, tag = tag, opened = opened, ticksStay = ticksStay, onLeave = onClose)
 }
 
 /**
@@ -405,6 +412,7 @@ public fun MenuChoices(entries: List<MenuEntry>, lit: Int, modifier: Modifier = 
     val at = items.getOrElse(lit) { -1 }
     val density = LocalDensity.current
     val row = Ditto.sizes.menuRow
+    val names = settingNames(entries)
     LaunchedEffect(entries, at) {
         if (at < 0) return@LaunchedEffect
         withFrameNanos { }
@@ -418,7 +426,7 @@ public fun MenuChoices(entries: List<MenuEntry>, lit: Int, modifier: Modifier = 
                     entries.forEachIndexed { index, entry ->
                         Box(Modifier.onPlaced { places[index] = it.positionInParent().y.toInt() }) {
                             if (entry is MenuItem) MenuRow(entry, index == at, false, null, null, null, emptyList(), mouse, { onLit(items.indexOf(index)) }, {}, {}, Modifier) { if (entry.enabled) entry.onClick() }
-                            else MenuAside(entry)
+                            else MenuAside(entry, names)
                         }
                     }
                 }
@@ -432,12 +440,12 @@ private suspend fun ScrollState.reveal(from: Int, to: Int, fade: Int) {
     if (from - fade < value) scrollTo((from - fade).coerceAtLeast(0)) else if (to + fade > value + viewportSize) scrollTo(to + fade - viewportSize)
 }
 
-/** What a menu lists that is no choice: a line, a heading, a note, a setting. */
+/** What a menu lists that is no choice: a line, a heading, a note, a setting, whose name stands in a column [names] wide. */
 @Composable
-private fun MenuAside(entry: MenuEntry) {
+private fun MenuAside(entry: MenuEntry, names: Dp) {
     when (entry) {
         is MenuSetting -> Row(Modifier.fillMaxWidth().height(settingRow()).padding(start = 12.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(entry.text, Modifier.width(Ditto.sizes.label).padding(end = 8.dp), color = Ditto.colors.onSurfaceVariant)
+            Text(entry.text, Modifier.width(names).padding(end = 8.dp), color = Ditto.colors.onSurfaceVariant)
             Box(Modifier.weight(1f).widthIn(min = entry.width), propagateMinConstraints = true) { entry.value() }
         }
         is MenuPart -> Box(Modifier.onSizeChanged { entry.tall = it.height }.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) { entry.content() }
@@ -499,10 +507,15 @@ internal fun MenuBody(
     handed: SubmenuKeys? = null,
     /** What was searched for: another begins again at the [lit] row. */
     asked: Any? = null,
+    /** Whether a tick set or taken leaves the menu open, in it and in its submenus, so that one after another can be tried. */
+    ticksStay: Boolean = false,
     /** What else a row does than run, as be carried off. */
     onRow: @Composable (MenuItem) -> Modifier = { Modifier },
 ) {
     val entries = remember(given) { given.grouped() }
+    val latest by rememberUpdatedState(entries)
+    val done by rememberUpdatedState(onDone)
+    val scope = rememberCoroutineScope()
     var at by remember(entries.size, asked) { mutableIntStateOf(if (lit >= 0) lit else entries.indexOfFirst { it is MenuItem && it.checked && most != Int.MAX_VALUE }) }
     val openedAt = remember { opened.firstOrNull()?.let { name -> entries.indexOfFirst { it is MenuItem && it.text == name } } ?: -1 }
     var open by remember { mutableIntStateOf(openedAt) }
@@ -533,8 +546,15 @@ internal fun MenuBody(
         if (item.submenu != null) {
             open = index
         } else {
-            onDone()
+            if (!ticksStay) onDone()
             item.onClick()
+            // What is ticked now was a choice, and leaves the menu open. Anything else was done once, and closes it.
+            if (ticksStay && !item.checked) {
+                scope.launch {
+                    repeat(2) { withFrameNanos {} }
+                    if (latest.none { it is MenuItem && it.text == item.text && it.checked }) done()
+                }
+            }
         }
     }
     // Resting on a row opens its submenu, and closes another's. One lit under a search that has just opened was not chosen yet.
@@ -605,6 +625,7 @@ internal fun MenuBody(
     val density = LocalDensity.current
     val row = Ditto.sizes.menuRow
     val settingRow = settingRow()
+    val names = settingNames(entries)
     // What the keys light is brought into view; what the pointer lights is there already.
     LaunchedEffect(keyedAt) {
         if (at < 0) return@LaunchedEffect
@@ -634,7 +655,7 @@ internal fun MenuBody(
                     inner.within = false
                     open = -1
                 },
-                onDone, onRow(entry), told = if (byKeys && head != null) index == at else null,
+                onDone, onRow(entry), told = if (byKeys && head != null) index == at else null, ticksStay = ticksStay,
             ) { run(entry, index) }
             is MenuSetting, is MenuPart -> Box(
                 Modifier.onFocusChanged {
@@ -650,8 +671,8 @@ internal fun MenuBody(
                         }
                     }
                 },
-            ) { MenuAside(entry) }
-            else -> MenuAside(entry)
+            ) { MenuAside(entry, names) }
+            else -> MenuAside(entry, names)
         }
     }
     FloatingContent {
@@ -673,7 +694,7 @@ internal fun MenuBody(
                 }
             }
             if (foot != null) {
-                MenuAside(MenuLine)
+                MenuAside(MenuLine, names)
                 Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), content = foot)
             }
         }
@@ -719,6 +740,20 @@ internal fun widestOf(entries: List<MenuEntry>): Dp {
     }
 }
 
+/** How wide the column of the names of a menu's settings is: a property's, or as wide as the longest of them. */
+@Composable
+private fun settingNames(entries: List<MenuEntry>): Dp {
+    val settings = entries.filterIsInstance<MenuSetting>()
+    val column = Ditto.sizes.label
+    if (settings.isEmpty()) return column
+    val measurer = rememberTextMeasurer()
+    val body = Ditto.type.body
+    val density = LocalDensity.current
+    return remember(settings.map { it.text }, body, density, column) {
+        maxOf(column, with(density) { settings.maxOf { measurer.measure(it.text, body, maxLines = 1).size.width }.toDp() } + 9.dp)
+    }
+}
+
 /** Without lines at the ends or two together, as an entry left out between them would leave. */
 private fun List<MenuEntry>.grouped(): List<MenuEntry> = filterIndexed { at, entry ->
     entry !is MenuLine || at > 0 && this[at - 1] !is MenuLine && drop(at + 1).any { it !is MenuLine } && take(at).any { it !is MenuLine }
@@ -731,7 +766,7 @@ private fun List<MenuEntry>.grouped(): List<MenuEntry> = filterIndexed { at, ent
 @Composable
 private fun MenuRow(
     item: MenuItem, lit: Boolean, open: Boolean, inner: SubmenuKeys?, tag: String?, letters: ((List<String>) -> List<Char?>)?, opened: List<String>,
-    mouse: PointerMoves, onLight: () -> Unit, onFold: () -> Unit, onDone: () -> Unit, modifier: Modifier, told: Boolean? = null, onRun: () -> Unit,
+    mouse: PointerMoves, onLight: () -> Unit, onFold: () -> Unit, onDone: () -> Unit, modifier: Modifier, told: Boolean? = null, ticksStay: Boolean = false, onRun: () -> Unit,
 ) {
     val colors = Ditto.colors
     val ink = if (item.deletes) colors.error else if (lit || item.checked) colors.onPrimaryContainer else colors.onSurface
@@ -770,7 +805,7 @@ private fun MenuRow(
                 val lift = with(LocalDensity.current) { PADDING.roundToPx() }
                 DisposableEffect(inner) { onDispose { inner?.typed = false } }
                 Layer(remember(lift) { BesideRow(lift) }, onFold, focusable = inner?.typed == true) {
-                    MenuBody(item.submenu.invoke(), onDone, onLeave = onFold, letters = letters, opened = opened, handed = inner)
+                    MenuBody(item.submenu.invoke(), onDone, onLeave = onFold, letters = letters, opened = opened, handed = inner, ticksStay = ticksStay)
                 }
             }
         }
