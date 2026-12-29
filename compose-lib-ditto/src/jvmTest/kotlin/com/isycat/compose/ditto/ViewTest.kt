@@ -2,17 +2,20 @@ package com.isycat.compose.ditto
 
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.MouseInjectionScope
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
@@ -258,6 +261,36 @@ class ViewTest {
             assertEquals(0, turned, "a drag turns nothing")
             view { moveTo(Offset(200f, 348f)); press(); release() }
             assertTrue(turned > 0, "a press still turns the view")
+            assertEquals(CubePlace.Bottom, spot.place)
+        }
+    }
+
+    /** The outline is there while the cube is carried, and as far from the edges as the program stands the cube at that place. */
+    @Test
+    fun theOutlineStandsWhereEachPlaceSays() {
+        val spot = CubeSpot(CubePlace.TopLeft)
+        val asked = mutableListOf<CubePlace>()
+        shown({
+            Box(Modifier.size(400.dp).testTag("view")) {
+                CubeLanding(spot) { place ->
+                    asked += place
+                    if (place.ordinal < 3) PaddingValues(top = 50.dp) else PaddingValues(bottom = 60.dp)
+                }
+                ViewCube({ Turn.looking(Vec3(-1.0, 1.0, -1.0)) }, {}, spot, Modifier.align(spot.place.alignment).padding(top = 50.dp))
+            }
+        }) {
+            fun view(act: MouseInjectionScope.() -> Unit) {
+                onNodeWithTag("view").performMouseInput(act)
+                waitForIdle()
+            }
+            fun outlined(x: Int, y: Int) = onNodeWithTag("view").captureToImage().toPixelMap().let { it[x, y] != it[390, 200] }
+            assertTrue(!outlined(200, 300), "nothing before it is carried")
+            view { moveTo(Offset(42f, 92f)); press() }
+            for (step in 1..10) view { moveTo(Offset(42f, 92f) + Offset(15f, 14f) * step.toFloat()) }
+            assertEquals(CubePlace.Bottom, asked.last())
+            assertTrue(outlined(200, 290) && outlined(200, 335))
+            assertTrue(!outlined(200, 345) && !outlined(250, 290))
+            view { release() }
             assertEquals(CubePlace.Bottom, spot.place)
         }
     }

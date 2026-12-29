@@ -84,9 +84,13 @@ public class CubeSpot(place: CubePlace = CubePlace.BottomRight, private val onPl
  * from the edges to where the cube stands: this is also how the cube knows the view it is carried over.
  */
 @Composable
-public fun CubeLanding(spot: CubeSpot, modifier: Modifier = Modifier, margins: PaddingValues = PaddingValues(10.dp)) {
-    Box(modifier.fillMaxSize().onPlaced { spot.view = it }.padding(margins)) {
-        spot.landing()?.let { Box(Modifier.align(it.alignment).size(CUBE).landing(RoundedCornerShape(12.dp))) }
+public fun CubeLanding(spot: CubeSpot, modifier: Modifier = Modifier, margins: PaddingValues = PaddingValues(10.dp)): Unit = CubeLanding(spot, modifier) { margins }
+
+/** [CubeLanding] where the cube stands another way from the edges at each place: clear of a bar at the top, or of what is at the foot. */
+@Composable
+public fun CubeLanding(spot: CubeSpot, modifier: Modifier = Modifier, margins: (CubePlace) -> PaddingValues) {
+    Box(modifier.fillMaxSize().onPlaced { spot.view = it }) {
+        spot.landing()?.let { Box(Modifier.align(it.alignment).padding(margins(it)).size(CUBE).landing(RoundedCornerShape(12.dp))) }
     }
 }
 
