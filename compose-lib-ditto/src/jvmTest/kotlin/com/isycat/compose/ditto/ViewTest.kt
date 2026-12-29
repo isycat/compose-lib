@@ -270,7 +270,7 @@ class ViewTest {
         }
     }
 
-    /** As dittoCAD's and ditto3D's own cubes were: every face one colour, and each axis well past the cube, to its letter. */
+    /** As ditto3D's own cube was: every face one colour, and each axis well past the cube, to its letter. */
     @Test
     fun theAxesRunPastTheCubeToTheirLetters() {
         shown({ Box(Modifier.testTag("cube")) { ViewCube({ Turn.looking(Vec3(-1.0, -1.0, -1.0), Vec3.Y) }, {}, {}, upright = Upright.YUp) } }) {
@@ -278,12 +278,13 @@ class ViewTest {
             assertEquals(120, seen.width)
             fun at(radius: Double, degrees: Double) = seen[(60 + radius * cos(Math.toRadians(degrees))).roundToInt(), (60 - radius * sin(Math.toRadians(degrees))).roundToInt()]
             // From a corner every axis starts in the middle, and the cube ends 39.6 from there: X right, Y up, Z left.
+            val axes = listOf(DarkColors.axisX, DarkColors.axisY, DarkColors.axisZ)
             for ((index, degrees) in listOf(-30.0, 90.0, 210.0).withIndex()) {
-                val (seen, wanted) = at(46.0, degrees) to HandleAxes[index]
+                val (seen, wanted) = at(46.0, degrees) to axes[index]
                 assertTrue(abs(seen.red - wanted.red) + abs(seen.green - wanted.green) + abs(seen.blue - wanted.blue) < 0.1f, "axis $index")
             }
             // On the top, the front and the right, near the corner of each, clear of its name.
-            assertEquals(listOf(0xFF2B2A3A.toInt()), listOf(83.0, 203.0, -37.0).map { at(33.0, it).toArgb() }.distinct())
+            assertEquals(listOf(0xFF1D1C28.toInt()), listOf(83.0, 203.0, -37.0).map { at(33.0, it).toArgb() }.distinct())
         }
     }
 
