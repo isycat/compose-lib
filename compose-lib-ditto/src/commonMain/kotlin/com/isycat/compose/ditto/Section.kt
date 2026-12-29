@@ -144,26 +144,34 @@ public fun Section(
     actions: @Composable RowScope.() -> Unit = {}, summary: String = "", heading: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit,
 ): Unit = Section(name, icon, open, onFold, modifier, lead, actions, summary, heading, null, content = content)
 
-/** A folding part within a [Section], smaller than it, with an [icon] of its own: Dynamics in every brush panel. */
+/** A folding part within a [Section], smaller than it, with an [icon] of its own: Dynamics in every brush panel. Its [summary] stays while it is open. */
 @Composable
 public fun SubSection(name: String, icon: ImageVector, modifier: Modifier = Modifier, summary: String = "", content: @Composable ColumnScope.() -> Unit): Unit =
     Foldable(name, modifier, {}, summary, icon, sub = true, content = content)
 
 /**
  * A [SubSection] whose program keeps whether it is [open], as where one of several things unfolds in it. It is renamed by [onRename], and has
- * a [menu], as a [Section] whose program keeps that.
+ * a [menu], as a [Section] whose program keeps that. Its [summary], as how many it holds, stays while it is open, and
+ * [summaryTip] says more of it as the pointer rests there.
  */
 @Composable
 public fun SubSection(
     name: String, icon: ImageVector, open: Boolean, onFold: (open: Boolean) -> Unit, modifier: Modifier = Modifier, summary: String = "",
+    onRename: ((String) -> Unit)? = null, menu: (() -> List<MenuEntry>)? = null, check: (String) -> Refusal? = { null }, summaryTip: String = "", content: @Composable ColumnScope.() -> Unit,
+): Unit = Foldable(name, modifier, {}, summary, icon, open, onFold, sub = true, onRename = onRename, menu = menu, check = check, summaryTip = summaryTip, content = content)
+
+@Deprecated("Kept for programs built against 1.0.44", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun SubSection(
+    name: String, icon: ImageVector, open: Boolean, onFold: (open: Boolean) -> Unit, modifier: Modifier = Modifier, summary: String = "",
     onRename: ((String) -> Unit)? = null, menu: (() -> List<MenuEntry>)? = null, check: (String) -> Refusal? = { null }, content: @Composable ColumnScope.() -> Unit,
-): Unit = Foldable(name, modifier, {}, summary, icon, open, onFold, sub = true, onRename = onRename, menu = menu, check = check, content = content)
+): Unit = SubSection(name, icon, open, onFold, modifier, summary, onRename, menu, check, "", content)
 
 @Composable
 private fun Foldable(
     name: String, modifier: Modifier, actions: @Composable RowScope.() -> Unit, summary: String, icon: ImageVector?,
     kept: Boolean? = null, onFold: (open: Boolean) -> Unit = {}, lead: (@Composable () -> Unit)? = null, heading: Modifier = Modifier, sub: Boolean = false, count: Int? = null,
-    onRename: ((String) -> Unit)? = null, menu: (() -> List<MenuEntry>)? = null, check: (String) -> Refusal? = { null },
+    onRename: ((String) -> Unit)? = null, menu: (() -> List<MenuEntry>)? = null, check: (String) -> Refusal? = { null }, summaryTip: String = "",
     content: @Composable ColumnScope.() -> Unit,
 ): Unit = DittoSized(DittoSizes.Compact) {
     val given = LocalFolds.current
@@ -214,7 +222,7 @@ private fun Foldable(
                 Text(name, Modifier.weight(1f, fill = false), if (sub) Ditto.type.caption else Ditto.type.heading, if (sub) Ditto.colors.onSurfaceVariant else Ditto.colors.onSurface)
                 if (count != null) Text("$count", Modifier.padding(start = 14.dp), Ditto.type.caption.copy(fontFeatureSettings = "tnum"), Ditto.colors.onSurfaceVariant)
             }
-            if (!open && !typed && summary.isNotEmpty()) Text(summary, style = Ditto.type.caption, color = Ditto.colors.onSurfaceVariant)
+            if ((sub || !open) && !typed && summary.isNotEmpty()) Tooltip(summaryTip) { Text(summary, style = Ditto.type.caption, color = Ditto.colors.onSurfaceVariant) }
             actions()
             if (!sub) Icon(if (open) DittoIcons.KeyboardArrowUp else DittoIcons.KeyboardArrowDown, null, Modifier, 14.dp, Ditto.colors.onSurfaceVariant)
         }

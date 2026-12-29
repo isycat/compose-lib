@@ -130,7 +130,16 @@ internal val ACTIONS: Map<String, Sample> = mapOf(
             CheckRow("Cut", true, {}, dot = Ditto.colors.error)
         }
     },
-    "ModeSelector" to Sample(80) { ModeSelector(listOf("Edit", "Sculpt", "Paint", "UV", "Rig", "Nodes").map { Mode(it, it) }, "Edit", {}) },
+    "ModeSelector" to Sample(130) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            ModeSelector(listOf("Edit", "Sculpt", "Paint", "UV", "Rig", "Nodes").map { Mode(it, it) }, "Edit", {})
+            ModeSelector(listOf(Mode("Schematic", "Schematic"), Mode("Board", "Board, Rev B") { emptyList() }), "Board", {})
+        }
+    },
+    "FloatingMenus" to Sample(170) {
+        val menus = listOf("Add" to DittoIcons.Add, "Names" to DittoIcons.Edit, "Arrange" to DittoIcons.Tune, "Check" to DittoIcons.Search).map { (name, icon) -> FloatingMenu(name, icon) { emptyList() } }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { listOf(500.dp, 230.dp, 150.dp).forEach { wide -> Box(Modifier.width(wide)) { FloatingMenus(menus) } } }
+    },
     "Tooltip" to Sample(200) {
         Rows {
             TooltipBody("Undo", listOf("Ctrl", "Z"))

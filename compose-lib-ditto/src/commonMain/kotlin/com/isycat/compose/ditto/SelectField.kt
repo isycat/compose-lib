@@ -213,9 +213,9 @@ private fun Modifier.leavesKeysTo(search: FocusRequester) = pointerInput(search)
     awaitPointerEventScope { while (true) if (awaitPointerEvent(PointerEventPass.Final).type == PointerEventType.Release) search.requestFocus() }
 }
 
-/** The list a [SelectField] or a [SelectMenu] opens. */
+/** The list a [SelectField], a [SelectMenu] or a [Field] that knows its names opens. */
 @Composable
-private fun <T> Choices(
+internal fun <T> Choices(
     options: List<Option<T>>, chosen: T?, onChoose: (T) -> Unit, close: () -> Unit, width: Dp, searched: Boolean, onPreview: ((T?) -> Unit)?, search: String, actions: List<MenuItem>,
     filters: (@Composable ColumnScope.() -> Unit)?, passes: (T) -> Boolean, empty: String, foot: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
@@ -311,7 +311,7 @@ public fun <T> SelectField(
     passes: (T) -> Boolean = { true },
 ): Unit = SelectField(options, chosen, onChoose, name, modifier, placeholder, enabled, error, onPreview, search, actions, icon, filters, passes, false)
 
-private const val MOST_UNSEARCHED = 12
+internal const val MOST_UNSEARCHED = 12
 
 /** How wide a list with filters is at least, so that chips stand several to a line. */
 private val FILTERED = 344.dp
