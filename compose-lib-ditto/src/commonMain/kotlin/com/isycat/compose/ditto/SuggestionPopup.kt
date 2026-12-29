@@ -31,6 +31,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -41,6 +42,7 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.VectorPainter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
@@ -91,7 +93,8 @@ import kotlinx.coroutines.launch
 
 /**
  * One way to finish what is typed: its [text], a kind's [icon] and a [detail] at the right. In code a kind has a [mark]
- * in place of an icon, a letter on a tile of the icon's colour.
+ * in place of an icon, a letter on a tile of the icon's colour. A [picture] stands in the icon's place and size, in its own
+ * colours, for what is told by its looks: a list draws its rows and composes none, so it is a painter.
  */
 public class Suggestion(
     public val text: String,
@@ -99,7 +102,11 @@ public class Suggestion(
     public val icon: ImageVector? = null,
     public val iconColor: Color = Color.Unspecified,
     public val mark: String = "",
-)
+    public val picture: Painter? = null,
+) {
+    @Deprecated("Kept for programs built against 1.0.17", level = DeprecationLevel.HIDDEN)
+    public constructor(text: String, detail: String = "", icon: ImageVector? = null, iconColor: Color = Color.Unspecified, mark: String = "") : this(text, detail, icon, iconColor, mark, null)
+}
 
 /**
  * What is offered while something is typed, which never takes the keyboard: the field hands its keys to [keyed]. In a
@@ -116,7 +123,7 @@ public class Suggestions(private val firstLit: Boolean = false, internal val onT
 
     /** Offers [these] for [typed]; none where the only one is what is typed already. */
     public fun offer(typed: String, these: List<Suggestion>) {
-        if (typed == this.typed && these.map { it.text } == shown.map { it.text }) return
+        if (typed == this.typed && these.map { it.text to it.picture } == shown.map { it.text to it.picture }) return
         this.typed = typed
         shown = if (these.singleOrNull()?.text == typed) emptyList() else these
         lit = if (firstLit && shown.isNotEmpty()) 0 else -1
@@ -539,6 +546,14 @@ private fun DrawScope.draw(offer: Suggestion, size: Size, typed: String, lit: Bo
         drawRoundRect(tint.copy(alpha = 0.22f), Offset(left(0f, tile), middle(tile)), Size(tile, tile), CornerRadius(4.dp.toPx()))
         ink.lines.of(AnnotatedString(offer.mark), ink.mark, this).let { line(it, tint, ((tile - it.size.width) / 2).roundToInt().toFloat()) }
         from = tile + gap
+    } else if (offer.picture != null) {
+        val side = ink.icon.toPx()
+        val own = offer.picture.intrinsicSize
+        // As large as it fits in the icon's place, never stretched.
+        val by = if (own.isSpecified && own.width > 0 && own.height > 0) side / maxOf(own.width, own.height) else 0f
+        val shown = if (by > 0f) Size(own.width * by, own.height * by) else Size(side, side)
+        translate(left(0f, side) + (side - shown.width) / 2, middle(shown.height)) { with(offer.picture) { draw(shown) } }
+        from = side + gap
     } else if (icon != null) {
         val side = ink.icon.toPx()
         translate(left(0f, side), middle(side)) { with(icon) { draw(Size(side, side), colorFilter = ColorFilter.tint(tint)) } }

@@ -95,13 +95,14 @@ public fun ColourField(
     onAdd: (() -> Unit)? = null,
     /** What is wrong with the colour though it is kept, as one that can't be printed: a warning sign stands in the field and says it in its tooltip. */
     warning: String = "",
+    /** What is written where there is no colour, and on the picker's button for it: “Not set” where one of its surroundings then holds. */
+    none: String = Ditto.words.none,
 ) {
     val adds = onAdd.takeIf { paint == Paint.None }
-    val none = Ditto.words.none
     val color = (paint as? Paint.Solid)?.color
     val text = when (paint) {
         is Paint.Solid -> hexOf(paint.color, opacity && paint.color.alpha < 1f)
-        Paint.None -> Ditto.words.none
+        Paint.None -> none
         Paint.Mixed -> ""
     }
     RowValue(text.takeIf { paint != Paint.Mixed }) { typed ->
@@ -122,14 +123,14 @@ public fun ColourField(
         picks.follow(color)
         DisposableEffect(Unit) { onDispose { picks.last?.let(onSet) } }
         FloatingContent {
-            ColourPicker(
+            Picker(
                 picks.last ?: color ?: Color.White,
                 {
                     picks.give(it)
                     onLive(it)
                 },
-                Modifier.floating(Floating.Panel).padding(12.dp), swatches, opacity, onPipette, onNone,
-            )
+                Modifier.floating(Floating.Panel).padding(12.dp), swatches, opacity, onPipette, onNone, null, {}, {}, none,
+            ) {}
         }
     }
 }
@@ -163,6 +164,13 @@ public fun ColourField(
     paint: Paint, onSet: (Color) -> Unit, name: String, modifier: Modifier = Modifier, onLive: (Color) -> Unit = {}, swatches: List<Color> = emptyList(), opacity: Boolean = false,
     filled: Boolean = false, enabled: Boolean = true, onPipette: (() -> Unit)? = null, onNone: (() -> Unit)? = null, onAdd: (() -> Unit)? = null,
 ): Unit = ColourField(paint, onSet, name, modifier, onLive, swatches, opacity, filled, enabled, onPipette, onNone, onAdd, "")
+
+@Deprecated("Kept for programs built against 1.0.17", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun ColourField(
+    paint: Paint, onSet: (Color) -> Unit, name: String, modifier: Modifier = Modifier, onLive: (Color) -> Unit = {}, swatches: List<Color> = emptyList(), opacity: Boolean = false,
+    filled: Boolean = false, enabled: Boolean = true, onPipette: (() -> Unit)? = null, onNone: (() -> Unit)? = null, onAdd: (() -> Unit)? = null, warning: String = "",
+): Unit = ColourField(paint, onSet, name, modifier, onLive, swatches, opacity, filled, enabled, onPipette, onNone, onAdd, warning, Ditto.words.none)
 
 /** The colour of a light: how much of each there is, which is more than 1 where it glows, and how opaque it is. */
 public data class LightColour(val red: Float, val green: Float, val blue: Float, val alpha: Float = 1f) {
@@ -412,7 +420,7 @@ public fun ColourPicker(
 @Composable
 private fun Picker(
     color: Color, onLive: (Color) -> Unit, modifier: Modifier, swatches: List<Color>, opacity: Boolean, onPipette: (() -> Unit)?, onNone: (() -> Unit)?, reads: ((String) -> (() -> Unit)?)?,
-    onStart: () -> Unit = {}, onEnd: () -> Unit = {}, more: @Composable ColumnScope.() -> Unit,
+    onStart: () -> Unit = {}, onEnd: () -> Unit = {}, none: String = Ditto.words.none, more: @Composable ColumnScope.() -> Unit,
 ) {
     // Held as hue, strength and light, so a grey keeps the hue it was made from.
     var held by remember { mutableStateOf(Hsv.of(color)) }
@@ -493,7 +501,7 @@ private fun Picker(
         }
         more()
         if (swatches.isNotEmpty() || onNone != null) FlowRow(Modifier.padding(top = 2.dp), Arrangement.spacedBy(6.dp), Arrangement.spacedBy(6.dp)) {
-            if (onNone != null) Tooltip(Ditto.words.none) { Swatch(null, 20.dp, Modifier.pressable(RoundedCornerShape(4.dp), onClick = onNone)) }
+            if (onNone != null) Tooltip(none) { Swatch(null, 20.dp, Modifier.pressable(RoundedCornerShape(4.dp), onClick = onNone)) }
             swatches.forEach { swatch -> Tooltip(hexOf(swatch, swatch.alpha < 1f)) { Swatch(swatch, 20.dp, Modifier.pressable(RoundedCornerShape(4.dp)) { once(Hsv.of(swatch, held), swatch.alpha) }) } }
         }
     }
