@@ -179,6 +179,8 @@ internal fun Modifier.focusRing(shape: Shape, source: MutableInteractionSource, 
     val byKeys = LocalInputModeManager.current.inputMode == InputMode.Keyboard
     val color = Ditto.colors.primary
     val host = LocalRings.current
+    // A heading leaves 2 px round its buttons, and cuts off what is further out.
+    val clear = if (LocalInHeading.current) minOf(away, 1.dp) else away
     if (!focused || !byKeys || LocalDialogsOver.current.open) return@composed this
     val place = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val drawn = remember { arrayOfNulls<RingHost.Ring>(1) }
@@ -189,7 +191,7 @@ internal fun Modifier.focusRing(shape: Shape, source: MutableInteractionSource, 
         drawn[0]?.let { ring -> if (host?.ring === ring) host.ring = ring }
     }.drawWithCache {
         // The shape again, that much further out each way.
-        val out = away.toPx()
+        val out = clear.toPx()
         val ring = Path().apply {
             addOutline(shape.createOutline(Size(size.width + out * 2, size.height + out * 2), layoutDirection, this@drawWithCache))
             translate(Offset(-out, -out))
