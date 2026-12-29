@@ -49,6 +49,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
@@ -274,11 +275,14 @@ internal fun QuickSearchBox(
                     Box(Modifier.weight(1f)) {
                         val style = Ditto.type.body.copy(fontSize = 16.sp, lineHeight = 24.sp)
                         if (query.isEmpty()) Text(placeholder, style = style, color = Ditto.colors.onSurfaceVariant)
+                        var laid by remember { mutableStateOf<TextLayoutResult?>(null) }
+                        val menu = rememberTextMenu(keys)
                         BasicTextField(
                             state.typed, state::type,
-                            LocalTypedIn.current.fillMaxWidth().then(if (tag == null) Modifier else Modifier.testTag(tag)).focusRequester(keys).semantics { contentDescription = placeholder }, textStyle = style.copy(color = Ditto.colors.onSurface), singleLine = true,
-                            cursorBrush = SolidColor(Ditto.colors.primary),
+                            LocalTypedIn.current.textMenu(menu, state.typed, state::type) { laid }.fillMaxWidth().then(if (tag == null) Modifier else Modifier.testTag(tag)).focusRequester(keys).semantics { contentDescription = placeholder }, textStyle = style.copy(color = Ditto.colors.onSurface), singleLine = true,
+                            cursorBrush = SolidColor(Ditto.colors.primary), onTextLayout = { laid = it },
                         )
+                        TextMenuPopup(menu, state.typed, state::type)
                     }
                 }
                 SearchLine()
@@ -286,7 +290,7 @@ internal fun QuickSearchBox(
                 else ScrollHints(list, Modifier.weight(1f, fill = false)) {
                     // Names stand in one column: one with no icon keeps the room where others have theirs.
                     val iconed = remember(found) { found.any { it.icon != null || it.mark.isNotEmpty() } }
-                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = ROW * ROWS + 14.dp).middleScroll(list).padding(horizontal = 8.dp), list, PaddingValues(top = 6.dp, bottom = 8.dp)) {
+                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = ROW * ROWS + 14.dp).padding(horizontal = 8.dp), list, PaddingValues(top = 6.dp, bottom = 8.dp)) {
                         itemsIndexed(found) { at, item ->
                             val numbered = query.isBlank() && at < quick.size
                             Column {

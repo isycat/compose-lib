@@ -224,7 +224,7 @@ public fun Preferences(
                 }
                 if (sought.isNotEmpty()) Found(every, sought, view, Modifier.weight(1f).fillMaxWidth(), ::enter)
                 else Box(Modifier.weight(1f)) {
-                    Column(Modifier.fillMaxSize().middleScroll(phoneList).verticalScroll(phoneList).padding(horizontal = 8.dp)) {
+                    Column(Modifier.fillMaxSize().verticalScroll(phoneList).padding(horizontal = 8.dp)) {
                         @Composable
                         fun Rows(of: List<SettingsPage>, depth: Int) {
                             for (each in of) {
@@ -259,7 +259,7 @@ public fun Preferences(
                 Box(Modifier.weight(1f)) {
                     val list = rememberScrollState()
                     // The bar's lane is the room beside the rows, never over the lit one.
-                    Column(Modifier.fillMaxSize().middleScroll(list).verticalScroll(list).padding(end = LIST_SIDE), Arrangement.spacedBy(2.dp)) {
+                    Column(Modifier.fillMaxSize().verticalScroll(list).padding(end = LIST_SIDE), Arrangement.spacedBy(2.dp)) {
                         @Composable
                         fun Names(of: List<SettingsPage>, depth: Int) {
                             for (each in of) {
@@ -376,7 +376,7 @@ private fun Sections(
     val column = if (underTop) WIDE_COLUMN else columnOf(sections)
     Column(
         Modifier.fillMaxSize().padding(top = gap).then(if (underTop) Modifier.fadesUp { view.scroll.value } else Modifier)
-            .middleScroll(view.scroll).verticalScroll(view.scroll).padding(start = side(), end = side(), top = (if (narrow) 10.dp else 20.dp) - gap, bottom = 20.dp),
+            .verticalScroll(view.scroll).padding(start = side(), end = side(), top = (if (narrow) 10.dp else 20.dp) - gap, bottom = 20.dp),
     ) {
         CompositionLocalProvider(LocalLabelColumn provides remember { LabelColumn(SETTING_NAME) }) {
             before()

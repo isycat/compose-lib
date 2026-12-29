@@ -195,7 +195,7 @@ public fun SecondView(
     Box(modifier.floating(Floating.Panel)) {
         FloatingContent {
             Column(Modifier.fillMaxWidth()) {
-                Row(Modifier.fillMaxWidth().height(if (Ditto.touch) 48.dp else 36.dp).carried(onDrag).padding(start = if (tabs.isEmpty()) Ditto.sizes.padding else Ditto.sizes.padding - TAB_SIDE, end = 4.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().height(if (Ditto.touch) 48.dp else 36.dp).headingLight().carried(onDrag).padding(start = if (tabs.isEmpty()) Ditto.sizes.padding else Ditto.sizes.padding - TAB_SIDE, end = 4.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
                     if (tabs.isEmpty()) {
                         PanelTitle(name)
                         Text(remark, Modifier.weight(1f).padding(start = 6.dp), Ditto.type.caption, Ditto.colors.onSurfaceVariant)

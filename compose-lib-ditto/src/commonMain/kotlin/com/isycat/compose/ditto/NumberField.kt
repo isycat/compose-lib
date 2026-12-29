@@ -363,7 +363,15 @@ internal fun NumberBox(
             var added = 0.0
             var on = false
             var escaped = false
-            val escape = { escaped = true }
+            // Put back as Escape is pressed: the pointer may lie still from then on.
+            val escape = {
+                escaped = true
+                if (on) {
+                    on = false
+                    dragged = null
+                    back()
+                }
+            }
             try {
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -382,11 +390,6 @@ internal fun NumberBox(
                     }
                     pointer.consume()
                     if (escaped) {
-                        if (on) {
-                            on = false
-                            dragged = null
-                            back()
-                        }
                         if (!pointer.pressed) break
                         continue
                     }
@@ -409,7 +412,7 @@ internal fun NumberBox(
                     if (!on && abs(across) > slop) {
                         on = true
                         // It counts from where it began to be a drag.
-                        gone = across - sign(across) * slop
+                        gone = (across - sign(across) * slop) / if (slowly) 10 else 1
                         // With Shift it goes on from where it stood; without, the fill's end comes to the pointer.
                         if (slowly) range?.let { apart = edge + room() * it.filled(from) - pointer.position.x }
                         escapes.add(escape)
@@ -441,18 +444,18 @@ internal fun NumberBox(
     val style = Ditto.fieldText.copy(fontFeatureSettings = "tnum")
     val quiet = Ditto.colors.onSurfaceVariant
     val small = style.fontSize * 0.9f
+    // With no number to drag, as where the things chosen disagree, a press only goes in to type one.
+    val pressing = if (drags || !enabled || !types || typing.focused) Modifier else Modifier.pointerInput(typing) {
+        detectTapGestures {
+            typing.requester.requestFocus()
+            typing.select(Chosen.All)
+        }
+    }
     if (!typing.engaged && types && sum == null && trail == null && !steppers && word.isEmpty() && error == null) {
         val look = Resting(
             typing, name, enabled, ground, axis, fill ?: limits?.takeIf { it.fills }?.filled(shown), limits?.past(shown) == true, side,
             (if (enabled) source else null), { pointed || dragged != null },
         )
-        // With no number to drag, as where the things chosen disagree, a press only goes in to type one.
-        val pressing = if (drags || !enabled) Modifier else Modifier.pointerInput(typing) {
-            detectTapGestures {
-                typing.requester.requestFocus()
-                typing.select(Chosen.All)
-            }
-        }
         RestingNumber(
             text.ifEmpty { if (value == null) placeholder.ifEmpty { Ditto.words.mixed } else placeholder }, text.isEmpty(), behind, units, style, look,
             modifier, Modifier.onSizeChanged { width = it.width.coerceAtLeast(1) }.then(dragging).then(pressing).then(if (drags) Modifier.pointerHoverIcon(PointerIcon.Hand) else if (enabled) Modifier.pointerHoverIcon(PointerIcon.Text) else Modifier)
@@ -485,7 +488,7 @@ internal fun NumberBox(
     val field: @Composable () -> Unit = {
         FieldFrame(
             ringOf(typing.wrong != null || error != null, typing.focused, pointed || dragged != null),
-            Modifier.fillMaxWidth().onSizeChanged { width = it.width.coerceAtLeast(1) }.then(if (types) Modifier else Modifier.onKeyEvent { event ->
+            Modifier.fillMaxWidth().onSizeChanged { width = it.width.coerceAtLeast(1) }.then(if (types) Modifier.asksMenuAround(typing) else Modifier.onKeyEvent { event ->
                 val at: () -> Unit = when (event.key) {
                     Key.DirectionUp, Key.DirectionRight -> ({ nudge(if (event.isShiftPressed) 10.0 else 1.0) })
                     Key.DirectionDown, Key.DirectionLeft -> ({ nudge(if (event.isShiftPressed) -10.0 else -1.0) })
@@ -495,8 +498,8 @@ internal fun NumberBox(
                 }
                 if (event.type == KeyEventType.KeyDown) at()
                 true
-            }).then(dragging).then(wheel)
-                .then(if (typing.focused || !drags) Modifier else Modifier.pointerHoverIcon(PointerIcon.Hand, overrideDescendants = false))
+            }).then(dragging).then(pressing).then(wheel)
+                .then(if (typing.focused || !drags && !(enabled && types)) Modifier else Modifier.pointerHoverIcon(if (drags) PointerIcon.Hand else PointerIcon.Text, overrideDescendants = false))
                 .then(ranged(limits, shown)),
             enabled, axis,
             fill = fill ?: limits?.takeIf { it.fills }?.filled(shown),
@@ -603,9 +606,9 @@ private fun Modifier.fieldDrawn(look: Resting, colors: DittoColors, radius: Dp):
         clipPath(inside) {
             if (look.fill != null && look.fill > 0f) {
                 val across = (size.width - 2 * in2) * look.fill.coerceIn(0f, 1f)
-                drawRect(colors.track.copy(alpha = FIELD_FILL), Offset(in2, in2), Size(across, size.height - 2 * in2))
+                drawRect(colors.fieldFill.copy(alpha = FIELD_FILL), Offset(in2, in2), Size(across, size.height - 2 * in2))
                 val start = 4.dp.toPx()
-                if (across > start) drawRect(if (look.past) colors.warning else colors.primary, Offset(in2 + start, size.height - 2 * in2), Size(across - start, in2))
+                if (across > start) drawRect(if (look.past) colors.warning else colors.fieldLine, Offset(in2 + start, size.height - 2 * in2), Size(across - start, in2))
             }
             if (measured) drawRect(look.axis, Offset(in2, in2), Size(3.dp.toPx(), size.height - 2 * in2))
         }

@@ -54,6 +54,19 @@ internal val LISTS: Map<String, Sample> = mapOf(
             )
         }
     },
+    "TreeSigns" to Sample(230) {
+        Popover(Modifier.width(300.dp)) {
+            val list = rememberLazyListState()
+            val items = listOf(
+                TreeItem("a", "Example part", icon = DittoIcons.ViewInAr, detail = "part", hidden = false, signs = listOf(TreeMark(DittoIcons.Link, "Linked to Example"), TreeMark(DittoIcons.Lock, "Locked"), TreeMark(DittoIcons.OpenInNew, "Open its document") {}), onEdit = {}),
+                TreeItem("b", "Example element", icon = DittoIcons.JoinInner, detail = "element", open = true, hidden = false, holds = true),
+                TreeItem("c", "Built on it", 1, DittoIcons.CropSquare, detail = "extrude", hidden = false, bar = Ditto.colors.primary),
+                TreeItem("d", "Chosen", 1, DittoIcons.CropSquare, detail = "extrude", hidden = false),
+                TreeItem("e", "Builds on it", 1, DittoIcons.CropSquare, detail = "extrude", hidden = false, bar = Ditto.colors.tertiary),
+            ).associateBy { it.key }
+            Tree(TreeRows(items.keys.toList()) { items.getValue(it) }, setOf("d"), {}, list)
+        }
+    },
     "TreeRow" to Sample(270) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             val colors = Ditto.colors

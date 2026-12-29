@@ -104,7 +104,11 @@ public fun <K : Any> NestedList(
     ) { key ->
         val (index, item) = byKey[key] ?: return@ReorderList
         val on = key == picked || key in lit
-        NestedRow(item, on, pieceShape(items.getOrNull(index - 1)?.level != item.level, items.getOrNull(index + 1)?.level != item.level, on), { onOpen(key, it) }, if (key != naming) null else { { onName(key, it) } }, keys::requestFocus, { menu(key) }) {
+        NestedRow(item, on, pieceShape(items.getOrNull(index - 1)?.level != item.level, items.getOrNull(index + 1)?.level != item.level, on), { onOpen(key, it) }, if (key != naming) null else { { onName(key, it) } }, keys::requestFocus, {
+            // Its menu shut again, the keys are the list's.
+            keys.requestFocus()
+            menu(key)
+        }) {
             keys.requestFocus()
             onPick(key)
         }
