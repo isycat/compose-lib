@@ -40,7 +40,7 @@ private val HARD: @Composable () -> Unit = { Box(Modifier.fillMaxSize().padding(
 private val NAMES = listOf("None", "Soft", "Hard", "Slash", "Star", "Rivet", "Scales", "Cracks", "Bricks", "SkinPores", "Weave", "Horn", "Ear", "Scale")
 
 internal val FIELDS: Map<String, Sample> = mapOf(
-    "Field" to Sample(150) {
+    "Field" to Sample(240) {
         Rows {
             Line {
                 Said("Rest", 200.dp) { Field("Bearing block", {}, "Name") }
@@ -51,6 +51,11 @@ internal val FIELDS: Map<String, Sample> = mapOf(
                 Said("Read only", 200.dp) { ReadValue("1 482.6", unit = "cm³") }
                 Said("Mixed", 200.dp) { Field(null, {}, "Name") }
                 Said("Off", 200.dp) { Field("Set by the sketch", {}, "Name", enabled = false) }
+            }
+            Line {
+                val bones = FieldNames(listOf(Option("hand_r", "hand_r")))
+                Said("Knows its names", 200.dp) { Field("hand_r", {}, "Bone", names = bones) }
+                Said("None of them", 200.dp) { Field("hand_right", {}, "Bone", names = bones) }
             }
         }
     },

@@ -16,6 +16,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -99,22 +100,30 @@ public fun Field(
     onEnter: () -> Boolean = { false },
     /** Escape with nothing typed, in place of leaving: false where it is still to be heard outside, as by a dialog. */
     onEscape: (() -> Boolean)? = null,
+    /** The names it can take, where they are known: an arrow at its end opens them all, and one that is none of them is marked. */
+    names: FieldNames? = null,
     lead: @Composable RowScope.() -> Unit = {},
     trail: @Composable RowScope.() -> Unit = {},
 ) {
     val typing = rememberTyping()
-    val offered = rememberSuggestions(typing, suggest) { taken -> if (live) typing.put(TextFieldValue(taken.text, TextRange(taken.text.length))) else typing.replace(taken.text) }
+    val offered = rememberSuggestions(typing, suggest ?: names?.let { it::offers }) { taken -> if (live) typing.put(TextFieldValue(taken.text, TextRange(taken.text.length))) else typing.replace(taken.text) }
     // Never a password. More lines than one are none for a field of one.
     if (!secret) RowValue(value) { text -> if (enabled && '\n' !in text && check(text) == null) ({ onSet(text) }) else null }
     val source = remember { MutableInteractionSource() }
     val pointed by source.collectIsHoveredAsState()
+    var choosing by remember { mutableStateOf(false) }
+    var across by remember { mutableIntStateOf(0) }
     WithReason(typing.wrong ?: error, room, modifier) {
         FieldFrame(
-            ringOf(typing.wrong != null || error != null, typing.focused, pointed), Modifier.fillMaxWidth().asksMenuAround(typing), enabled,
+            ringOf(typing.wrong != null || error != null, typing.focused || choosing, pointed), Modifier.fillMaxWidth().onSizeChanged { across = it.width }.asksMenuAround(typing), enabled,
             lead = {
                 if (icon != null) Icon(icon, null, size = Ditto.controlIcon, tint = Ditto.colors.onSurfaceVariant)
                 lead()
-            }, trail = trail,
+            }, end = if (names == null) Ditto.sizes.fieldPadding else Ditto.sizes.fieldPadding - 3.dp,
+            trail = {
+                trail()
+                if (names != null) NamesEnd(names, value, typing, name, enabled) { choosing = true }
+            },
         ) {
             var width by remember { mutableIntStateOf(0) }
             var wide by remember { mutableIntStateOf(0) }
@@ -124,15 +133,70 @@ public fun Field(
                     typing, value.orEmpty(), name, onSet, Modifier.fillMaxWidth().then(if (cut) Modifier.alpha(0f) else Modifier), check, onDraft,
                     if (value == null) Ditto.words.mixed else placeholder, enabled, style, selection = selection, chosenByPress = chosenByPress, live = live, onSpace = onSpace, onEscape = onEscape, suggestAt = suggestAt, symbols = symbols, caret = caret,
                     draw = if (secret) PasswordVisualTransformation() else draw, keyboard = if (secret) KeyboardOptions(keyboardType = KeyboardType.Password) else KeyboardOptions.Default,
-                    source = source, onKey = offered::keyed, leaves = true, onEnter = onEnter, onLayout = { wide = it.size.width },
+                    source = source, leaves = true, onEnter = onEnter, onLayout = { wide = it.size.width },
+                    onKey = { event -> offered.keyed(event) || (names != null && enabled && event.key == Key.DirectionDown).also { if (it) choosing = true } },
                 )
                 if (cut && symbols != null) SymbolText(typing.field.text, symbols, draw, style)
                 else if (cut) Text(remember(typing.field.text, draw) { draw.filter(AnnotatedString(typing.field.text)).text }, style = style)
             }
         }
         SuggestionPopup(offered)
+        if (choosing && names != null) {
+            val away = with(LocalDensity.current) { 4.dp.roundToPx() }
+            val close = { choosing = false }
+            Layer(remember(away) { Beside(Side.Below, Along.Start, away) }, close, focusable = true) {
+                Choices(
+                    names.options, value, { if (it != value) onSet(it) }, close, with(LocalDensity.current) { across.toDp() }, names.options.size > MOST_UNSEARCHED, null, names.search ?: Ditto.words.search, emptyList(), null,
+                    { true }, names.empty ?: Ditto.words.noOptions,
+                )
+            }
+        }
     }
 }
+
+/**
+ * The names a [Field] can take, as a skeleton's bones, by [options]: one whose value is empty stands for no name, and
+ * [Option.within] is searched too. Any other text can still be typed, and stays, since what it names may be elsewhere; [unknown]
+ * then says so in the tooltip of a warning sign. Where a new name is as good as one of them, [fresh], there is no sign. [search] is what the search over them says while it is empty, and
+ * [empty] why there are none. Null is the parts' own words.
+ */
+@Stable
+public class FieldNames(
+    public val options: List<Option<String>>,
+    public val search: String? = null,
+    public val empty: String? = null,
+    public val unknown: ((name: String) -> String)? = null,
+    public val fresh: Boolean = false,
+) {
+    /** Whether [name] is none of them. Where none are known, nothing can be said of it. */
+    internal fun lacks(name: String?) = !fresh && !name.isNullOrEmpty() && options.any { it.value.isNotEmpty() } && options.none { it.value == name }
+
+    internal fun offers(typed: String): List<Suggestion> =
+        options.filter { it.value.isNotEmpty() }.mapNotNull { option -> matchScore(option.name, typed)?.let { option to it } }.sortedByDescending { it.second }.map { (option) -> Suggestion(option.value, option.detail, option.icon, option.iconColor) }
+}
+
+/** The end of a field that knows its [names]: a sign while what it holds is none of them, but never while it is typed, and the arrow that opens them. */
+@Composable
+private fun NamesEnd(names: FieldNames, value: String?, typing: Typing, name: String, enabled: Boolean, onOpen: () -> Unit) {
+    if (value != null && names.lacks(value) && !(typing.focused && (typing.typed || typing.touched))) {
+        val says = names.unknown?.invoke(value) ?: Ditto.words.notInList(value)
+        Tooltip(says) { Icon(DittoIcons.Warning, says, size = if (Ditto.touch) 20.dp else 14.dp, tint = Ditto.colors.warning) }
+    }
+    Box(Modifier.opensMenu()) { FieldButton(DittoIcons.KeyboardArrowDown, Ditto.words.chooseFor(name), enabled = enabled, onClick = onOpen) }
+}
+
+@Deprecated("Kept for programs built against 1.0.44", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun Field(
+    value: String?, onSet: (String) -> Unit, name: String, modifier: Modifier = Modifier, placeholder: String = "", icon: ImageVector? = null, check: (String) -> Refusal? = { null }, error: String? = null,
+    room: Boolean = false, enabled: Boolean = true, code: Boolean = false, suggest: ((String) -> List<Suggestion>)? = null, suggestAt: ((String, Int) -> List<CaretOffer>)? = null,
+    symbols: ((String) -> List<InlineSymbol>)? = null, caret: FieldCaret? = null, onDraft: (String?) -> Unit = {}, live: Boolean = false, secret: Boolean = false,
+    selection: ((String) -> TextRange)? = null, chosenByPress: Boolean = false, draw: VisualTransformation = VisualTransformation.None, style: TextStyle = if (code) Ditto.type.code else Ditto.fieldText,
+    onSpace: (() -> Unit)? = null, onEnter: () -> Boolean = { false }, onEscape: (() -> Boolean)? = null, lead: @Composable RowScope.() -> Unit = {}, trail: @Composable RowScope.() -> Unit = {},
+): Unit = Field(
+    value, onSet, name, modifier, placeholder, icon, check, error, room, enabled, code, suggest, suggestAt, symbols, caret, onDraft, live, secret, selection, chosenByPress, draw, style, onSpace, onEnter, onEscape, null,
+    lead, trail,
+)
 
 @Deprecated("Kept for programs built against 1.0.17", level = DeprecationLevel.HIDDEN)
 @Composable
@@ -142,7 +206,7 @@ public fun Field(
     selection: ((String) -> TextRange)? = null, chosenByPress: Boolean = false, draw: VisualTransformation = VisualTransformation.None, style: TextStyle = if (code) Ditto.type.code else Ditto.fieldText,
     onSpace: (() -> Unit)? = null, onEnter: () -> Boolean = { false }, onEscape: (() -> Boolean)? = null, lead: @Composable RowScope.() -> Unit = {}, trail: @Composable RowScope.() -> Unit = {},
 ): Unit = Field(
-    value, onSet, name, modifier, placeholder, icon, check, error, room, enabled, code, suggest, null, null, null, onDraft, live, secret, selection, chosenByPress, draw, style, onSpace, onEnter, onEscape, lead, trail,
+    value, onSet, name, modifier, placeholder, icon, check, error, room, enabled, code, suggest, null, null, null, onDraft, live, secret, selection, chosenByPress, draw, style, onSpace, onEnter, onEscape, null, lead, trail,
 )
 
 /** A value that is only read: text without a box, its [unit] dimmed behind it. */

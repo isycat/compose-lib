@@ -113,15 +113,15 @@ class SectionRenameTest {
         setContent {
             DittoTheme(reduceMotion = true) {
                 Column(Modifier.width(320.dp)) {
-                    SubSection(name, DittoIcons.Tune, open, { open = it }, summary = "Folded", onRename = { name = it }, menu = { listOf(MenuItem("Duplicate") {}) }) { Text("Inside") }
+                    SubSection(name, DittoIcons.Tune, open, { open = it }, summary = "Five", onRename = { name = it }, menu = { listOf(MenuItem("Duplicate") {}) }) { Text("Inside") }
                     Box(Modifier.testTag("outside").width(100.dp)) { Text("Outside") }
                 }
             }
         }
-        onNodeWithText("Folded").assertDoesNotExist()
+        onNodeWithText("Five", useUnmergedTree = true).assertExists("its summary stays while it is open")
         onNodeWithText("Walk").performClick()
         assertEquals(false, open)
-        onNodeWithText("Folded", useUnmergedTree = true).assertExists()
+        onNodeWithText("Five", useUnmergedTree = true).assertExists()
         for (key in listOf(Key.Enter, Key.Spacebar)) {
             val before = open
             onNodeWithText("Walk").performKeyInput { pressKey(key) }

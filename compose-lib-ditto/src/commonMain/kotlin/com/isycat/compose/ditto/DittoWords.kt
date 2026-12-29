@@ -41,6 +41,12 @@ public open class DittoWords {
     public open val nothingByThatName: String get() = "Nothing by that name"
     /** What a list to choose from says while it holds nothing at all. */
     public open val noOptions: String get() = "No options"
+
+    /** Of a name that is typed and is none of those a field knows. */
+    public open fun notInList(name: String): String = "“$name” isn’t in the list"
+
+    /** The arrow of a field that is typed in and knows what it can take. */
+    public open fun chooseFor(field: String): String = "Choose from the list: $field"
     public open val min: String get() = "min"
     public open val max: String get() = "max"
     public open val copy: String get() = "Copy"

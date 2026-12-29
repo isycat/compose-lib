@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,15 +44,24 @@ import androidx.compose.ui.unit.sp
  */
 @Composable
 public fun MenuButton(text: String, icon: ImageVector, modifier: Modifier = Modifier, on: Boolean = false, enabled: Boolean = true, tip: String = "", entries: () -> List<MenuEntry>) {
+    MenuButton(text, icon, modifier, on, enabled, tip, words = true, arrow = true, entries)
+}
+
+/** Without [words] its icon stands alone, with its [arrow], and its [text] is what it is called. */
+@Composable
+internal fun MenuButton(text: String, icon: ImageVector, modifier: Modifier, on: Boolean, enabled: Boolean, tip: String, words: Boolean, arrow: Boolean, entries: () -> List<MenuEntry>) {
     val ink = if (on) Ditto.colors.accentText else Ditto.colors.onSurface
-    MenuDoor(tip, modifier, 200.dp, entries) { open ->
+    var opened by remember { mutableStateOf(false) }
+    val ground = if (on) Ditto.colors.primaryContainer else if (opened) Ditto.colors.statePressed else Color.Transparent
+    MenuDoor(tip, modifier, 200.dp, entries, { opened = it }) { open ->
         Row(
-            Modifier.height(if (Ditto.touch) 48.dp else 26.dp).pressable(RoundedCornerShape(5.dp), enabled, ground = if (on) Ditto.colors.primaryContainer else Color.Transparent, onClick = open).padding(start = 8.dp, end = 6.dp),
+            Modifier.height(if (Ditto.touch) 48.dp else 26.dp).pressable(RoundedCornerShape(5.dp), enabled, ground = ground, onClick = open)
+                .then(if (words) Modifier else Modifier.semantics { contentDescription = text }).padding(start = 8.dp, end = if (arrow) 6.dp else 8.dp),
             Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
         ) {
             Icon(icon, null, size = Ditto.sizes.smallIcon, tint = ink)
-            Text(text, style = (if (Ditto.touch) Ditto.type.label else Ditto.type.small).copy(fontWeight = FontWeight.Medium), color = ink)
-            Icon(DittoIcons.KeyboardArrowDown, null, size = small(), tint = ink)
+            if (words) Text(text, style = (if (Ditto.touch) Ditto.type.label else Ditto.type.small).copy(fontWeight = FontWeight.Medium), color = ink)
+            if (arrow) Icon(DittoIcons.KeyboardArrowDown, null, size = small(), tint = ink)
         }
     }
 }
@@ -166,8 +176,9 @@ internal fun shadow(color: Color, down: Dp, blur: Dp): Shadow = with(LocalDensit
 
 /** A [button] with the menu that its press opens. */
 @Composable
-private fun MenuDoor(tip: String, modifier: Modifier, least: Dp, entries: () -> List<MenuEntry>, button: @Composable (open: () -> Unit) -> Unit) {
+private fun MenuDoor(tip: String, modifier: Modifier, least: Dp, entries: () -> List<MenuEntry>, onOpen: (Boolean) -> Unit = {}, button: @Composable (open: () -> Unit) -> Unit) {
     var open by remember { mutableStateOf(false) }
+    LaunchedEffect(open) { onOpen(open) }
     Box(modifier.opensMenu()) {
         Tooltip(tip) { button { open = !open } }
         if (open) Menu({ open = false }, least = least, entries = entries)
