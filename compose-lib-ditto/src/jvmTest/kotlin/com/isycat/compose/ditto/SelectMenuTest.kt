@@ -102,4 +102,26 @@ class SelectMenuTest {
         assertFalse(said.single().hasVisualOverflow)
         assertFalse(said.single().isLineEllipsized(said.single().lineCount - 1))
     }
+
+    /** A bone is found by those it hangs from too, and after the ones whose own name it is. */
+    @Test
+    fun theSearchFindsWhatLiesWithin() = runComposeUiTest {
+        var taken: String? = null
+        val bones = listOf("Finger" to "Arm / Hand", "Hand" to "Arm", "Foot" to "Leg").map { (name, within) -> Option(name, name, detail = within).apply { this.within = within } }
+        setContent {
+            DittoTheme(Scheme.Dark, touch = false, reduceMotion = true) {
+                Box(Modifier.size(600.dp, 700.dp)) { SelectMenu(bones, null, { taken = it }, {}, AtPoint(IntOffset(20, 20))) }
+            }
+        }
+        waitForIdle()
+        search().performTextInput("hand")
+        waitForIdle()
+        val hand = onNodeWithText("Hand").fetchSemanticsNode().boundsInRoot
+        val finger = onNodeWithText("Finger").fetchSemanticsNode().boundsInRoot
+        assertTrue(hand.top < finger.top)
+        onNodeWithText("Foot").assertDoesNotExist()
+        search().performKeyInput { pressKey(Key.DirectionDown); pressKey(Key.Enter) }
+        waitForIdle()
+        assertEquals("Finger", taken)
+    }
 }

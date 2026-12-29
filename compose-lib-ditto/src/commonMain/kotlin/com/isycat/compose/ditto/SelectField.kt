@@ -84,6 +84,9 @@ public class Option<T>(
     /** What it is for, said as the pointer rests on its row. */
     public var tip: String = ""
 
+    /** What the search finds it by besides its name, after those found by theirs: what it lies within, as the bones a bone hangs from. */
+    public var within: String = ""
+
     @Deprecated("Kept for programs built against 1.0.16", level = DeprecationLevel.HIDDEN)
     public constructor(
         value: T, name: String, icon: ImageVector? = null, detail: String = "", group: String = "", picture: (@Composable () -> Unit)? = null, font: FontFamily? = null, enabled: Boolean = true, line: Boolean = false,
@@ -217,7 +220,13 @@ private fun <T> Choices(
     filters: (@Composable ColumnScope.() -> Unit)?, passes: (T) -> Boolean, empty: String, foot: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     var query by remember { mutableStateOf("") }
-    fun matching() = options.filter { passes(it.value) }.let { all -> if (query.isBlank()) all else all.mapNotNull { option -> matchScore(option.name, query)?.let { option to it } }.sortedByDescending { it.second }.map { it.first } }
+    fun matching(): List<Option<T>> {
+        val all = options.filter { passes(it.value) }
+        if (query.isBlank()) return all
+        val named = all.mapNotNull { option -> matchScore(option.name, query)?.let { option to it } }.sortedByDescending { it.second }.map { it.first }
+        val words = query.trim()
+        return named + (all - named.toSet()).filter { it.within.contains(words, ignoreCase = true) }
+    }
     val asked = query
     val shown = matching()
     val entries = buildList<MenuEntry> {
