@@ -1,12 +1,15 @@
 package com.isycat.compose.ditto
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
@@ -18,8 +21,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.ScrollState
-import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -29,23 +30,24 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.assertIsNotSelected
-import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.MouseButton
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -740,6 +742,46 @@ class FrameTest {
             place.at = BarPlace.At.Top
             waitForIdle()
             assertEquals(4, seen().size)
+        }
+    }
+
+    /** In a narrow view the eye stands above the bar it would lie on, its menu above it, and beside a bar that is upright. */
+    @Test
+    fun theEyeGivesWayToTheActionBar() {
+        var width by mutableStateOf(1000.dp)
+        val place = BarPlace()
+        shown({
+            Box(Modifier.requiredWidth(width).height(400.dp).testTag("view")) {
+                ActionBar(listOf(List(8) { Tool("Tool $it", DittoIcons.Add) {} }), place, margins = PaddingValues(16.dp))
+                ViewEye(Modifier.align(Alignment.BottomEnd).padding(16.dp), bar = place) { listOf(MenuItem("Grid")) }
+            }
+        }) {
+            fun eye() = onNodeWithContentDescription("View").getUnclippedBoundsInRoot()
+            fun tools() = List(8) { onNodeWithContentDescription("Tool $it").getUnclippedBoundsInRoot() }
+            val view = { onNodeWithTag("view").getUnclippedBoundsInRoot() }
+            val home = view().bottom - 16.dp
+            assertEquals(home, eye().bottom)
+            width = 420.dp
+            waitForIdle()
+            assertTrue(eye().bottom < tools().minOf { it.top }, "${eye()} ${tools()}")
+            assertEquals(view().right - 16.dp, eye().right)
+            onNodeWithContentDescription("View").performClick()
+            waitForIdle()
+            assertTrue(onNodeWithText("Grid").getUnclippedBoundsInRoot().bottom <= eye().top)
+            onNodeWithText("Grid").performClick()
+            // At another edge the bar leaves it its corner.
+            place.at = BarPlace.At.Top
+            waitForIdle()
+            assertEquals(home, eye().bottom)
+            place.at = BarPlace.At.Right
+            waitForIdle()
+            assertTrue(eye().right < tools().minOf { it.left }, "${eye()} ${tools()}")
+            assertEquals(home, eye().bottom)
+            width = 1000.dp
+            place.at = BarPlace.At.Bottom
+            waitForIdle()
+            assertEquals(home, eye().bottom)
+            assertEquals(view().right - 16.dp, eye().right)
         }
     }
 
