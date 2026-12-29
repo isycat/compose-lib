@@ -115,10 +115,10 @@ internal class SymbolsDrawn(val text: String, found: List<InlineSymbol>, chosen:
 
     private fun place(symbol: InlineSymbol, laid: TextLayoutResult): Rect? {
         if (laid.layoutInput.text.length != text.length) return null
-        val box = laid.getBoundingBox(symbol.range.first)
         val line = laid.getLineForOffset(symbol.range.first)
-        // Cut away behind an ellipsis it has no place.
+        // Cut away behind an ellipsis it has no place, and asking for one fails.
         if (symbol.range.first >= laid.getLineEnd(line)) return null
+        val box = laid.getBoundingBox(symbol.range.first)
         val em = with(laid.layoutInput.density) { laid.layoutInput.style.fontSize.toPx() }
         val high = minOf(em * HIGH, laid.getLineBottom(line) - laid.getLineTop(line))
         val size = Size(high * symbol.aspect, high)

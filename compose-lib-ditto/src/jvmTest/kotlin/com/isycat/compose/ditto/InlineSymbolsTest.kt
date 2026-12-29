@@ -22,6 +22,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
@@ -33,6 +34,7 @@ import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.testTag
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -259,6 +261,30 @@ class InlineSymbolsTest {
             caretAt(1)
             runOnIdle { caret.insert("Fire", apart = true) }
             assertEquals("a Fire b", typed())
+        }
+    }
+
+    /** Every width a text is cut at: its symbols come to stand before the ellipsis, at it and behind it. */
+    @Test
+    fun aTextTooLongForItsFieldIsDrawnWhereverItIsCut() {
+        var wide by mutableStateOf(300)
+        var text by mutableStateOf("")
+        var area by mutableStateOf(false)
+        shown({
+            Column(Modifier.width(wide.dp).testTag("all")) {
+                if (area) TextArea(text, {}, "Text", symbols = find) else Field(text, {}, "Text", symbols = find)
+            }
+        }) {
+            val counts = mutableSetOf<Int>()
+            for (lines in listOf(false, true)) for (said in listOf("Pay [P] or [C] now", "[P][C][P][C]", "[P]", "A long text and then [fire]", "[fire] and then a long text")) for (at in 24..200 step 4) {
+                area = lines
+                text = said
+                wide = at
+                waitForIdle()
+                val drawn = onNodeWithTag("all").captureToImage().toPixelMap().let { pixels -> (0..<pixels.width).count { x -> (0..<pixels.height).any { y -> pixels[x, y].let { it.green > 0.95f && it.red < 0.05f } } } }
+                if (!lines && said == "[P][C][P][C]") counts += (drawn + 8) / 16
+            }
+            assertEquals(setOf(0, 1, 2, 3, 4), counts, "how many stand before the ellipsis")
         }
     }
 }
