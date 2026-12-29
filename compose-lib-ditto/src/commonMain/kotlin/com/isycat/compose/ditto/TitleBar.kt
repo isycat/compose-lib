@@ -230,8 +230,8 @@ public fun TitleBar(
                 if (searchShows) SearchDoor(onSearch, searchKeys, doors) else IconButton(DittoIcons.Search, Ditto.words.search, onSearch, doors, keys = searchKeys)
             }
             if (history != null) Row(owned.padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                HistorySteps(DittoIcons.Undo, Ditto.words.undo, history.undoName, Ditto.words.undoHistory, history.undo, history.undoKeys, history.undoTag, history.onUndo)
-                HistorySteps(DittoIcons.Redo, Ditto.words.redo, history.redoName, Ditto.words.redoHistory, history.redo, history.redoKeys, history.redoTag, history.onRedo)
+                HistorySteps(DittoIcons.Undo, Ditto.words.undo, history.undoName, Ditto.words.undoHistory, history.undo, history.undoKeys, history.undoTag, Ditto.words.nothingToUndo, history.onUndo)
+                HistorySteps(DittoIcons.Redo, Ditto.words.redo, history.redoName, Ditto.words.redoHistory, history.redo, history.redoKeys, history.redoTag, Ditto.words.nothingToRedo, history.onRedo)
             }
             if (window != null && drawsButtons) WindowButtons(window, ownedButtons.onGloballyPositioned { own.buttons = it })
         }
@@ -288,11 +288,11 @@ private fun SearchDoor(onSearch: () -> Unit, keys: List<String>, modifier: Modif
 
 /** One step back or forward, and beside it the list of them, where running one runs every step above it too. */
 @Composable
-private fun HistorySteps(icon: ImageVector, name: String, says: String, list: String, steps: List<String>, keys: List<String>, tag: String?, onSteps: (Int) -> Unit) {
+private fun HistorySteps(icon: ImageVector, name: String, says: String, list: String, steps: List<String>, keys: List<String>, tag: String?, none: String, onSteps: (Int) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    IconButton(icon, if (steps.isEmpty()) name else says.ifEmpty { "$name ${steps.first()}" }, { onSteps(1) }, keys = keys, enabled = steps.isNotEmpty())
+    IconButton(icon, if (steps.isEmpty()) name else says.ifEmpty { "$name ${steps.first()}" }, { onSteps(1) }, keys = keys, enabled = steps.isNotEmpty(), why = none)
     Box {
-        IconButton(DittoIcons.KeyboardArrowDown, list, { open = !open }, if (tag == null) Modifier else Modifier.testTag(tag), size = IconSize.Small, on = open, enabled = steps.isNotEmpty())
+        IconButton(DittoIcons.KeyboardArrowDown, list, { open = !open }, if (tag == null) Modifier else Modifier.testTag(tag), size = IconSize.Small, on = open, enabled = steps.isNotEmpty(), why = none)
         if (open) Menu({ open = false }, most = 12, through = true, tag = tag) { steps.mapIndexed { at, step -> MenuItem(step) { onSteps(at + 1) } } }
     }
 }

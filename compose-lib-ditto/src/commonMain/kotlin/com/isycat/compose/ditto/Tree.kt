@@ -70,7 +70,7 @@ public class TreeItem<K>(
     /** How many rows it lies within. */
     public val level: Int = 0,
     public val icon: ImageVector? = null,
-    /** What the icon's colour says, as an operation's or a file kind's; no theme changes that. */
+    /** What the icon's colour says, as an operation's or a file kind's; no theme changes that. With no [icon] it is a swatch, as a layer's. */
     public val color: Color = Color.Unspecified,
     /** What the icon does not say, in a word at the right: the first to go where there is no room. */
     public val detail: String = "",
@@ -473,6 +473,7 @@ private fun <K> TreeRow(item: TreeItem<K>, chosen: Boolean, above: Boolean, belo
                 Icon(if (item.open) DittoIcons.KeyboardArrowDown else DittoIcons.KeyboardArrowRight, if (item.open) Ditto.words.fold(item.name) else Ditto.words.unfold(item.name), size = 14.dp)
             } else Spacer(Modifier.size(14.dp))
             val size = if (Ditto.touch) 24.dp else 16.dp
+            if (item.icon == null && item.color != Color.Unspecified) Spacer(Modifier.size(size).alpha(if (dim) 0.5f else 1f).background(item.color, SWATCH).insideLine(1.dp, SWATCH_EDGE, SWATCH))
             if (item.icon != null) Icon(item.icon, null, if (dim) Modifier.alpha(0.5f) else Modifier, size, if (item.color != Color.Unspecified) item.color else if (chosen) ink else colors.onSurfaceVariant)
             Row(Modifier.weight(1f), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
                 if (renaming) InlineEditor(item.name, { acts.onName(item.key, it) }, { acts.onRenamed(item, it) }, Modifier.weight(1f), file = files && item.open == null, placeholder = item.asks, takesEmpty = takesEmpty)
@@ -534,3 +535,8 @@ private fun RowButton(icon: ImageVector, name: String, live: Boolean, tint: Colo
         Alignment.Center,
     ) { Icon(icon, name, size = IconSize.Small.icon(), tint = tint) }
 }
+
+private val SWATCH = RoundedCornerShape(4.dp)
+
+/** Seen on every ground and on every colour, so that a white swatch does not vanish on a light panel, or a black one on a dark. */
+private val SWATCH_EDGE = Color(0x66807E96)

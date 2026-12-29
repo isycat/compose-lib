@@ -429,8 +429,9 @@ private fun <T> Heads(state: TableState, columns: List<TableColumn<T>>, laid: Li
         state.widths += column.key to with(density) { widest.toDp() } + CELL * 2 + 16.dp + if (column.icon != null) 24.dp else 0.dp
     }
     val line = Ditto.colors.primary
+    val lastColumn = Ditto.words.lastColumn
     ContextMenu({
-        columns.map { column -> MenuItem(column.name, checked = column.key !in state.hidden, enabled = column.key in state.hidden || state.hidden.size < columns.size - 1) { state.hidden = if (column.key in state.hidden) state.hidden - column.key else state.hidden + column.key } }
+        columns.map { column -> MenuItem(column.name, checked = column.key !in state.hidden, enabled = column.key in state.hidden || state.hidden.size < columns.size - 1, why = lastColumn) { state.hidden = if (column.key in state.hidden) state.hidden - column.key else state.hidden + column.key } }
     }) {
         Row(Modifier.width(whole).height(HEAD).background(Ditto.colors.surfaceHighest)) {
             if (before > 0.dp) Spacer(Modifier.width(before))

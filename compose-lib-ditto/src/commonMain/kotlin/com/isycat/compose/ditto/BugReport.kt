@@ -115,8 +115,8 @@ public fun BugReport(
                 Row(Modifier.weight(1f).clipToBounds(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically, keys)
                 val written = feedback.words.isNotBlank()
                 Button(words.cancel, onCancel)
-                Button(words.saveFeedback, { feedback.send(onSave) }, kind = if (onSubmit == null) ButtonKind.Main else ButtonKind.Plain, enabled = written)
-                if (onSubmit != null) Button(words.submitFeedback, { feedback.send(onSubmit) }, kind = ButtonKind.Main, enabled = written, busy = busy)
+                Button(words.saveFeedback, { feedback.send(onSave) }, kind = if (onSubmit == null) ButtonKind.Main else ButtonKind.Plain, enabled = written, tip = if (written) "" else words.writeFirst)
+                if (onSubmit != null) Button(words.submitFeedback, { feedback.send(onSubmit) }, kind = ButtonKind.Main, enabled = written, busy = busy, tip = if (written) "" else words.writeFirst)
             }
         },
     ) {

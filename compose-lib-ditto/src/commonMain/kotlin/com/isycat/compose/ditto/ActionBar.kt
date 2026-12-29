@@ -369,7 +369,7 @@ private fun HeldTool(tool: Tool, modifier: Modifier, side: Side, carried: Boolea
     }
     Box(modifier.leavesKeyboard().then(holds)) {
         IconButton(
-            tool.icon, if (tool.enabled || tool.why.isEmpty()) tool.name else "${tool.name}: ${tool.why}", tool.onPick, size = box, keys = tool.keys, on = tool.on || open, enabled = tool.enabled, opensMenu = held, tint = tool.color, tipSide = side,
+            tool.icon, tool.name, tool.onPick, size = box, keys = tool.keys, on = tool.on || open, enabled = tool.enabled, opensMenu = held, tint = tool.color, tipSide = side, why = tool.why,
         )
         if (open && tool.menu != null) Menu({ open = false }, side, Along.Start, 10.dp, entries = tool.menu)
         else if (open) {

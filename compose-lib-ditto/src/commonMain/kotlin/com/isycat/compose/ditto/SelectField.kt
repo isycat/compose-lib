@@ -70,9 +70,17 @@ public class Option<T>(
     public val onShown: (() -> Unit)? = null,
     /** How many there are of it, straight after its name in the list. */
     public val count: Int? = null,
+    /** Why it can't be chosen now, in its row's tooltip while it is not [enabled]. */
+    public val why: String = "",
 ) {
     /** What it is for, said as the pointer rests on its row. */
     internal var tip = ""
+
+    @Deprecated("Kept for programs built against 1.0.16", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        value: T, name: String, icon: ImageVector? = null, detail: String = "", group: String = "", picture: (@Composable () -> Unit)? = null, font: FontFamily? = null, enabled: Boolean = true, line: Boolean = false,
+        iconColor: Color = Color.Unspecified, end: ImageVector? = null, endTip: String = "", onShown: (() -> Unit)? = null, count: Int? = null,
+    ) : this(value, name, icon, detail, group, picture, font, enabled, line, iconColor, end, endTip, onShown, count, "")
 
     @Deprecated("Kept for programs built against 1.0.10", level = DeprecationLevel.HIDDEN)
     public constructor(
@@ -162,7 +170,7 @@ public fun <T> SelectField(
                 }
                 add(
                     MenuItem(
-                        option.name, option.icon, option.detail, checked = option.value == chosen, enabled = option.enabled, picture = option.picture, font = option.font, iconColor = option.iconColor, detail = option.count?.toString().orEmpty(), about = option.tip,
+                        option.name, option.icon, option.detail, checked = option.value == chosen, enabled = option.enabled, why = option.why, picture = option.picture, font = option.font, iconColor = option.iconColor, detail = option.count?.toString().orEmpty(), about = option.tip,
                         onLit = onPreview?.let { show -> { show(option.value) } }, onClick = { onChoose(option.value) },
                     ).apply {
                         end = option.end?.let { it to option.endTip }

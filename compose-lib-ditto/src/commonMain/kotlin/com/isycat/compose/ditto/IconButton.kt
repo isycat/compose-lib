@@ -61,21 +61,30 @@ public fun IconButton(
     tint: Color = Color.Unspecified,
     tipSide: Side = Side.Below,
     bare: Boolean = false,
+    /** Why it can't be pressed, said after its name while it is not [enabled]. */
+    why: String = "",
 ) {
-    IconButtonOf(icon, name, onClick, modifier, size, keys, on, enabled, opensMenu, tint, tipSide, bare, null)
+    IconButtonOf(icon, name, onClick, modifier, size, keys, on, enabled, opensMenu, tint, tipSide, bare, null, why)
 }
 
 /** An [IconButton] that also shows the tone of what else does the same and has the same [source], as a panel's heading for its arrow. */
 @Composable
 internal fun IconButtonOf(
     icon: ImageVector, name: String, onClick: () -> Unit, modifier: Modifier, size: IconSize, keys: List<String>, on: Boolean, enabled: Boolean, opensMenu: Boolean, tint: Color, tipSide: Side, bare: Boolean,
-    source: MutableInteractionSource?,
+    source: MutableInteractionSource?, why: String = "",
 ) {
     val sized = if (LocalInHeading.current) IconSize.Normal else size
-    Tooltip(name, modifier, keys, tipSide) {
+    Tooltip(namedTip(name, enabled, why), modifier, keys, tipSide) {
         IconButtonFace(icon, name, sized, on, opensMenu, tint, Modifier.pressable(sized.shape(), enabled, Role.Button, source, ground = if (on) Ditto.colors.primaryContainer else Color.Transparent, onClick = onClick), bare)
     }
 }
+
+@Deprecated("Kept for programs built against 1.0.16", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun IconButton(
+    icon: ImageVector, name: String, onClick: () -> Unit, modifier: Modifier = Modifier, size: IconSize = IconSize.Normal, keys: List<String> = emptyList(), on: Boolean = false, enabled: Boolean = true,
+    opensMenu: Boolean = false, tint: Color = Color.Unspecified, tipSide: Side = Side.Below, bare: Boolean = false,
+): Unit = IconButton(icon, name, onClick, modifier, size, keys, on, enabled, opensMenu, tint, tipSide, bare, "")
 
 @Deprecated("Kept for programs built against 1.0.9", level = DeprecationLevel.HIDDEN)
 @Composable
