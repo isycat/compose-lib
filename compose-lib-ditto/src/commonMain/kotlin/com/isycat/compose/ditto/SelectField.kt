@@ -26,6 +26,9 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
@@ -74,7 +77,7 @@ public class Option<T>(
     public val why: String = "",
 ) {
     /** What it is for, said as the pointer rests on its row. */
-    internal var tip = ""
+    public var tip: String = ""
 
     @Deprecated("Kept for programs built against 1.0.16", level = DeprecationLevel.HIDDEN)
     public constructor(
@@ -156,71 +159,105 @@ public fun <T> SelectField(
             true
         },
     ) { width, close ->
-        var query by remember { mutableStateOf("") }
-        fun matching() = options.filter { passes(it.value) }.let { all -> if (query.isBlank()) all else all.mapNotNull { option -> matchScore(option.name, query)?.let { option to it } }.sortedByDescending { it.second }.map { it.first } }
-        val asked = query
-        val shown = matching()
-        val entries = buildList<MenuEntry> {
-            var group = ""
-            shown.forEach { option ->
-                if (option.line && query.isBlank()) add(MenuLine)
-                if (option.group != group && query.isBlank()) {
-                    group = option.group
-                    if (group.isNotEmpty()) add(MenuHeading(group))
-                }
-                add(
-                    MenuItem(
-                        option.name, option.icon, option.detail, checked = option.value == chosen, enabled = option.enabled, why = option.why, picture = option.picture, font = option.font, iconColor = option.iconColor, detail = option.count?.toString().orEmpty(), about = option.tip,
-                        onLit = onPreview?.let { show -> { show(option.value) } }, onClick = { onChoose(option.value) },
-                    ).apply {
-                        end = option.end?.let { it to option.endTip }
-                        onShown = option.onShown
-                    },
-                )
-            }
-            if (shown.isEmpty()) add(MenuHeading(Ditto.words.nothingByThatName))
-            if (actions.isNotEmpty()) {
-                add(MenuLine)
-                addAll(actions)
-            }
-        }
-        val at = entries.indexOfFirst { it is MenuItem && it.checked }
-        val keys = remember { FocusRequester() }
-        val searched = filters != null || options.size > MOST_UNSEARCHED
-        val finder = remember { FocusRequester() }
-        // As wide as all of them ask for, whatever is found among them.
-        val all = remember { entries }
-        val least = maxOf(width, if (all.size > ALL_DRAWN) widestOf(all) else 0.dp, if (filters != null) FILTERED else 0.dp)
-        if (!searched) LaunchedEffect(Unit) { keys.requestFocus() }
-        MenuBody(
-            entries, close, Modifier.focusRequester(keys), least = least, most = 12, lit = if (query.isBlank()) at else 0, asked = query,
-            onLeave = {
-                onPreview?.invoke(null)
-                close()
-            },
-            head = if (!searched) null else { taken ->
-                SearchField(query, { query = it }, search, Modifier.fillMaxWidth().padding(bottom = 4.dp).focusRequester(finder), focused = true, onKey = { event ->
-                    // Enter may come before what was typed is drawn: it takes what the words find now, not what the last frame listed.
-                    if (query != asked && event.type == KeyEventType.KeyDown && (event.key == Key.Enter || event.key == Key.NumPadEnter)) {
-                        matching().firstOrNull()?.takeIf { it.enabled }?.let {
-                            close()
-                            onChoose(it.value)
-                        }
-                        true
-                    } else {
-                        taken(event)
-                    }
-                })
-                if (filters != null) Column(
-                    Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 4.dp).pointerInput(Unit) {
-                        // A press on one leaves the keys with the search.
-                        awaitPointerEventScope { while (true) if (awaitPointerEvent(PointerEventPass.Final).type == PointerEventType.Release) finder.requestFocus() }
-                    },
-                    Arrangement.spacedBy(6.dp), content = filters,
-                )
-            },
-        )
+        Choices(options, chosen, onChoose, close, width, filters != null || options.size > MOST_UNSEARCHED, onPreview, search, actions, filters, passes)
     }
+}
+
+/**
+ * What a [SelectField] opens, for a choice with no field of its own, as a language from the foot of an editor: a list with a
+ * search over it, opening on the option [chosen], where [place] says. A choice closes it.
+ *
+ * [foot] stands under a line below the list and doesn't scroll with it, as “Every .kt file” with its box; [onKey] hears each
+ * key before the search does, for the foot's own.
+ */
+@Composable
+public fun <T> SelectMenu(
+    options: List<Option<T>>,
+    chosen: T?,
+    onChoose: (T) -> Unit,
+    onClose: () -> Unit,
+    place: PopupPositionProvider,
+    search: String = Ditto.words.search,
+    least: Dp = 200.dp,
+    onPreview: ((T?) -> Unit)? = null,
+    actions: List<MenuItem> = emptyList(),
+    onKey: (KeyEvent) -> Boolean = { false },
+    foot: (@Composable ColumnScope.() -> Unit)? = null,
+): Unit = Layer(place, onClose, focusable = true) {
+    Box(Modifier.onPreviewKeyEvent(onKey)) { Choices(options, chosen, onChoose, onClose, least, true, onPreview, search, actions, null, { true }, foot) }
+}
+
+/** A press in it leaves the keys with the search. */
+private fun Modifier.leavesKeysTo(search: FocusRequester) = pointerInput(search) {
+    awaitPointerEventScope { while (true) if (awaitPointerEvent(PointerEventPass.Final).type == PointerEventType.Release) search.requestFocus() }
+}
+
+/** The list a [SelectField] or a [SelectMenu] opens. */
+@Composable
+private fun <T> Choices(
+    options: List<Option<T>>, chosen: T?, onChoose: (T) -> Unit, close: () -> Unit, width: Dp, searched: Boolean, onPreview: ((T?) -> Unit)?, search: String, actions: List<MenuItem>,
+    filters: (@Composable ColumnScope.() -> Unit)?, passes: (T) -> Boolean, foot: (@Composable ColumnScope.() -> Unit)? = null,
+) {
+    var query by remember { mutableStateOf("") }
+    fun matching() = options.filter { passes(it.value) }.let { all -> if (query.isBlank()) all else all.mapNotNull { option -> matchScore(option.name, query)?.let { option to it } }.sortedByDescending { it.second }.map { it.first } }
+    val asked = query
+    val shown = matching()
+    val entries = buildList<MenuEntry> {
+        var group = ""
+        shown.forEach { option ->
+            if (option.line && query.isBlank()) add(MenuLine)
+            if (option.group != group && query.isBlank()) {
+                group = option.group
+                if (group.isNotEmpty()) add(MenuHeading(group))
+            }
+            add(
+                MenuItem(
+                    option.name, option.icon, option.detail, checked = option.value == chosen, enabled = option.enabled, why = option.why, picture = option.picture, font = option.font, iconColor = option.iconColor, detail = option.count?.toString().orEmpty(), about = option.tip,
+                    onLit = onPreview?.let { show -> { show(option.value) } }, onClick = { onChoose(option.value) },
+                ).apply {
+                    end = option.end?.let { it to option.endTip }
+                    onShown = option.onShown
+                },
+            )
+        }
+        if (shown.isEmpty()) add(MenuHeading(Ditto.words.nothingByThatName))
+        if (actions.isNotEmpty()) {
+            add(MenuLine)
+            addAll(actions)
+        }
+    }
+    val at = entries.indexOfFirst { it is MenuItem && it.checked }
+    val keys = remember { FocusRequester() }
+    val finder = remember { FocusRequester() }
+    // As wide as all of them ask for, whatever is found among them.
+    val all = remember { entries }
+    val least = maxOf(width, if (all.size > ALL_DRAWN) widestOf(all) else 0.dp, if (filters != null) FILTERED else 0.dp)
+    if (!searched) LaunchedEffect(Unit) { keys.requestFocus() }
+    MenuBody(
+        entries, close, Modifier.focusRequester(keys), least = least, most = 12, lit = if (query.isBlank()) at else 0, asked = query, foot = foot?.let { drawn -> { Column(Modifier.fillMaxWidth().leavesKeysTo(finder), content = drawn) } },
+        onLeave = {
+            onPreview?.invoke(null)
+            close()
+        },
+        head = if (!searched) null else { taken ->
+            SearchField(query, { query = it }, search, Modifier.fillMaxWidth().padding(bottom = 4.dp).focusRequester(finder), focused = true, onKey = { event ->
+                // Enter may come before what was typed is drawn: it takes what the words find now, not what the last frame listed.
+                if (query != asked && event.type == KeyEventType.KeyDown && (event.key == Key.Enter || event.key == Key.NumPadEnter)) {
+                    matching().firstOrNull()?.takeIf { it.enabled }?.let {
+                        close()
+                        onChoose(it.value)
+                    }
+                    true
+                } else {
+                    taken(event)
+                }
+            })
+            if (filters != null) Column(
+                Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 4.dp).leavesKeysTo(finder),
+                Arrangement.spacedBy(6.dp), content = filters,
+            )
+        },
+    )
 }
 
 /** As it was in 1.0.8, for programs compiled against that. */

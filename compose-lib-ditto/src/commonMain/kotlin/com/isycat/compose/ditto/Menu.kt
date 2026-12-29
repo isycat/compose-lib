@@ -7,6 +7,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -434,6 +435,8 @@ internal fun MenuBody(
     opened: List<String> = emptyList(),
     /** What stands over the entries and has the keys, as a search does: it hands on those it has no use for. */
     head: (@Composable (keys: (KeyEvent) -> Boolean) -> Unit)? = null,
+    /** Stands under a line below the entries, and stays there as they scroll. */
+    foot: (@Composable ColumnScope.() -> Unit)? = null,
     /** Of a submenu: where the menu it opened from finds its keys. */
     handed: SubmenuKeys? = null,
     /** What was searched for: another begins again at the [lit] row. */
@@ -610,6 +613,10 @@ internal fun MenuBody(
                     entries.forEachIndexed { index, entry -> Entry(index, entry) }
                 }
             }
+            if (foot != null) {
+                MenuAside(MenuLine)
+                Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), content = foot)
+            }
         }
     }
 }
@@ -648,7 +655,7 @@ internal fun widestOf(entries: List<MenuEntry>): Dp {
     return remember(entries, body, small, density, icon, lane) {
         fun wide(text: String, style: TextStyle, beside: Dp) = if (text.isEmpty()) 0.dp else with(density) { measurer.measure(text, style, maxLines = 1).size.width.toDp() } + beside
         entries.filterIsInstance<MenuItem>().sortedByDescending { it.text.length + it.detail.length + it.keys.length }.take(8).maxOfOrNull {
-            wide(it.text, body, if (it.icon != null || it.picture != null) icon + 12.dp else 0.dp) + wide(it.detail, small, DETAIL) + (if (it.checked) icon + 12.dp else 0.dp) + wide(it.keys, small, 24.dp) + (if (it.submenu != null) 30.dp else 0.dp) + if (it.end != null) icon + 12.dp else 0.dp
+            wide(it.text, body, if (it.icon != null || it.picture != null) icon + 12.dp else 0.dp) + wide(it.detail, small, DETAIL) + (if (it.checked) icon + 12.dp else 0.dp) + wide(keysWritten(it.keys), small, 24.dp) + (if (it.submenu != null) 30.dp else 0.dp) + if (it.end != null) icon + 12.dp else 0.dp
         }?.plus(24.dp + PADDING * 2 + lane + 1.dp) ?: 0.dp
     }
 }
@@ -694,7 +701,7 @@ private fun MenuRow(
                 }
                 // Before the keys, so that those stay in line with the other rows'.
                 if (item.checked) Icon(DittoIcons.Check, null, size = Ditto.sizes.smallIcon, tint = ink)
-                if (item.keys.isNotEmpty()) Text(item.keys, Modifier.padding(start = 12.dp), Ditto.type.small, quiet)
+                if (item.keys.isNotEmpty()) Text(remember(item.keys) { keysWritten(item.keys) }, Modifier.padding(start = 12.dp), Ditto.type.small, quiet)
                 if (item.submenu != null) Icon(DittoIcons.ArrowRight, null, size = 18.dp, tint = ink)
                 item.end?.let { (mark, says) -> Tooltip(says) { Icon(mark, says, size = Ditto.sizes.smallIcon, tint = quiet) } }
                 if (item.unsaved) Unsaved(ink)

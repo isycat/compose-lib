@@ -51,6 +51,29 @@ class ReasonsTest {
         "NumberField" to ("Width" to { on -> Tooltip(if (on) "" else why) { NumberField(2.0, {}, "Width", Modifier.width(100.dp).testTag("Width"), enabled = on) } }),
     )
 
+    /** A colour that is kept though something is wrong with it, as one that can't be printed. */
+    @Test
+    fun aColourSaysWhatIsWrongWithIt() = runComposeUiTest {
+        setContent { DittoTheme(Scheme.Dark, touch = false, reduceMotion = true) { Box(Modifier.size(500.dp, 400.dp)) { ColourField(Paint.Solid(Color.Green), {}, "Fill", Modifier.width(140.dp), warning = "Can't be printed") } } }
+        onNode(hasContentDescription("Can't be printed"), useUnmergedTree = true).performMouseInput { moveTo(center) }
+        mainClock.advanceTimeBy(2000)
+        onNodeWithText("Can't be printed").assertExists()
+    }
+
+    /** What stands for a number that several things don't share has no unit. */
+    @Test
+    fun mixedHasNoUnit() = runComposeUiTest {
+        setContent { DittoTheme(Scheme.Dark, touch = false, reduceMotion = true) { NumberField(null, {}, "Width", Modifier.width(140.dp), unit = Measure.Millimetres) } }
+        onNodeWithText("Mixed").assertExists()
+    }
+
+    @Test
+    fun aMenuWritesKeysOneWay() {
+        for ((given, reads) in listOf("Ctrl V" to "Ctrl+V", "Ctrl+Shift+S" to "Ctrl+Shift+S", "Ctrl Shift S" to "Ctrl+Shift+S", "Ctrl+K Ctrl+S" to "Ctrl+K Ctrl+S", "⇧⌘S" to "⇧⌘S", "G P" to "G P", "Page Up" to "Page Up", "Ctrl++" to "Ctrl++", "Del" to "Del", "" to "")) {
+            assertEquals(reads, keysWritten(given))
+        }
+    }
+
     @Test
     fun whatIsOffSaysWhy() {
         for ((part, what) in parts) for (on in listOf(false, true)) runComposeUiTest {
