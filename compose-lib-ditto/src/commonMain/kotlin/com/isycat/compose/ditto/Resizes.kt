@@ -109,7 +109,7 @@ public fun Modifier.resizes(way: Resizes, onReset: (() -> Unit)? = null, onDrag:
 }
 
 /** How far a press on an edge moves before it sizes anything, so that a double press stays one. */
-private val STILL = 3.dp
+internal val STILL = 3.dp
 
 /** Further than any window goes, in pixels. */
 private const val REACH = 10_000

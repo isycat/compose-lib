@@ -154,7 +154,7 @@ public fun FilePicker(
                 )
             }
         }),
-        answers = { AnswerRow(main, picking::confirm, Modifier.leavesToFiles(picking), onCancel, enabled = picking.ready && picking.replacing == null) { Said(picking, disk) } },
+        answers = { AnswerRow(main, picking::confirm, Modifier.leavesToFiles(picking), onCancel, enabled = picking.ready && picking.replacing == null, why = picking.missing(words)) { Said(picking, disk) } },
         apart = if (picking.replacing != null) 12.dp else 16.dp,
         around = { inner -> DropTarget({ Dropped.Taken(words.open) }, { files -> files.firstNotNullOfOrNull { it.path }?.let(picking::reveal) }, whole = true) { inner() } },
         list = { if (browser.within != null) WithinTree(browser, disk, Modifier.leavesToFiles(picking).fillMaxSize()) else Places(places, browser, picking, disk, Modifier.fillMaxSize()) },
@@ -210,6 +210,15 @@ private class Picking(val browser: FileBrowser, private val disk: Disk, val work
             FileWork.Directory -> directory != null
         }
 
+    /** What is missing before it can be confirmed. */
+    fun missing(words: DittoWords): String = when {
+        replacing != null -> words.answerFirst
+        ready -> ""
+        work == FileWork.Save -> words.nameTheFile
+        work == FileWork.Open -> words.chooseFileFirst
+        else -> words.chooseDirectoryFirst
+    }
+
     fun later(what: suspend () -> Unit) {
         scope.launch { what() }
     }
@@ -220,7 +229,7 @@ private class Picking(val browser: FileBrowser, private val disk: Disk, val work
             FileWork.Open -> browser.files.ifEmpty { null }?.let(pick) ?: browser.shown.getOrNull(browser.cursor)?.takeIf { it.directory }?.let { browser.go(it.path) }
             FileWork.Save -> later {
                 val to = browser.target(name) ?: return@later
-                if (browser.exists(to)) replacing = to else pick(listOf(to))
+                if (browser.exists(to) && !browser.takes(to)) replacing = to else pick(listOf(to))
             }
             FileWork.Directory -> directory?.let { pick(listOf(it)) }
         }
@@ -300,7 +309,7 @@ private class Picking(val browser: FileBrowser, private val disk: Disk, val work
             add(MenuItem(words.copyPath) { copy(entry.path) })
             add(MenuLine)
         }
-        add(MenuItem(words.newDirectory, keys = if (onMac) "⇧⌘N" else "Ctrl+Shift+N", enabled = browser.directory != null) { make() })
+        add(MenuItem(words.newDirectory, keys = if (onMac) "⇧⌘N" else "Ctrl+Shift+N", enabled = browser.directory != null, why = words.openADrive) { make() })
         add(MenuItem(words.showHiddenFiles, keys = if (onMac) "⇧⌘." else "Ctrl+H", checked = browser.showHidden) { browser.showHidden = !browser.showHidden })
         add(MenuItem(words.readAgain, keys = "F5") { later(browser::read) })
     }
@@ -447,9 +456,9 @@ private fun Tools(picking: Picking, browser: FileBrowser, disk: Disk) {
     fun keys(mac: String, others: String) = if (onMac) listOf("⌘", mac) else listOf("Alt", others)
     val leaves = Modifier.leavesToFiles(picking)
     val ways: @Composable () -> Unit = {
-        IconButton(DittoIcons.ArrowBack, words.back, browser::back, leaves, keys = keys("[", "←"), enabled = browser.canGoBack)
-        IconButton(DittoIcons.ArrowForward, words.forward, browser::forward, leaves, keys = keys("]", "→"), enabled = browser.canGoForward)
-        IconButton(DittoIcons.ArrowUpward, words.upDirectory, browser::up, leaves, keys = keys("↑", "↑"), enabled = browser.canGoUp)
+        IconButton(DittoIcons.ArrowBack, words.back, browser::back, leaves, keys = keys("[", "←"), enabled = browser.canGoBack, why = words.nothingBack)
+        IconButton(DittoIcons.ArrowForward, words.forward, browser::forward, leaves, keys = keys("]", "→"), enabled = browser.canGoForward, why = words.nothingForward)
+        IconButton(DittoIcons.ArrowUpward, words.upDirectory, browser::up, leaves, keys = keys("↑", "↑"), enabled = browser.canGoUp, why = words.atTheTop)
     }
     val finds: @Composable (Modifier) -> Unit = { where ->
         Box(where.focusRequester(search).focusGroup().part(picking, PickerPart.Search, search) {
@@ -460,7 +469,7 @@ private fun Tools(picking: Picking, browser: FileBrowser, disk: Disk) {
         }
     }
     val does: @Composable () -> Unit = {
-        IconButton(DittoIcons.CreateNewFolder, words.newDirectory, picking::make, leaves, keys = if (onMac) listOf("⇧", "⌘", "N") else listOf("Ctrl", "Shift", "N"), enabled = browser.directory != null)
+        IconButton(DittoIcons.CreateNewFolder, words.newDirectory, picking::make, leaves, keys = if (onMac) listOf("⇧", "⌘", "N") else listOf("Ctrl", "Shift", "N"), enabled = browser.directory != null, why = words.openADrive)
         IconButton(
             if (browser.showHidden) DittoIcons.Visibility else DittoIcons.VisibilityOff, if (browser.showHidden) words.hideHiddenFiles else words.showHiddenFiles, { browser.showHidden = !browser.showHidden }, leaves,
             keys = if (onMac) listOf("⇧", "⌘", ".") else listOf("Ctrl", "H"), on = browser.showHidden,

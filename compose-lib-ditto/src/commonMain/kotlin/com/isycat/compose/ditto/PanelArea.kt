@@ -211,7 +211,7 @@ public class PanelPlaces(private val left: List<String>, private val right: List
         val known = (left + right).toSet()
         val others = before.orEmpty().lines().filter { line ->
             val parts = line.split('|')
-            (parts.size == 7 || parts[0] == BEGAN) && parts.last().split(',').none { it in known }
+            line.startsWith(SECOND_VIEW) || (parts.size == 7 || parts[0] == BEGAN) && parts.last().split(',').none { it in known }
         }
         return (listOf(began + known.joinToString(","), saved) + others).joinToString("\n")
     }
@@ -314,7 +314,7 @@ public class PanelPlaces(private val left: List<String>, private val right: List
 
 /**
  * Keeps from run to run where the panels of a [PanelArea] stand, how large they are and which are folded, as one text.
- * What holds a window gives it to its documents by [LocalPanelsKept], one for each type of them.
+ * What holds a window gives it to its documents by [LocalPanelsKept], one for each type of them. A [SecondViewPlace] has a line in it too.
  */
 public interface PanelsKept {
     /** What was last kept, or null for nothing. */
@@ -356,7 +356,7 @@ private fun Keeps(places: PanelPlaces) {
 }
 
 /** How long the panels rest before their places are kept. */
-private const val RESTED_MILLIS = 250L
+internal const val RESTED_MILLIS = 250L
 
 /** What the line of a kept text begins with that says which [PanelPlaces.saved] the program had given. */
 private const val BEGAN = "began"
@@ -835,7 +835,7 @@ private val BETWEEN = 8.dp
 private val HEADING = 36.dp
 
 /** How far beside a panel its free edge can still be taken hold of, and how far under it its bottom: short of the next panel. */
-private val OUTSIDE = 6.dp
+internal val OUTSIDE = 6.dp
 
 /** And how far within it, where the bar of a list has its lane. */
 private val INSIDE = 4.dp

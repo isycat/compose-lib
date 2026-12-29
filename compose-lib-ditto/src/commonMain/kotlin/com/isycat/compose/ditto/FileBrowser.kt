@@ -66,15 +66,30 @@ public interface Disk {
  * A kind of file: [name] says it, “STEP files”, and [endings] are what its files end in, `.step` first. One with no endings is
  * a project's directory, “Project directory (for git)”, for a document that can be saved as one file or as a project: the picker
  * then gives the path of the new directory, which the program makes. [about] is said as the pointer rests on it in the list.
+ *
+ * A project can be saved [intoEmpty] directories that are there already, as one just cloned: those that hold nothing, or only
+ * git's own files, a readme and a licence. The program leaves those as they are. Any other directory opens instead.
  */
-public class FileKind(public val name: String, public val endings: List<String>, public val about: String) {
+public class FileKind(public val name: String, public val endings: List<String>, public val about: String, public val intoEmpty: Boolean) {
+    public constructor(name: String, endings: List<String>, about: String) : this(name, endings, about, false)
+
     public constructor(name: String, endings: List<String>) : this(name, endings, "")
 
     /** Its name in the list. Beside a project's directory a kind is one file, not all that end so. */
     internal fun whole(one: Boolean) = if (isProject) name else "$name (${endings.joinToString(", ") { if (one) it else "*$it" }})"
+    /** Whether a directory that is there already, and holds the [files] and [directories] named, takes a project of this kind. */
+    public fun takes(files: List<String>, directories: List<String>): Boolean =
+        isProject && intoEmpty && directories.all { it == ".git" } && files.all { it in GITS || it.substringBefore('.').lowercase() in SAID }
+
     internal val isProject get() = endings.isEmpty()
     internal fun has(file: String) = endings.any { file.endsWith(it, ignoreCase = true) }
 }
+
+/** What git itself keeps beside a project's files; `.git` is a file in a submodule. */
+private val GITS = setOf(".git", ".gitignore", ".gitattributes", ".gitmodules", ".gitkeep")
+
+/** What a repository is begun with, whatever its ending. */
+private val SAID = setOf("readme", "license", "licence", "copying")
 
 public enum class FileOrder { Name, Modified, Size }
 
@@ -295,14 +310,22 @@ public class FileBrowser(
         if (typed.isEmpty()) return null
         val path = disk.resolve(directory, typed) ?: return null.also { problem = disk.refuses(typed) ?: words.noPath(typed) }
         if (!holds(path)) return null.also { problem = words.isOutside(path, disk.name(within!!)) }
-        // A directory typed is opened, as every system's own dialog does.
-        if (runCatching { disk.entry(path) }.getOrNull()?.directory == true) return null.also { go(path) }
+        // A directory typed is opened, as every system's own dialog does, unless a project may be saved into it.
+        if (runCatching { disk.entry(path) }.getOrNull()?.directory == true) return if (takes(path)) path else null.also { go(path) }
         disk.refuses(disk.name(path))?.let { return null.also { _ -> problem = it } }
         val parent = disk.parent(path)
         if (parent == null || runCatching { disk.entry(parent) }.getOrNull()?.directory != true) return null.also { problem = words.nothingAt(parent ?: path) }
         other(path)?.let { kind = it }
         val ending = kind?.takeIf { !it.has(path) }?.endings?.firstOrNull() ?: return path
         return disk.resolve(parent, disk.name(path) + ending)
+    }
+
+    /** Whether what is chosen to save as goes into the directory at [path], which is there already. */
+    internal suspend fun takes(path: String): Boolean {
+        val kind = kind?.takeIf { it.isProject && it.intoEmpty } ?: return false
+        if (runCatching { disk.entry(path) }.getOrNull()?.directory != true) return false
+        val (directories, files) = runCatching { disk.list(path) }.getOrNull()?.partition { it.directory } ?: return false
+        return kind.takes(files.map { it.name }, directories.map { it.name })
     }
 
     internal suspend fun exists(path: String): Boolean = runCatching { disk.entry(path) }.getOrNull() != null

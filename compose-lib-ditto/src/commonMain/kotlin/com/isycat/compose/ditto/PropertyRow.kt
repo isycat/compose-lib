@@ -219,12 +219,13 @@ private fun PageRow(modifier: Modifier, name: @Composable () -> Unit, value: @Co
     }
 }
 
-/** A [name] with its switch at the row's end; the whole row presses it. [on] is null where the things chosen disagree. */
+/** A [name] with its switch at the row's end; the whole row presses it. [on] is null where the things chosen disagree. While it is not [enabled], [why] says so in a tooltip. */
 @Composable
 public fun SwitchRow(
     name: String, on: Boolean?, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, about: String = "", changed: String? = null, onBack: () -> Unit = {},
     /** Whose value it goes back to, as a [PropertyRow]'s. */
     back: String = "",
+    why: String = "",
     /** A value that can be switched off stands before its switch, in the same row. */
     value: (@Composable RowScope.() -> Unit)? = null,
 ): Unit = DittoSized(DittoSizes.Compact) { WithRowValues { values ->
@@ -233,7 +234,7 @@ public fun SwitchRow(
     // With a value before it, only the switch presses.
     val whole = value == null
     val dim = if (whole && !enabled) Modifier.alpha(OFF) else Modifier
-    Column(modifier.fillMaxWidth()) {
+    Tooltip(if (enabled) "" else why, modifier.fillMaxWidth()) { Column(Modifier.fillMaxWidth()) {
         Row(
             (if (changed == null) Modifier else Modifier.changedLine()).fillMaxWidth().heightIn(min = Ditto.sizes.control).then(if (whole) Modifier.pressesSwitch(on, enabled, source, onChange) else Modifier),
             Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
@@ -247,15 +248,22 @@ public fun SwitchRow(
             SwitchOf(on, onChange, name, Modifier, enabled, false, if (whole) source else null)
         }
         if (about.isNotEmpty()) Text(about, Modifier.padding(top = 2.dp, bottom = 2.dp), Ditto.type.caption, Ditto.quietInk, lines = 6)
-    }
+    } }
 } }
+
+@Deprecated("Kept for programs built against 1.0.16", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun SwitchRow(
+    name: String, on: Boolean?, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, about: String = "", changed: String? = null, onBack: () -> Unit = {}, back: String = "",
+    value: (@Composable RowScope.() -> Unit)? = null,
+): Unit = SwitchRow(name, on, onChange, modifier, enabled, about, changed, onBack, back, "", value)
 
 @Deprecated("Kept for programs built against 1.0.10", level = DeprecationLevel.HIDDEN)
 @Composable
 public fun SwitchRow(
     name: String, on: Boolean?, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, about: String = "", changed: String? = null, onBack: () -> Unit = {},
     value: (@Composable RowScope.() -> Unit)? = null,
-): Unit = SwitchRow(name, on, onChange, modifier, enabled, about, changed, onBack, "", value)
+): Unit = SwitchRow(name, on, onChange, modifier, enabled, about, changed, onBack, "", "", value)
 
 /** A row's name: cut where its column ends, with all of it in a tooltip then. */
 @Composable

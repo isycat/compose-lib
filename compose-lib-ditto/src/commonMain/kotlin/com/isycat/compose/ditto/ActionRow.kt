@@ -39,16 +39,16 @@ public fun ActionRow(text: String, icon: ImageVector, onClick: () -> Unit, modif
 
 /**
  * Something done at once along one axis, or about it: its [icon] and [text], and a button for each axis, which does it.
- * [says] is a button's name in full: "Flip along X".
+ * [says] is a button's name in full: "Flip along X". While it is not [enabled], [why] says so after that.
  */
 @Composable
-public fun AxisActions(text: String, icon: ImageVector, onPick: (Axis) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, says: (Axis) -> String = { "$text ${it.name}" }) {
+public fun AxisActions(text: String, icon: ImageVector, onPick: (Axis) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, why: String = "", says: (Axis) -> String = { "$text ${it.name}" }) {
     Row(modifier.fillMaxWidth().height(Ditto.sizes.control).padding(start = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         Icon(icon, null, size = Ditto.sizes.smallIcon, tint = Ditto.colors.onSurfaceVariant)
         Text(text, Modifier.weight(1f))
         Axis.entries.forEach { axis ->
             val said = says(axis)
-            Tooltip(said) {
+            Tooltip(namedTip(said, enabled, why)) {
                 Box(Modifier.size(Ditto.sizes.control).pressable(RoundedCornerShape(Ditto.sizes.fieldRadius), enabled, ground = Ditto.colors.well) { onPick(axis) }.semantics { contentDescription = said }, Alignment.Center) {
                     Text(axis.name, style = Ditto.type.small.copy(fontWeight = FontWeight.SemiBold), color = axis.color())
                 }
@@ -56,6 +56,11 @@ public fun AxisActions(text: String, icon: ImageVector, onPick: (Axis) -> Unit, 
         }
     }
 }
+
+@Deprecated("Kept for programs built against 1.0.16", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun AxisActions(text: String, icon: ImageVector, onPick: (Axis) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, says: (Axis) -> String = { "$text ${it.name}" }): Unit =
+    AxisActions(text, icon, onPick, modifier, enabled, "", says)
 
 /** 4 further out at each side than its place, so that its light goes round what lines up with the rows above. */
 private fun Modifier.reaching() = layout { measurable, constraints ->

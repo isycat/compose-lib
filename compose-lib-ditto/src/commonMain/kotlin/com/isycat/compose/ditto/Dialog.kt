@@ -85,11 +85,13 @@ public fun Dialog(
     enabled: Boolean = true,
     busy: Boolean = false,
     aside: @Composable RowScope.() -> Unit = {},
+    /** Why the main button can't be pressed, in its tooltip while it is not [enabled]. */
+    why: String = "",
     content: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     DialogFrame(
         title, onCancel, modifier.width(width), closes = true, onEnter = { if (enabled && !busy) onMain() },
-        foot = { AnswerRow(main, onMain, onCancel = onCancel, cancel = cancel, enabled = enabled, busy = busy, gap = 8.dp, deletes = deletes, aside = aside) },
+        foot = { AnswerRow(main, onMain, onCancel = onCancel, cancel = cancel, enabled = enabled, busy = busy, gap = 8.dp, deletes = deletes, why = why, aside = aside) },
     ) {
         // Leaves room for the focus ring of what stands at its edge.
         Column(Modifier.weight(1f, fill = false)) {
@@ -102,6 +104,13 @@ public fun Dialog(
         }
     }
 }
+
+@Deprecated("Kept for programs built against 1.0.16", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun Dialog(
+    title: String, main: String, onMain: () -> Unit, onCancel: () -> Unit, modifier: Modifier = Modifier, about: String = "", width: Dp = DialogWidth.Question, cancel: String = Ditto.words.cancel, deletes: Boolean = false,
+    enabled: Boolean = true, busy: Boolean = false, aside: @Composable RowScope.() -> Unit = {}, content: (@Composable ColumnScope.() -> Unit)? = null,
+): Unit = Dialog(title, main, onMain, onCancel, modifier, about, width, cancel, deletes, enabled, busy, aside, "", content)
 
 /**
  * What every dialog is: its ground, heading and [foot], over a shaded window. It is dragged by its heading, keeps the
