@@ -144,9 +144,10 @@ internal sealed interface Landing {
 
 /**
  * Where a program's panels stand: [left] and [right] at first, from the top. What the person changes is kept from run to
- * run by what holds the window ([LocalPanelsKept]), with nothing for a program to do. One that keeps [saved] itself hands
- * it back at the next start, and then that alone holds; it changes nothing about panels it doesn't name. Those of
- * [folded] are folded at first, and a column is as wide as [wide] says until it is sized.
+ * run by what holds the window ([LocalPanelsKept]), with nothing for a program to do. [saved] is how they stand at first:
+ * always the same text for a layout of the program's own, over which what was kept holds; or what this gave as [saved] in
+ * the run before, from a program that keeps it itself, and then that holds. It changes nothing about panels it doesn't
+ * name. Those of [folded] are folded at first, and a column is as wide as [wide] says until it is sized.
  */
 @Stable
 public class PanelPlaces(private val left: List<String>, private val right: List<String>, private val folded: Set<String>, private val wide: Map<Edge, Dp> = emptyMap(), saved: String? = null) {
@@ -174,29 +175,43 @@ public class PanelPlaces(private val left: List<String>, private val right: List
         if (saved != null) read(saved)
     }
 
-    /** Whether what [LocalPanelsKept] has is not for these: the program handed back its own, or they have taken it. */
-    private var settled = saved != null
+    /** Tells the [saved] they began with from another, in what is kept of them. */
+    private val began: String = "$BEGAN|${saved?.let { "${it.length}.${it.hashCode()}" }.orEmpty()}|"
 
-    /** Whether the program keeps these itself. */
-    internal val own: Boolean = saved != null
+    /** Whether what was kept is taken up, or not for these. */
+    private var settled = false
 
     /** Those the program opened before the panels were first drawn, which stay open whatever was kept. */
     private val opened = mutableSetOf<String>()
 
-    /** Takes up what was [kept] in a run before, once. */
+    /**
+     * Takes up what was [kept] in a run before, once. Not where the program hands back another text than it did then: it
+     * keeps their places itself.
+     */
     internal fun takeUp(kept: PanelsKept) {
         if (settled) return
         settled = true
         val text = kept.read() ?: return
+        val known = (left + right).toSet()
+        val then = text.lines().firstOrNull { line -> line.startsWith("$BEGAN|") && line.substringAfterLast('|').split(',').any { it in known } }
+        if (then?.startsWith(began) != true) return
         read(text)
         opened.toList().forEach(::show)
+    }
+
+    /** They stand as the program put them now, whatever was kept. */
+    internal fun settle() {
+        settled = true
     }
 
     /** [saved] as text to keep in place of [before], whose lines about other panels stay. */
     internal fun savedOver(before: String?): String {
         val known = (left + right).toSet()
-        val others = before.orEmpty().lines().filter { line -> line.split('|').let { parts -> parts.size == 7 && parts[6].split(',').none { it in known } } }
-        return (listOf(saved) + others).joinToString("\n")
+        val others = before.orEmpty().lines().filter { line ->
+            val parts = line.split('|')
+            (parts.size == 7 || parts[0] == BEGAN) && parts.last().split(',').none { it in known }
+        }
+        return (listOf(began + known.joinToString(","), saved) + others).joinToString("\n")
     }
 
     /** Everything about their places, as text to keep. */
@@ -289,14 +304,17 @@ public interface PanelsKept {
 /** Where every [PanelArea] under it keeps its panels' places and sizes; without one they hold until the program ends. */
 public val LocalPanelsKept: ProvidableCompositionLocal<PanelsKept?> = staticCompositionLocalOf { null }
 
-/** Has [places] kept by [LocalPanelsKept], first taking up what is there: before they are drawn, so that none jumps. */
+/**
+ * Has [places] kept by [LocalPanelsKept], first taking up what is there: before they are drawn, so that none jumps. Others
+ * that a program puts in their stead later are its panels set back, and are kept as they come.
+ */
 @Composable
 private fun Keeps(places: PanelPlaces) {
     val kept = LocalPanelsKept.current ?: return
-    if (places.own) return
+    val first = remember(kept) { places }
     val last = remember(places, kept) {
-        places.takeUp(kept)
-        arrayOf(places.saved)
+        if (places === first) places.takeUp(kept) else places.settle()
+        arrayOf(places.saved.takeIf { places === first })
     }
     fun keep() {
         val now = places.saved
@@ -316,6 +334,9 @@ private fun Keeps(places: PanelPlaces) {
 
 /** How long the panels rest before their places are kept. */
 private const val RESTED_MILLIS = 250L
+
+/** What the line of a kept text begins with that says which [PanelPlaces.saved] the program had given. */
+private const val BEGAN = "began"
 
 /** What is carried now: the panels [keys], [by] so far, to come to [landing]. */
 private class Carried(val keys: List<String>, val whole: Boolean, val by: Offset, val pointer: Offset, val landing: Landing)
