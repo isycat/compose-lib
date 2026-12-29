@@ -180,7 +180,7 @@ public class ToolStock(
 /**
  * The tools of the current place, floating over the view that it fills: the only home of a tool, and only where a hand
  * switches between several. [groups] are parted by a rule. Its grip docks it at the middle or a corner of the top
- * and bottom edges, or upright at the sides, within 48 of them, and leaves it anywhere else; while it is carried an outline shows where it would dock. Where it is too long, whole groups go under More, from its end; it never scrolls or
+ * and bottom edges, or upright at the sides, within 48 of them, and leaves it anywhere else; while it is carried an outline shows where it would dock. Where it is too long, whole groups go under More, from its end, then the last tools of a first group too long by itself; it never scrolls or
  * wraps. [end] is what finishes the place, as a main button does a sketch.
  *
  * [margins] keep clear what lies along the view's edges.
@@ -217,9 +217,15 @@ private fun StockedBar(groups: List<List<Tool>>, place: BarPlace, stock: ToolSto
             return PADDING * 2 + GRIP + (button + GAP) * tools + (RULE + GAP) * rules + finish
         }
         val count = (shown.size downTo 2).firstOrNull { long(it) <= room } ?: 1
+        val first = shown.first()
+        // Too long by itself, the first group keeps as many tools as fit beside More. One a person arranges stays whole.
+        val kept = if (count > 1 || stock != null || long(1) <= room) first.size
+        else ((room - PADDING * 2 - GRIP - RULE - GAP - finish) / (button + GAP)).toInt().minus(1).coerceIn(1, first.size)
+        val out = listOf(first.take(kept)) + shown.subList(1, count)
+        val under = (listOf(first.drop(kept)) + shown.drop(count)).filter { it.isNotEmpty() }
         val extent = constraints.maxWidth to constraints.maxHeight
         Layout({
-            Box(Modifier.onGloballyPositioned { place.covers = it.boundsInWindow() }) { Bar(shown.take(count), underMore(shown.drop(count)), upright, end?.let { { Box(Modifier.onSizeChanged { size -> ending = size }) { it() } } }, place, stock, carrying, { stood }, { extent }) { by = it } }
+            Box(Modifier.onGloballyPositioned { place.covers = it.boundsInWindow() }) { Bar(out, underMore(under), upright, end?.let { { Box(Modifier.onSizeChanged { size -> ending = size }) { it() } } }, place, stock, carrying, { stood }, { extent }) { by = it } }
             if (by != null) Box(Modifier.landing(RoundedCornerShape(12.dp)))
         }) { parts, constraints ->
             val width = constraints.maxWidth
