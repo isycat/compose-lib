@@ -534,7 +534,10 @@ private fun <K> Piece(
     val open = item.open ?: (item.settings != null && lit)
     val own = if (lit) Modifier else Modifier.lookedPast()
     val arrow = onOpen != null || item.open == null && item.settings != null
-    val rename = Ditto.words.rename
+    val word = Ditto.words.rename
+    // What its menu has for that.
+    fun renames() = menu().firstNotNullOfOrNull { entry -> (entry as? MenuItem)?.takeIf { row -> row.enabled && row.text.trimEnd('…', '.') == word } }
+    val twice = remember { PressedTwice() }
     ContextMenu(menu, Modifier.padding(start = Ditto.sizes.indent * item.level)) {
         Column(item.modifier.fillMaxWidth().then(if (lit) Modifier.lookedAt() else Modifier).background(if (lit) colors.secondaryContainer else Ditto.raised, shape)) {
             Tooltip(item.tip) {
@@ -546,12 +549,11 @@ private fun <K> Piece(
                             Key.DirectionUp -> steps.from(at, -1)?.let(onStep)
                             Key.DirectionRight -> if (onOpen != null && !open) onOpen() else return@onKeyEvent false
                             Key.DirectionLeft -> if (onOpen != null && open) onOpen() else return@onKeyEvent false
-                            // What its menu has for that.
-                            Key.F2 -> menu().firstNotNullOfOrNull { entry -> (entry as? MenuItem)?.takeIf { row -> row.enabled && row.text.trimEnd('…', '.') == rename } }?.onClick?.invoke() ?: return@onKeyEvent false
+                            Key.F2 -> renames()?.onClick?.invoke() ?: return@onKeyEvent false
                             else -> return@onKeyEvent false
                         }
                         true
-                    }.focusRequester(keys).onFocusChanged { here[0] = it.isFocused }.then(if (item.pickable && onName == null) Modifier.pressable(shape, onClick = onPick) else Modifier)
+                    }.focusRequester(keys).onFocusChanged { here[0] = it.isFocused }.then(if (item.pickable && onName == null) Modifier.then(twice.hears).pressable(shape) { ((if (twice.click()) renames()?.onClick else null) ?: onPick)() } else Modifier)
                         .then(if (turns && !lit && item.pickable) Modifier.lookedAt() else Modifier).heightIn(min = Ditto.sizes.item)
                         .padding(start = if (arrow) 6.dp else 12.dp, end = if (item.hidden != null || onRemove != null || item.trail != null) 6.dp else 12.dp),
                     Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
@@ -588,6 +590,35 @@ private fun <K> Piece(
             }
             if (item.settings != null) Unfolding(open) {
                 OnPiece(lit) { PropertyRows(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 12.dp), content = item.settings) }
+            }
+        }
+    }
+}
+
+/** Tells the second of two quick presses of the pointer on a piece itself; one on what stands on it, as a field, is none. */
+private class PressedTwice {
+    private var pressed = 0L
+    private var clicked: Long? = null
+    private var twice = false
+
+    /** Whether the click that comes now is the second one. */
+    fun click(): Boolean {
+        val second = twice
+        clicked = if (second) null else pressed
+        twice = false
+        return second
+    }
+
+    val hears: Modifier = Modifier.pointerInput(this) {
+        awaitPointerEventScope {
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                val at = event.changes.first().uptimeMillis
+                if (event.type == PointerEventType.Press) {
+                    twice = clicked?.let { at - it < viewConfiguration.doubleTapTimeoutMillis } == true
+                    pressed = at
+                    clicked = null
+                } else if (event.type != PointerEventType.Release && event.changes.none { it.pressed }) twice = false
             }
         }
     }
