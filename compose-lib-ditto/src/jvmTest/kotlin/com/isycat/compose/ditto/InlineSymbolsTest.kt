@@ -171,6 +171,31 @@ class InlineSymbolsTest {
     }
 
     @Test
+    fun aLiveFieldOffersAndKeepsWhatIsTaken() {
+        var value by mutableStateOf("")
+        shown({ Field(value, { value = it }, "Text", live = true, suggest = { typed -> listOf("Fire", "Fighting").filter { it.startsWith(typed) }.map { Suggestion(it) } }) }) {
+            text().requestFocus()
+            text().performTextInput("F")
+            waitForIdle()
+            onNodeWithText("Fighting").assertIsDisplayed()
+            text().performKeyInput { pressKey(Key.DirectionDown) }
+            text().performKeyInput { pressKey(Key.Enter) }
+            waitForIdle()
+            assertEquals("Fire", value)
+            onNodeWithText("Fighting").assertDoesNotExist()
+            // Enter with none lit keeps what is typed, and the offers go.
+            text().performTextInputSelection(TextRange(0, 4))
+            text().performTextInput("F")
+            waitForIdle()
+            onNodeWithText("Fighting").assertIsDisplayed()
+            text().performKeyInput { pressKey(Key.Enter) }
+            waitForIdle()
+            assertEquals("F", value)
+            onNodeWithText("Fighting").assertDoesNotExist()
+        }
+    }
+
+    @Test
     fun aFieldTooNarrowForItsTextKeepsTheKeyboard() {
         val long = "more and ".repeat(12)
         shown({ Field(long, { kept = it }, "Text") }) {

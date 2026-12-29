@@ -121,6 +121,10 @@ internal class Typing(private val focus: FocusManager, private val back: KeysBac
     var typed by mutableStateOf(false)
         internal set
 
+    /** Whether a letter was typed since it was entered and Enter last pressed, in a live value too, which has nothing left to keep. */
+    var touched by mutableStateOf(false)
+        internal set
+
     /** Why it cannot be kept as it stands, said once Enter was pressed on it or it can no longer come right. */
     var wrong by mutableStateOf<String?>(null)
         internal set
@@ -352,6 +356,7 @@ internal fun TypedText(
         // With nothing to keep, Enter is the dialog's or the tool's.
         val had = typing.typed
         if (!typing.commit()) return true
+        typing.touched = false
         val used = onEnter()
         // A live value is kept as it is typed, but stands in red while it is refused.
         if (leaves && !used && typing.focused && typing.wrong == null) typing.giveBack()
@@ -388,6 +393,7 @@ internal fun TypedText(
         typing.field = now
         if (changed) {
             typing.typed = !live
+            typing.touched = true
             if (live) keep(now.text)
             // Nothing is judged while a letter is still being put together from its parts.
             if (now.composition == null) {
@@ -414,6 +420,7 @@ internal fun TypedText(
         LocalTypedIn.current.then(modifier).then(scrolls).getsKeysBack(typing.requester).focusRequester(typing.requester).semantics { contentDescription = name }.onFocusChanged {
             if (it.isFocused == typing.focused) return@onFocusChanged
             typing.focused = it.isFocused
+            typing.touched = false
             if (it.isFocused) typedIn += typing else typedIn -= typing
             if (it.isFocused) {
                 if (rests) typing.engaged = true
@@ -689,7 +696,7 @@ internal fun rememberSuggestions(typing: Typing, suggest: ((String) -> List<Sugg
     val take by rememberUpdatedState(onTake)
     val offered = remember(typing) { Suggestions(firstLit) { take(it) } }
     val text = typing.field.text
-    val open = typing.focused && typing.typed && text.isNotEmpty()
+    val open = typing.focused && (typing.typed || typing.touched) && text.isNotEmpty()
     LaunchedEffect(open, text) { if (open && suggest != null) offered.offer(text, suggest(text)) else offered.close() }
     return offered
 }
