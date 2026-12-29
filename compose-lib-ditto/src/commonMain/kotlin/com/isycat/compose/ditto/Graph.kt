@@ -152,6 +152,9 @@ public data class Wire(public val from: Socket, public val to: Socket)
 public class GraphLook(pan: Offset = Offset(40f, 40f), zoom: Float = 1f) {
     public var pan: Offset by mutableStateOf(pan)
     public var zoom: Float by mutableStateOf(zoom)
+
+    /** The “Grid opacity” a person has set ([gridOpacitySetting]), 0 to 1, for the ground's dots: at 0 there are none. Null leaves them as they are without such a setting. */
+    public var gridOpacity: Float? by mutableStateOf(null)
     internal val sizes = mutableMapOf<Any, Size>()
     internal var view = Size.Zero
     internal var density = 1f
@@ -228,10 +231,13 @@ public fun DrawScope.drawWire(curve: WireCurve, color: Color, scale: Float, lit:
     drawPath(curve.path(), if (lit) color else color.copy(alpha = 0.5f), style = Stroke(((if (lit) 2.5f else 2f) * scale).coerceAtLeast(1.5f), cap = StrokeCap.Round, pathEffect = dashes))
 }
 
-/** The dotted ground of a graph, going with its [look]. */
+/** The dotted ground of a graph, going with its [look], as strong as its [GraphLook.gridOpacity] says. */
 @Composable
-public fun Modifier.graphGround(look: GraphLook): Modifier = Ditto.colors.outlineVariant.let { color ->
+public fun Modifier.graphGround(look: GraphLook): Modifier = Ditto.colors.let { colors ->
     drawWithCache {
+        val strength = look.gridOpacity?.let(GridLook::strong)
+        if (strength == 0f) return@drawWithCache onDrawBehind {}
+        val color = if (strength == null) colors.outlineVariant else colors.gridLine.copy(alpha = strength)
         var step = DOTS * look.zoom * density
         while (step < 12.dp.toPx()) step *= 2
         val (across, down) = (size.width / step).toInt() + 1 to (size.height / step).toInt() + 1
