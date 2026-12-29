@@ -20,6 +20,8 @@ internal actual val onMac: Boolean = platform().startsWith("Mac")
 
 internal actual val typesOnScreen: Boolean = true
 
+internal actual val wheelNotch: Float = 100f
+
 @Suppress("DEPRECATION")
 internal actual fun ClipboardManager.mayHoldText(): Boolean = true
 

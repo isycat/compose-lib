@@ -446,7 +446,7 @@ private fun Picker(
     }
     var way by remember { mutableStateOf(0) }
     Column(modifier.width(216.dp), Arrangement.spacedBy(6.dp)) {
-        Pad(Ditto.words.brightness, Modifier.fillMaxWidth().height(96.dp), RoundedCornerShape(4.dp), start, ::end, { x, y -> change(held.copy(strength = x, light = 1 - y)) }, {
+        Pad(Ditto.words.brightness, Modifier.fillMaxWidth().height(96.dp), RoundedCornerShape(4.dp), start, { end() }, { x, y -> change(held.copy(strength = x, light = 1 - y)) }, {
             once(held.copy(strength = (held.strength + it.x * 0.01f).coerceIn(0f, 1f), light = (held.light - it.y * 0.01f).coerceIn(0f, 1f)))
         }) {
             drawRect(Brush.horizontalGradient(listOf(Color.White, Color.hsv(held.hue, 1f, 1f))))
@@ -456,11 +456,11 @@ private fun Picker(
             drawCircle(held.color(1f), 7.dp.toPx(), at)
             drawCircle(Color.White, 7.dp.toPx(), at, style = Stroke(2.dp.toPx()))
         }
-        Pad(Ditto.words.hue, Modifier.fillMaxWidth().height(12.dp), CircleShape, start, ::end, { x, _ -> change(held.copy(hue = x * 360)) }, { once(held.copy(hue = (held.hue + it.x * 3.6f).coerceIn(0f, 360f))) }) {
+        Pad(Ditto.words.hue, Modifier.fillMaxWidth().height(12.dp), CircleShape, start, { end() }, { x, _ -> change(held.copy(hue = x * 360)) }, { once(held.copy(hue = (held.hue + it.x * 3.6f).coerceIn(0f, 360f))) }) {
             drawRect(Brush.horizontalGradient((0..6).map { Color.hsv(it * 60f % 360, 1f, 1f) }))
             mark(held.hue / 360)
         }
-        if (opacity) Pad(Ditto.words.opacity, Modifier.fillMaxWidth().height(12.dp), CircleShape, start, ::end, { x, _ -> change(held, x) }, { once(held, (color.alpha + it.x * 0.01f).coerceIn(0f, 1f)) }) {
+        if (opacity) Pad(Ditto.words.opacity, Modifier.fillMaxWidth().height(12.dp), CircleShape, start, { end() }, { x, _ -> change(held, x) }, { once(held, (color.alpha + it.x * 0.01f).coerceIn(0f, 1f)) }) {
             checker(4.dp.toPx())
             drawRect(Brush.horizontalGradient(listOf(held.color(0f), held.color(1f))))
             mark(color.alpha)
@@ -486,7 +486,7 @@ private fun Picker(
                         set(to)
                         end()
                     }
-                    NumberField(value.toDouble(), keep, letter, Modifier.weight(1f), onLive = set, limits = Limits(0.0, most), decimals = 0, onBack = ::end)
+                    NumberField(value.toDouble(), keep, letter, Modifier.weight(1f), onLive = set, limits = Limits(0.0, most), decimals = 0, onBack = { end() })
                 }
             }
             if (onPipette != null) IconButton(DittoIcons.Colorize, Ditto.words.pickFromScreen, onPipette)

@@ -17,6 +17,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
@@ -162,11 +163,12 @@ private fun Folding(name: String, axes: List<Axis>, modifier: Modifier, changed:
     var open by rememberSaveable(name) { mutableStateOf(false) }
     val column = LocalLabelColumn.current?.width ?: Ditto.sizes.label
     val height = Ditto.sizes.control
+    // Tab goes from number to number, past the name: unfolding only lays them out in another way.
     val label: @Composable () -> Unit = {
         val says = if (open) Ditto.words.fold(name) else Ditto.words.unfold(name)
         RowMenu(values, Modifier, changed, "", onBack, null, heading) { pressed -> Tooltip(tip) {
             Row(
-                (if (changed == null) Modifier else Modifier.changedLine()).then(pressed).widthIn(min = column).height(height).wordsPressable(RoundedCornerShape(4.dp)) { open = !open }.semantics { contentDescription = says }.padding(end = 4.dp),
+                (if (changed == null) Modifier else Modifier.changedLine()).then(pressed).widthIn(min = column).height(height).focusProperties { canFocus = false }.wordsPressable(RoundedCornerShape(4.dp)) { open = !open }.semantics { contentDescription = says }.padding(end = 4.dp),
                 Arrangement.spacedBy(1.dp), Alignment.CenterVertically,
             ) {
                 Text(name, style = if (changed != null) Ditto.type.body.changed() else Ditto.type.body, color = if (changed != null) Ditto.ink else Ditto.quietInk)

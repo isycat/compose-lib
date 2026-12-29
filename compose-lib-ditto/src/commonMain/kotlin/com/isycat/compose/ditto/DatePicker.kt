@@ -118,7 +118,7 @@ public fun DateRangePicker(picked: Days?, today: Day, onPick: (Days) -> Unit, on
         }
     }
     Calendar(
-        shown, today, ::pick, modifier, onCancel, ::keep, { if (to != null && (it == from || it == to)) keep() else pick(it) }, onPoint = { under = it }, jumpsTo = picked?.to,
+        shown, today, { pick(it) }, modifier, onCancel, { keep() }, { if (to != null && (it == from || it == to)) keep() else pick(it) }, onPoint = { under = it }, jumpsTo = picked?.to,
         chips = if (shortcuts.isEmpty()) null else {
             {
                 shortcuts.forEach { ready ->
@@ -132,7 +132,7 @@ public fun DateRangePicker(picked: Days?, today: Day, onPick: (Days) -> Unit, on
     ) {
         Spacer(Modifier.weight(1f))
         Button(Ditto.words.cancel, onCancel, kind = ButtonKind.Text)
-        Button(Ditto.words.apply, ::keep, kind = ButtonKind.Text, enabled = to != null, tip = if (to == null) Ditto.words.pickBothDays else "")
+        Button(Ditto.words.apply, { keep() }, kind = ButtonKind.Text, enabled = to != null, tip = if (to == null) Ditto.words.pickBothDays else "")
     }
 }
 

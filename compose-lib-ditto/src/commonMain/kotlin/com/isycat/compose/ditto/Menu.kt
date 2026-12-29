@@ -567,7 +567,8 @@ internal fun MenuBody(
             Key.Enter, Key.NumPadEnter -> if (item?.submenu != null && item.enabled) enter() else item?.let { run(it, at) }
             Key.Spacebar -> if (head != null) return false else if (item?.submenu != null && item.enabled) enter() else item?.let { run(it, at) }
             Key.DirectionRight -> if (item?.submenu != null && item.enabled) enter() else return false
-            Key.DirectionLeft -> if (head == null) onLeave() else return false
+            // Back out of a submenu. The first menu stays.
+            Key.DirectionLeft -> if (head == null && handed != null) onLeave() else return false
             Key.Escape -> onLeave()
             else -> {
                 val letter = event.utf16CodePoint.takeIf { it > ' '.code && head == null }?.toChar() ?: return false
@@ -592,7 +593,7 @@ internal fun MenuBody(
     }
     if (handed != null) {
         SideEffect {
-            handed.take = ::keyed
+            handed.take = { keyed(it) }
             handed.enter = { if (at < 0) step(-1, 1) else left = false }
         }
         LaunchedEffect(handed) { if (handed.within && at < 0) step(-1, 1) }
@@ -656,10 +657,10 @@ internal fun MenuBody(
     FloatingContent {
         Column(
             modifier.floating(Floating.Menu).then(mouse.over).then(if (head == null) Modifier.pointerLeft { if (pointed) left = true } else Modifier).widthIn(min = least).then(if (long) Modifier.width(maxOf(least, widestOf(entries))) else Modifier.width(IntrinsicSize.Max)).padding(PADDING)
-                .onKeyEvent(::keyed)
+                .onKeyEvent { keyed(it) }
                 .then(if (head == null) Modifier.focusable() else Modifier),
         ) {
-            head?.invoke(::keyed)
+            head?.invoke { keyed(it) }
             val height = if (most == Int.MAX_VALUE) Dp.Unspecified else Ditto.sizes.menuRow * most
             if (long) ScrollHints(rows) {
                 // The bar has a lane beside the rows.

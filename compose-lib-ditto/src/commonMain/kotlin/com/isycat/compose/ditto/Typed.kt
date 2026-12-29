@@ -269,6 +269,7 @@ internal fun TypedText(
     menu: () -> List<MenuEntry> = { emptyList() },
 ) {
     if (enabled) BeginsDialog(typing)
+    val dialog = LocalDialogStart.current
     val draft by rememberUpdatedState(onDraft)
     typing.check = check
     typing.keep = keep
@@ -313,7 +314,7 @@ internal fun TypedText(
         val used = onEnter()
         // A live value is kept as it is typed, but stands in red while it is refused.
         if (leaves && !used && typing.focused && typing.wrong == null) typing.giveBack()
-        return used || had
+        return used || had && dialog?.endsBy(typing.requester) != true
     }
 
     val asking = remember { booleanArrayOf(false) }
@@ -433,7 +434,7 @@ internal fun TypedText(
                 inner()
                 if (parameters != null && typing.focused) GoTo(typing, layout, parameters)
                 // One that rested has its text chosen only once the keyboard is in it.
-                if (typing.focused || !enabled) TextMenuPopup(typing.menu, enabled, draw is PasswordVisualTransformation, { typing.field }, ::type) { menu() + MenuLine + if (enabled) theirs() else emptyList() }
+                if (typing.focused || !enabled) TextMenuPopup(typing.menu, enabled, draw is PasswordVisualTransformation, { typing.field }, { type(it) }) { menu() + MenuLine + if (enabled) theirs() else emptyList() }
             }
         },
     )

@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
@@ -33,6 +34,7 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
@@ -173,6 +175,7 @@ public fun TextArea(
     onDraft: (String?) -> Unit = {},
 ) {
     val typing = rememberTyping()
+    val focus = LocalFocusManager.current
     val source = remember { MutableInteractionSource() }
     val pointed by source.collectIsHoveredAsState()
     val style: TextStyle = if (code) Ditto.type.code else Ditto.fieldText
@@ -191,6 +194,10 @@ public fun TextArea(
                         val plain = !event.isShiftPressed && !event.isCtrlPressed && !event.isMetaPressed
                         if (enter == EnterIn.Message && plain && event.key == Key.Enter) {
                             typing.commit()
+                            true
+                        } else if (!code && event.key == Key.Tab) {
+                            // It goes on as from any field; only code is moved in by it.
+                            focus.moveFocus(if (event.isShiftPressed) FocusDirection.Previous else FocusDirection.Next)
                             true
                         } else false
                     },

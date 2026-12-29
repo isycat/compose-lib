@@ -30,6 +30,7 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.unit.dp
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -176,6 +177,56 @@ class KeysReturnTest {
             assertEquals(1, after("fits", "Short"))
             assertEquals(1, after("told", "Another"))
             assertEquals(2, onAllNodesWithText(long).fetchSemanticsNodes().size)
+        }
+    }
+
+    @Test
+    fun tabGoesRoundInADialogBothWays() {
+        shown({ Dialog("Rename", "OK", {}, {}) { Field("a", {}, "Name"); Field("b", {}, "Other") } }) {
+            fun after(key: ComposeUiTest.() -> Unit): Int {
+                key()
+                waitForIdle()
+                return onNode(isFocused()).fetchSemanticsNode().id
+            }
+            waitForIdle()
+            val on = (1..10).map { after { onNode(isFocused()).performKeyInput { pressKey(Key.Tab) } } }
+            assertEquals(5, on.toSet().size, "two fields, two buttons and the cross")
+            assertEquals(on.take(5), on.drop(5))
+            val back = (1..10).map { after { onNode(isFocused()).performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.Tab) } } } }
+            assertEquals(on.take(5).toSet(), back.toSet())
+            assertEquals(back.take(5), back.drop(5))
+        }
+    }
+
+    @Test
+    fun theArrowsGoFromItemToItemAndFold() {
+        val said = mutableListOf<String>()
+        shown({
+            ItemList(listOf(ListItem(1, "One", on = true), ListItem(2, "Two", on = true, open = false)), null, { said += "pick $it" }, onOpen = { of, to -> said += "open $of $to" })
+        }) {
+            onRoot().performKeyInput { pressKey(Key.Tab) }
+            press(Key.DirectionDown)
+            press(Key.DirectionRight)
+            press(Key.Enter)
+            assertEquals(listOf("open 2 true", "pick 2"), said)
+        }
+    }
+
+    @Test
+    fun tabLeavesATextAndMovesCodeIn() {
+        val set = mutableListOf<String>()
+        shown({
+            Column {
+                TextArea("a", { set += it }, "Text")
+                TextArea("b", { set += it }, "Code", code = true)
+            }
+        }) {
+            onNodeWithContentDescription("Text").performClick()
+            press(Key.Tab)
+            onNodeWithContentDescription("Code").assertIsFocused()
+            press(Key.Tab)
+            onNodeWithContentDescription("Code").assertIsFocused()
+            assertEquals(emptyList(), set)
         }
     }
 }

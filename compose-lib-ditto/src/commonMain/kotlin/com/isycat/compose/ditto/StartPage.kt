@@ -335,7 +335,7 @@ public fun StartPage(
                 Row(Modifier.fillMaxWidth().padding(bottom = 14.dp).heightIn(min = 32.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                     Text(recentName, Modifier.weight(1f).semantics { heading() }, Ditto.type.headline, Ditto.colors.onSurface)
                     if (search != null || query.isNotEmpty() || typing) {
-                        SearchField(query, { query = it }, search ?: Ditto.words.search, (if (single) Modifier.weight(1f).widthIn(max = 240.dp) else Modifier.width(240.dp)).onFocusChanged { typing = it.hasFocus }, onEnter = ::openFirst)
+                        SearchField(query, { query = it }, search ?: Ditto.words.search, (if (single) Modifier.weight(1f).widthIn(max = 240.dp) else Modifier.width(240.dp)).onFocusChanged { typing = it.hasFocus }, onEnter = { openFirst() })
                     }
                 }
                 val (pictured, plain) = documents.partition { it.picture != null }

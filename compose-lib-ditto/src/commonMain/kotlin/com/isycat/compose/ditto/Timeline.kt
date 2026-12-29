@@ -176,7 +176,7 @@ public fun Timeline(
         awaitEachGesture {
             val event = awaitPointerEvent(PointerEventPass.Initial)
             val change = event.changes.first()
-            val by = change.scrollDelta.let { if (it.y != 0f) it.y else it.x }
+            val by = change.scrollDelta.let { if (it.y != 0f) it.y else it.x } / wheelNotch
             val on = event.keyboardModifiers
             if (event.type == PointerEventType.Press) focus.requestFocus()
             if (event.type != PointerEventType.Scroll || !(on.isCtrlPressed || on.isMetaPressed || on.isShiftPressed)) return@awaitEachGesture
