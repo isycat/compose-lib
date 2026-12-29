@@ -88,6 +88,20 @@ class FieldInARowTest {
 
     private fun ComposeUiTest.pixels() = onNodeWithTag("field").captureToImage().toPixelMap()
 
+    /** All of a field's frame takes a press, the edges above, below and beside the text too, with the caret at the nearest letter. */
+    @Test
+    fun aPressOnTheFramesEdgeEntersTheField() {
+        for (symbols in listOf(null, none)) for ((at, caret) in listOf(Offset(40f, 2f) to null, Offset(40f, 0f) to null, Offset(2f, 14f) to 0, Offset(118f, 14f) to 5)) for (below in listOf(false, true)) runComposeUiTest {
+            setContent { DittoTheme(Scheme.Dark, touch = false, reduceMotion = true) { Box(Modifier.testTag("field")) { Field("words", {}, "Name", Modifier.width(120.dp), symbols = symbols) } } }
+            onNodeWithTag("field").performMouseInput { click(if (below) Offset(at.x, height - 1 - at.y) else at) }
+            val config = onNode(hasSetTextAction()).fetchSemanticsNode().config
+            assertEquals(true, config.getOrNull(SemanticsProperties.Focused), "$at $below")
+            val chosen = config.getOrNull(SemanticsProperties.TextSelectionRange)!!
+            assertTrue(chosen.collapsed, "$at $below $chosen")
+            if (caret != null) assertEquals(caret, chosen.end, "$at $below") else assertTrue(chosen.end in 1..5, "$at $below $chosen")
+        }
+    }
+
     /** What is longer than the field still scrolls, and has the caret behind its last letter in sight. */
     @Test
     fun aLongTextWithSymbolsStillFollowsTheCaret() = runComposeUiTest {
