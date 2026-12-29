@@ -153,7 +153,8 @@ internal fun HintedArea(state: ScrollableState, modifier: Modifier, kind: Scroll
         onDispose { gone?.invoke() }
     }
     Box(
-        modifier.layout { measurable, constraints ->
+        // What scrolls hears the middle button by itself; this is for the room beside it, where that is narrower than its area.
+        modifier.middleScroll(state).layout { measurable, constraints ->
             val area = measurable.measure(constraints)
             room[0] = constraints.maxHeight
             room[1] = area.height
@@ -204,7 +205,7 @@ public fun ScrollColumn(modifier: Modifier = Modifier, state: ScrollState = reme
 /** A [ScrollColumn] that is a [HintedArea]. */
 @Composable
 internal fun HintedColumn(modifier: Modifier, state: ScrollState, kind: ScrollKind?, short: () -> Boolean, cut: () -> Int, content: @Composable ColumnScope.() -> Unit) {
-    CompositionLocalProvider(LocalScroll provides state) { HintedArea(state, modifier.middleScroll(state), kind, short, cut) { Column(Modifier.verticalScroll(state), content = content) } }
+    CompositionLocalProvider(LocalScroll provides state) { HintedArea(state, modifier, kind, short, cut) { Column(Modifier.verticalScroll(state), content = content) } }
 }
 
 /** As it was in 1.0.2, for programs compiled against that. */

@@ -9,10 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.hoverable
-import androidx.compose.foundation.interaction.HoverInteraction
-import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -48,6 +45,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusTarget
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -70,7 +68,6 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
-import kotlinx.coroutines.awaitCancellation
 
 /** The edge of the window a docked panel fills. */
 public enum class Edge { Left, Right, Bottom }
@@ -187,54 +184,43 @@ internal fun PanelName(title: String, onRename: ((String) -> Unit)?, modifier: M
     }
 }
 
+/** How strong a floating panel's heading lights at its top edge, and how far down it the light has gone. */
+private const val HEADING_LIGHT = 0.05f
+private const val LIGHT_REACH = 0.5f
+
 /**
- * A panel's heading, which folds it at one press: the hand over all of it, and the tone on its arrow, which has the same
- * [source]; none on the heading itself, as the design draws no band there. No button to the keys or a screen reader, as its
- * arrow is one, and what is typed in it must not press it.
+ * The light on a floating panel's heading while the pointer is anywhere on it, its buttons too: from its top edge, gone
+ * half way down, and never a band. The panel's own shape rounds its corners. It comes and goes at once.
  */
-private fun Modifier.folds(over: MutableInteractionSource, source: MutableInteractionSource, onFold: () -> Unit): Modifier = composed {
+internal fun Modifier.headingLight(): Modifier = composed {
+    val source = remember { MutableInteractionSource() }
+    val lit by source.collectIsHoveredAsState()
+    val color = Ditto.colors.primary
+    val light = remember(color) { Brush.verticalGradient(0f to color.copy(alpha = HEADING_LIGHT), LIGHT_REACH to color.copy(alpha = 0f)) }
+    hoverable(source).then(if (lit) Modifier.background(light) else Modifier)
+}
+
+/**
+ * A panel's heading, which folds it at one press, as that is let go: the hand over all of it. No button to the keys or a
+ * screen reader, as its arrow is one, and what is typed in it must not press it.
+ */
+private fun Modifier.folds(onFold: () -> Unit): Modifier = composed {
     // The newest, so that a panel drawn anew between press and release still hears it.
     val fold by rememberUpdatedState(onFold)
-    pointerHoverIcon(PointerIcon.Hand).hoverable(over).pointerInput(source) {
+    pointerHoverIcon(PointerIcon.Hand).pointerInput(Unit) {
         awaitEachGesture {
             val down = awaitFirstDown()
             if (down.type == PointerType.Mouse && !currentEvent.buttons.isPrimaryPressed) return@awaitEachGesture
             down.consume()
-            val press = PressInteraction.Press(down.position)
-            source.tryEmit(press)
-            var kept = false
-            try {
-                while (true) {
-                    val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                    // Once it has gone far enough to carry the panel it folds nothing, wherever it is let go.
-                    if (change.isConsumed || (change.position - down.position).getDistance() >= LIFT.toPx()) break
-                    if (change.pressed) continue
-                    change.consume()
-                    kept = true
-                    break
-                }
-            } finally {
-                source.tryEmit(if (kept) PressInteraction.Release(press) else PressInteraction.Cancel(press))
+            while (true) {
+                val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                // Once it has gone far enough to carry the panel it folds nothing, wherever it is let go.
+                if (change.isConsumed || (change.position - down.position).getDistance() >= LIFT.toPx()) break
+                if (change.pressed) continue
+                change.consume()
+                fold()
+                break
             }
-            if (kept) fold()
-        }
-    }
-}
-
-/** Tells [arrow] of a pointer [over] the heading, but not of one on its [buttons], which fold nothing. */
-@Composable
-private fun LightsArrow(over: InteractionSource, buttons: InteractionSource, arrow: MutableInteractionSource) {
-    val heading by over.collectIsHoveredAsState()
-    val button by buttons.collectIsHoveredAsState()
-    val lit = heading && !button
-    LaunchedEffect(lit) {
-        if (!lit) return@LaunchedEffect
-        val enter = HoverInteraction.Enter()
-        arrow.emit(enter)
-        try {
-            awaitCancellation()
-        } finally {
-            arrow.tryEmit(HoverInteraction.Exit(enter))
         }
     }
 }
@@ -267,9 +253,6 @@ internal fun PanelFrame(
     if (empty && folded && onFold != null) LaunchedEffect(Unit) { onFold(false) }
     val line = Ditto.colors.outlineVariant
     val around = remember { PanelAround() }
-    val over = remember { MutableInteractionSource() }
-    val buttons = remember { MutableInteractionSource() }
-    val arrow = remember { MutableInteractionSource() }
     // Here, as it is told to the panel and not to what it holds.
     val short = LocalPanelShort.current
     val placed = modifier.tellsWhere(around)
@@ -280,18 +263,18 @@ internal fun PanelFrame(
                     Row(
                         Modifier.fillMaxWidth().height(if (Ditto.touch) 48.dp else 36.dp)
                             // The taps outside the drag: they keep each press to themselves, and the drag must see it first.
-                            .then(if (onFold == null || bare) Modifier else Modifier.folds(over, arrow) { onFold(!folded) }).then(headed)
+                            .then(if (onFold == null || bare) Modifier else Modifier.folds { onFold(!folded) }).then(headed)
+                            .then(if (docked == null) Modifier.headingLight() else Modifier)
                             .padding(start = Ditto.sizes.padding, end = 4.dp),
                         Arrangement.spacedBy(2.dp), Alignment.CenterVertically,
                     ) {
                         heading()
-                        if (onFold != null && !bare) LightsArrow(over, buttons, arrow)
                         HeadingButtons {
-                            Row(Modifier.hoverable(buttons), Arrangement.spacedBy(2.dp), Alignment.CenterVertically, actions)
+                            Row(Modifier, Arrangement.spacedBy(2.dp), Alignment.CenterVertically, actions)
                             // Its place stays, so that the buttons before it stand in the same column as every panel's.
                             if (onFold != null && bare) Spacer(Modifier.size(IconSize.Normal.box())) else if (onFold != null) IconButtonOf(
                                 if (folded) DittoIcons.KeyboardArrowDown else DittoIcons.KeyboardArrowUp, if (folded) Ditto.words.open else Ditto.words.fold, { onFold(!folded) },
-                                Modifier, IconSize.Normal, emptyList(), false, true, false, Color.Unspecified, Side.Below, false, arrow,
+                                Modifier, IconSize.Normal, emptyList(), false, true, false, Color.Unspecified, Side.Below, false, null,
                             )
                         }
                     }
@@ -431,7 +414,7 @@ public fun OneOffPanel(
     ) {
         CompositionLocalProvider(LocalKeysBack provides back) { PanelContent(around) {
             Column(Modifier.fillMaxWidth()) {
-                Row(Modifier.fillMaxWidth().height(if (Ditto.touch) 48.dp else 36.dp).padding(horizontal = Ditto.sizes.padding), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().height(if (Ditto.touch) 48.dp else 36.dp).headingLight().padding(horizontal = Ditto.sizes.padding), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                     if (icon != null) Icon(icon, null, size = Ditto.sizes.smallIcon)
                     PanelTitle(title, Modifier.weight(1f))
                 }
