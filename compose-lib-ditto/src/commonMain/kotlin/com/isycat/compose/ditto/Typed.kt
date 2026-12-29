@@ -232,8 +232,6 @@ internal fun TypedText(
     keyboard: KeyboardOptions = KeyboardOptions.Default,
     /** Enter that keeps the value gives up the keyboard too, as in every value's field; one that is refused stays. */
     leaves: Boolean = false,
-    /** Enter with nothing typed, where that still settles something, as a kept sum: true where it did. */
-    settles: () -> Boolean = { false },
     /** Enter in one line, once kept: true where it was used, so nothing outside hears it, and where the keyboard then goes is its own to say. */
     onEnter: () -> Boolean = { false },
     onKey: (KeyEvent) -> Boolean = { false },
@@ -278,9 +276,8 @@ internal fun TypedText(
     /** Enter: true where it was used, as it is by a value that is refused. */
     fun entered(): Boolean {
         // With nothing to keep, Enter is the dialog's or the tool's.
-        val typed = typing.typed
+        val had = typing.typed
         if (!typing.commit()) return true
-        val had = typed || settles()
         val used = onEnter()
         // A live value is kept as it is typed, but stands in red while it is refused.
         if (leaves && !used && typing.focused && typing.wrong == null) typing.giveBack()

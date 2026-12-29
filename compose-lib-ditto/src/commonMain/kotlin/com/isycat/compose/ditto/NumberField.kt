@@ -496,8 +496,6 @@ internal fun NumberBox(
                         draw = UnitDrawn(if (sum == null) behind else "", quiet, small, units || sum != null),
                         keyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         leaves = leaves,
-                        // Kept already, a sum gives way to what it comes to.
-                        settles = { (sum != null).also { if (it) onSum?.invoke(null) } },
                         onEnter = onEnter,
                         onKey = { event ->
                             val by = if (event.isShiftPressed) 10.0 else if (event.isAltPressed) 0.1 else 1.0

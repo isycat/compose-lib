@@ -108,9 +108,9 @@ class EnterLeavesTest {
         }
     }
 
-    /** Edited, a kept sum is kept as a sum; entered again, Enter keeps what it comes to. */
+    /** Edited, a kept sum is kept as a sum, and Enter with nothing typed leaves it as it is; a plain number takes its place. */
     @Test
-    fun aKeptSumGivesWayOnlyWithNothingTyped() {
+    fun aKeptSumGivesWayOnlyToANumberTyped() {
         var value by mutableStateOf(3.0)
         var sum by mutableStateOf<String?>("1 + 2")
         shown({ NumberField(value, { value = it }, "Value", sum = sum, onSum = { sum = it }) }) {
@@ -122,7 +122,11 @@ class EnterLeavesTest {
             field().performClick()
             press(Key.Enter)
             field().assertIsNotFocused()
-            assertEquals(null to 4.0, sum to value)
+            assertEquals("1 + 3" to 4.0, sum to value)
+            field().performClick()
+            field().performTextReplacement("5")
+            press(Key.Enter)
+            assertEquals(null to 5.0, sum to value)
         }
     }
 
