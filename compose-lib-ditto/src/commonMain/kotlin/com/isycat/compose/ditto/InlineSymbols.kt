@@ -63,9 +63,15 @@ public class InlineSymbol(
 /** An [offer] for what is typed at the caret: taken, its [text] stands in place of the letters at [replaces]. Where that ends in a space and one follows already, there is one. */
 public class CaretOffer(public val offer: Suggestion, public val replaces: IntRange, public val text: String = offer.text)
 
-/** Puts text in where the caret of a [Field] or [TextArea] is, or was last, as a button in it does that offers symbols. */
+/**
+ * Puts text in where the caret of a [Field] or [TextArea] is, or was last, as a button in it does that offers symbols. Given
+ * [picks], the field offers them itself: a small popup at the field, behind the smiley at its end.
+ */
 @Stable
-public class FieldCaret {
+public class FieldCaret(public val picks: SymbolPicks?) {
+    public constructor() : this(null)
+
+    internal val popup: PicksPopup? = picks?.let { PicksPopup(it, this) }
     internal var typing: Typing? = null
 
     /** Types [text] in place of what is chosen, and has the keyboard in the field. [apart] puts a space between it and a word beside it. */

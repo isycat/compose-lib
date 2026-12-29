@@ -385,9 +385,9 @@ internal class BesideRow(private val lift: Int) : PopupPositionProvider {
 }
 
 @Composable
-internal fun MenuPopup(place: PopupPositionProvider, onClose: () -> Unit, entries: () -> List<MenuEntry>, least: Dp, most: Int, through: Boolean = false, letters: ((List<String>) -> List<Char?>)? = null, tag: String? = null, opened: List<String> = emptyList(), ticksStay: Boolean = false, onDone: () -> Unit) {
-    Layer(place, onClose, focusable = true) {
-        FocusedMenu(entries(), onClose, least, most, through, letters, tag, opened, ticksStay, onDone)
+internal fun MenuPopup(place: PopupPositionProvider, onClose: () -> Unit, entries: () -> List<MenuEntry>, least: Dp, most: Int, through: Boolean = false, letters: ((List<String>) -> List<Char?>)? = null, tag: String? = null, opened: List<String> = emptyList(), ticksStay: Boolean = false, keys: Boolean = true, onDone: () -> Unit) {
+    Layer(place, onClose, focusable = keys) {
+        FocusedMenu(entries(), onClose, least, most, through, letters, tag, opened, ticksStay, keys, onDone)
     }
 }
 
@@ -399,14 +399,14 @@ internal fun MenuPopup(place: PopupPositionProvider, onClose: () -> Unit, entrie
 public fun MenuContent(
     entries: List<MenuEntry>, onClose: () -> Unit, least: Dp = 200.dp, most: Int = Int.MAX_VALUE, through: Boolean = false,
     letters: ((texts: List<String>) -> List<Char?>)? = null, tag: String? = null, opened: List<String> = emptyList(), onDone: () -> Unit = onClose,
-): Unit = FocusedMenu(entries, onClose, least, most, through, letters, tag, opened, ticksStay = false, onDone)
+): Unit = FocusedMenu(entries, onClose, least, most, through, letters, tag, opened, ticksStay = false, takes = true, onDone)
 
 @Composable
 private fun FocusedMenu(
-    entries: List<MenuEntry>, onClose: () -> Unit, least: Dp, most: Int, through: Boolean, letters: ((List<String>) -> List<Char?>)?, tag: String?, opened: List<String>, ticksStay: Boolean, onDone: () -> Unit,
+    entries: List<MenuEntry>, onClose: () -> Unit, least: Dp, most: Int, through: Boolean, letters: ((List<String>) -> List<Char?>)?, tag: String?, opened: List<String>, ticksStay: Boolean, takes: Boolean, onDone: () -> Unit,
 ) {
     val keys = remember { FocusRequester() }
-    LaunchedEffect(Unit) { keys.requestFocus() }
+    LaunchedEffect(takes) { if (takes) keys.requestFocus() }
     MenuBody(entries, onDone, Modifier.focusRequester(keys), least, most, through = through, letters = letters, tag = tag, opened = opened, ticksStay = ticksStay, onLeave = onClose)
 }
 

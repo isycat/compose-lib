@@ -330,7 +330,7 @@ private class Tiles<T>(groups: List<PickGroup<T>>, columns: Int) {
 }
 
 /** How well it answers [query]: by its name as [matchScore] says, and below all those where what is said about it has every word of it. */
-private fun Pick<*>.score(query: String): Int? = matchScore(name, query) ?: ABOUT.takeIf {
+internal fun Pick<*>.score(query: String): Int? = matchScore(name, query) ?: ABOUT.takeIf {
     val words = "$name $about"
     query.split(' ').filter { it.isNotEmpty() }.all { asked -> generateSequence(words.indexOf(asked, ignoreCase = true)) { words.indexOf(asked, it + 1, ignoreCase = true) }.takeWhile { it >= 0 }.any { it == 0 || !words[it - 1].isLetterOrDigit() } }
 }

@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -114,6 +115,10 @@ private class Canvas(val look: GraphLook) {
     var chosen: Set<Any> = emptySet()
     lateinit var actions: GraphActions
     var held: Held? by mutableStateOf(null)
+    /** The list of the nodes that lie over each other under a press held still. */
+    val stack = HeldPress()
+    /** The node that the list points at. */
+    var lit: Any? by mutableStateOf(null)
 
     /** Where [node] is now, on the canvas, with what it is dragged by. */
     fun at(node: GraphNode): Offset = (held as? Held.Moved)?.takeIf { node.key in it.nodes }?.let { node.at + it.by } ?: node.at
@@ -132,7 +137,20 @@ private class Canvas(val look: GraphLook) {
         return WireCurve(from + plug, to - plug, look.scale) to kind
     }
 
-    fun nodeAt(point: Offset): GraphNode? = look.onCanvas(point).let { on -> nodes.values.filter { look.boxOf(it).contains(on) }.let { under -> under.lastOrNull { it.key in chosen } ?: under.lastOrNull() } }
+    fun nodeAt(point: Offset): GraphNode? = nodesAt(point).firstOrNull()
+
+    /** All that lie there, the one on top first. */
+    fun nodesAt(point: Offset): List<GraphNode> = look.onCanvas(point).let { on -> nodes.values.filter { look.boxOf(it).contains(on) }.asReversed().sortedBy { it.key !in chosen } }
+
+    /** Lists the nodes at [point], where there is another under the one on top. */
+    fun list(point: Offset) {
+        val under = nodesAt(point)
+        if (under.size > 1) stack.open(point, under.map { node ->
+            UnderPress(node.name, node.icon, detail = node.kind, light = { on -> if (on) lit = node.key else if (lit == node.key) lit = null }) { adds ->
+                actions.onChoose(if (!adds) setOf(node.key) else if (node.key in chosen) chosen - node.key else chosen + node.key)
+            }
+        }, pressed = true)
+    }
 
     fun socketAt(point: Offset): Pair<Socket, NodeRow>? {
         val reach = 12 * look.density * look.zoom.coerceAtLeast(FAR)
@@ -150,7 +168,8 @@ private class Canvas(val look: GraphLook) {
  * [chosen]; dropped on a wire it goes in between; with Alt it is taken out. Dragging the ground chooses what is in the
  * box, and with Shift cuts the wires it crosses. The wheel zooms at the pointer; the middle or right button pans; a
  * right press alone, or a finger that rests, opens [menu], given where it was on the canvas and the node or wire there, or
- * the [socketMenu] of a socket. Ctrl holds a dragged node to the dots.
+ * the [socketMenu] of a socket. Ctrl holds a dragged node to the dots. A press held still where nodes lie over each other
+ * lists them, to choose one through the others ([HeldPress]).
  */
 @Composable
 public fun NodeGraph(
@@ -269,10 +288,16 @@ public fun NodeGraph(
                     is Held.Cutting -> drawLine(colors.error, held.from, held.to, 2.dp.toPx(), StrokeCap.Round, PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx())))
                     else -> Unit
                 }
+                canvas.lit?.let(byKey::get)?.let { node ->
+                    val box = look.boxOf(node)
+                    val round = CornerRadius(12 * look.scale)
+                    drawRoundRect(colors.primary, look.onScreen(box.topLeft), box.size * look.scale, round, Stroke(2.dp.toPx()))
+                }
             },
     ) {
         Cards(canvas, nodes, byKey, wires, chosen, far)
         RefusedWire(canvas)
+        HeldList(canvas.stack)
         asked?.let { (point, entries) -> MenuPopup(remember(point) { AtPoint(point) }, { asked = null }, { entries }, 200.dp, Int.MAX_VALUE) { asked = null } }
     }
 }
@@ -364,10 +389,12 @@ private fun List<Wire>.wireAt(canvas: Canvas, point: Offset) = lastOrNull { canv
 
 /**
  * Follows [down] until it is let go, once it has gone 4: [each] hears where it is. [end] hears whether it was let go
- * rather than taken back by Escape. What comes back is whether it was more than a press: it went somewhere, or what is around took it.
+ * rather than taken back by Escape, and [onHeld] that it was held still. What comes back is whether it was more than a press: it went somewhere, or what is around took it.
  */
-private suspend fun AwaitPointerEventScope.follow(canvas: Canvas, escapes: Escapes, down: PointerInputChange, each: (Offset, PointerEvent) -> Unit, end: () -> Unit): Boolean {
+private suspend fun AwaitPointerEventScope.follow(canvas: Canvas, escapes: Escapes, down: PointerInputChange, each: (Offset, PointerEvent) -> Unit, onHeld: (() -> Unit)? = null, end: () -> Unit): Boolean {
     var far = false
+    var waits = onHeld != null
+    var last = down.uptimeMillis
     var over = false
     val back = {
         over = true
@@ -375,12 +402,20 @@ private suspend fun AwaitPointerEventScope.follow(canvas: Canvas, escapes: Escap
     }
     try {
         while (true) {
-            val event = awaitPointerEvent(PointerEventPass.Initial)
+            val event = if (waits) nextOrHeld(down, last, DittoMotion.HOLD, PointerEventPass.Initial) else awaitPointerEvent(PointerEventPass.Initial)
+            if (event == null) {
+                waits = false
+                onHeld?.invoke()
+                continue
+            }
             val change = event.changes.firstOrNull { it.id == down.id } ?: break
             if (change.isConsumed) return true
             change.consume()
+            last = change.uptimeMillis
             if (!far && (change.position - down.position).getDistance() > 4.dp.toPx()) {
                 far = true
+                waits = false
+                canvas.stack.close()
                 escapes.add(back)
             }
             if (far && !over) each(change.position, event)
@@ -392,6 +427,7 @@ private suspend fun AwaitPointerEventScope.follow(canvas: Canvas, escapes: Escap
     } finally {
         escapes.remove(back)
         canvas.held = null
+        canvas.stack.letGo()
     }
     return far
 }
@@ -428,7 +464,7 @@ private suspend fun AwaitPointerEventScope.move(canvas: Canvas, escapes: Escapes
         val box = canvas.look.boxOf(node).translate(by).let { Rect(canvas.look.onScreen(it.topLeft), canvas.look.onScreen(it.bottomRight)) }
         val into = if (!alone || out) null else canvas.wires.lastOrNull { canvas.curveOf(it)?.first?.touches(box) == true && canvas.actions.fits(node.key, it) }
         canvas.held = Held.Moved(nodes, by, out, into)
-    }) {
+    }, onHeld = { canvas.list(down.position) }.takeIf { down.type == PointerType.Mouse }) {
         val held = canvas.held as? Held.Moved ?: return@follow
         when {
             held.out -> canvas.actions.onTakeOut(node.key, held.by)

@@ -116,13 +116,14 @@ public fun Field(
     val around = remember { PanelAround() }
     WithReason(typing.wrong ?: error, room, modifier) {
         FieldFrame(
-            ringOf(typing.wrong != null || error != null, typing.focused || choosing, pointed), Modifier.fillMaxWidth().onSizeChanged { across = it.width }.then(if (names == null) Modifier else Modifier.tellsWhere(around)).asksMenuAround(typing), enabled,
+            ringOf(typing.wrong != null || error != null, typing.focused && caret?.popup?.searching != true || choosing, pointed), Modifier.fillMaxWidth().onSizeChanged { across = it.width }.then(if (names == null) Modifier else Modifier.tellsWhere(around)).asksMenuAround(typing).offersPicks(caret, enabled), enabled,
             lead = {
                 if (icon != null) Icon(icon, null, size = Ditto.controlIcon, tint = Ditto.colors.onSurfaceVariant)
                 lead()
             }, end = if (names == null) Ditto.sizes.fieldPadding else Ditto.sizes.fieldPadding - 3.dp,
             trail = {
                 trail()
+                PicksButton(caret, enabled)
                 if (names != null) NamesEnd(names, value, typing, name, enabled) { choosing = true }
             },
         ) {
@@ -135,13 +136,14 @@ public fun Field(
                     if (value == null) Ditto.words.mixed else placeholder, enabled, style, selection = selection, chosenByPress = chosenByPress, live = live, onSpace = onSpace, onEscape = onEscape, suggestAt = suggestAt, symbols = symbols, caret = caret,
                     draw = if (secret) PasswordVisualTransformation() else draw, keyboard = if (secret) KeyboardOptions(keyboardType = KeyboardType.Password) else KeyboardOptions.Default,
                     source = source, leaves = true, onEnter = onEnter, onLayout = { wide = it.size.width },
-                    onKey = { event -> offered.keyed(event) || (names != null && enabled && event.key == Key.DirectionDown).also { if (it) choosing = true } },
+                    onKey = { event -> offered.keyed(event) || caret?.popup?.keyed(event, opens = enabled) == true || (names != null && enabled && event.key == Key.DirectionDown).also { if (it) choosing = true } },
                 )
                 if (cut && symbols != null) SymbolText(typing.field.text, symbols, draw, style)
                 else if (cut) Text(remember(typing.field.text, draw) { draw.filter(AnnotatedString(typing.field.text)).text }, style = style)
             }
         }
         SuggestionPopup(offered)
+        PicksAtField(caret, typing)
         if (choosing && names != null) {
             val close = { choosing = false }
             FieldList(around, close) {
@@ -286,7 +288,11 @@ public fun TextArea(
     RowValue(value) { text -> if (enabled) ({ onSet(text) }) else null }
     val scroll: ScrollState = rememberScrollState()
     WithReason(error, room = false, modifier) {
-        FieldFrame(ringOf(error != null, typing.focused, pointed), Modifier.fillMaxWidth().asksMenuAround(typing), enabled, height = line * least + 12.dp, lines = true, trail = trail) {
+        FieldFrame(ringOf(error != null, typing.focused && caret?.popup?.searching != true, pointed), Modifier.fillMaxWidth().asksMenuAround(typing).offersPicks(caret, enabled), enabled, height = line * least + 12.dp, lines = true, trail = {
+            trail()
+            // On the first line, as in a field of one.
+            if (caret?.picks != null) Box(Modifier.padding(top = 6.dp).height(line), Alignment.Center) { PicksButton(caret, enabled) }
+        }) {
             ScrollHints(scroll, Modifier.weight(1f)) {
                 TypedText(
                     typing, value.orEmpty(), name, onSet,
@@ -294,6 +300,7 @@ public fun TextArea(
                     onDraft = onDraft, placeholder = if (value == null) Ditto.words.mixed else placeholder, enabled = enabled, style = style,
                     chosen = Chosen.None, singleLine = false, live = live && enter == EnterIn.Text, source = source, suggestAt = suggestAt, symbols = symbols, caret = caret, draw = draw,
                     onKey = { event ->
+                        if (caret?.popup?.keyed(event, opens = false) == true) return@TypedText true
                         val plain = !event.isShiftPressed && !event.isCtrlPressed && !event.isMetaPressed
                         if (enter == EnterIn.Message && plain && event.key == Key.Enter) {
                             typing.commit()
@@ -307,6 +314,7 @@ public fun TextArea(
                 )
             }
         }
+        PicksAtField(caret, typing)
     }
 }
 
