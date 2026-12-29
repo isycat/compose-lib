@@ -246,7 +246,7 @@ internal fun <K : Any> OrderedRows(
             val at = held
             val from = list?.takeIf { it.isAttached }
             // The part of the list that can be seen, in the window, where the pointer is.
-            if (at == null || from == null) null else (from.parentLayoutCoordinates?.boundsInWindow() ?: from.boundsInWindow()) to from.localToWindow(at.pointer).y
+            if (at == null || at.away || from == null) null else (from.parentLayoutCoordinates?.boundsInWindow() ?: from.boundsInWindow()) to from.localToWindow(at.pointer).y
         }
     }
     val line = Ditto.colors.primary

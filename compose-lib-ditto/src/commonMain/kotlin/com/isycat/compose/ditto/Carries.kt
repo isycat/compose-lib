@@ -253,25 +253,29 @@ public fun CarryFace(carry: Carry, face: @Composable (thing: Any) -> Unit) {
  * Takes what is carried from another part of the window, as a canvas does an element: [onOver] hears where it is, in this
  * place, and says whether it can be let go there; [onLeave] that it went elsewhere, and [onDrop] that it was let go.
  */
-public fun Modifier.takesCarried(onOver: (thing: Any, at: Offset) -> Boolean, onDrop: (thing: Any, at: Offset) -> Unit, onLeave: () -> Unit = {}): Modifier = composed {
+public fun Modifier.takesCarried(onOver: (thing: Any, at: Offset) -> Boolean, onDrop: (thing: Any, at: Offset) -> Unit, onLeave: () -> Unit = {}): Modifier = takesCarried(onOver, onDrop, onLeave) { _, _ -> null }
+
+/** [takesCarried] that also says why something cannot be let go where it is ([refuses]): that is drawn at the pointer, and nothing is dropped there. */
+public fun Modifier.takesCarried(onOver: (thing: Any, at: Offset) -> Boolean, onDrop: (thing: Any, at: Offset) -> Unit, onLeave: () -> Unit = {}, refuses: (thing: Any, at: Offset) -> String?): Modifier = composed {
     val carries = LocalCarries.current
     val overs by rememberUpdatedState(onOver)
     val drops by rememberUpdatedState(onDrop)
     val leaves by rememberUpdatedState(onLeave)
+    val why by rememberUpdatedState(refuses)
     val room = remember { arrayOfNulls<LayoutCoordinates>(1) }
     DisposableEffect(carries) {
         val place = object : CarryPlace {
             private var last = Offset.Zero
-            override val refused: String? = null
+            override var refused: String? = null
             override fun holds(inWindow: Offset) = room[0]?.takeIf { it.isAttached }?.boundsInWindow()?.contains(inWindow) == true
 
             override fun over(thing: Any, inWindow: Offset): Boolean {
                 last = room[0]?.takeIf { it.isAttached }?.windowToLocal(inWindow) ?: return false
-                return overs(thing, last)
+                return overs(thing, last).also { refused = if (it) why(thing, last) else null }
             }
 
             override fun leave() = leaves()
-            override fun drop(thing: Any): Boolean = true.also { drops(thing, last) }
+            override fun drop(thing: Any): Boolean = (refused == null).also { if (it) drops(thing, last) }
         }
         carries.add(place)
         onDispose { carries.remove(place) }

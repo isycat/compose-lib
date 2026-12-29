@@ -31,7 +31,14 @@ public class DialogKind<T>(
     public val about: String = "",
     public val group: String = "",
     public val enabled: Boolean = true,
-)
+    /** Why it cannot be chosen, or more about it, in a tooltip. */
+    public val tip: String = "",
+    /** Goes on its row, as a tag for tests. */
+    public val modifier: Modifier = Modifier,
+) {
+    @Deprecated("Kept for programs built against 1.0.16", level = DeprecationLevel.HIDDEN)
+    public constructor(value: T, name: String, icon: ImageVector, about: String = "", group: String = "", enabled: Boolean = true) : this(value, name, icon, about, group, enabled, "")
+}
 
 /** How wide the list of a [ListDialogFrame] is that holds [DialogKinds]. */
 public val DialogKindsWidth: Dp = 228.dp
@@ -64,15 +71,17 @@ public fun <T> DialogKinds(kinds: List<DialogKind<T>>, chosen: T, onChoose: (T) 
                 )
                 val on = kind.value == chosen
                 val ink = if (on) Ditto.colors.onSecondaryContainer else Ditto.colors.onSurface
-                Row(
-                    Modifier.fillMaxWidth().choosable(RoundedCornerShape(12.dp), on, kind.enabled, ground = if (on) Ditto.colors.secondaryContainer else Color.Transparent) { onChoose(kind.value) }
-                        .heightIn(min = if (Ditto.touch) 56.dp else 44.dp).padding(horizontal = 10.dp),
-                    Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
-                ) {
-                    Icon(kind.icon, null, size = if (Ditto.touch) 24.dp else 18.dp, tint = ink)
-                    Column(Modifier.weight(1f)) {
-                        Text(kind.name, style = Ditto.type.body.copy(fontWeight = FontWeight.SemiBold), color = ink)
-                        if (kind.about.isNotEmpty()) Text(kind.about, style = Ditto.type.caption, color = Ditto.colors.onSurfaceVariant)
+                Tooltip(kind.tip) {
+                    Row(
+                        kind.modifier.fillMaxWidth().choosable(RoundedCornerShape(12.dp), on, kind.enabled, ground = if (on) Ditto.colors.secondaryContainer else Color.Transparent) { onChoose(kind.value) }
+                            .heightIn(min = if (Ditto.touch) 56.dp else 44.dp).padding(horizontal = 10.dp),
+                        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+                    ) {
+                        Icon(kind.icon, null, size = if (Ditto.touch) 24.dp else 18.dp, tint = ink)
+                        Column(Modifier.weight(1f)) {
+                            Text(kind.name, style = Ditto.type.body.copy(fontWeight = FontWeight.SemiBold), color = ink)
+                            if (kind.about.isNotEmpty()) Text(kind.about, style = Ditto.type.caption, color = Ditto.colors.onSurfaceVariant)
+                        }
                     }
                 }
             }
