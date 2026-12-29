@@ -386,7 +386,7 @@ private fun Sections(
                         .onFocusChanged { if (it.hasFocus) view.focused = at else if (view.focused == at) view.focused = -1 },
                 ) {
                     heading(section)
-                    if (section.note.isNotEmpty()) Text(section.note, Modifier.widthIn(max = NOTE), Ditto.type.caption, Ditto.colors.onSurfaceVariant, lines = 4)
+                    if (section.note.isNotEmpty()) KeyedText(section.note, Modifier.widthIn(max = NOTE), Ditto.type.caption, Ditto.colors.onSurfaceVariant, lines = 4)
                     Settings(section)
                     section.more?.invoke(this)
                 }
@@ -427,7 +427,7 @@ private fun SettingRow(setting: Setting) = Column(Modifier.padding(vertical = se
 
 @Composable
 private fun Note(setting: Setting) {
-    if (setting.note.isNotEmpty()) Text(setting.note, Modifier.padding(top = 2.dp, bottom = 4.dp).widthIn(max = NOTE), Ditto.type.small, Ditto.colors.onSurfaceVariant, lines = 4)
+    if (setting.note.isNotEmpty()) KeyedText(setting.note, Modifier.padding(top = 2.dp, bottom = 4.dp).widthIn(max = NOTE), Ditto.type.small, Ditto.colors.onSurfaceVariant, lines = 4)
 }
 
 /** A setting on a ground of its own, 2 from the next, as an [ItemList]'s piece. */

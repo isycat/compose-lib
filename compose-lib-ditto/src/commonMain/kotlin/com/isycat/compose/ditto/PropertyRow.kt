@@ -133,7 +133,7 @@ public fun PropertyRow(
             NameCell(name) { named(if (wraps) Modifier.height(Ditto.sizes.control).wrapContentHeight() else Modifier) }
             if (onPage) OnPageValue(Modifier.weight(1f), end) else Row(Modifier.weight(1f), Arrangement.spacedBy(6.dp), Alignment.CenterVertically, end)
         }
-        if (about.isNotEmpty()) Text(about, Modifier.padding(top = 2.dp, bottom = 2.dp), Ditto.type.caption, Ditto.quietInk, lines = 6)
+        if (about.isNotEmpty()) KeyedText(about, Modifier.padding(top = 2.dp, bottom = 2.dp), Ditto.type.caption, Ditto.quietInk, lines = 6)
     }
 } }
 
@@ -247,7 +247,7 @@ public fun SwitchRow(
             if (changed != null) Box(dim) { BackButton(changed, back, onBack) }
             SwitchOf(on, onChange, name, Modifier, enabled, false, if (whole) source else null)
         }
-        if (about.isNotEmpty()) Text(about, Modifier.padding(top = 2.dp, bottom = 2.dp), Ditto.type.caption, Ditto.quietInk, lines = 6)
+        if (about.isNotEmpty()) KeyedText(about, Modifier.padding(top = 2.dp, bottom = 2.dp), Ditto.type.caption, Ditto.quietInk, lines = 6)
     } }
 } }
 

@@ -60,6 +60,9 @@ internal fun Keycaps(keys: List<String>, modifier: Modifier, refused: Boolean, i
     }
 }
 
+/** How wide the cap of [key] is, whose letters are [measured]; an arrow is drawn 12 wide. */
+internal fun capWidth(key: String, measured: (String) -> Float): Float = maxOf(20f, 10f + if (key in ARROWS) 12f else measured(key))
+
 /** A key as large as it is pressed, where keys are bound: one is [lit] while it waits for its press, and [faint] before its turn. */
 @Composable
 public fun KeyTile(key: String, modifier: Modifier = Modifier, lit: Boolean = false, faint: Boolean = false) {
