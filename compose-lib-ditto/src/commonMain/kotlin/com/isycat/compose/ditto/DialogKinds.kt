@@ -12,12 +12,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -45,12 +47,20 @@ public val DialogKindsWidth: Dp = 228.dp
 
 /**
  * The [kinds] at the left of an Export dialog, one under another with the [chosen] one lit: the list of a [ListDialogFrame]
- * [DialogKindsWidth] wide. What is chosen changes the settings at its right at once. Up and Down move the choice.
+ * [DialogKindsWidth] wide. What is chosen changes the settings at its right at once. Up and Down move the choice,
+ * and the keyboard goes along: it is one stop for Tab. Enter runs the dialog's main button, for its row is chosen already.
  */
 @Composable
 public fun <T> DialogKinds(kinds: List<DialogKind<T>>, chosen: T, onChoose: (T) -> Unit, modifier: Modifier = Modifier) {
+    val stops = rememberStops(kinds.size)
+    val enter = LocalDialogEnter.current
     ScrollColumn(
-        modifier.fillMaxSize().onKeyEvent { event ->
+        modifier.fillMaxSize().onPreviewKeyEvent { event ->
+            // Its row would take it as a press.
+            if (enter == null || event.key != Key.Enter && event.key != Key.NumPadEnter) return@onPreviewKeyEvent false
+            if (event.type == KeyEventType.KeyDown) enter()
+            true
+        }.onKeyEvent { event ->
             val by = when (event.key) {
                 Key.DirectionUp -> -1
                 Key.DirectionDown -> 1
@@ -59,12 +69,20 @@ public fun <T> DialogKinds(kinds: List<DialogKind<T>>, chosen: T, onChoose: (T) 
             if (event.type == KeyEventType.KeyDown) {
                 var at = kinds.indexOfFirst { it.value == chosen } + by
                 while (at in kinds.indices && !kinds[at].enabled) at += by
-                kinds.getOrNull(at)?.let { onChoose(it.value) }
+                kinds.getOrNull(at)?.let {
+                    onChoose(it.value)
+                    stops[at].requestFocus()
+                }
             }
             true
         },
     ) {
-        Column(Modifier.fillMaxWidth().selectableGroup().padding(start = 14.dp, end = 8.dp, top = if (kinds.firstOrNull()?.group.isNullOrEmpty()) 8.dp else 0.dp, bottom = 8.dp), Arrangement.spacedBy(1.dp)) {
+        // Inside what scrolls, which is a place for the keyboard of its own.
+        val stop = Modifier.oneStop {
+            val at = kinds.indexOfFirst { it.value == chosen && it.enabled }
+            stops.getOrNull(if (at >= 0) at else kinds.indexOfFirst { it.enabled })
+        }
+        Column(stop.fillMaxWidth().selectableGroup().padding(start = 14.dp, end = 8.dp, top = if (kinds.firstOrNull()?.group.isNullOrEmpty()) 8.dp else 0.dp, bottom = 8.dp), Arrangement.spacedBy(1.dp)) {
             kinds.forEachIndexed { at, kind ->
                 if (kind.group.isNotEmpty() && kinds.getOrNull(at - 1)?.group != kind.group) Text(
                     kind.group, Modifier.padding(start = 8.dp, top = if (at == 0) 14.dp else 8.dp, bottom = 5.dp), Ditto.type.caption.copy(fontWeight = FontWeight.SemiBold), Ditto.colors.onSurfaceVariant,
@@ -73,7 +91,7 @@ public fun <T> DialogKinds(kinds: List<DialogKind<T>>, chosen: T, onChoose: (T) 
                 val ink = if (on) Ditto.colors.onSecondaryContainer else Ditto.colors.onSurface
                 Tooltip(kind.tip) {
                     Row(
-                        kind.modifier.fillMaxWidth().choosable(RoundedCornerShape(12.dp), on, kind.enabled, ground = if (on) Ditto.colors.secondaryContainer else Color.Transparent) { onChoose(kind.value) }
+                        kind.modifier.fillMaxWidth().focusRequester(stops[at]).choosable(RoundedCornerShape(12.dp), on, kind.enabled, ground = if (on) Ditto.colors.secondaryContainer else Color.Transparent) { onChoose(kind.value) }
                             .heightIn(min = if (Ditto.touch) 56.dp else 44.dp).padding(horizontal = 10.dp),
                         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
                     ) {

@@ -240,7 +240,7 @@ private val TILE = RoundedCornerShape(10.dp)
 
 /** Where the keyboard goes for each of [count] choices. */
 @Composable
-private fun rememberStops(count: Int): List<FocusRequester> = remember(count) { List(count) { FocusRequester() } }
+internal fun rememberStops(count: Int): List<FocusRequester> = remember(count) { List(count) { FocusRequester() } }
 
 /**
  * One stop for Tab, at the choice made. Left and Right move the choice and apply it at once, and Up and Down where there are

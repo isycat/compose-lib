@@ -272,6 +272,9 @@ internal class DialogStart(private val begins: Boolean) {
 
 internal val LocalDialogStart = staticCompositionLocalOf<DialogStart?> { null }
 
+/** Runs the main button of the dialog this stands in, for a part whose rows would take Enter as a press of their own. */
+internal val LocalDialogEnter = staticCompositionLocalOf<(() -> Unit)?> { null }
+
 /** Where every dialog stands, how it opens, moves and keeps the keys. [content] is given what makes a part of it the one it is dragged by. */
 @Composable
 private fun DialogShell(onClose: () -> Unit, modifier: Modifier, bare: Boolean = false, outside: Boolean = false, onEnter: () -> Unit, begins: Boolean = false, content: @Composable (head: Modifier) -> Unit) {
@@ -297,6 +300,15 @@ private fun DialogShell(onClose: () -> Unit, modifier: Modifier, bare: Boolean =
     // Shift Tab from the first thing in it comes to the dialog itself, which is no stop.
     val back = remember { booleanArrayOf(false) }
     val enters by rememberUpdatedState(onEnter)
+    // What was typed has to have arrived in the program: it is composed after the first frame begins.
+    val enter: () -> Unit = remember {
+        {
+            scope.launch {
+                repeat(2) { withFrameNanos {} }
+                enters()
+            }
+        }
+    }
     // Asked before the keyboard comes here.
     val had = remember { place?.at }
     DisposableEffect(place) { onDispose { place?.back = had } }
@@ -317,16 +329,12 @@ private fun DialogShell(onClose: () -> Unit, modifier: Modifier, bare: Boolean =
             .padding(if (touch) 0.dp else 16.dp),
         if (touch) Alignment.BottomCenter else Alignment.Center,
     ) {
-        CompositionLocalProvider(LocalShade provides Ditto.colors.scrim, LocalDialogStart provides start, LocalRings provides null, LocalDialogsOver provides remember { DialogsOver() }) {
+        CompositionLocalProvider(LocalShade provides Ditto.colors.scrim, LocalDialogStart provides start, LocalDialogEnter provides enter, LocalRings provides null, LocalDialogsOver provides remember { DialogsOver() }) {
             Box(
                 Modifier.offset { IntOffset(by.x.roundToInt(), by.y.roundToInt()) }.onSizeChanged { size = it }.onKeyEvent {
                     if (it.type != KeyEventType.KeyDown) return@onKeyEvent false
                     when (it.key) {
-                        // What was typed has to have arrived in the program: it is composed after the first frame begins.
-                        Key.Enter, Key.NumPadEnter -> scope.launch {
-                            repeat(2) { withFrameNanos {} }
-                            enters()
-                        }
+                        Key.Enter, Key.NumPadEnter -> enter()
                         Key.Escape -> onClose()
                         else -> return@onKeyEvent false
                     }

@@ -200,6 +200,34 @@ class KeysReturnTest {
     }
 
     @Test
+    fun enterRunsTheMainButtonAfterAPageIsClicked() {
+        var page by mutableStateOf(1)
+        var ran = 0
+        shown({
+            val now = page
+            DialogLayer(Modifier.size(900.dp, 700.dp), {
+                ListDialogFrame("Export", {}, Modifier.size(700.dp, 400.dp), DialogKindsWidth, onEnter = { ran++ }, answers = {}, list = {
+                    DialogKinds(listOf(DialogKind(1, "One", DittoIcons.Search), DialogKind(2, "Two", DittoIcons.Search), DialogKind(3, "Three", DittoIcons.Search)), now, { page = it })
+                }) { Field("a", {}, "Name") }
+            }) {}
+        }) {
+            onNodeWithText("Two").performClick()
+            press(Key.Enter)
+            assertEquals(2 to 1, page to ran)
+            press(Key.DirectionDown)
+            press(Key.NumPadEnter)
+            assertEquals(3 to 2, page to ran, "the row clicked first does not take the choice back")
+            press(Key.DirectionUp)
+            press(Key.Spacebar)
+            assertEquals(2 to 2, page to ran)
+            press(Key.Tab)
+            onNodeWithContentDescription("Name").assertIsFocused()
+            onNode(isFocused()).performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.Tab) } }
+            onNodeWithText("Two").assertIsFocused()
+        }
+    }
+
+    @Test
     fun theArrowsGoFromItemToItemAndFold() {
         val said = mutableListOf<String>()
         shown({
