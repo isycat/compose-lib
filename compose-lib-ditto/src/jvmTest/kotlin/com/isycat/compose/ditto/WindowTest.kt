@@ -574,6 +574,17 @@ class WindowTest {
     }
 
     @Test
+    fun aLongBarDraggedStraightUpLandsAtTheTopsMiddle() {
+        val place = BarPlace()
+        shown({ ActionBar(listOf((1..12).map { tool("Tool $it") }), place) }) {
+            val first = onNodeWithContentDescription("Tool 1").getBoundsInRoot()
+            val grip = Offset(first.left.value - 16, (first.top.value + first.bottom.value) / 2)
+            drag(grip, Offset(grip.x, 300f), Offset(grip.x, 30f))
+            assertEquals(BarPlace.At.Top, place.at)
+        }
+    }
+
+    @Test
     fun aStripIsAnUprightBarWithoutAGrip() {
         val groups = listOf(listOf(tool("One")), listOf(tool("Two"), tool("Three")))
         shown({
