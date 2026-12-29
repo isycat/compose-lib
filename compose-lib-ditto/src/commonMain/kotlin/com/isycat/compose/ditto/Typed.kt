@@ -224,6 +224,16 @@ internal class Typing(private val focus: FocusManager, private val back: KeysBac
         heard(text)
     }
 
+    /** Has the keyboard come to it with the caret where it was as that left, else at the end. */
+    fun goOn() {
+        if (focused) return
+        val at = left ?: TextRange(field.text.length)
+        field = field.copy(selection = TextRange(at.min.coerceAtMost(field.text.length), at.max.coerceAtMost(field.text.length)))
+        asking = true
+        requester.requestFocus()
+        asking = !focused
+    }
+
     /** Types [text] where the caret is, or was as the keyboard left, else at the end; [apart] from a word beside it. */
     fun insert(text: String, apart: Boolean) {
         val all = field.text
@@ -459,6 +469,7 @@ internal fun TypedText(
     typing.put = { if (enabled) type(it) }
     if (caret != null) SideEffect { caret.typing = typing }
     val offers = rememberCaretOffers(typing, suggestAt)
+    if (caret?.popup != null) SideEffect { caret.popup.offering = offers.offered.shown.isNotEmpty() }
     // The text field's own scrolling can't be asked how far it is, and symbols are drawn where the text is: it lies in one that moves it whole.
     val scrolls = if (symbols != null && singleLine) Modifier.horizontalScroll(rememberCaretScroll(typing, { layout }) { links.filter(AnnotatedString(typing.field.text)).offsetMapping.originalToTransformed(it) }).then(asWideAsText(links.filter(AnnotatedString(typing.field.text)).text, style)) else Modifier
     BasicTextField(
