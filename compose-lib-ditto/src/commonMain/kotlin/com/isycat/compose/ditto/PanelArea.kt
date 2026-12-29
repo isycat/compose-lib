@@ -128,7 +128,7 @@ public class PanelSpec(
     ) : this(key, title, onRename, icon, actions, menu, named, scrolls, Color.Unspecified, false, content)
 }
 
-/** Panels that share one place, as tabs in one heading: [front] shows. */
+/** Panels that share one place, as tabs in one heading: [front] shows. [width] is a floating one's own; a docked one is as wide as its column. */
 internal data class Slot(
     val keys: List<String>,
     val side: Edge,
@@ -136,6 +136,7 @@ internal data class Slot(
     val folded: Boolean = false,
     val height: Dp? = null,
     val front: String = keys.first(),
+    val width: Dp? = null,
 )
 
 /** Where a panel carried by its heading would come to if it were let go. */
@@ -253,7 +254,7 @@ public class PanelPlaces(private val left: List<String>, private val right: List
         val known = (left + right).toSet()
         val others = before.orEmpty().lines().filter { line ->
             val parts = line.split('|')
-            line.startsWith(SECOND_VIEW) || (parts.size == 7 || parts[0] == BEGAN) && parts.last().split(',').none { it in known }
+            line.startsWith(SECOND_VIEW) || (parts.size == 7 || parts[0] == BEGAN || parts[0] == FLOATING) && parts.last().split(',').none { it in known }
         }
         return (listOf(began + known.joinToString(","), saved) + others).joinToString("\n")
     }
@@ -262,14 +263,22 @@ public class PanelPlaces(private val left: List<String>, private val right: List
     public val saved: String
         get() = (widths.map { (side, width) -> "width|$side|${width.value}" } + slots.map { slot ->
             listOf(slot.side, slot.at?.x?.value ?: "", slot.at?.y?.value ?: "", slot.folded, slot.height?.value ?: "", slot.front, slot.keys.joinToString(",")).joinToString("|")
+        } + slots.mapNotNull { slot ->
+            // A line of its own, which versions before it pass over.
+            slot.width?.takeIf { slot.at != null }?.let { "$FLOATING|${it.value}|${slot.keys.joinToString(",")}" }
         }).joinToString("\n")
 
     private fun read(text: String) {
         val known = (left + right).toSet()
         val read = mutableListOf<Slot>()
         val wide = mutableMapOf<Edge, Dp>()
+        val own = mutableMapOf<String, Dp>()
         for (line in text.lines()) {
             val parts = line.split('|')
+            if (parts[0] == FLOATING) {
+                parts.getOrNull(1)?.toFloatOrNull()?.let { width -> parts.last().split(',').forEach { own[it] = width.dp.coerceIn(LEAST, MOST) } }
+                continue
+            }
             val side = Edge.entries.firstOrNull { it.name == parts.getOrNull(if (parts[0] == "width") 1 else 0) } ?: continue
             if (parts[0] == "width") {
                 parts.getOrNull(2)?.toFloatOrNull()?.let { wide[side] = it.dp.coerceIn(LEAST, MOST) }
@@ -283,7 +292,8 @@ public class PanelPlaces(private val left: List<String>, private val right: List
             read += Slot(keys, side, if (x != null && y != null) DpOffset(x.dp, y.dp) else null, parts[3] == "true", parts[4].toFloatOrNull()?.dp, parts[5].takeIf { it in keys } ?: keys.first())
         }
         widths = wide
-        slots = read + first().filter { slot -> read.none { slot.keys.single() in it.keys } }
+        // One kept before floating panels had a width of their own was as wide as the column of its side.
+        slots = read.map { slot -> if (slot.at == null) slot else slot.copy(width = slot.keys.firstNotNullOfOrNull { own[it] } ?: wide[slot.side]) } + first().filter { slot -> read.none { slot.keys.single() in it.keys } }
     }
 
     /** Puts every panel back where it was at first. */
@@ -323,6 +333,9 @@ public class PanelPlaces(private val left: List<String>, private val right: List
     /** How wide the column at [side] stands. */
     public fun width(side: Edge): Dp = widths[side] ?: wide[side] ?: STANDARD
 
+    /** How wide the panel of [slot] stands: as its column, or by itself where it floats. */
+    internal fun width(slot: Slot): Dp = if (slot.at == null) width(slot.side) else slot.width ?: wide[slot.side] ?: STANDARD
+
     /** Whether the column at [side] has any of [panels] in it now, folded or not, for what else lies over the view to keep clear of. */
     public fun docked(side: Edge, panels: Collection<String>): Boolean = !hidden && slots.any { slot -> slot.side == side && slot.at == null && slot.keys.any { it in panels } }
 
@@ -339,7 +352,7 @@ public class PanelPlaces(private val left: List<String>, private val right: List
         val moved = Slot(keys, from.side, null, from.folded, from.height, front)
         slots = when (landing) {
             is Landing.Onto -> left.map { if (landing.key in it.keys) it.copy(keys = it.keys + keys, front = front) else it }
-            is Landing.Free -> left + moved.copy(at = landing.at)
+            is Landing.Free -> left + moved.copy(at = landing.at, width = width(from))
             is Landing.Beside -> {
                 val at = left.indexOfFirst { landing.before != null && landing.before in it.keys }
                 if (at < 0) left + moved.copy(side = landing.side) else left.take(at) + moved.copy(side = landing.side) + left.drop(at)
@@ -396,6 +409,9 @@ private fun Keeps(places: PanelPlaces) {
     }
     DisposableEffect(places, kept) { onDispose { keep() } }
 }
+
+/** What the line of a kept text begins with that gives a floating panel's own width. */
+private const val FLOATING = "floating"
 
 /** How long the panels rest before their places are kept. */
 internal const val RESTED_MILLIS = 250L
@@ -562,7 +578,7 @@ public fun PanelArea(places: PanelPlaces, panels: List<PanelSpec>, margins: (Edg
         val end = width - beside.getValue(Edge.Right).calculateRightPadding(LayoutDirection.Ltr).roundToPx()
         val between = BETWEEN.roundToPx()
         bounds.room = Rect(0f, 0f, width.toFloat(), height.toFloat())
-        fun wide(side: Edge) = places.width(side).roundToPx().coerceAtMost((width - start - (width - end)).coerceAtLeast(0))
+        fun fits(wide: Dp) = wide.roundToPx().coerceAtMost((end - start).coerceAtLeast(0))
         // Read here and not as it places: with a floating panel among them, a pass asked for was not placed anew.
         bounds.pass
         layout(width, height) {
@@ -573,7 +589,7 @@ public fun PanelArea(places: PanelPlaces, panels: List<PanelSpec>, margins: (Edg
                 val top = beside.getValue(side).calculateTopPadding().roundToPx()
                 val foot = height - beside.getValue(side).calculateBottomPadding().roundToPx()
                 val slots = shown.filter { it.side == side && it.at == null }
-                val lane = wide(side)
+                val lane = fits(places.width(side))
                 val x = if (side == Edge.Left) start else end - lane
                 val scroll = scrolls.getValue(side)
                 var y = top
@@ -708,7 +724,7 @@ public fun PanelArea(places: PanelPlaces, panels: List<PanelSpec>, margins: (Edg
                 val at = slot.at ?: return@forEach
                 val id = slot.keys.first()
                 val lifted = carried?.whole == true && carried?.keys?.first() in slot.keys
-                val lane = wide(slot.side)
+                val lane = fits(places.width(slot))
                 // Kept where its heading can be reached, however small the window has become.
                 val x = at.x.roundToPx().coerceIn(0, (width - lane).coerceAtLeast(0))
                 val y = at.y.roundToPx().coerceIn(0, (height - HEADING.roundToPx()).coerceAtLeast(0))
@@ -807,7 +823,7 @@ private fun BoxScope.PlacedPanel(slot: Slot, specs: List<PanelSpec>, places: Pan
     Sizers(slot, places, bounds)
 }
 
-/** The free edge, which makes its column wider, and the bottom, which gives the panel a height of its own until a double press. */
+/** The free edge, which makes its column wider, or a floating panel alone, and the bottom, which gives the panel a height of its own until a double press. */
 @Composable
 private fun BoxScope.Sizers(slot: Slot, places: PanelPlaces, bounds: Bounds) {
     val key = slot.keys.first()
@@ -817,9 +833,10 @@ private fun BoxScope.Sizers(slot: Slot, places: PanelPlaces, bounds: Bounds) {
     val side = remember { EdgeLight() }
     val foot = remember { EdgeLight() }
     @Composable
-    fun Modifier.sizes() = resizes(Resizes.Across, side, onReset = { places.widths -= slot.side }) { first, by ->
-        if (first) from = places.width(slot.side)
-        places.widths += slot.side to (from + by.x * sign).coerceIn(PanelPlaces.LEAST, PanelPlaces.MOST)
+    fun Modifier.sizes() = resizes(Resizes.Across, side, onReset = { if (slot.at == null) places.widths -= slot.side else places.change(key) { it.copy(width = null) } }) { first, by ->
+        if (first) from = places.width(slot)
+        val to = (from + by.x * sign).coerceIn(PanelPlaces.LEAST, PanelPlaces.MOST)
+        if (slot.at == null) places.widths += slot.side to to else places.change(key) { it.copy(width = to) }
     }
     val density = LocalDensity.current
     Box(Modifier.matchParentSize()) {
