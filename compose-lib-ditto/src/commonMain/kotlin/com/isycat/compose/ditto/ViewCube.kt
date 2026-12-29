@@ -115,13 +115,14 @@ private fun Cube(turn: () -> Turn, onTurn: (Turn) -> Unit, onDrag: (Offset) -> U
     // Carried, the cube goes with the pointer, which then stays where it is on it: how far it went shows in the window alone.
     val place = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val measurer = rememberTextMeasurer()
-    val style = Ditto.type.small.copy(color = colors.onSurfaceVariant, fontWeight = FontWeight.Medium)
+    val style = Ditto.type.small.copy(color = colors.onSurface, fontWeight = FontWeight.Normal)
     val faces = remember(upright, words) { facesOf(upright, words.cubeFaces) }
     val names = remember(faces, style) { faces.map { measurer.measure(it.name, style) } }
-    // Dark behind the letters, so that they read over any picture.
+    val axes = remember(colors) { listOf(colors.axisX, colors.axisY, colors.axisZ) }
+    // The window's colour behind the letters, so that they read over any picture.
     val letters = remember(style, colors) {
         val halo = Shadow(colors.surface, blurRadius = LETTER_HALO)
-        AXIS_NAMES.mapIndexed { index, letter -> measurer.measure(letter, style.copy(color = HandleAxes[index], shadow = halo)) }
+        AXIS_NAMES.mapIndexed { index, letter -> measurer.measure(letter, style.copy(color = axes[index], shadow = halo)) }
     }
     var lit by remember { mutableStateOf<Vec3?>(null) }
     var spin by remember { mutableStateOf<Spin?>(null) }
@@ -195,7 +196,7 @@ private fun Cube(turn: () -> Turn, onTurn: (Turn) -> Unit, onDrag: (Offset) -> U
                 if (cube.hides(end) == behind) drawText(letter, topLeft = cube.at(end) - Offset(letter.size.width / 2f, letter.size.height / 2f))
             }
             letters(behind = true)
-            faces.forEachIndexed { index, face -> cube.draw(this, face, names[index], lit, colors.surfaceHighest, colors.outline, colors.primary) }
+            faces.forEachIndexed { index, face -> cube.draw(this, face, names[index], lit, colors.surfaceContainer, colors.line.copy(alpha = 1f), colors.primary) }
             // Over the cube, fainter where the cube is in front, so that every axis shows from any side. Each stretch is one line.
             Vec3.XYZ.forEachIndexed { index, axis ->
                 fun faint(step: Int) = cube.hides(CORNER + axis * (AXIS * (step + 0.5) / AXIS_STEPS))
@@ -204,7 +205,7 @@ private fun Cube(turn: () -> Turn, onTurn: (Turn) -> Unit, onDrag: (Offset) -> U
                     val behind = faint(from)
                     if (step < AXIS_STEPS && faint(step) == behind) continue
                     val (start, end) = CORNER + axis * (AXIS * from / AXIS_STEPS) to CORNER + axis * (AXIS * step / AXIS_STEPS)
-                    drawLine(HandleAxes[index].copy(alpha = if (behind) BEHIND else 1f), cube.at(start), cube.at(end), 2.dp.toPx())
+                    drawLine(axes[index].copy(alpha = if (behind) BEHIND else 1f), cube.at(start), cube.at(end), 2.dp.toPx(), StrokeCap.Round)
                     from = step
                 }
             }
