@@ -34,7 +34,11 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -48,6 +52,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -72,19 +77,42 @@ public fun HeadsUp(
     /** How it changes, in a word or two under it: “large steps”. Never what to do. */
     note: String = "",
 ) {
-    // Soft round every letter, and laid twice, so that it reads over a bright picture too, as copper. What is thin needs more of it.
-    val halo = shadow(Ditto.colors.surface, 0.dp, 8.dp)
-    Column(modifier, Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally) {
-        Hung(icon, 24.dp, Ditto.colors.surface) { Text(change, Modifier.laid(2), style = Ditto.type.headsUp.copy(fontFeatureSettings = "tnum", shadow = halo), color = Ditto.colors.primary) }
-        if (note.isNotEmpty()) Text(note, Modifier.laid(THIN), style = Ditto.type.caption.copy(shadow = halo), color = Ditto.colors.onSurfaceVariant)
+    Box(modifier) {
+        // The halos lie under all of it, or the note's would dim the feet of the figure.
+        Change(change, icon, note, Modifier.clearAndSetSemantics {}, halo = true)
+        Change(change, icon, note, Modifier, halo = false)
     }
 }
 
 /** How often the halo of a small word or an icon is laid. */
 private const val THIN = 5
 
-/** Draws it so many [times] over, so that its soft halo is denser. */
-private fun Modifier.laid(times: Int) = drawWithContent { repeat(times) { drawContent() } }
+/** What a [HeadsUp] says, or only the [halo] of it: soft round every letter, and so dense that it reads over a bright picture too, as copper. */
+@Composable
+private fun Change(change: String, icon: ImageVector?, note: String, modifier: Modifier, halo: Boolean) {
+    val figure = Ditto.type.headsUp.copy(fontFeatureSettings = "tnum")
+    val small = Ditto.type.caption
+    val soft = if (halo) shadow(Color.White, 0.dp, 8.dp) else null
+    fun Modifier.halo(times: Int, color: Color) = if (halo) laid(times, color) else this
+    val ground = Ditto.colors.surface
+    Column(modifier, Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally) {
+        Hung(icon, 24.dp, ground.takeIf { halo }) { Text(change, Modifier.halo(2, ground), figure.copy(shadow = soft), Ditto.colors.primary) }
+        if (note.isNotEmpty()) Text(note, Modifier.halo(THIN, ground), small.copy(shadow = soft), Ditto.colors.onSurfaceVariant)
+    }
+}
+
+/**
+ * Draws it so many [times] over, so that a soft edge is denser, and all of it in [color]. It is coloured once, at the end: a
+ * faint dark colour laid again and again is rounded down each time, and would leave a black cloud.
+ */
+private fun Modifier.laid(times: Int, color: Color) = drawWithContent {
+    val paint = Paint().apply { colorFilter = ColorFilter.tint(color) }
+    // As far out as the halo goes.
+    val out = 16.dp.toPx()
+    drawIntoCanvas { it.saveLayer(Rect(-out, -out, size.width + out, size.height + out), paint) }
+    repeat(times) { drawContent() }
+    drawIntoCanvas { it.restore() }
+}
 
 @Deprecated("Kept for programs built against 1.0.15", level = DeprecationLevel.HIDDEN)
 @Composable
@@ -167,10 +195,7 @@ private fun Hung(icon: ImageVector?, size: Dp = 20.dp, halo: Color? = null, text
     if (icon == null) return text()
     Layout({
         text()
-        Box {
-            if (halo != null) IconShadow(icon, size, Modifier.laid(THIN), halo, 0.dp, 4.dp)
-            Icon(icon, null, size = size)
-        }
+        if (halo != null) IconShadow(icon, size, Modifier.laid(THIN, halo), Color.White, 0.dp, 4.dp) else Icon(icon, null, size = size)
     }) { (words, mark), constraints ->
         val picture = mark.measure(constraints.copy(minWidth = 0, minHeight = 0))
         val side = picture.width + 8.dp.roundToPx()
