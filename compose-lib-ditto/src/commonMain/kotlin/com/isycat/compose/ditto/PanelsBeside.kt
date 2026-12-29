@@ -53,7 +53,7 @@ public fun PanelsBeside(
     }
 }
 
-private val EDGE = 16.dp
+private val EDGE = 10.dp
 private val GAP = 8.dp
 
 /** Less than this and the page lies under the panels: one recent document no longer fits. */

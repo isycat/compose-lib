@@ -54,10 +54,10 @@ class PanelsBesideTest {
     fun thePageHasWhatTheColumnsLeave() {
         val places = places()
         shown(places) {
-            assertEquals(Rect(0f, 0f, 1000f - 288f - 32f, 700f), at("page"))
+            assertEquals(Rect(0f, 0f, 1000f - 288f - 20f, 700f), at("page"))
             // Sized by its free edge.
-            drag(Offset(1000f - 16f - 288f - 2f, 60f), Offset(-60f, 0f))
-            assertEquals(1000f - 348f - 32f, at("page").right, 1.5f)
+            drag(Offset(1000f - 10f - 288f - 2f, 60f), Offset(-60f, 0f))
+            assertEquals(1000f - 348f - 20f, at("page").right, 1.5f)
             // Both carried to the left side: the page moves over, and has the right side.
             for (key in listOf("a", "b")) places.bounds(key)!!.let { drag(Offset(it.left + 60f, it.top + 16f), Offset(20f - it.left - 60f, 0f)) }
             assertEquals(Edge.Left, places.slots.first().side)
@@ -74,8 +74,8 @@ class PanelsBesideTest {
         val places = places()
         shown(places, high = 260.dp, rows = 40) {
             val go = at("go")
-            assertEquals(1000f - 16f, go.right, 0.5f)
-            assertEquals(260f - 16f, go.bottom, 0.5f)
+            assertEquals(1000f - 10f, go.right, 0.5f)
+            assertEquals(260f - 10f, go.bottom, 0.5f)
             assertTrue(places.covered.all { it.bottom <= go.top }, "${places.covered} over $go")
             onNodeWithTag("room").performMouseInput { moveTo(go.center); press(); release() }
             waitForIdle()

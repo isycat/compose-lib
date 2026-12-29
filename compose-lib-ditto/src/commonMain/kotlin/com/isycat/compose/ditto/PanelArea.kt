@@ -578,7 +578,7 @@ public fun PanelArea(places: PanelPlaces, panels: List<PanelSpec>, margins: (Edg
                     val even = (left / (byNeed.size - at)).coerceAtLeast(least)
                     // One that opens has the room it ends with from the start.
                     val share = if (fresh(slot)) maxOf(even, first.getValue(id)) else even
-                    val asked = sized(slot)?.coerceAtMost((left - byNeed.drop(at + 1).sumOf(::leastOf)).coerceAtLeast(least))
+                    val asked = sized(slot)?.coerceAtMost((left - byNeed.drop(at + 1).sumOf { leastOf(it) }).coerceAtLeast(least))
                     val room = asked ?: share
                     val panel = byId.getValue(id).measure(Constraints(minWidth = lane, maxWidth = lane, minHeight = asked ?: 0, maxHeight = room))
                     if (!slot.folded && asked == null) {

@@ -689,7 +689,7 @@ internal fun MenuBody(
                 }
             }
             if (foot != null) {
-                MenuAside(MenuLine)
+                MenuAside(MenuLine, names)
                 Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), content = foot)
             }
         }
