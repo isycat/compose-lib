@@ -124,13 +124,13 @@ internal fun IconButtonFace(icon: ImageVector, name: String, size: IconSize, on:
 
 /** Black at 80%, 1 below the icon and spread by a deviation of 2, as the design's drop-shadow of 2 has it. */
 @Composable
-private fun IconShadow(icon: ImageVector, size: Dp) = Icon(
+internal fun IconShadow(icon: ImageVector, size: Dp, modifier: Modifier = Modifier, color: Color = Color.Black.copy(alpha = 0.8f), down: Dp = 1.dp, deviation: Dp = 2.dp): Unit = Icon(
     icon, null,
-    Modifier.offset(y = 1.dp).graphicsLayer {
-        val radius = ((2.dp.toPx() - 0.5f) / 0.57735f).coerceAtLeast(0.1f)
+    modifier.offset(y = down).graphicsLayer {
+        val radius = ((deviation.toPx() - 0.5f) / 0.57735f).coerceAtLeast(0.1f)
         renderEffect = BlurEffect(radius, radius, TileMode.Decal)
     },
-    size, Color.Black.copy(alpha = 0.8f),
+    size, color,
 )
 
 /** The mark of a button that holds more under it: a triangle of [length] in its bottom right corner, [away] from the edges. It never touches the icon. */

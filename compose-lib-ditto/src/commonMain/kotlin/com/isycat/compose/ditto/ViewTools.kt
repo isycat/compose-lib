@@ -137,8 +137,8 @@ public class ViewFigure(public val text: String, public val beside: String = "",
 /** [ViewFigures] of which some say how much there may be of them. */
 @Composable
 public fun ViewFigures(modifier: Modifier, figures: List<ViewFigure>) {
-    val near = shadow(0.9f, 1.dp, 2.dp)
-    val wide = shadow(0.55f, 0.dp, 5.dp)
+    val near = shadow(Color.Black.copy(alpha = 0.9f), 1.dp, 2.dp)
+    val wide = shadow(Color.Black.copy(alpha = 0.55f), 0.dp, 5.dp)
     val style = Ditto.type.caption.copy(color = Color.White, lineHeight = 15.sp, fontFeatureSettings = "tnum")
     Column(modifier) {
         val over = Ditto.colors.error
@@ -158,10 +158,10 @@ public fun ViewFigures(modifier: Modifier, figures: List<ViewFigure>) {
     }
 }
 
-/** A black shadow [blur] wide as a page's style has it: twice the deviation, which Compose works out of a radius. */
+/** A shadow [blur] wide as a page's style has it: twice the deviation, which Compose works out of a radius. */
 @Composable
-private fun shadow(share: Float, down: Dp, blur: Dp): Shadow = with(LocalDensity.current) {
-    Shadow(Color.Black.copy(alpha = share), Offset(0f, down.toPx()), ((blur.toPx() / 2 - 0.5f) / 0.57735f).coerceAtLeast(0.1f))
+internal fun shadow(color: Color, down: Dp, blur: Dp): Shadow = with(LocalDensity.current) {
+    Shadow(color, Offset(0f, down.toPx()), ((blur.toPx() / 2 - 0.5f) / 0.57735f).coerceAtLeast(0.1f))
 }
 
 /** A [button] with the menu that its press opens. */

@@ -29,11 +29,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -71,13 +72,19 @@ public fun HeadsUp(
     /** How it changes, in a word or two under it: “large steps”. Never what to do. */
     note: String = "",
 ) {
-    // Soft round every letter, so that it reads over any model.
-    val halo = Shadow(Ditto.colors.surface, Offset.Zero, with(LocalDensity.current) { 8.dp.toPx() })
+    // Soft round every letter, and laid twice, so that it reads over a bright picture too, as copper. What is thin needs more of it.
+    val halo = shadow(Ditto.colors.surface, 0.dp, 8.dp)
     Column(modifier, Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally) {
-        Hung(icon, 24.dp) { Text(change, style = Ditto.type.headsUp.copy(fontFeatureSettings = "tnum", shadow = halo), color = Ditto.colors.primary) }
-        if (note.isNotEmpty()) Text(note, style = Ditto.type.caption.copy(shadow = halo), color = Ditto.colors.onSurfaceVariant)
+        Hung(icon, 24.dp, Ditto.colors.surface) { Text(change, Modifier.laid(2), style = Ditto.type.headsUp.copy(fontFeatureSettings = "tnum", shadow = halo), color = Ditto.colors.primary) }
+        if (note.isNotEmpty()) Text(note, Modifier.laid(THIN), style = Ditto.type.caption.copy(shadow = halo), color = Ditto.colors.onSurfaceVariant)
     }
 }
+
+/** How often the halo of a small word or an icon is laid. */
+private const val THIN = 5
+
+/** Draws it so many [times] over, so that its soft halo is denser. */
+private fun Modifier.laid(times: Int) = drawWithContent { repeat(times) { drawContent() } }
 
 @Deprecated("Kept for programs built against 1.0.15", level = DeprecationLevel.HIDDEN)
 @Composable
@@ -156,11 +163,14 @@ internal fun linked(text: AnnotatedString): AnnotatedString {
 
 /** [text] in the middle of its room, its [icon] hung 8 to the left of it, with as much room kept at the right. */
 @Composable
-private fun Hung(icon: ImageVector?, size: Dp = 20.dp, text: @Composable () -> Unit) {
+private fun Hung(icon: ImageVector?, size: Dp = 20.dp, halo: Color? = null, text: @Composable () -> Unit) {
     if (icon == null) return text()
     Layout({
         text()
-        Icon(icon, null, size = size)
+        Box {
+            if (halo != null) IconShadow(icon, size, Modifier.laid(THIN), halo, 0.dp, 4.dp)
+            Icon(icon, null, size = size)
+        }
     }) { (words, mark), constraints ->
         val picture = mark.measure(constraints.copy(minWidth = 0, minHeight = 0))
         val side = picture.width + 8.dp.roundToPx()
