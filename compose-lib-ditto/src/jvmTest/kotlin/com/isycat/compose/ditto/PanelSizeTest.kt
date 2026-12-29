@@ -104,6 +104,62 @@ class PanelSizeTest {
         }
     }
 
+    private fun ComposeUiTest.right(from: Int, y: Int) = onNodeWithTag("room").captureToImage().toPixelMap().let { pixels -> (from until 1000).first { pixels[it, y].alpha < 0.7f } }
+
+    @Test
+    fun aFloatingPanelAndTheColumnItCameFromAreSizedEachAlone() {
+        for (side in listOf(Edge.Left, Edge.Right)) {
+            val left = side == Edge.Left
+            val sign = if (left) 1 else -1
+            // The free edge of a column as wide as told.
+            fun edge(wide: Int) = if (left) 10f + wide + 3f else 1000f - 10f - wide - 3f
+            val memory = Memory()
+            fun new() = if (left) PanelPlaces(listOf("a", "b"), emptyList()) else PanelPlaces(emptyList(), listOf("a", "b"))
+            var places by mutableStateOf(new())
+            val content = @Composable { CompositionLocalProvider(LocalPanelsKept provides memory) { PanelArea(places, listOf(panel("a", 2), panel("b", 2))) } }
+            shown(content) {
+                drag(Offset(edge(288), 60f), Offset(12f * sign, 0f))
+                assertEquals(300.dp, places.width(side), "$side, column sized first")
+                // As wide as it was in its column, until it is sized itself.
+                places.land(listOf("b"), Landing.Free(DpOffset(350.dp, 400.dp)))
+                waitForIdle()
+                assertEquals(650f, right(360, 450).toFloat(), 1.5f, "$side, floated")
+                drag(Offset(650f + 3f, 450f), Offset(-60f, 0f))
+                assertEquals(590f, right(360, 450).toFloat(), 1.5f, "$side, floating one sized")
+                assertEquals(300.dp, places.width(side), "$side, its column")
+                drag(Offset(edge(300), 60f), Offset(20f * sign, 0f))
+                assertEquals(320.dp, places.width(side))
+                assertEquals(590f, right(360, 450).toFloat(), 1.5f, "$side, column sized")
+            }
+            // Both are kept, and docked again it is as wide as the column.
+            places = new()
+            shown(content) {
+                waitForIdle()
+                assertEquals(320.dp, places.width(side))
+                assertEquals(590f, right(360, 450).toFloat(), 1.5f, "$side, kept")
+                places.land(listOf("b"), Landing.Beside(side, null))
+                waitForIdle()
+                assertEquals(320f, places.bounds("b")!!.width, 1.5f)
+            }
+            // Kept before a floating panel had a width of its own.
+            places = new()
+            memory.text = memory.text!!.lines().filter { !it.startsWith("floating|") }.joinToString("\n").replace("$side|||false||b|b", "$side|350.0|400.0|false||b|b")
+            shown(content) {
+                waitForIdle()
+                assertEquals(670f, right(360, 450).toFloat(), 1.5f, "$side, from before")
+                onNodeWithTag("room").performMouseInput {
+                    moveTo(Offset(673f, 450f)); press(); release()
+                    advanceEventTime(80)
+                    press(); release()
+                    moveTo(Offset(500f, 690f))
+                }
+                waitForIdle()
+                assertEquals(638f, right(360, 450).toFloat(), 1.5f, "$side, set back")
+                assertEquals(320.dp, places.width(side))
+            }
+        }
+    }
+
     @Test
     fun aDraggedPanelLeavesTheNextOneItsHeading() {
         val places = PanelPlaces(listOf("a", "b"), emptyList())
