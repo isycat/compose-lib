@@ -71,7 +71,7 @@ public fun Splitter(vertical: Boolean, onDrag: (first: Boolean, by: Dp) -> Unit,
         Alignment.Center,
     ) {
         Box(
-            (if (vertical) Modifier.requiredWidth(8.dp).fillMaxHeight().acrossPointer() else Modifier.requiredHeight(8.dp).fillMaxWidth().upDownPointer())
+            (if (vertical) Modifier.requiredWidth(8.dp).fillMaxHeight() else Modifier.requiredHeight(8.dp).fillMaxWidth())
                 .hoverable(source)
                 .onKeyEvent {
                     val by = when (it.key) {
@@ -113,7 +113,8 @@ public fun Splitter(vertical: Boolean, onDrag: (first: Boolean, by: Dp) -> Unit,
                             ends()
                         }
                     }
-                },
+                }
+                .resizeArrows(if (vertical) Resizes.Across else Resizes.UpDown, held),
         )
     }
 }

@@ -39,8 +39,6 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.pointer.PointerIcon
-import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.Layout
@@ -213,9 +211,14 @@ public fun SecondView(
                 }
                 Box(Modifier.weight(1f).fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp).clip(RoundedCornerShape(8.dp)).background(Ditto.colors.surfaceLowest), content = content)
             }
-            Box(Modifier.align(Alignment.BottomEnd).size(14.dp).pointerHoverIcon(PointerIcon.Hand).carried(onSize).drawBehind {
+            var gone by remember { mutableStateOf(DpOffset.Zero) }
+            Box(Modifier.align(Alignment.BottomEnd).size(14.dp).drawBehind {
                 // Two lines across the corner.
                 for (long in listOf(9.dp.toPx(), 5.dp.toPx())) drawLine(line, Offset(size.width - 3.dp.toPx() - long, size.height - 3.dp.toPx()), Offset(size.width - 3.dp.toPx(), size.height - 3.dp.toPx() - long), 1.dp.toPx())
+            }.resizes(Resizes.Falling) { first, by ->
+                if (first) gone = DpOffset.Zero
+                onSize(by - gone)
+                gone = by
             })
         }
     }

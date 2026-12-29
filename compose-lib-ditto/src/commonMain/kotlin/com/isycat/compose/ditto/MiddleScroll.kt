@@ -93,7 +93,7 @@ private suspend fun AwaitPointerEventScope.scrolls(scope: CoroutineScope, presse
     var at = anchor
     var held = true
     var draggedWhileHeld = false
-    val icon = if (way.vertical) upDown else across
+    val icon = (if (way.vertical) Resizes.UpDown else Resizes.Across).pointer
     show(icon)
     val scrolling = scope.launch {
         var last = 0L

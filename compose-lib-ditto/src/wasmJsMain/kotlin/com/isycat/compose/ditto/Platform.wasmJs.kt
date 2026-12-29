@@ -8,8 +8,12 @@ import androidx.compose.ui.platform.ClipboardManager
 import kotlin.coroutines.resume
 import kotlinx.coroutines.suspendCancellableCoroutine
 
-internal actual val across: PointerIcon = PointerIcon.fromKeyword("ew-resize")
-internal actual val upDown: PointerIcon = PointerIcon.fromKeyword("ns-resize")
+internal actual fun resizePointer(way: Resizes): PointerIcon = when (way) {
+    Resizes.Across -> PointerIcon.fromKeyword("ew-resize")
+    Resizes.UpDown -> PointerIcon.fromKeyword("ns-resize")
+    Resizes.Falling -> PointerIcon.fromKeyword("nwse-resize")
+    Resizes.Rising -> PointerIcon.fromKeyword("nesw-resize")
+}
 
 @OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
 private fun platform(): String = js("navigator.platform || ''")
