@@ -63,18 +63,18 @@ public fun PathField(
     val offered = rememberSuggestions(typing, suggest) { typing.replace(it.text) }
     var cut by remember { mutableStateOf(false) }
     val resting = !typing.focused && path.isNotEmpty()
-    ContextMenu(menu, modifier) {
+    Box(modifier, propagateMinConstraints = true) {
         WithReason(missing, room = false) {
             Tooltip(if (cut && resting) path else "") {
                 FieldFrame(
-                    ringOf(missing != null, typing.focused || wanted, pointed), Modifier.fillMaxWidth(), enabled, end = 4.dp,
+                    ringOf(missing != null, typing.focused || wanted, pointed), Modifier.fillMaxWidth().asksMenuAround(typing), enabled, end = 4.dp,
                     lead = { Icon(icon, null, size = Ditto.fieldIcon, tint = Ditto.colors.onSurfaceVariant) },
                     trail = { FieldButton(DittoIcons.FolderOpen, Ditto.words.browse, size = 16.dp, onClick = onBrowse) },
                 ) {
                     Box(Modifier.weight(1f)) {
                         TypedText(
                             typing, path, name, { onSet(it.trim().trim('"')) }, Modifier.fillMaxWidth().alpha(if (resting) 0f else 1f), placeholder = placeholder,
-                            enabled = enabled, source = source, onKey = offered::keyed, leaves = true, chosen = Chosen.NameWithoutEnding,
+                            enabled = enabled, source = source, onKey = offered::keyed, leaves = true, chosen = Chosen.NameWithoutEnding, menu = menu,
                         )
                         if (resting) BasicText(path, style = Ditto.fieldText.copy(color = Ditto.ink), maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis, onTextLayout = { cut = it.hasVisualOverflow || it.isLineEllipsized(0) })
                     }

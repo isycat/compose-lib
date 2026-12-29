@@ -38,6 +38,9 @@ fun Modifier.middleClickAutoScroll(state: ScrollableState): Modifier {
             while (true) {
                 val event = awaitPointerEvent()
                 if (event.type == PointerEventType.Press && event.buttons.isTertiaryPressed) {
+                    // Taken already: in a DittoTheme whatever scrolls does this by itself, and one press must not scroll twice.
+                    if (event.changes.any { it.isConsumed }) continue
+                    event.changes.forEach { it.consume() }
                     anchorY = event.changes.first().position.y
                     currentY = anchorY
                     val job = scope.launch {

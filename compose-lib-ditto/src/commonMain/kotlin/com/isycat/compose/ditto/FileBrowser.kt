@@ -157,16 +157,21 @@ public class FileBrowser(
         show(to)
     }
 
+    /** To the directory open before this one, with this one chosen where it is there. */
     internal fun back() {
         if (before.isEmpty()) return
-        after += directory
+        val left = directory
+        after += left
         show(before.removeAt(before.lastIndex))
+        awaited = left
     }
 
     internal fun forward() {
         if (after.isEmpty()) return
-        before += directory
+        val left = directory
+        before += left
         show(after.removeAt(after.lastIndex))
+        awaited = left
     }
 
     /** To the directory that this one is in, with this one chosen there. */

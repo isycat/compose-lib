@@ -8,6 +8,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ProvidableCompositionLocal
@@ -32,6 +34,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,6 +44,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
@@ -61,7 +65,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.layoutId
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
@@ -71,6 +77,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlin.math.roundToInt
@@ -144,9 +151,10 @@ internal sealed interface Landing {
 
 /**
  * Where a program's panels stand: [left] and [right] at first, from the top. What the person changes is kept from run to
- * run by what holds the window ([LocalPanelsKept]), with nothing for a program to do. One that keeps [saved] itself hands
- * it back at the next start, and then that alone holds; it changes nothing about panels it doesn't name. Those of
- * [folded] are folded at first, and a column is as wide as [wide] says until it is sized.
+ * run by what holds the window ([LocalPanelsKept]), with nothing for a program to do. [saved] is how they stand at first:
+ * always the same text for a layout of the program's own, over which what was kept holds; or what this gave as [saved] in
+ * the run before, from a program that keeps it itself, and then that holds. It changes nothing about panels it doesn't
+ * name. Those of [folded] are folded at first, and a column is as wide as [wide] says until it is sized.
  */
 @Stable
 public class PanelPlaces(private val left: List<String>, private val right: List<String>, private val folded: Set<String>, private val wide: Map<Edge, Dp> = emptyMap(), saved: String? = null) {
@@ -174,29 +182,43 @@ public class PanelPlaces(private val left: List<String>, private val right: List
         if (saved != null) read(saved)
     }
 
-    /** Whether what [LocalPanelsKept] has is not for these: the program handed back its own, or they have taken it. */
-    private var settled = saved != null
+    /** Tells the [saved] they began with from another, in what is kept of them. */
+    private val began: String = "$BEGAN|${saved?.let { "${it.length}.${it.hashCode()}" }.orEmpty()}|"
 
-    /** Whether the program keeps these itself. */
-    internal val own: Boolean = saved != null
+    /** Whether what was kept is taken up, or not for these. */
+    private var settled = false
 
-    /** Those the program opened before the panels were first drawn, which stay open whatever was kept. */
-    private val opened = mutableSetOf<String>()
+    /** What the program did to them before they were first drawn, which holds whatever was kept. */
+    private val asked = mutableListOf<() -> Unit>()
 
-    /** Takes up what was [kept] in a run before, once. */
+    /**
+     * Takes up what was [kept] in a run before, once. Not where the program hands back another text than it did then: it
+     * keeps their places itself.
+     */
     internal fun takeUp(kept: PanelsKept) {
         if (settled) return
         settled = true
         val text = kept.read() ?: return
+        val known = (left + right).toSet()
+        val then = text.lines().firstOrNull { line -> line.startsWith("$BEGAN|") && line.substringAfterLast('|').split(',').any { it in known } }
+        if (then?.startsWith(began) != true) return
         read(text)
-        opened.toList().forEach(::show)
+        asked.forEach { it() }
+    }
+
+    /** They stand as the program put them now, whatever was kept. */
+    internal fun settle() {
+        settled = true
     }
 
     /** [saved] as text to keep in place of [before], whose lines about other panels stay. */
     internal fun savedOver(before: String?): String {
         val known = (left + right).toSet()
-        val others = before.orEmpty().lines().filter { line -> line.split('|').let { parts -> parts.size == 7 && parts[6].split(',').none { it in known } } }
-        return (listOf(saved) + others).joinToString("\n")
+        val others = before.orEmpty().lines().filter { line ->
+            val parts = line.split('|')
+            (parts.size == 7 || parts[0] == BEGAN) && parts.last().split(',').none { it in known }
+        }
+        return (listOf(began + known.joinToString(","), saved) + others).joinToString("\n")
     }
 
     /** Everything about their places, as text to keep. */
@@ -235,10 +257,31 @@ public class PanelPlaces(private val left: List<String>, private val right: List
 
     /** Opens the panel of [key] and brings it to the front of those it shares its place with. */
     public fun show(key: String) {
-        if (!settled) opened += key
+        if (!settled) asked += { show(key) }
         hidden = false
         change(key) { it.copy(front = key, folded = false) }
     }
+
+    /** Whether the panel of [key] is folded to its heading, alone or with those it shares its place with. */
+    public fun folded(key: String): Boolean = slots.any { key in it.keys && it.folded }
+
+    /** Folds the panel of [key] to its heading, or opens it in front of those it shares its place with. Hidden ones stay hidden, which [show] ends. */
+    public fun fold(key: String, folded: Boolean) {
+        if (!settled) asked += { fold(key, folded) }
+        change(key) { if (folded) it.copy(folded = true) else it.copy(front = key, folded = false) }
+    }
+
+    /** Where each panel stands in the window, by the first key of its slot, and the one-off panel. */
+    internal val stands = mutableStateMapOf<String, Rect>()
+
+    /**
+     * Where the panel of [key] is drawn in the window, in its pixels, or null while it is not. One that is carried still
+     * counts as where it was taken from. Read where something is placed or drawn, that follows the panel.
+     */
+    public fun bounds(key: String): Rect? = slots.firstOrNull { key in it.keys }?.keys?.firstNotNullOfOrNull { stands[it] }
+
+    /** The [bounds] of all that are drawn now, the one-off panel's among them: what is written on a model keeps clear of these. */
+    public val covered: List<Rect> get() = stands.values.toList()
 
     /** How wide the column at [side] stands. */
     public fun width(side: Edge): Dp = widths[side] ?: wide[side] ?: STANDARD
@@ -289,14 +332,17 @@ public interface PanelsKept {
 /** Where every [PanelArea] under it keeps its panels' places and sizes; without one they hold until the program ends. */
 public val LocalPanelsKept: ProvidableCompositionLocal<PanelsKept?> = staticCompositionLocalOf { null }
 
-/** Has [places] kept by [LocalPanelsKept], first taking up what is there: before they are drawn, so that none jumps. */
+/**
+ * Has [places] kept by [LocalPanelsKept], first taking up what is there: before they are drawn, so that none jumps. Others
+ * that a program puts in their stead later are its panels set back, and are kept as they come.
+ */
 @Composable
 private fun Keeps(places: PanelPlaces) {
     val kept = LocalPanelsKept.current ?: return
-    if (places.own) return
+    val first = remember(kept) { places }
     val last = remember(places, kept) {
-        places.takeUp(kept)
-        arrayOf(places.saved)
+        if (places === first) places.takeUp(kept) else places.settle()
+        arrayOf(places.saved.takeIf { places === first })
     }
     fun keep() {
         val now = places.saved
@@ -317,11 +363,18 @@ private fun Keeps(places: PanelPlaces) {
 /** How long the panels rest before their places are kept. */
 private const val RESTED_MILLIS = 250L
 
+/** What the line of a kept text begins with that says which [PanelPlaces.saved] the program had given. */
+private const val BEGAN = "began"
+
 /** What is carried now: the panels [keys], [by] so far, to come to [landing]. */
 private class Carried(val keys: List<String>, val whole: Boolean, val by: Offset, val pointer: Offset, val landing: Landing)
 
 /** How far a column with no room for its panels at their lowest is scrolled. */
 private class ColumnScroll {
+    /** Where it is cut off, and how high up in it each panel stands: what fades there is drawn by the panels. */
+    var top by mutableIntStateOf(0)
+    var foot by mutableIntStateOf(0)
+    val tops = mutableStateMapOf<String, Int>()
     var by by mutableFloatStateOf(0f)
     var most by mutableFloatStateOf(0f)
     val state = ScrollableState { delta ->
@@ -336,6 +389,12 @@ private class Bounds {
     val slots = mutableMapOf<String, Rect>()
     var room = Rect.Zero
 
+    /** Where those in a column that scrolls are cut off at its foot. */
+    val lows = mutableMapOf<String, Float>()
+
+    /** The same at its top, where the column is scrolled. */
+    val highs = mutableMapOf<String, Float>()
+
     /** How high each panel is where nothing holds it, for those known: what a short one leaves goes to the others. */
     val asks = mutableStateMapOf<String, Int>()
 
@@ -344,6 +403,29 @@ private class Bounds {
         val known = asks[key]
         if (height < room) asks[key] = height else if (height > (known ?: 0)) asks.remove(key)
         return known == asks[key]
+    }
+
+    /** What [asks] will be once all that folds or unfolds in the panels has done so. */
+    val ends = mutableStateMapOf<String, Int>()
+
+    /** Counts the passes, each asked for by [again], as nothing that is written while it is laid out has it laid out anew. */
+    var pass by mutableIntStateOf(0)
+    val again = Channel<Unit>(Channel.CONFLATED)
+
+    /** How many times they were laid out unseen, as they appeared, until each one's height was known. */
+    var unseen = 0
+
+    /** Those folded as they were last laid out: one that opens now has not shown yet how high it is. */
+    val folded = mutableSetOf<String>()
+
+    /** What still unfolds in each panel, and whether it will end with less room than it needs. */
+    val growths = mutableMapOf<String, Growth>()
+    val short = mutableStateMapOf<String, Boolean>()
+
+    /** As [learn], for a panel that will be [grows] higher than its [height]. */
+    fun learnEnd(key: String, height: Int, grows: Int, room: Int) {
+        val end = height + grows
+        if (height < room && end != room) ends[key] = end else if (end > (ends[key] ?: 0)) ends.remove(key)
     }
 
     /** Those with nothing in them, which are only their headings whatever height they were given by hand. */
@@ -360,6 +442,8 @@ private class Bounds {
  * its bottom edge the panel, higher than what it holds too; a double press there undoes that. What it can do is on a right
  * press. [places] has it all, and [LocalPanelsKept] keeps it for the next start. Only [panels] that are given show, and the others keep their places.
  *
+ * [PanelPlaces.bounds] and [PanelPlaces.covered] say where they stand, for what else is written over the view.
+ *
  * [oneOff] is the [OneOffPanel] open now, on top of the right-hand column. [margins] keep clear what lies along the
  * window's edges: the status text below, a bar above.
  */
@@ -370,10 +454,17 @@ public fun PanelArea(
     modifier: Modifier = Modifier,
     margins: PaddingValues = PaddingValues(EDGE),
     oneOff: (@Composable () -> Unit)? = null,
-) {
+): Unit = PanelArea(places, panels, { margins }, modifier, oneOff)
+
+/** [PanelArea] with [margins] of its own for the column at each side, as where the status text lies under the left one alone. */
+@Composable
+public fun PanelArea(places: PanelPlaces, panels: List<PanelSpec>, margins: (Edge) -> PaddingValues, modifier: Modifier = Modifier, oneOff: (@Composable () -> Unit)? = null) {
     Keeps(places)
     val bounds = remember { Bounds() }
     val scrolls = remember { Edge.entries.associateWith { ColumnScroll() } }
+    LaunchedEffect(bounds) { for (more in bounds.again) bounds.pass++ }
+    val fades = SIDES.associateWith { ColumnFades(rememberFading(it), rememberFading(it)) }
+    val step = with(LocalDensity.current) { 240.dp.toPx() }
     val leastHeight = if (Ditto.touch) LEAST_HEIGHT_TOUCH else LEAST_HEIGHT
     var carried by remember { mutableStateOf<Carried?>(null) }
     val byKey = panels.associateBy { it.key }
@@ -386,6 +477,19 @@ public fun PanelArea(
         around?.areas?.add(known)
         onDispose { around?.areas?.remove(known) }
     }
+    /** Notes where what it is on is drawn, for as long as that is there; not while it is carried, which draws nothing else anew. */
+    @Composable
+    fun Modifier.stands(id: String): Modifier {
+        DisposableEffect(places, id) { onDispose { places.stands -= id } }
+        return coversCarried().onGloballyPositioned { at ->
+            if (carried?.takeIf { it.whole }?.keys?.contains(id) == true) return@onGloballyPositioned
+            val rect = at.boundsInWindow()
+            // Below the foot of a column that scrolls nothing of it is drawn.
+            val low = bounds.lows[id]?.let { low -> known.room?.takeIf { it.isAttached }?.localToWindow(Offset(0f, low))?.y } ?: rect.bottom
+            val high = bounds.highs[id]?.let { high -> known.room?.takeIf { it.isAttached }?.localToWindow(Offset(0f, high))?.y } ?: rect.top
+            places.stands[id] = Rect(rect.left, high.coerceIn(rect.top, rect.bottom), rect.right, low.coerceIn(rect.top, rect.bottom))
+        }
+    }
     Layout(
         {
             shown.forEach { slot ->
@@ -394,6 +498,7 @@ public fun PanelArea(
                     val scroll = scrolls.getValue(slot.side)
                     // What a panel's own content does not scroll by, the column does.
                     val scrolled = Modifier.scrollable(scroll.state, Orientation.Vertical, enabled = slot.at == null && scroll.most > 0f, reverseDirection = true)
+                        .middleScroll(slot.at == null, { slot.at == null && scroll.most > 0f }, vertical = true, horizontal = false) { scroll.state.scrollBy(it.y) }
                     val door = remember(known) { ViewPanelArea.Door() }
                     DisposableEffect(known) {
                         val id = slot.keys.first()
@@ -401,12 +506,24 @@ public fun PanelArea(
                         onDispose { if (known.doors[id] === door) known.doors -= id }
                     }
                     // Its least height is the panel's own, which is drawn as high as it was dragged.
-                    Box(Modifier.layoutId(slot.keys.first()).onFocusChanged { door.hasFocus = it.hasFocus }.focusRequester(door.requester).focusGroup().then(scrolled), propagateMinConstraints = true) {
-                        PlacedPanel(slot, specs, places, bounds) { carried = it }
+                    val id = slot.keys.first()
+                    Box(Modifier.layoutId(id).stands(id).then(if (slot.at == null) Modifier.fadesIn(id, scroll, fades.getValue(slot.side)) else Modifier).onFocusChanged { door.hasFocus = it.hasFocus }.focusRequester(door.requester).focusGroup().then(scrolled), propagateMinConstraints = true) {
+                        val growth = remember { Growth() }
+                        DisposableEffect(id, growth) {
+                            bounds.growths[id] = growth
+                            onDispose { if (bounds.growths[id] === growth) bounds.growths -= id }
+                        }
+                        val short = remember(id) { { bounds.short[id] == true } }
+                        CompositionLocalProvider(LocalPanelGrowth provides growth, LocalPanelShort provides short) { PlacedPanel(slot, specs, places, bounds) { carried = it } }
                     }
                 }
             }
-            if (oneOff != null) Box(Modifier.layoutId(ONE_OFF)) { oneOff() }
+            if (oneOff != null) Box(Modifier.layoutId(ONE_OFF).stands(ONE_OFF)) { oneOff() }
+            for (side in SIDES) {
+                val fade = fades.getValue(side)
+                Box(Modifier.layoutId(UP + side)) { HintArrow(DittoIcons.KeyboardArrowUp, fade.up, scrolls.getValue(side).state, -step) }
+                Box(Modifier.layoutId(DOWN + side)) { HintArrow(DittoIcons.KeyboardArrowDown, fade.down, scrolls.getValue(side).state, step) }
+            }
             if (gap != null) Box(Modifier.layoutId(GAP).background(Ditto.colors.primary.copy(alpha = 0.14f), RoundedCornerShape(12.dp)))
             carried?.takeIf { !it.whole }?.let { tab -> Box(Modifier.layoutId(TAB)) { Popover { PanelTitle(byKey[tab.keys.single()]?.title.orEmpty()) } } }
         },
@@ -415,15 +532,20 @@ public fun PanelArea(
         val byId = measurables.associateBy { it.layoutId as String }
         val width = constraints.maxWidth
         val height = constraints.maxHeight
-        val start = margins.calculateLeftPadding(LayoutDirection.Ltr).roundToPx()
-        val top = margins.calculateTopPadding().roundToPx()
-        val end = width - margins.calculateRightPadding(LayoutDirection.Ltr).roundToPx()
-        val foot = height - margins.calculateBottomPadding().roundToPx()
+        val beside = Edge.entries.associateWith(margins)
+        val start = beside.getValue(Edge.Left).calculateLeftPadding(LayoutDirection.Ltr).roundToPx()
+        val end = width - beside.getValue(Edge.Right).calculateRightPadding(LayoutDirection.Ltr).roundToPx()
         val between = BETWEEN.roundToPx()
         bounds.room = Rect(0f, 0f, width.toFloat(), height.toFloat())
         fun wide(side: Edge) = places.width(side).roundToPx().coerceAtMost((width - start - (width - end)).coerceAtLeast(0))
         layout(width, height) {
+            bounds.pass
+            // Whether each panel had the room it ends with. As they appear that takes a second pass, and they are seen after it.
+            var known = true
+            val seen = bounds.unseen < 0
             fun column(side: Edge) {
+                val top = beside.getValue(side).calculateTopPadding().roundToPx()
+                val foot = height - beside.getValue(side).calculateBottomPadding().roundToPx()
                 val slots = shown.filter { it.side == side && it.at == null }
                 val lane = wide(side)
                 val x = if (side == Edge.Left) start else end - lane
@@ -445,37 +567,86 @@ public fun PanelArea(
                 var left = low - y - between * (sharing.size - 1) - gapHeight
                 var settled = tool == null || bounds.learn(ONE_OFF, tool.height, oneOffRoom)
                 val drawn = mutableMapOf<String, Placeable>()
-                val byNeed = sharing.sortedWith(compareBy({ sized(it) == null }, { slot ->
+                // One seen for the first time, or folded until now, is measured before the others too: how much it takes of their room isn't known.
+                fun fresh(slot: Slot) = !slot.folded && slot.keys.first().let { it !in bounds.slots || it in bounds.folded }
+                fun growing(id: String) = bounds.growths[id]?.total() ?: 0
+                val byNeed = sharing.sortedWith(compareBy({ sized(it) == null }, { !fresh(it) }, { slot ->
                     val id = slot.keys.first()
                     if (slot.folded) bounds.slots[id]?.height?.roundToInt() ?: heading else bounds.asks[id] ?: Int.MAX_VALUE
                 }))
+                val room = left
+                // How high each will be once all has unfolded, as they share the room then; one not known yet takes what it can get.
+                fun end(slot: Slot) = sized(slot) ?: if (slot.folded) heading else bounds.ends[slot.keys.first()]
+                fun ends(): Map<String, Int> {
+                    var rest = room
+                    val order = sharing.sortedWith(compareBy({ sized(it) == null }, { end(it) ?: Int.MAX_VALUE }))
+                    return order.withIndex().associate { (at, slot) ->
+                        val share = (rest / (order.size - at)).coerceAtLeast(least)
+                        val most = if (sized(slot) != null) (rest - order.drop(at + 1).sumOf(::leastOf)).coerceAtLeast(least) else share
+                        val height = (end(slot) ?: Int.MAX_VALUE).coerceAtMost(most)
+                        rest -= height
+                        slot.keys.first() to height
+                    }
+                }
+                val first = ends()
                 byNeed.forEachIndexed { at, slot ->
                     val id = slot.keys.first()
-                    val share = (left / (byNeed.size - at)).coerceAtLeast(least)
+                    val even = (left / (byNeed.size - at)).coerceAtLeast(least)
+                    // One that unfolds has the room it ends with from the start; until it is that high the others keep theirs.
+                    val share = if (!slot.folded && (fresh(slot) || growing(id) > 0)) maxOf(even, first.getValue(id)) else even
                     val asked = sized(slot)?.coerceAtMost((left - byNeed.drop(at + 1).sumOf(::leastOf)).coerceAtLeast(least))
                     // One that is folding goes on from the height it had.
                     val room = asked ?: if (slot.folded) share.coerceAtLeast(bounds.slots[id]?.height?.roundToInt() ?: 0) else share
                     val panel = byId.getValue(id).measure(Constraints(minWidth = lane, maxWidth = lane, minHeight = asked ?: 0, maxHeight = room))
-                    if (!slot.folded && asked == null) settled = bounds.learn(id, panel.height, room) && settled
+                    if (!slot.folded && asked == null) {
+                        val known = bounds.ends[id]
+                        bounds.learn(id, panel.height, room)
+                        bounds.learnEnd(id, panel.height, growing(id), room)
+                        settled = known == bounds.ends[id] && settled
+                    }
                     left -= panel.height
                     drawn[id] = panel
                 }
                 if (side == Edge.Right && settled && carried == null) {
-                    fun needs(slot: Slot) = sized(slot) ?: if (slot.folded) drawn.getValue(slot.keys.first()).height else bounds.asks[slot.keys.first()]
+                    fun needs(slot: Slot) = sized(slot) ?: if (slot.folded) drawn.getValue(slot.keys.first()).height else bounds.ends[slot.keys.first()]
                     val tall = (tool != null && bounds.asks[ONE_OFF] == null) || sharing.any { needs(it) == null } ||
                         y - between + sharing.sumOf { (needs(it) ?: 0) + between } > foot
                     places.eyeBeside = tall && places.eyeRoom > 0.dp
                 }
 
+                known = known && settled
+                val last = ends()
+                sharing.forEach { slot ->
+                    val id = slot.keys.first()
+                    if (slot.folded) bounds.folded += id else bounds.folded -= id
+                    val short = !slot.folded && sized(slot) == null && bounds.ends[id].let { it != null && it > last.getValue(id) }
+                    if (bounds.short[id] != short) bounds.short[id] = short
+                }
+                val willBeOver = last.values.sum() > room
+
+                if (!seen && !settled) return
                 val over = (y - between + sharing.sumOf { drawn.getValue(it.keys.first()).height + between } + gapHeight - low).coerceAtLeast(0)
                 scroll.most = over.toFloat()
                 if (scroll.by > over) scroll.by = over.toFloat()
                 y = top - scroll.by.roundToInt()
                 // Beside the eye the column may run to the window's edge; over what stands at its foot it may not.
                 val clipAt = if (over > 0 && !(side == Edge.Right && places.eyeBeside)) low else null
+                val ids = sharing.map { it.keys.first() } + listOfNotNull(ONE_OFF.takeIf { tool != null })
+                if (clipAt == null) bounds.lows -= ids.toSet() else ids.forEach { bounds.lows[it] = clipAt.toFloat() }
+                if (clipAt == null || scroll.by <= 0f) bounds.highs -= ids.toSet() else ids.forEach { bounds.highs[it] = top.toFloat() }
+                val by = scroll.by
+                fades.getValue(side).run {
+                    up.toward(by > 0f, atOnce = true)
+                    down.toward(over > by.roundToInt() || over == 0 && willBeOver, atOnce = true)
+                }
+                scroll.top = top
+                scroll.foot = low
+                val across = x + lane / 2
+                byId.getValue(UP + side).measure(Constraints()).let { it.place(across - it.width / 2, top, 4f) }
+                byId.getValue(DOWN + side).measure(Constraints()).let { it.place(across - it.width / 2, low - it.height, 4f) }
                 fun Placeable.stand(z: Float) {
                     if (clipAt == null) return place(x, y, z)
-                    val cut = Above((clipAt - y).toFloat())
+                    val cut = Between(if (by > 0f) (top - y).toFloat() else null, (clipAt - y).toFloat())
                     placeWithLayer(x, y, z) {
                         clip = true
                         shape = cut
@@ -502,6 +673,7 @@ public fun PanelArea(
                     }
                     val panel = drawn.getValue(id)
                     bounds.slots[id] = Rect(x.toFloat(), y.toFloat(), (x + lane).toFloat(), (y + panel.height).toFloat())
+                    if (scroll.tops[id] != y) scroll.tops[id] = y
                     panel.stand(1f)
                     y += panel.height + between
                 }
@@ -509,6 +681,8 @@ public fun PanelArea(
             }
             column(Edge.Left)
             column(Edge.Right)
+            if (!known) bounds.again.trySend(Unit)
+            if (!seen) bounds.unseen = if (known || bounds.unseen == MOST_UNSEEN) -1 else bounds.unseen + 1
             shown.forEach { slot ->
                 val at = slot.at ?: return@forEach
                 val id = slot.keys.first()
@@ -519,13 +693,17 @@ public fun PanelArea(
                 val y = at.y.roundToPx().coerceIn(0, (height - HEADING.roundToPx()).coerceAtLeast(0))
                 val room = (height - y).coerceAtLeast(HEADING.roundToPx())
                 val asked = bounds.height(slot)?.roundToPx()?.coerceAtMost(room)
+                bounds.lows -= id
+                bounds.highs -= id
                 val panel = byId.getValue(id).measure(Constraints(minWidth = lane, maxWidth = lane, minHeight = asked ?: 0, maxHeight = asked ?: room))
                 val shift = if (lifted) carried!!.by else Offset.Zero
                 if (!lifted) bounds.slots[id] = Rect(x.toFloat(), y.toFloat(), (x + lane).toFloat(), (y + panel.height).toFloat())
                 panel.place(x + shift.x.roundToInt(), y + shift.y.roundToInt(), if (lifted) 5f else 2f)
             }
             byId[TAB]?.measure(Constraints())?.place(carried!!.pointer.x.roundToInt() + 8.dp.roundToPx(), carried!!.pointer.y.roundToInt() + 8.dp.roundToPx(), 6f)
-            bounds.slots.keys.retainAll(shown.map { it.keys.first() }.toSet())
+            val now = shown.map { it.keys.first() }.toSet()
+            bounds.slots.keys.retainAll(now)
+            bounds.folded.retainAll(now)
         }
     }
 }
@@ -690,17 +868,41 @@ private val INSIDE = 4.dp
 /** How far a press on an edge moves before it sizes anything. */
 private val STILL = 3.dp
 
+/** After so many passes the panels show, whether or not their heights hold still. */
+private const val MOST_UNSEEN = 4
+
 /** A heading and three rows. */
 private val LEAST_HEIGHT = 132.dp
 private val LEAST_HEIGHT_TOUCH = 192.dp
 
-/** Cuts off what is lower than [bottom], and leaves the shadow at the sides. */
-private class Above(private val bottom: Float) : Shape {
+/** How far the hints at the ends of a column have come. */
+private class ColumnFades(val up: Fading, val down: Fading)
+
+/** Has the panel of [id] fade out where its column [scroll] is cut off, as far as the hints there have come. */
+private fun Modifier.fadesIn(id: String, scroll: ColumnScroll, fades: ColumnFades): Modifier = drawWithContent {
+    val up = fades.up.share
+    val down = fades.down.share
+    if (up == 0f && down == 0f) return@drawWithContent drawContent()
+    val at = scroll.tops[id] ?: return@drawWithContent drawContent()
+    val fade = FADE.toPx().roundToInt().toFloat()
+    val top = (scroll.top - at).toFloat()
+    val bottom = (scroll.foot - at).toFloat()
+    // One that stands clear of both ends is drawn as it is.
+    val above = if (top + fade > -SHADOW) up else 0f
+    val below = if (bottom - fade < size.height + SHADOW) down else 0f
+    if (above == 0f && below == 0f) drawContent() else drawFading(top, above, bottom, below, fade, SHADOW)
+}
+
+/** Cuts off what is higher than [top] and lower than [bottom], and leaves the shadow at the sides. */
+private class Between(private val top: Float?, private val bottom: Float) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
-        Outline.Rectangle(Rect(-SHADOW, -SHADOW, size.width + SHADOW, bottom.coerceIn(-SHADOW, size.height + SHADOW)))
+        Outline.Rectangle(Rect(-SHADOW, (top ?: -SHADOW).coerceIn(-SHADOW, size.height + SHADOW), size.width + SHADOW, bottom.coerceIn(-SHADOW, size.height + SHADOW)))
 }
 
 private const val SHADOW = 100f
 private const val ONE_OFF = "\u0000one-off"
 private const val GAP = "\u0000gap"
 private const val TAB = "\u0000tab"
+private const val UP = "\u0000up"
+private const val DOWN = "\u0000down"
+private val SIDES = listOf(Edge.Left, Edge.Right)

@@ -61,6 +61,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
@@ -125,6 +126,10 @@ internal class Typing(private val focus: FocusManager, private val back: KeysBac
     internal var reverted: () -> Unit = {}
     internal var heard: (String) -> Unit = {}
     val requester = FocusRequester()
+    internal val menu = TextMenu(requester)
+
+    /** Makes ready for the menu that a right press on the text asks for, there or for a finger null: false where there is none. */
+    internal var asked: (Offset?) -> Boolean = { false }
 
     /** Keeps what is typed, if it can be: then true. */
     fun commit(): Boolean {
@@ -155,6 +160,12 @@ internal class Typing(private val focus: FocusManager, private val back: KeysBac
     fun giveBack() {
         leave()
         if (back?.focus === focus) back.take()
+    }
+
+    /** Has the keyboard come to it at rest: all of it is chosen then. */
+    fun engage(): Boolean {
+        requester.requestFocus()
+        return true
     }
 
     fun select(chosen: Chosen) {
@@ -188,6 +199,18 @@ internal class Typing(private val focus: FocusManager, private val back: KeysBac
         typed = true
         heard(field.text)
     }
+}
+
+/** The fields that have the keyboard, one in each window at most. Only the interface's thread asks. */
+private val typedIn = LinkedHashSet<Typing>()
+
+/**
+ * Keeps what is typed in the field that has the keyboard, in any window of the program, as leaving it would, and leaves the
+ * keyboard where it is. For a program to call before it saves or closes what the field belongs to, or turns to another: a
+ * key or a press on a tab does that with the field never left. What the field refuses is not kept, and stands in red.
+ */
+public fun keepTyped() {
+    for (typing in typedIn.toList()) typing.commit()
 }
 
 @Composable
@@ -239,6 +262,8 @@ internal fun TypedText(
     onLayout: (TextLayoutResult) -> Unit = {},
     /** Hears whether a number at rest is cut short, for a tooltip with all of it. */
     onCut: (Boolean) -> Unit = {},
+    /** What its menu has of the field's own, all it has where nothing can be typed. */
+    menu: () -> List<MenuEntry> = { emptyList() },
 ) {
     if (enabled) BeginsDialog(typing)
     val draft by rememberUpdatedState(onDraft)
@@ -255,7 +280,9 @@ internal fun TypedText(
     val parameters = LocalParameters.current
     // A name in it is a link to be pressed, which only the text field itself has.
     val linked = rests && parameters != null && remember(parameters, value) { parameters.find(value).isNotEmpty() }
+    val theirs = LocalFieldMenu.current
     if (rests && !linked && !typing.engaged) {
+        typing.asked = { enabled && typing.engage() }
         RestingText(typing, name, draw, style.copy(color = ink), placeholder, modifier, enabled, onCut)
         return
     }
@@ -284,38 +311,54 @@ internal fun TypedText(
         if (leaves && !used && typing.focused && typing.wrong == null) typing.giveBack()
         return used || had
     }
+
+    val asking = remember { booleanArrayOf(false) }
+    typing.asked = asked@{ at ->
+        if (!enabled) return@asked menu().isNotEmpty()
+        val entered = !typing.focused
+        asking[0] = true
+        typing.requester.requestFocus()
+        asking[0] = false
+        if (entered && (chosenByPress || rests)) enter()
+        else typing.field.pressed(layout?.letterAt(at, typing.menu.place)?.let { links.filter(AnnotatedString(typing.field.text)).offsetMapping.transformedToOriginal(it) })?.let { typing.field = it }
+        true
+    }
     // The keyboard leaving, Compose hands back what is typed and then, where something was chosen when the field was last
     // composed, that older text with the caret at its end. Typed and left within one frame, the older is the old value.
     val composed = typing.field
     val handedBack = remember { booleanArrayOf(false) }
+    fun type(now: TextFieldValue) {
+        val changed = now.text != typing.field.text
+        if (onSpace != null && ' ' in now.text && ' ' !in typing.field.text) {
+            onSpace()
+            return
+        }
+        typing.field = now
+        if (changed) {
+            typing.typed = !live
+            if (live) keep(now.text)
+            // Nothing is judged while a letter is still being put together from its parts.
+            if (now.composition == null) {
+                typing.wrong = typing.check(now.text)?.takeIf { refused -> !refused.unfinished }?.why
+                draft(now.text)
+            }
+        }
+    }
     BasicTextField(
         composed,
         {
             val changed = it.text != typing.field.text
             val older = changed && handedBack[0] && !composed.selection.collapsed && it.text == composed.text && it.selection == TextRange(composed.selection.max)
             handedBack[0] = !changed
-            if (older) return@BasicTextField
-            if (onSpace != null && ' ' in it.text && ' ' !in typing.field.text) {
-                onSpace()
-                return@BasicTextField
-            }
-            typing.field = it
-            if (changed) {
-                typing.typed = !live
-                if (live) keep(it.text)
-                // Nothing is judged while a letter is still being put together from its parts.
-                if (it.composition == null) {
-                    typing.wrong = typing.check(it.text)?.takeIf { refused -> !refused.unfinished }?.why
-                    draft(it.text)
-                }
-            }
+            if (!older) type(it)
         },
         LocalTypedIn.current.then(modifier).getsKeysBack(typing.requester).focusRequester(typing.requester).semantics { contentDescription = name }.onFocusChanged {
             if (it.isFocused == typing.focused) return@onFocusChanged
             typing.focused = it.isFocused
+            if (it.isFocused) typedIn += typing else typedIn -= typing
             if (it.isFocused) {
                 if (rests) typing.engaged = true
-                if (!pressing[0] || byKeys.inputMode == InputMode.Keyboard) enter() else entering = chosenByPress
+                if (asking[0]) Unit else if (!pressing[0] || byKeys.inputMode == InputMode.Keyboard) enter() else entering = chosenByPress
             } else {
                 if (rests) typing.engaged = false
                 if (!typing.commit()) typing.revert()
@@ -342,11 +385,13 @@ internal fun TypedText(
                 }
                 else -> false
             }
-        }.pointerInput(parameters) {
+        }.then(typing.menu.placed).pointerInput(parameters) {
+            val menuPresses = MenuPresses(typing.menu) { typing.asked(it) }
             awaitPointerEventScope {
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
-                    if (event.type == PointerEventType.Press) pressing[0] = true
+                    with(menuPresses) { hears(event) }
+                    if (event.type == PointerEventType.Press && event.changes.none { it.isConsumed }) pressing[0] = true
                     if (event.type == PointerEventType.Release) pressing[0] = false
                     val held = event.keyboardModifiers.isCtrlPressed || event.keyboardModifiers.isMetaPressed
                     lit = if (held && event.type != PointerEventType.Exit) nameAt(event.changes.first().position) else null
@@ -383,6 +428,8 @@ internal fun TypedText(
                 if (typing.field.text.isEmpty() && placeholder.isNotEmpty()) Text(placeholder, style = style, color = Ditto.colors.onSurfaceVariant)
                 inner()
                 if (parameters != null && typing.focused) GoTo(typing, layout, parameters)
+                // One that rested has its text chosen only once the keyboard is in it.
+                if (typing.focused || !enabled) TextMenuPopup(typing.menu, enabled, draw is PasswordVisualTransformation, { typing.field }, ::type) { menu() + MenuLine + if (enabled) theirs() else emptyList() }
             }
         },
     )
@@ -417,9 +464,9 @@ internal fun BeginsDialog(typing: Typing) {
     remember(start) { start.field(typing.requester) }
 }
 
-/** Takes the keyboard for [typing]'s text field, which then stands. */
+/** Takes the keyboard for [typing]'s text field, which then stands. A right press does too, for its menu. */
 internal fun Modifier.engages(typing: Typing, name: String, enabled: Boolean): Modifier =
-    getsKeysBack(typing.requester).focusRequester(typing.requester).onFocusChanged { if (it.isFocused) typing.engaged = true }.focusable(enabled).semantics { contentDescription = name }
+    (if (enabled) asksMenu(typing.menu) { typing.engage() } else this).getsKeysBack(typing.requester).focusRequester(typing.requester).onFocusChanged { if (it.isFocused) typing.engaged = true }.focusable(enabled).semantics { contentDescription = name }
 
 /** The small pill right above a parameter's name that is chosen: goes to where it is set. */
 @Composable
