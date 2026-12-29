@@ -61,7 +61,7 @@ public fun Modifier.pressable(
     source: MutableInteractionSource? = null,
     ground: Color = Color.Transparent,
     onClick: () -> Unit,
-): Modifier = pressed(shape, enabled, source, ground) { own -> clickable(own, LocalIndication.current, enabled, null, role, onClick) }
+): Modifier = pressed(shape, enabled, source, ground, onClick) { own -> clickable(own, LocalIndication.current, enabled, null, role, onClick) }
 
 /**
  * [pressable] for words that lie on the surface itself, in no box of their own: a name in a row, a heading. No tone comes
@@ -69,24 +69,24 @@ public fun Modifier.pressable(
  * one: the switch, the box to tick, the arrow. They share [source] with it.
  */
 internal fun Modifier.wordsPressable(shape: Shape, enabled: Boolean = true, role: Role = Role.Button, source: MutableInteractionSource? = null, onClick: () -> Unit): Modifier =
-    pressed(shape, enabled, source, Color.Transparent) { own -> clickable(own, null, enabled, null, role, onClick) }
+    pressed(shape, enabled, source, Color.Transparent, onClick) { own -> clickable(own, null, enabled, null, role, onClick) }
 
 /** [pressable] where a long press does something else, which [holds] names. */
 internal fun Modifier.holdable(shape: Shape, enabled: Boolean, ground: Color, holds: String, onHold: () -> Unit, onClick: () -> Unit): Modifier =
-    pressed(shape, enabled, null, ground) { own -> combinedClickable(own, LocalIndication.current, enabled, role = Role.Button, onLongClickLabel = holds, onLongClick = onHold, onClick = onClick) }
+    pressed(shape, enabled, null, ground, onClick) { own -> combinedClickable(own, LocalIndication.current, enabled, role = Role.Button, onLongClickLabel = holds, onLongClick = onHold, onClick = onClick) }
 
 /** [pressable] for one of several, of which one is chosen. One that never changes its fill, as the tab in front, is not [lit] by the pointer. */
 internal fun Modifier.choosable(shape: Shape, chosen: Boolean, enabled: Boolean = true, role: Role = Role.RadioButton, ground: Color = Color.Transparent, lit: Boolean = true, onClick: () -> Unit): Modifier =
-    pressed(shape, enabled, null, ground) { own -> selectable(chosen, own, if (lit) LocalIndication.current else null, enabled, role, onClick) }
+    pressed(shape, enabled, null, ground, onClick) { own -> selectable(chosen, own, if (lit) LocalIndication.current else null, enabled, role, onClick) }
 
 /** [pressable] for what is on or off by itself. Null is some of each: a screen reader is told so, and a press turns it on. */
 internal fun Modifier.switchable(
     shape: Shape, on: Boolean?, enabled: Boolean = true, role: Role = Role.Checkbox, ground: Color = Color.Transparent, source: MutableInteractionSource? = null, onChange: (Boolean) -> Unit,
-): Modifier = pressed(shape, enabled, source, ground) { own -> triStateToggleable(state(on), own, LocalIndication.current, enabled, role) { onChange(on != true) } }
+): Modifier = pressed(shape, enabled, source, ground, { onChange(on != true) }) { own -> triStateToggleable(state(on), own, LocalIndication.current, enabled, role) { onChange(on != true) } }
 
 /** [wordsPressable] for the name beside a box to tick, which shows the tone of both and is given the same [source]. */
 internal fun Modifier.wordsSwitchable(shape: Shape, on: Boolean?, enabled: Boolean, source: MutableInteractionSource, onChange: (Boolean) -> Unit): Modifier =
-    pressed(shape, enabled, source, Color.Transparent) { own -> triStateToggleable(state(on), own, null, enabled, Role.Checkbox) { onChange(on != true) } }
+    pressed(shape, enabled, source, Color.Transparent, { onChange(on != true) }) { own -> triStateToggleable(state(on), own, null, enabled, Role.Checkbox) { onChange(on != true) } }
 
 /** The row of a name and its [Switch], pressed anywhere. The keyboard, its ring and the tone are the switch's own, which is given the same [source]. */
 internal fun Modifier.pressesSwitch(on: Boolean?, enabled: Boolean, source: MutableInteractionSource, onChange: (Boolean) -> Unit): Modifier =
@@ -100,6 +100,7 @@ private fun Modifier.pressed(
     enabled: Boolean,
     given: MutableInteractionSource?,
     ground: Color,
+    press: () -> Unit,
     take: @Composable Modifier.(MutableInteractionSource) -> Modifier,
 ): Modifier = composed {
     val source = given ?: remember { MutableInteractionSource() }
@@ -109,6 +110,7 @@ private fun Modifier.pressed(
         .background(ground, shape)
         .clip(shape)
         .take(source)
+        .then(PressElement(source, enabled, press))
 }
 
 /**
@@ -120,8 +122,9 @@ internal fun Modifier.leavesKeyboard(): Modifier = leavesKeyboard(keeps = false)
 /**
  * For a button that opens a menu. The pointer's press on it leaves the keyboard where it is, or Enter for a tool taken after
  * would open the menu again. What is typed in a field is kept, as by a press anywhere else; and Tab still stops at the button.
+ * While another menu is open it answers the pointer as ever, and one press goes from that menu to its own.
  */
-public fun Modifier.opensMenu(): Modifier = leavesKeyboard(keeps = true)
+public fun Modifier.opensMenu(): Modifier = leavesKeyboard(keeps = true).then(OpenerElement)
 
 /** [keeps]: what is typed in a field is kept, as by a press that takes the keyboard. */
 internal fun Modifier.leavesKeyboard(keeps: Boolean): Modifier = composed {

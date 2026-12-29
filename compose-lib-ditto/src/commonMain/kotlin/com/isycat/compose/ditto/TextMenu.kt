@@ -188,7 +188,7 @@ internal class MenuPresses(private val menu: TextMenu, private val place: () -> 
 }
 
 /** At a point of the window, whatever it opens from. */
-private class InWindow(private val point: IntOffset) : PopupPositionProvider {
+private class InWindow(private val point: IntOffset) : PopupPositionProvider, AtPlace {
     override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset =
         AtPoint(point).calculatePosition(IntRect.Zero, windowSize, layoutDirection, popupContentSize)
 }

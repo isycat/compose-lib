@@ -364,13 +364,14 @@ internal fun PressedField(
         Box {
             FieldFrame(
                 ringOf(error != null, open || focused && byKeys, pointed),
-                Modifier.fillMaxWidth().onSizeChanged { width = it.width }.then(if (list) Modifier.tellsWhere(around) else Modifier).opensMenu().semantics {
+                Modifier.fillMaxWidth().onSizeChanged { width = it.width }.then(if (list) Modifier.tellsWhere(around) else Modifier).then(if (onPress == null) Modifier.opensMenu() else Modifier.leavesKeyboard(keeps = true)).semantics {
                     contentDescription = name
                     stateDescription = value
                 }.onKeyEvent {
                     if (it.type != KeyEventType.KeyDown || open) return@onKeyEvent false
                     onKey(it.key, it.utf16CodePoint.takeIf { code -> !it.isCtrlPressed && !it.isMetaPressed && !it.isAltPressed && code > ' '.code && code < 0xE000 }?.toChar()?.toString())
-                }.then(if (enabled) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier).clickable(source, null, enabled, role = if (onPress == null) Role.DropdownList else Role.Button) { if (onPress != null) onPress() else open = !open },
+                }.then(if (enabled) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier).clickable(source, null, enabled, role = if (onPress == null) Role.DropdownList else Role.Button) { if (onPress != null) onPress() else open = !open }
+                    .then(PressElement(source, enabled) { open = !open }),
                 enabled,
                 ground = ground ?: Ditto.colors.well,
                 lead = {

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -423,9 +424,12 @@ private fun HeldTool(tool: Tool, modifier: Modifier, side: Side, carried: Boolea
         opens
     }
     Box(modifier.leavesKeyboard().then(holds)) {
-        IconButton(
-            tool.icon, tool.name, tool.onPick, size = IconSize.Tool, keys = tool.keys, on = tool.on || open, enabled = tool.enabled, opensMenu = held, tint = tool.color, tipSide = side, why = tool.why,
-        )
+        // A press on it takes the tool, and only holding it opens the menu.
+        CompositionLocalProvider(LocalOpeners provides null) {
+            IconButton(
+                tool.icon, tool.name, tool.onPick, size = IconSize.Tool, keys = tool.keys, on = tool.on || open, enabled = tool.enabled, opensMenu = held, tint = tool.color, tipSide = side, why = tool.why,
+            )
+        }
         if (open && tool.menu != null) Menu({ open = false }, side, Along.Start, 10.dp, entries = tool.menu)
         else if (open) {
             val gap = with(LocalDensity.current) { 10.dp.roundToPx() }

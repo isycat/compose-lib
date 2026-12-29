@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ProvidableCompositionLocal
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.input.key.KeyEvent
@@ -27,14 +28,18 @@ public class Layers(
 
 public val LocalLayers: ProvidableCompositionLocal<Layers> = staticCompositionLocalOf { Layers() }
 
-/** Every popup of the parts, over the window where [place] says; one that takes the keys closes on a press beside it. It is compact, whatever it opens from. */
+/** Every popup of the parts, over the window where [place] says; one that takes the keys closes on a press beside it, which does no more than that but on another button that opens a menu ([Openers]). It is compact, whatever it opens from. */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun Layer(place: PopupPositionProvider, onClose: (() -> Unit)? = null, focusable: Boolean = false, content: @Composable () -> Unit) {
     val layers = LocalLayers.current
     val keys = if (focusable) layers.keysThere() else null
+    val openers = LocalOpeners.current
+    // Only where there is another menu to go to, and never for a submenu, which its own menu holds.
+    val window = remember { WholeWindow().takeIf { focusable && onClose != null && place !is BesideRow && openers != null && openers.all.size > if (place is AtPlace) 0 else 1 } }
+    val shown: @Composable () -> Unit = { layers.frame { CompositionLocalProvider(LocalRowValues provides null) { CompositionLocalProvider(LocalRings provides null, LocalDialogStart provides null, LocalKeysPlace provides null, LocalOpeners provides remember { Openers() }) { DittoSized(DittoSizes.Compact, content) } } } }
     Popup(
-        place, onClose, PopupProperties(focusable = focusable, clippingEnabled = false),
+        window ?: place, onClose, PopupProperties(focusable = focusable, clippingEnabled = false),
         onPreviewKeyEvent = keys,
-    ) { layers.frame { CompositionLocalProvider(LocalRowValues provides null) { CompositionLocalProvider(LocalRings provides null, LocalDialogStart provides null, LocalKeysPlace provides null) { DittoSized(DittoSizes.Compact, content) } } } }
+    ) { if (window != null && openers != null && onClose != null) WideLayer(window, place, openers, onClose, shown) else shown() }
 }
