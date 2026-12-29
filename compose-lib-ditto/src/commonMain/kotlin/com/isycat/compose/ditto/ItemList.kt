@@ -170,7 +170,12 @@ public fun <K : Any> ItemList(
     oneColumn: Boolean = false,
 ): Unit = Pieces(
     items, setOfNotNull(picked), { key -> onPick(if (key == picked) null else key) }, modifier, onSwitch, onHide, onRemove, onMove?.let { move -> { moved, to -> move(moved.first(), to) } },
-    { moved, to -> refuses(moved.first(), to) }, menu, onOpen, intoRows, takes, naming, onName, oneColumn,
+    { moved, to -> refuses(moved.first(), to) },
+    { key ->
+        // The menu speaks of what is picked, so a right press on another picks it first.
+        if (key != picked) onPick(key)
+        menu(key)
+    }, onOpen, intoRows, takes, naming, onName, oneColumn,
 )
 
 @Deprecated("Kept for programs built against 1.0.10", level = DeprecationLevel.HIDDEN)
