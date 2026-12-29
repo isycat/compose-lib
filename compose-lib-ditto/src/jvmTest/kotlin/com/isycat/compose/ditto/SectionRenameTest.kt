@@ -107,6 +107,50 @@ class SectionRenameTest {
         }
     }
 
+    /** A sub-section whose program keeps its fold: pressed, by the keys, renamed and with a menu, as a section is. */
+    @Test
+    fun aSubSectionDoesTheSame() = runComposeUiTest {
+        setContent {
+            DittoTheme(reduceMotion = true) {
+                Column(Modifier.width(320.dp)) {
+                    SubSection(name, DittoIcons.Tune, open, { open = it }, summary = "Folded", onRename = { name = it }, menu = { listOf(MenuItem("Duplicate") {}) }) { Text("Inside") }
+                    Box(Modifier.testTag("outside").width(100.dp)) { Text("Outside") }
+                }
+            }
+        }
+        onNodeWithText("Folded").assertDoesNotExist()
+        onNodeWithText("Walk").performClick()
+        assertEquals(false, open)
+        onNodeWithText("Folded", useUnmergedTree = true).assertExists()
+        for (key in listOf(Key.Enter, Key.Spacebar)) {
+            val before = open
+            onNodeWithText("Walk").performKeyInput { pressKey(key) }
+            waitForIdle()
+            assertEquals(!before, open, "$key")
+        }
+        val stood = onNodeWithText("Walk", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val under = onNodeWithTag("outside").getUnclippedBoundsInRoot().top
+        onNodeWithText("Walk").performKeyInput { pressKey(Key.F2) }
+        waitForIdle()
+        val field = onNode(hasSetTextAction())
+        assertEquals(stood.left.value, field.getUnclippedBoundsInRoot().left.value, 1f)
+        assertEquals(under, onNodeWithTag("outside").getUnclippedBoundsInRoot().top, "nothing moves")
+        field.performMouseInput { click() }
+        assertEquals(false, open, "a press in the name folds nothing")
+        field.performTextReplacement("Run")
+        field.performKeyInput { pressKey(Key.Enter) }
+        waitForIdle()
+        assertEquals("Run" to false, name to open)
+        onNodeWithText("Run").performMouseInput { rightClick() }
+        waitForIdle()
+        onNodeWithText("Duplicate").assertExists()
+        onNodeWithText("Rename").performClick()
+        waitForIdle()
+        onNode(hasSetTextAction()).performKeyInput { pressKey(Key.Escape) }
+        waitForIdle()
+        assertEquals("Run", name)
+    }
+
     @Test
     fun aRightPressIsLeftToThePanelWhereNothingIsRenamed() = runComposeUiTest {
         setContent {

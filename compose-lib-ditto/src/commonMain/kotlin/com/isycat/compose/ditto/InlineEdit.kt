@@ -69,6 +69,8 @@ internal enum class NameEnd {
 internal fun InlineEditor(
     name: String, onName: (String) -> Unit, onEnd: (NameEnd) -> Unit, modifier: Modifier = Modifier, file: Boolean = false, style: TextStyle = Ditto.type.body, height: Dp = Ditto.sizes.row - 4.dp,
     check: (String) -> Refusal? = { null }, begun: String? = null, placeholder: String = "", takesEmpty: Boolean = false,
+    /** How far its box reaches out to the left of the name: less where an icon stands close before it. */
+    reach: Dp = 8.dp,
 ) {
     val typing = rememberTyping()
     // The name typed stays in sight until the edit ends, however late the program takes it.
@@ -89,8 +91,8 @@ internal fun InlineEditor(
         onDispose { presses?.remove(leaves) }
     }
     val shape = RoundedCornerShape(6.dp)
-    WithReason(typing.wrong, room = false, modifier.reachingLeft(8.dp)) {
-        Box(Modifier.fillMaxWidth().height(height).onGloballyPositioned { place[0] = it }.background(Ditto.colors.surfaceLowest, shape).insideLine(2.dp, if (typing.wrong != null) Ditto.colors.error else Ditto.colors.primary, shape).padding(horizontal = 8.dp), Alignment.CenterStart) {
+    WithReason(typing.wrong, room = false, modifier.reachingLeft(reach)) {
+        Box(Modifier.fillMaxWidth().height(height).onGloballyPositioned { place[0] = it }.background(Ditto.colors.surfaceLowest, shape).insideLine(2.dp, if (typing.wrong != null) Ditto.colors.error else Ditto.colors.primary, shape).padding(start = reach, end = 8.dp), Alignment.CenterStart) {
             TypedText(
                 typing, shown, name.ifEmpty { placeholder },
                 { typed ->
@@ -129,12 +131,12 @@ internal fun InlineEditor(
  * the name stays as it was, and after a key ended it [onBack] takes the keyboard back.
  */
 @Composable
-internal fun NameTyping(name: String, onName: (String?) -> Unit, onBack: () -> Unit, modifier: Modifier = Modifier, style: TextStyle = Ditto.type.body, check: (String) -> Refusal? = { null }, height: Dp = Ditto.sizes.row - 4.dp) {
+internal fun NameTyping(name: String, onName: (String?) -> Unit, onBack: () -> Unit, modifier: Modifier = Modifier, style: TextStyle = Ditto.type.body, check: (String) -> Refusal? = { null }, height: Dp = Ditto.sizes.row - 4.dp, reach: Dp = 8.dp) {
     val typed = remember { arrayOfNulls<String>(1) }
     InlineEditor(name, { typed[0] = it.takeIf { it != name } }, { end ->
         onName(typed[0])
         if (end != NameEnd.Away) onBack()
-    }, modifier, style = style, height = height, check = { typed -> if (typed == name) null else check(typed) })
+    }, modifier, style = style, height = height, check = { typed -> if (typed == name) null else check(typed) }, reach = reach)
 }
 
 /** Laid out in its own room, but [by] wider to the left of it, so that what is padded by as much stands where the room starts. */

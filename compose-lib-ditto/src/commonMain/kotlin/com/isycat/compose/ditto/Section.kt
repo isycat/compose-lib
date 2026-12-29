@@ -149,6 +149,16 @@ public fun Section(
 public fun SubSection(name: String, icon: ImageVector, modifier: Modifier = Modifier, summary: String = "", content: @Composable ColumnScope.() -> Unit): Unit =
     Foldable(name, modifier, {}, summary, icon, sub = true, content = content)
 
+/**
+ * A [SubSection] whose program keeps whether it is [open], as where one of several things unfolds in it. It is renamed by [onRename], and has
+ * a [menu], as a [Section] whose program keeps that.
+ */
+@Composable
+public fun SubSection(
+    name: String, icon: ImageVector, open: Boolean, onFold: (open: Boolean) -> Unit, modifier: Modifier = Modifier, summary: String = "",
+    onRename: ((String) -> Unit)? = null, menu: (() -> List<MenuEntry>)? = null, check: (String) -> Refusal? = { null }, content: @Composable ColumnScope.() -> Unit,
+): Unit = Foldable(name, modifier, {}, summary, icon, open, onFold, sub = true, onRename = onRename, menu = menu, check = check, content = content)
+
 @Composable
 private fun Foldable(
     name: String, modifier: Modifier, actions: @Composable RowScope.() -> Unit, summary: String, icon: ImageVector?,
@@ -199,7 +209,7 @@ private fun Foldable(
                 name, { to ->
                     naming = false
                     if (to != null) onRename(to)
-                }, { returns = true }, Modifier.weight(1f), Ditto.type.heading, check, height = tall - 4.dp,
+                }, { returns = true }, Modifier.weight(1f), if (sub) Ditto.type.caption else Ditto.type.heading, check, height = tall - 4.dp, reach = if (sub) 4.dp else 8.dp,
             ) else Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                 Text(name, Modifier.weight(1f, fill = false), if (sub) Ditto.type.caption else Ditto.type.heading, if (sub) Ditto.colors.onSurfaceVariant else Ditto.colors.onSurface)
                 if (count != null) Text("$count", Modifier.padding(start = 14.dp), Ditto.type.caption.copy(fontFeatureSettings = "tnum"), Ditto.colors.onSurfaceVariant)
