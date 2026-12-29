@@ -252,7 +252,8 @@ class ViewTest {
                 assertTrue(!spot.carried)
                 assertEquals(Offset.Zero, spot.shift)
             }
-            carry(Offset(348f, 348f), Offset(60f, 70f), 0)
+            assertEquals(CubePlace.TopRight, spot.place, "until someone moves it")
+            carry(Offset(348f, 52f), Offset(60f, 70f), 0)
             carry(Offset(52f, 52f), Offset(190f, 60f), 1)
             carry(Offset(200f, 52f), Offset(210f, 380f), 2)
             // Let go near where it stood, it stays, and nothing is said.

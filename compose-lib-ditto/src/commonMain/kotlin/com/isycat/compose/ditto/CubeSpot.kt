@@ -42,11 +42,11 @@ public enum class CubePlace(public val alignment: Alignment) {
 }
 
 /**
- * Where a view's cube stands, and where it is while it is carried. [onPlace] hears each place it is let go at, for the
+ * Where a view's cube stands, at the top right until someone moves it, and where it is while it is carried. [onPlace] hears each place it is let go at, for the
  * program to keep. One for each view, remembered by the program.
  */
 @Stable
-public class CubeSpot(place: CubePlace = CubePlace.BottomRight, private val onPlace: (CubePlace) -> Unit = {}) {
+public class CubeSpot(place: CubePlace = CubePlace.TopRight, private val onPlace: (CubePlace) -> Unit = {}) {
     public var place: CubePlace by mutableStateOf(place)
 
     /** Whether it is being carried now. */

@@ -61,8 +61,8 @@ public class Upright(public val up: Vec3, public val front: Vec3) {
  * Dragging the cube hands how far it went to [onDrag]. A right press opens [menu]: Home, Set as home, Orthographic, Look
  * at the chosen face. [turn] is read as it is drawn, so that turning the view composes nothing.
  *
- * It stands at the view's bottom right, over the eye that opens the view menu. In every ditto app a drag now moves the
- * cube instead: those take the one with a [CubeSpot].
+ * It stands at the view's top right, beside the panels there; the eye that opens the view menu is at the bottom right. In
+ * every ditto app a drag now moves the cube instead: those take the one with a [CubeSpot].
  */
 @Composable
 public fun ViewCube(
