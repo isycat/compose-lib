@@ -19,9 +19,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.runComposeUiTest
@@ -44,6 +46,31 @@ class PanelStandsTest {
     }
 
     private fun panel(key: String, rows: Int = 3) = PanelSpec(key, "Panel $key") { Column { repeat(rows) { Box(Modifier.height(20.dp)) { Text("Row $it") } } } }
+
+    /** A panel held still in the middle of the view lets the window rest, and lands where it was let go. */
+    @Test
+    fun aPanelHeldStillDrawsNothingAnew() {
+        val places = PanelPlaces(listOf("a", "b"), emptyList())
+        val placed = IntArray(1)
+        val watched = PanelSpec("b", "Panel b") { Box(Modifier.height(20.dp).fillMaxWidth()) }
+        shown({ PanelArea(places, listOf(panel("a"), watched), Modifier.layout { it, room -> it.measure(room).let { area -> layout(area.width, area.height) { placed[0]++; area.place(0, 0) } } }) }) {
+            val from = assertNotNull(places.bounds("a")).topLeft + Offset(40f, 18f)
+            mainClock.autoAdvance = false
+            onAllNodes(isRoot())[0].performMouseInput {
+                moveTo(from)
+                press()
+                (1..5).forEach { moveTo(from + Offset(80f * it, 40f * it)) }
+            }
+            repeat(30) { mainClock.advanceTimeByFrame() }
+            val before = placed[0]
+            repeat(30) { mainClock.advanceTimeByFrame() }
+            assertEquals(before, placed[0], "it is laid out while nothing moves")
+            onAllNodes(isRoot())[0].performMouseInput { release() }
+            mainClock.autoAdvance = true
+            waitForIdle()
+            assertEquals(from + Offset(400f, 200f), assertNotNull(places.bounds("a")).topLeft + Offset(40f, 18f))
+        }
+    }
 
     @Test
     fun aPanelIsFoldedAndOpenedFromOutsideAndSaysWhereItStands() {
