@@ -192,10 +192,10 @@ private fun rememberClearOfFade(): BringIntoViewSpec {
                 val clear = if (mode.inputMode == InputMode.Keyboard) fade.coerceAtMost((containerSize - size).coerceAtLeast(0f) / 2) else 0f
                 val end = offset + size
                 return when {
+                    // Longer than the area: where it fills that, what is seen of it is enough, also at its very start.
+                    size > containerSize -> if (offset > 0f) offset else (end - containerSize).coerceAtMost(0f)
                     offset >= clear && end <= containerSize - clear -> 0f
-                    // Longer than the area: what is seen of it is enough.
-                    offset < 0f && end > containerSize -> 0f
-                    offset < clear && (size <= containerSize || offset > 0f) -> offset - clear
+                    offset < clear -> offset - clear
                     else -> end - containerSize + clear
                 }
             }
