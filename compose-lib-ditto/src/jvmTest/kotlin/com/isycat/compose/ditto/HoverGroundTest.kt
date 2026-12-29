@@ -66,23 +66,33 @@ class HoverGroundTest {
         assertTrue(box.right <= 16 && box.width <= 16, "$box")
     }
 
+    /** Folded, open, without an arrow or a program's own once-off: the same light, from side to side and gone half way down. */
     @Test
-    fun aHeadingLightsItsArrowAlone() {
-        for (folded in listOf(true, false)) {
-            val arrow = assertNotNull(lit(NAME) { Panel("Grid", folded = folded, onFold = {}) { Text("In it") } })
-            assertEquals(listOf(252, 284, 32), listOf(arrow.left, arrow.right, arrow.height), "$arrow")
+    fun aHeadingLightsFromItsTopEdge() {
+        val panels: Map<String, @Composable () -> Unit> = mapOf(
+            "open" to { Panel("Grid", onFold = {}) { Text("In it") } },
+            "folded" to { Panel("Grid", folded = true, onFold = {}) { Text("In it") } },
+            "empty" to { Panel("Grid", onFold = {}, empty = true) {} },
+            "fixed" to { Panel("Grid") { Text("In it") } },
+            "one-off" to { OneOffPanel("Grid", {}, {}) { Text("In it") } },
+        )
+        for ((name, panel) in panels) {
+            val light = assertNotNull(lit(NAME, panel), name)
+            // Its top corners are the panel's, and its last rows are too faint to count.
+            assertTrue(light.top <= 1 && light.bottom in 10..18 && light.left <= 4 && light.right >= 284, "$name $light")
         }
     }
 
-    /** Its button lights, and not the arrow too, which that doesn't press. */
+    /** On one of its buttons the heading stays lit, and the button has its own tone. */
     @Test
-    fun aHeadingsButtonLightsItselfAlone() {
+    fun aHeadingStaysLitOnItsButtons() {
         val lit = assertNotNull(lit(Offset(234f, 18f)) { Panel("Cards", onFold = {}, actions = { IconButton(DittoIcons.Add, "Add", {}) }) { Text("In it") } })
-        assertEquals(218 to 250, lit.left to lit.right)
+        assertTrue(lit.left <= 4 && lit.right >= 284 && lit.top <= 1 && lit.bottom in 30..36, "$lit")
     }
 
+    /** A docked one is flush with the window, and has none. */
     @Test
-    fun aHeadingThatDoesNotFoldLightsNothing() = assertNull(lit(NAME) { Panel("Grid") { Text("In it") } })
+    fun aDockedHeadingLightsNothing() = assertNull(lit(NAME) { Panel("Grid", docked = Edge.Right, onFold = {}) { Text("In it") } })
 
     /** Words that press, in no box of their own. A section's arrow comes, at the heading's end. */
     @Test

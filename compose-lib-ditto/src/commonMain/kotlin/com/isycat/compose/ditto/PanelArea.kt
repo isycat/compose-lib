@@ -8,6 +8,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -316,6 +317,7 @@ public fun PanelArea(
                     val scroll = scrolls.getValue(slot.side)
                     // What a panel's own content does not scroll by, the column does.
                     val scrolled = Modifier.scrollable(scroll.state, Orientation.Vertical, enabled = slot.at == null && scroll.most > 0f, reverseDirection = true)
+                        .middleScroll(slot.at == null, { slot.at == null && scroll.most > 0f }, vertical = true, horizontal = false) { scroll.state.scrollBy(it.y) }
                     val door = remember(known) { ViewPanelArea.Door() }
                     DisposableEffect(known) {
                         val id = slot.keys.first()

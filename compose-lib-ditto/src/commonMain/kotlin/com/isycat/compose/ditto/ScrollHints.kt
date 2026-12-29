@@ -150,7 +150,8 @@ public fun ScrollHints(state: ScrollableState, modifier: Modifier = Modifier, ki
     val scope = rememberCoroutineScope()
     val step = with(LocalDensity.current) { 240.dp.toPx() }
     Box(
-        modifier.hoverable(source).pointerInput(Unit) {
+        // What scrolls hears the middle button by itself; this is for the room beside it, where that is narrower than its area.
+        modifier.middleScroll(state).hoverable(source).pointerInput(Unit) {
             awaitPointerEventScope { while (true) pressed = awaitPointerEvent(PointerEventPass.Initial).changes.any { it.pressed } }
         },
     ) {
@@ -203,7 +204,7 @@ public fun ScrollHints(state: ScrollableState, modifier: Modifier = Modifier, co
 /** A column that scrolls with its [ScrollHints], a fade or a bar as they decide or [kind] says. */
 @Composable
 public fun ScrollColumn(modifier: Modifier = Modifier, state: ScrollState = rememberScrollState(), kind: ScrollKind? = null, content: @Composable ColumnScope.() -> Unit) {
-    CompositionLocalProvider(LocalScroll provides state) { ScrollHints(state, modifier.middleScroll(state), kind) { Column(Modifier.verticalScroll(state), content = content) } }
+    CompositionLocalProvider(LocalScroll provides state) { ScrollHints(state, modifier, kind) { Column(Modifier.verticalScroll(state), content = content) } }
 }
 
 /** As it was in 1.0.2, for programs compiled against that. */

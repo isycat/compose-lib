@@ -273,7 +273,7 @@ internal fun <K : Any> OrderedRows(
             }
         },
     ) {
-        if (lazy != null) LazyColumn(Modifier.fillMaxWidth().middleScroll(lazy), lazy, verticalArrangement = Arrangement.spacedBy(gap)) { itemsIndexed(rows, { _, key -> key.toString() }) { at, key -> face(at, key) } }
+        if (lazy != null) LazyColumn(Modifier.fillMaxWidth(), lazy, verticalArrangement = Arrangement.spacedBy(gap)) { itemsIndexed(rows, { _, key -> key.toString() }) { at, key -> face(at, key) } }
         else Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(gap)) { rows.forEachIndexed { at, it -> key(it) { face(at, it) } } }
         // Above everything, so no panel cuts it.
         lifted?.let { up ->

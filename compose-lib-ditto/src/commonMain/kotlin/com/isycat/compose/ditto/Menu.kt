@@ -347,7 +347,7 @@ public fun MenuChoices(entries: List<MenuEntry>, lit: Int, modifier: Modifier = 
     FloatingContent {
         Box(modifier.floating(Floating.Menu).then(mouse.over).widthIn(min = least).width(IntrinsicSize.Max).padding(PADDING).focusProperties { canFocus = false }) {
             ScrollHints(scroll) {
-                Column(Modifier.fillMaxWidth().middleScroll(scroll).verticalScroll(scroll)) {
+                Column(Modifier.fillMaxWidth().verticalScroll(scroll)) {
                     entries.forEachIndexed { index, entry ->
                         Box(Modifier.onPlaced { places[index] = it.positionInParent().y.toInt() }) {
                             if (entry is MenuItem) MenuRow(entry, index == at, false, null, null, null, emptyList(), mouse, { onLit(items.indexOf(index)) }, {}, {}, Modifier) { if (entry.enabled) entry.onClick() }
@@ -594,11 +594,11 @@ internal fun MenuBody(
             val height = if (most == Int.MAX_VALUE) Dp.Unspecified else Ditto.sizes.menuRow * most
             if (long) ScrollHints(rows) {
                 // The bar has a lane beside the rows.
-                LazyColumn(Modifier.heightIn(max = height).fillMaxWidth().middleScroll(rows).padding(end = if (Ditto.touch) 0.dp else 12.dp), rows) {
+                LazyColumn(Modifier.heightIn(max = height).fillMaxWidth().padding(end = if (Ditto.touch) 0.dp else 12.dp), rows) {
                     itemsIndexed(entries, contentType = { _, entry -> entry::class }) { index, entry -> Entry(index, entry) }
                 }
             } else ScrollHints(scroll) {
-                Column(Modifier.heightIn(max = height).fillMaxWidth().middleScroll(scroll).verticalScroll(scroll)) {
+                Column(Modifier.heightIn(max = height).fillMaxWidth().verticalScroll(scroll)) {
                     entries.forEachIndexed { index, entry -> Entry(index, entry) }
                 }
             }

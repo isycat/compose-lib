@@ -566,7 +566,7 @@ private fun Rows(picking: Picking, browser: FileBrowser, disk: Disk, modifier: M
             }
         }) { Box(Modifier.fillMaxSize().hoverable(source)) {
             LazyColumn(
-                Modifier.fillMaxSize().padding(start = 8.dp, end = 14.dp).middleScroll(list).picksByDrag(list, isRow = { true }, onStart = picking::clear, onTouch = picking::touched), list,
+                Modifier.fillMaxSize().padding(start = 8.dp, end = 14.dp).picksByDrag(list, isRow = { true }, onStart = picking::clear, onTouch = picking::touched), list,
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 itemsIndexed(rows, { _, entry -> entry.path }) { at, entry -> FileRow(picking, browser, disk, entry, at, at == rows.lastIndex) }

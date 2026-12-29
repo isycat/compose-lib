@@ -161,7 +161,7 @@ public fun <T> PickerGrid(
         SearchField(query, { query = it }, search, Modifier.fillMaxWidth(), onKey = ::keyed, focused = focused, onEscape = onEscape)
         if (shown.isEmpty()) Text(Ditto.words.nothingByThatName, Modifier.padding(8.dp), color = Ditto.colors.onSurfaceVariant)
         ScrollHints(grid, Modifier.padding(top = 6.dp)) {
-            LazyVerticalGrid(GridCells.Fixed(columns), Modifier.fillMaxWidth().heightIn(max = height).middleScroll(grid), grid, horizontalArrangement = Arrangement.spacedBy(3.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            LazyVerticalGrid(GridCells.Fixed(columns), Modifier.fillMaxWidth().heightIn(max = height), grid, horizontalArrangement = Arrangement.spacedBy(3.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 itemsIndexed(shown) { index, pick -> PickCard(pick.name, pick.value == chosen, index == lit, { take(pick) }) { pick.picture() } }
             }
         }
@@ -250,7 +250,7 @@ public fun <T> PickerGrid(
         if (shown.isEmpty()) Text(Ditto.words.nothingByThatName, Modifier.padding(horizontal = 12.dp, vertical = 8.dp), color = Ditto.colors.onSurfaceVariant)
         ScrollHints(grid, if (popup) Modifier else Modifier.weight(1f)) {
             LazyVerticalGrid(
-                GridCells.Fixed(columns), (if (height != null) Modifier.fillMaxWidth().heightIn(max = height) else Modifier.fillMaxSize()).middleScroll(grid), grid,
+                GridCells.Fixed(columns), (if (height != null) Modifier.fillMaxWidth().heightIn(max = height) else Modifier.fillMaxSize()), grid,
                 PaddingValues(start = 10.dp, end = 10.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 var before = 0
