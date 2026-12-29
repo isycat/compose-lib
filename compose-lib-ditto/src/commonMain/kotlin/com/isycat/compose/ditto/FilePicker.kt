@@ -511,7 +511,7 @@ private fun PathLine(picking: Picking, browser: FileBrowser, disk: Disk, modifie
     LaunchedEffect(steps, scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
     Box(modifier) {
         FieldFrame(
-            ringOf(false, typing.focused, pointed), Modifier.fillMaxWidth().hoverable(source),
+            ringOf(false, typing.focused, pointed), Modifier.fillMaxWidth().hoverable(source).asksMenuAround(typing),
             lead = { Icon(DittoIcons.Folder, null, size = Ditto.fieldIcon, tint = Ditto.colors.onSurfaceVariant) },
         ) {
             Box(Modifier.weight(1f)) {
@@ -709,7 +709,7 @@ private fun NameField(picking: Picking, browser: FileBrowser, typing: Typing, mo
     // Asked again as the field is entered: it has no text yet where it is first drawn.
     fun added() = browser.kind?.takeIf { !it.has(typing.field.text) && browser.other(typing.field.text) == null }?.endings?.firstOrNull()
     val ending = added()
-    FieldFrame(ringOf(false, typing.focused, pointed), modifier, trail = { if (ending != null) Text(ending, style = Ditto.type.caption, color = Ditto.colors.onSurfaceVariant) }) {
+    FieldFrame(ringOf(false, typing.focused, pointed), modifier.asksMenuAround(typing), trail = { if (ending != null) Text(ending, style = Ditto.type.caption, color = Ditto.colors.onSurfaceVariant) }) {
         TypedText(
             typing, picking.name, Ditto.words.fileName, picking::named, Modifier.weight(1f).part(picking, PickerPart.Name, typing.requester) { typing.select(if (added() == null) Chosen.NameWithoutEnding else Chosen.All) },
             onDraft = { if (it != null && it != picking.name) picking.named(it) }, placeholder = Ditto.words.nameTheFile, source = source,

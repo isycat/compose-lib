@@ -28,6 +28,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -121,7 +122,11 @@ public fun PropertyRow(
         RowMenu(values, place, changed, back, onBack, menu, label) { RowName(name, changed != null, tip, it, onPage) }
     }
     val end: @Composable RowScope.() -> Unit = {
-        value()
+        // The menu of the field that is its value goes back too.
+        val outer = LocalFieldMenu.current
+        val to = back.ifEmpty { Ditto.words.backToDefault }
+        val goesBack by rememberUpdatedState(if (changed == null) null else onBack)
+        CompositionLocalProvider(LocalFieldMenu provides remember(outer, to) { { listOfNotNull(goesBack?.let { MenuItem(to) { it() } }) + outer() } }) { value() }
         if (changed != null) BackButton(changed, back, onBack)
     }
     Column(modifier.fillMaxWidth()) {

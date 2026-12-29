@@ -101,12 +101,14 @@ internal fun IconButtonFace(icon: ImageVector, name: String, size: IconSize, on:
         on -> Ditto.colors.accentText
         else -> Ditto.quietInk
     }
-    val corner = Ditto.colors.onSurfaceVariant
+    // Far quieter than the icon: it says that there is more, and is not to be looked at.
+    val corner = Ditto.colors.outlineVariant
     // In the smallest box it is nearer the edge and smaller, or it would lie on the icon.
     val tight = size.box() - size.icon() < 8.dp
     Box(
-        Modifier.size(size.box()).then(pressed).then(if (on) Modifier.semantics { selected = true } else Modifier)
-            .then(if (opensMenu) Modifier.drawWithContent { drawContent(); if (tight) drawCorner(corner, 1.dp, 4.dp) else drawCorner(corner, 3.dp, 6.dp) } else Modifier),
+        // The mark is outside of what is pressed, whose round corners would cut its own off.
+        Modifier.size(size.box()).then(if (opensMenu) Modifier.drawWithContent { drawContent(); drawCorner(corner, 1.dp, if (tight) 4.dp else 8.dp) } else Modifier)
+            .then(pressed).then(if (on) Modifier.semantics { selected = true } else Modifier),
         Alignment.Center,
     ) {
         if (bare) IconShadow(icon, size.icon())

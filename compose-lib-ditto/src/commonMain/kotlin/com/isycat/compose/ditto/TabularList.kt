@@ -209,7 +209,7 @@ private fun <T, K : Any> Tabular(
                         } else {
                             val own = key(row)
                             val can = pickable(row)
-                            ContextMenu({ menu(row) }) {
+                            ContextMenu({ menu(row) }, Modifier, { true }, { keys.requestFocus() }) {
                                 TabularRow(own in picked, own == cursor, line.first, line.last, can, { adds, runs ->
                                     keys.requestFocus()
                                     if (adds) {

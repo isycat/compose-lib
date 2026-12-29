@@ -405,7 +405,11 @@ public fun <T, K : Any> Table(
                     itemsIndexed(sorted, { _, item -> key(item).toString() }) { at, item ->
                         val own = key(item)
                         fun of(index: Int) = sorted.getOrNull(index)?.let { picks.of(key(it), across) }.orEmpty()
-                        TableRow(item, laid, at, numbered[own], before, of(at - 1), of(at), of(at + 1), if (own == row) column else null, editing.takeIf { own == row }, { menu(item) }, ::ended)
+                        TableRow(item, laid, at, numbered[own], before, of(at - 1), of(at), of(at + 1), if (own == row) column else null, editing.takeIf { own == row }, {
+                            // Its menu shut again, the keys are the table's.
+                            keys.requestFocus()
+                            menu(item)
+                        }, ::ended)
                     }
                 }
             }
