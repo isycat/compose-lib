@@ -121,6 +121,11 @@ public class ListItem<K>(
     public val onPoint: (Boolean) -> Unit = {},
     /** What the colour of its [value] says, as a changed file's; no theme changes that. */
     public val valueColor: Color = Color.Unspecified,
+    /**
+     * What stands beside its piece in a column of its own, as a branch graph's lines and dot. It is as high as the piece and the
+     * gap under it, so that a line goes on into the next one's. The list then stays in one column.
+     */
+    public val beside: (@Composable () -> Unit)? = null,
 ) {
     @Deprecated("Kept for programs built against 1.0.18", level = DeprecationLevel.HIDDEN)
     public constructor(
@@ -335,7 +340,7 @@ private fun <K : Any> Pieces(
     val byKey = remember(items) { items.associateBy { it.key } }
     val steps = remember { PieceSteps() }
     val step = Ditto.sizes.indent
-    if (!oneColumn && onMove == null && takes == null && items.size > 1 && items.none { it.settings != null || it.open != null || it.level > 0 }) {
+    if (!oneColumn && onMove == null && takes == null && items.size > 1 && items.none { it.settings != null || it.open != null || it.level > 0 || it.beside != null }) {
         val large = onRemove != null || items.any { it.about.isNotEmpty() || it.on != null || it.hidden != null || it.trail != null || it.field != null || it.wrong.isNotEmpty() }
         return Columns(items.size, if (large) 320.dp else 200.dp, modifier) { at, first, last ->
             val item = items[at]
@@ -353,10 +358,30 @@ private fun <K : Any> Pieces(
         val item = byKey[key] ?: return@ReorderList
         val at = items.indexOf(item)
         val lit = key in chosen
-        Piece(
-            item, pieceShape(first = at == 0, last = at == items.lastIndex && !goesOn, lit), lit, chosen.isNotEmpty(), { onPress(key) }, { onSwitch(key, it) }, { onHide(key, it) }, onRemove?.let { remove -> { remove(key) } },
+        val last = at == items.lastIndex && !goesOn
+        Beside(item.beside, if (last) 0.dp else BETWEEN) { Piece(
+            item, pieceShape(first = at == 0, last, lit), lit, chosen.isNotEmpty(), { onPress(key) }, { onSwitch(key, it) }, { onHide(key, it) }, onRemove?.let { remove -> { remove(key) } },
             onOpen?.takeIf { item.open != null }?.let { open -> { open(key, item.open != true) } }, if (key == naming) { { onName(key, it) } } else null, { check(key, it) }, steps, at,
-        ) { menu(key) }
+        ) { menu(key) } }
+    }
+}
+
+/** [piece] with [beside] at its left, which reaches [on] past its foot. */
+@Composable
+private fun Beside(beside: (@Composable () -> Unit)?, on: Dp, piece: @Composable () -> Unit) {
+    if (beside == null) return piece()
+    Layout({
+        Box(propagateMinConstraints = true) { beside() }
+        Box(propagateMinConstraints = true) { piece() }
+    }, Modifier.fillMaxWidth()) { (side, main), constraints ->
+        // How wide it is comes first, then how high the piece is in what that leaves.
+        val wide = side.maxIntrinsicWidth(Constraints.Infinity).coerceAtMost(constraints.maxWidth)
+        val placed = main.measure(Constraints.fixedWidth(constraints.maxWidth - wide))
+        val drawn = side.measure(Constraints.fixed(wide, placed.height + on.roundToPx()))
+        layout(constraints.maxWidth, placed.height) {
+            drawn.placeRelative(0, 0)
+            placed.placeRelative(wide, 0)
+        }
     }
 }
 

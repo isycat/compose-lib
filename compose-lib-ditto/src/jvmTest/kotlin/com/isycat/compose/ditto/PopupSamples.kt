@@ -1,5 +1,6 @@
 package com.isycat.compose.ditto
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.dp
 
 internal val POPUPS: Map<String, Sample> = mapOf(
@@ -89,6 +91,39 @@ internal val POPUPS: Map<String, Sample> = mapOf(
             )
             Box(Modifier.width(300.dp)) { SegmentedChoice(listOf("Tangent to both", "Through a point", "Normal to a curve").map { Choice(it, it) }, "Through a point", {}, fill = true) }
             DimensionText(24.0, Measure.Millimetres, icon = DittoIcons.Link, tip = "Linked", onOpen = {})
+        }
+    },
+    "Changes" to Sample(420, 340) {
+        val colors = Ditto.colors
+        Rows(14) {
+            ItemList(
+                listOf(
+                    ListItem(
+                        0, "Example 1", about = "Element", value = "Modified", valueColor = colors.changed, open = true,
+                        settings = {
+                            ValueChange("Radius", "4 mm", "6 mm")
+                            ValueChange("Angle", null, "30°")
+                            ValueChange("Note", "example example", null)
+                        },
+                        trail = { IconButton(DittoIcons.Add, "Stage", {}, size = IconSize.Small) },
+                    ),
+                    ListItem(1, "Example 2", about = "Part", value = "Added", valueColor = colors.success, open = false, trail = { IconButton(DittoIcons.Add, "Stage", {}, size = IconSize.Small) }),
+                ),
+                null, {}, Modifier.width(300.dp), onOpen = { _, _ -> },
+            )
+            ItemList(
+                (0..2).map { at ->
+                    ListItem(at, "Example commit ${3 - at}", value = "a1b2c${at}d", about = "Example, ${at + 1} h ago", trail = if (at == 0) { { Badge("main") } } else null, beside = {
+                        val line = colors.primary
+                        Canvas(Modifier.width(28.dp)) {
+                            val middle = Offset(size.width / 2, size.height / 2 - if (at < 2) 1.dp.toPx() else 0f)
+                            drawLine(line, middle.copy(y = if (at == 0) middle.y else 0f), middle.copy(y = if (at == 2) middle.y else size.height), 2.dp.toPx())
+                            drawCircle(line, 4.dp.toPx(), middle)
+                        }
+                    })
+                },
+                1, {}, Modifier.width(300.dp),
+            )
         }
     },
     "NoticeBar" to Sample(400) {

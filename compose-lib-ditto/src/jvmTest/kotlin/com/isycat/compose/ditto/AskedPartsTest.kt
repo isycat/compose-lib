@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
@@ -199,6 +200,32 @@ class AskedPartsTest {
             wide = 490.dp
             waitForIdle()
             assertTrue(onNodeWithText("Use 8.4 mm").getBoundsInRoot().left > onNodeWithText("The edge is 8.4 mm long").getBoundsInRoot().right)
+        }
+    }
+
+    @Test
+    fun whatStandsBesideAPieceReachesTheNextOnes() {
+        shown({
+            ItemList((0..2).map { ListItem(it, "Commit $it", about = "Example", beside = { Box(Modifier.width(28.dp).testTag("beside $it")) }) }, null, {}, Modifier.testTag("list"))
+        }) {
+            val list = onNodeWithTag("list").getUnclippedBoundsInRoot()
+            val sides = (0..2).map { onNodeWithTag("beside $it").getUnclippedBoundsInRoot() }
+            assertEquals(sides[1].top.value, sides[0].bottom.value, 0.6f, "no gap in a line")
+            assertEquals(sides[2].top.value, sides[1].bottom.value, 0.6f)
+            assertEquals(list.bottom.value, sides[2].bottom.value, 0.6f, "the last ends with its piece")
+            assertEquals(28f, onNodeWithText("Commit 1").getUnclippedBoundsInRoot().left.value, 0.6f, "the piece starts after it")
+        }
+    }
+
+    @Test
+    fun aValueSaysWhatItWasAndWhatItIs() {
+        shown({
+            Column {
+                ValueChange("Radius", "4 mm", "6 mm")
+                ValueChange("Angle", null, "30°")
+            }
+        }) {
+            for (said in listOf("Radius", "4 mm", "6 mm", "30°")) onNodeWithText(said).assertIsDisplayed()
         }
     }
 }
