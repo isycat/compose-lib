@@ -443,10 +443,9 @@ internal fun TypedText(
             typing.touched = false
             if (it.isFocused) typedIn += typing else typedIn -= typing
             if (it.isFocused) {
-                if (rests) {
-                    typing.engaged = true
-                    typing.undo.begin(typing.field)
-                }
+                if (rests) typing.engaged = true
+                // Its undo is of what is typed now: another thing may have come here since with the very same value, which nothing here can tell.
+                typing.undo.begin(typing.field)
                 if (typing.asking) typing.asking = false else if (!pressing[0] || byKeys.inputMode == InputMode.Keyboard) enter() else entering = chosenByPress
                 if (typing.early.isNotEmpty()) typing.type(typing.early)
                 typing.early = ""
