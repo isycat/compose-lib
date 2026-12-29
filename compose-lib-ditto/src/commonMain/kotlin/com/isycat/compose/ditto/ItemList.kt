@@ -127,7 +127,25 @@ public class ListItem<K>(
      */
     public val beside: (@Composable () -> Unit)? = null,
 ) {
-    @Deprecated("Kept for programs built against 1.0.18", level = DeprecationLevel.HIDDEN)
+    @Deprecated("Kept for programs built against 1.0.23", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun <K : Any> ItemList(
+    items: List<ListItem<K>>, picked: K?, onPick: (K?) -> Unit, modifier: Modifier = Modifier, onSwitch: (K, Boolean) -> Unit = { _, _ -> }, onHide: (K, hidden: Boolean) -> Unit = { _, _ -> },
+    onRemove: ((K) -> Unit)? = null, onMove: ((K, Drop<K>) -> Unit)? = null, refuses: (K, Drop<K>) -> String? = { _, _ -> null }, menu: (K) -> List<MenuEntry> = { emptyList() },
+    onOpen: ((K, Boolean) -> Unit)? = null, intoRows: Boolean = false, takes: Takes<K>? = null, naming: K? = null, onName: (K, String?) -> Unit = { _, _ -> }, oneColumn: Boolean = false,
+    check: (K, String) -> Refusal? = { _, _ -> null }, adding: (@Composable RowScope.() -> Unit)? = null,
+): Unit = ItemList(items, picked, onPick, modifier, onSwitch, onHide, onRemove, onMove, refuses, menu, onOpen, intoRows, takes, naming, onName, oneColumn, check, adding, { _, _ -> })
+
+@Deprecated("Kept for programs built against 1.0.23", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun <K : Any> ItemList(
+    items: List<ListItem<K>>, chosen: Set<K>, onChoose: (Set<K>) -> Unit, modifier: Modifier = Modifier, onSwitch: (K, Boolean) -> Unit = { _, _ -> }, onHide: (K, hidden: Boolean) -> Unit = { _, _ -> },
+    onRemove: ((K) -> Unit)? = null, onMove: ((List<K>, Drop<K>) -> Unit)? = null, refuses: (List<K>, Drop<K>) -> String? = { _, _ -> null }, menu: (K) -> List<MenuEntry> = { emptyList() },
+    onOpen: ((K, Boolean) -> Unit)? = null, intoRows: Boolean = false, takes: Takes<K>? = null, naming: K? = null, onName: (K, String?) -> Unit = { _, _ -> }, oneColumn: Boolean = false,
+    check: (K, String) -> Refusal? = { _, _ -> null }, adding: (@Composable RowScope.() -> Unit)? = null,
+): Unit = ItemList(items, chosen, onChoose, modifier, onSwitch, onHide, onRemove, onMove, refuses, menu, onOpen, intoRows, takes, naming, onName, oneColumn, check, adding, { _, _ -> })
+
+@Deprecated("Kept for programs built against 1.0.18", level = DeprecationLevel.HIDDEN)
     public constructor(
         key: K, name: String, value: String = "", icon: ImageVector? = null, picture: (@Composable () -> Unit)? = null, on: Boolean? = null, hidden: Boolean? = null, about: String = "",
         field: (@Composable RowScope.() -> Unit)? = null, settings: (@Composable ColumnScope.() -> Unit)? = null, tip: String = "", pickable: Boolean = true, open: Boolean? = null, level: Int = 0,
@@ -194,6 +212,11 @@ public fun <K : Any> ItemList(
     check: (K, String) -> Refusal? = { _, _ -> null },
     /** A last piece for an item that is still being filled in: its name, its value. Null while none is. */
     adding: (@Composable RowScope.() -> Unit)? = null,
+    /**
+     * Hears of what is dragged here, as it goes on: its key, and where it would go let go now; null where it would stay as
+     * it is, as over a place that [refuses] it or beside the list. Null once more as it ends, after [onMove].
+     */
+    onOver: (K, Drop<K>?) -> Unit = { _, _ -> },
 ): Unit = Pieces(
     items, setOfNotNull(picked), { key -> onPick(if (key == picked) null else key) }, modifier, onSwitch, onHide, onRemove, onMove?.let { move -> { moved, to -> move(moved.first(), to) } },
     { moved, to -> refuses(moved.first(), to) },
@@ -201,7 +224,7 @@ public fun <K : Any> ItemList(
         // The menu speaks of what is picked, so a right press on another picks it first.
         if (key != picked) onPick(key)
         menu(key)
-    }, onOpen, intoRows, takes, naming, onName, oneColumn, check, adding,
+    }, onOpen, intoRows, takes, naming, onName, oneColumn, check, adding, { moved, to -> onOver(moved.first(), to) },
 )
 
 @Deprecated("Kept for programs built against 1.0.18", level = DeprecationLevel.HIDDEN)
@@ -270,6 +293,11 @@ public fun <K : Any> ItemList(
     check: (K, String) -> Refusal? = { _, _ -> null },
     /** A last piece for an item that is still being filled in: its name, its value. Null while none is. */
     adding: (@Composable RowScope.() -> Unit)? = null,
+    /**
+     * Hears of what is dragged here, as it goes on: the keys, and where they would go let go now; null where they would stay as
+     * they are, as over a place that [refuses] them or beside the list. Null once more as it ends, after [onMove].
+     */
+    onOver: (List<K>, Drop<K>?) -> Unit = { _, _ -> },
 ) {
     val window = LocalWindowInfo.current
     // The keys held as the pointer went down: the window itself only knows those it was told of while it had the keyboard.
@@ -304,7 +332,7 @@ public fun <K : Any> ItemList(
             // The menu speaks of what is chosen, so a right press outside it chooses first.
             if (key !in chosen) onChoose(setOf(key))
             menu(key)
-        }, onOpen, intoRows, takes, naming, onName, oneColumn, check, adding,
+        }, onOpen, intoRows, takes, naming, onName, oneColumn, check, adding, onOver,
     )
 }
 
@@ -329,12 +357,13 @@ private fun <K : Any> Pieces(
     items: List<ListItem<K>>, chosen: Set<K>, onPress: (K) -> Unit, modifier: Modifier, onSwitch: (K, Boolean) -> Unit, onHide: (K, Boolean) -> Unit, onRemove: ((K) -> Unit)?,
     onMove: ((List<K>, Drop<K>) -> Unit)?, refuses: (List<K>, Drop<K>) -> String?, menu: (K) -> List<MenuEntry>, onOpen: ((K, Boolean) -> Unit)?, intoRows: Boolean, takes: Takes<K>?,
     naming: K?, onName: (K, String?) -> Unit, oneColumn: Boolean, check: (K, String) -> Refusal?, adding: (@Composable RowScope.() -> Unit)?,
+    onOver: (List<K>, Drop<K>?) -> Unit,
     /** Whether another piece follows the last. */
     goesOn: Boolean = false,
 ) {
     if (adding != null) {
         Column(modifier, Arrangement.spacedBy(BETWEEN)) {
-            if (items.isNotEmpty()) Pieces(items, chosen, onPress, Modifier, onSwitch, onHide, onRemove, onMove, refuses, menu, onOpen, intoRows, takes, naming, onName, true, check, null, goesOn = true)
+            if (items.isNotEmpty()) Pieces(items, chosen, onPress, Modifier, onSwitch, onHide, onRemove, onMove, refuses, menu, onOpen, intoRows, takes, naming, onName, true, check, null, onOver, goesOn = true)
             Row(
                 Modifier.fillMaxWidth().background(Ditto.raised, pieceShape(items.isEmpty(), last = true, lit = false)).heightIn(min = Ditto.sizes.item).padding(horizontal = 12.dp),
                 Arrangement.spacedBy(6.dp), Alignment.CenterVertically, adding,
@@ -358,7 +387,7 @@ private fun <K : Any> Pieces(
     }
     ReorderList(
         items.map { it.key }, onMove, modifier, chosen, gap = 2.dp, indent = { step * (byKey[it]?.level ?: 0) }, intoRows = intoRows, refuses = refuses,
-        onRest = { if (byKey[it]?.open == false) onOpen?.invoke(it, true) }, takes = takes,
+        onRest = { if (byKey[it]?.open == false) onOpen?.invoke(it, true) }, takes = takes, onOver = onOver,
     ) { key ->
         val item = byKey[key] ?: return@ReorderList
         val at = items.indexOf(item)

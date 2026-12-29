@@ -24,7 +24,9 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -33,6 +35,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.painter.Painter
@@ -62,16 +65,20 @@ public class CarriedKind(public val icon: ImageVector, public val ending: String
 /**
  * Files that are carried in from outside, as a slightly turned stack: the first one's [picture], or a sheet that names its
  * [kind], and behind it the [second]'s picture or another sheet. [count] stands on its corner from two on, and counts only
- * what is taken. [refused] turns it grey. [CarriedAtPointer] hangs it under the pointer.
+ * what is taken. [refused] turns it grey. [CarriedAtPointer] hangs it under the pointer. Pictures are drawn [pictureSize] large,
+ * and cut to that: 96 by 64 where nothing else is asked, an upright one for what is upright itself, as a card or a page.
  */
 @Composable
-public fun CarriedStack(count: Int, modifier: Modifier = Modifier, kind: CarriedKind? = null, picture: Painter? = null, second: Painter? = null, refused: Boolean = false) {
+public fun CarriedStack(
+    count: Int, modifier: Modifier = Modifier, kind: CarriedKind? = null, picture: Painter? = null, second: Painter? = null, refused: Boolean = false,
+    pictureSize: DpSize = DpSize(96.dp, 64.dp),
+) {
     if (picture == null && kind == null) return
-    val size = if (picture != null) PICTURE else SHEET
+    val size = if (picture != null) pictureSize else SHEET
     Box(modifier.clearAndSetSemantics {}.size(if (count > 1) size.width + COUNT_OUT else size.width, size.height)) {
-        if (second != null) Held(PICTURE, 6.dp, 7f, Modifier.offset(16.dp, 6.dp)) { Shown(second, refused) }
+        if (second != null) Held(pictureSize, 6.dp, 7f, Modifier.offset(16.dp, 6.dp)) { Shown(second, refused) }
         else if (count > 1 && kind != null) Held(SHEET, 8.dp, 7f, Modifier.offset(16.dp, 6.dp)) { Sheet(kind, refused) }
-        if (picture != null) Held(PICTURE, 6.dp, -5f) { Shown(picture, refused) } else if (kind != null) Held(SHEET, 8.dp, -5f) { Sheet(kind, refused) }
+        if (picture != null) Held(pictureSize, 6.dp, -5f) { Shown(picture, refused) } else if (kind != null) Held(SHEET, 8.dp, -5f) { Sheet(kind, refused) }
         if (count > 1) Box(
             Modifier.align(Alignment.TopEnd).offset(12.dp, (-12).dp).ringed(EDGE, RoundedCornerShape(13.dp)).height(26.dp).defaultMinSize(minWidth = 26.dp)
                 .background(Ditto.colors.primary, RoundedCornerShape(13.dp)).padding(horizontal = 6.dp),
@@ -79,6 +86,11 @@ public fun CarriedStack(count: Int, modifier: Modifier = Modifier, kind: Carried
         ) { Text("$count", style = Ditto.type.body.copy(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold), color = Ditto.colors.onPrimary) }
     }
 }
+
+@Deprecated("Kept for programs built against 1.0.23", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun CarriedStack(count: Int, modifier: Modifier = Modifier, kind: CarriedKind? = null, picture: Painter? = null, second: Painter? = null, refused: Boolean = false): Unit =
+    CarriedStack(count, modifier, kind, picture, second, refused, DpSize(96.dp, 64.dp))
 
 /** One thing of a stack: [turn]ed, with an edge round it and the shadow of what is carried. */
 @Composable
@@ -193,6 +205,14 @@ private fun Modifier.shines(color: Color, shape: Shape, inside: Boolean): Modifi
 
 private const val GLOW_STEPS = 20
 
+/** Lights the row or tab that lies at [place] as [takesDrop] does: a ring of 2 just outside it, and a tint over it. */
+internal fun DrawScope.lights(place: Rect, color: Color) {
+    val round = 8.dp.toPx()
+    drawRoundRect(color, place.topLeft, place.size, CornerRadius(round), alpha = 0.12f)
+    val ring = place.inflate(1.dp.toPx())
+    drawRoundRect(color, ring.topLeft, ring.size, CornerRadius(round + 1.dp.toPx()), Stroke(2.dp.toPx()))
+}
+
 /** A ring just outside [shape], and over what is in it a [tint] of its colour. */
 private fun Modifier.outerRing(width: Dp, color: Color, shape: Shape, tint: Float = 0f): Modifier = drawWithCache {
     val edge = Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache)) }
@@ -214,7 +234,6 @@ private fun Modifier.overLine(width: Dp, color: Color, shape: Shape): Modifier =
     }
 }
 
-private val PICTURE = DpSize(96.dp, 64.dp)
 private val SHEET = DpSize(72.dp, 84.dp)
 private val EDGE = 3.dp
 

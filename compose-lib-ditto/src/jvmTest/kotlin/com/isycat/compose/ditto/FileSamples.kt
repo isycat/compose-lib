@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.ColorPainter
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 
 private fun partsDisk() = MemoryDisk(
@@ -67,6 +68,7 @@ val FILES: Map<String, Sample> = mapOf(
             Row(horizontalArrangement = Arrangement.spacedBy(48.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.takesDrop(DropPlace.Could).size(120.dp, 32.dp).background(Ditto.colors.surfaceHigh))
                 Box(Modifier.takesDrop(DropPlace.Lit).size(120.dp, 32.dp).background(Ditto.colors.surfaceHigh))
+                CarriedStack(2, picture = picture, second = second, pictureSize = DpSize(66.dp, 93.dp))
                 Box(Modifier.takesDrop(DropPlace.Lit, large = true).size(90.dp, 120.dp).background(Ditto.colors.surfaceHigh))
                 Box(Modifier.size(200.dp, 130.dp).takesDrop(DropPlace.Lit, shape = RoundedCornerShape(12.dp), inside = true).background(Ditto.colors.surfaceLow))
             }

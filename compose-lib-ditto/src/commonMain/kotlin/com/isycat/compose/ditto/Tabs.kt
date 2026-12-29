@@ -187,6 +187,9 @@ public class TabPlaces {
     /** Before which of the tabs one dragged over from the window's other side would go; null while none is. */
     internal var coming: Int? by mutableStateOf(null)
 
+    /** The tab, by its key, that would take what the program carries over it itself, as a card dragged onto another document's: it lights as any place that takes something does. */
+    public var lit: Any? by mutableStateOf(null)
+
     /** The part of the window where a tab let go joins these: the row, and in a [TitleBar] what they leave of it too. */
     public val area: Rect?
         get() = (bar?.takeIf { it.isAttached } ?: row?.takeIf { it.isAttached })?.boundsInWindow()?.takeIf { !it.isEmpty }
@@ -298,6 +301,7 @@ public fun Tabs(set: TabSet, modifier: Modifier = Modifier) {
                 Row(
                     Modifier.selectableGroup().onGloballyPositioned { row = it; places.row = it }.then(takes).drawWithContent {
                         drawContent()
+                        places.lit?.let { rectOf(it) }?.let { lights(it.deflate(3.dp.toPx()), line) }
                         val to = places.coming ?: return@drawWithContent
                         val x = set.tabs.getOrNull(to)?.let { rectOf(it.key)?.left } ?: set.tabs.lastOrNull()?.let { rectOf(it.key)?.right } ?: return@drawWithContent
                         drawRect(line, Offset((x - 1.dp.toPx()).coerceAtLeast(0f), 0f), Size(2.dp.toPx(), size.height))

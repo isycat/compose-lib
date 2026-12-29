@@ -89,17 +89,29 @@ public fun <K : Any> ReorderList(
     lazy: LazyListState? = null,
     /** What it does with things dragged to it from elsewhere in the window, as from another list. */
     takes: Takes<K>? = null,
+    /**
+     * Hears of what is dragged here, as it goes on: the keys, and where they would go let go now; null where they would stay as
+     * they are, as over a place that [refuses] them or beside the list. Null once more as it ends, after [onMove].
+     */
+    onOver: (List<K>, Drop<K>?) -> Unit = { _, _ -> },
     row: @Composable (K) -> Unit,
 ) {
-    OrderedRows(rows, onMove, modifier, chosen, gap, indent, intoRows, refuses, onRest, lazy, takes = takes) { _, key -> row(key) }
+    OrderedRows(rows, onMove, modifier, chosen, gap, indent, intoRows, refuses, onRest, lazy, takes = takes, onOver = onOver) { _, key -> row(key) }
 }
+
+@Deprecated("Kept for programs built against 1.0.23", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun <K : Any> ReorderList(
+    rows: List<K>, onMove: ((moved: List<K>, to: Drop<K>) -> Unit)?, modifier: Modifier = Modifier, chosen: Set<K> = emptySet(), gap: Dp = 1.dp, indent: (K) -> Dp = { 0.dp }, intoRows: Boolean = false,
+    refuses: (moved: List<K>, to: Drop<K>) -> String? = { _, _ -> null }, onRest: (K) -> Unit = {}, lazy: LazyListState? = null, takes: Takes<K>? = null, row: @Composable (K) -> Unit,
+): Unit = ReorderList(rows, onMove, modifier, chosen, gap, indent, intoRows, refuses, onRest, lazy, takes, { _, _ -> }, row)
 
 @Deprecated("Kept for programs built against 1.0.9", level = DeprecationLevel.HIDDEN)
 @Composable
 public fun <K : Any> ReorderList(
     rows: List<K>, onMove: ((moved: List<K>, to: Drop<K>) -> Unit)?, modifier: Modifier = Modifier, chosen: Set<K> = emptySet(), gap: Dp = 1.dp, indent: (K) -> Dp = { 0.dp }, intoRows: Boolean = false,
     refuses: (moved: List<K>, to: Drop<K>) -> String? = { _, _ -> null }, onRest: (K) -> Unit = {}, lazy: LazyListState? = null, row: @Composable (K) -> Unit,
-): Unit = ReorderList(rows, onMove, modifier, chosen, gap, indent, intoRows, refuses, onRest, lazy, null, row)
+): Unit = ReorderList(rows, onMove, modifier, chosen, gap, indent, intoRows, refuses, onRest, lazy, null, { _, _ -> }, row)
 
 /** [ReorderList], whose [row] is told its place besides, so that a long list's need not be looked for. */
 @Composable
@@ -117,6 +129,7 @@ internal fun <K : Any> OrderedRows(
     /** Whether something can go between two rows. Without, a row takes it in all over, and the room beside the rows takes nothing. */
     between: Boolean = true,
     takes: Takes<K>? = null,
+    onOver: (List<K>, Drop<K>?) -> Unit = { _, _ -> },
     row: @Composable (Int, K) -> Unit,
 ) {
     val placed = remember { mutableMapOf<K, LayoutCoordinates>() }
@@ -129,6 +142,21 @@ internal fun <K : Any> OrderedRows(
     val may by rememberUpdatedState(refuses)
     val move by rememberUpdatedState(onMove)
     val deep by rememberUpdatedState(indent)
+    val hears by rememberUpdatedState(onOver)
+    // What the program was told last: each place once, however far the pointer moves on it.
+    val told = remember { arrayOfNulls<Pair<List<K>, Drop<K>?>>(1) }
+    fun tell(keys: List<K>, drop: Drop<K>?) {
+        val now = keys to drop
+        if (told[0] == now) return
+        told[0] = now
+        hears(keys, drop)
+    }
+    fun tellsEnd() {
+        val last = told[0] ?: return
+        told[0] = null
+        if (last.second != null) hears(last.first, null)
+    }
+    DisposableEffect(Unit) { onDispose { tellsEnd() } }
     val escapes = LocalEscapes.current
     val scroll: ScrollableState? = lazy ?: LocalScroll.current
     val scope = rememberCoroutineScope()
@@ -216,6 +244,7 @@ internal fun <K : Any> OrderedRows(
             val over = if (stood.width <= CARRIED.toPx()) 0f else (press.x - stood.left - CARRIED.toPx() + 24.dp.toPx()).coerceAtLeast(0f)
             held = Lifted(keys, key, stood, stood.topLeft + by + Offset(over, 0f), press + by, drop, refused, away)
             lifted = held
+            tell(keys, drop?.takeIf { refused == null })
         }, rests = true) { kept ->
             val end = held
             from = null
@@ -223,8 +252,12 @@ internal fun <K : Any> OrderedRows(
             val drop = end?.drop
             if (end?.away == true) {
                 lifted = null
+                tellsEnd()
                 if (kept) carries.drop(end.keys) else carries.leave()
-            } else if (!kept || end == null || drop == null || end.refused != null) lifted = null
+            } else if (!kept || end == null || drop == null || end.refused != null) {
+                lifted = null
+                tellsEnd()
+            }
             else scope.launch {
                 // Settles where it goes, and only then is there.
                 val target = rectOf(drop.at)?.let { Offset(end.stood.left, if (drop.where == Drop.Where.After) it.bottom else it.top) }
@@ -234,6 +267,7 @@ internal fun <K : Any> OrderedRows(
                 }
                 lifted = null
                 move?.invoke(end.keys, drop)
+                tellsEnd()
             }
         }
     }
@@ -274,7 +308,7 @@ internal fun <K : Any> OrderedRows(
             drawContent()
             val drop = coming ?: lifted?.let { at -> at.drop?.takeIf { at.refused == null } } ?: return@drawWithContent
             if (drop.where != Drop.Where.Into) lineOf(drop)?.let { drawRoundRect(line, it.topLeft, it.size, CornerRadius(1.dp.toPx())) }
-            else rectOf(drop.at)?.let { drawRoundRect(line, it.topLeft, it.size, CornerRadius(8.dp.toPx()), alpha = 0.16f) }
+            else rectOf(drop.at)?.let { lights(it, line) }
         },
     ) {
         if (lazy != null) LazyColumn(Modifier.fillMaxWidth(), lazy, verticalArrangement = Arrangement.spacedBy(gap)) { itemsIndexed(rows, { _, key -> key.toString() }) { at, key -> face(at, key) } }
