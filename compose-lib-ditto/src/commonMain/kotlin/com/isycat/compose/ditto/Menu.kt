@@ -194,12 +194,16 @@ public fun Menu(
  * right press never cancels anything. A finger that rests half a second does the same as it is let go, and presses nothing.
  */
 @Composable
-public fun ContextMenu(entries: () -> List<MenuEntry>, modifier: Modifier = Modifier, content: @Composable () -> Unit): Unit = ContextMenu(entries, modifier, { true }, content)
+public fun ContextMenu(entries: () -> List<MenuEntry>, modifier: Modifier = Modifier, content: @Composable () -> Unit): Unit = ContextMenu(entries, modifier, { true }, {}, content)
 
-/** [ContextMenu] for many things at once, as the rows of a list: a press is only its business where one is [on] one of them. */
+/**
+ * [ContextMenu] for many things at once, as the rows of a list: a press is only its business where one is [on] one of them.
+ * [opens] runs before the menu shows, as to take the keyboard, which is then given back there once the menu has gone.
+ */
 @Composable
-internal fun ContextMenu(entries: () -> List<MenuEntry>, modifier: Modifier, on: () -> Boolean, content: @Composable () -> Unit) {
+internal fun ContextMenu(entries: () -> List<MenuEntry>, modifier: Modifier, on: () -> Boolean, opens: () -> Unit, content: @Composable () -> Unit) {
     val hits by rememberUpdatedState(on)
+    val opening by rememberUpdatedState(opens)
     var at by remember { mutableStateOf<IntOffset?>(null) }
     val around = LocalRested.current
     val rested = remember(around) { Rested(around) }
@@ -212,11 +216,15 @@ internal fun ContextMenu(entries: () -> List<MenuEntry>, modifier: Modifier, on:
                 if (event.type == PointerEventType.Press && finger.type == PointerType.Touch) {
                     // Heard before what lies around it, which leaves the finger to it.
                     around?.leave(finger.id)
-                    if (restsUntilLetGo(finger) && rested.left != finger.id) at = finger.position.round()
+                    if (restsUntilLetGo(finger) && rested.left != finger.id) {
+                        opening()
+                        at = finger.position.round()
+                    }
                     return@awaitEachGesture
                 }
                 if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed && event.changes.none { it.isConsumed }) {
                     event.changes.forEach { it.consume() }
+                    opening()
                     at = event.changes.first().position.round()
                 }
             }
