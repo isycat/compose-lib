@@ -1,5 +1,6 @@
 package com.isycat.compose.ditto
 
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.ClipboardManager
 
 /** Whether this is a Mac, which writes its keys with signs. */
@@ -18,3 +19,6 @@ internal expect fun ClipboardManager.mayHoldText(): Boolean
 /** The text this holds, which a browser may ask its user for first. */
 @Suppress("DEPRECATION")
 internal expect suspend fun ClipboardManager.heldText(): String?
+
+/** The key that opens the menu of what is chosen, beside the right Ctrl. */
+internal expect val menuKey: Key

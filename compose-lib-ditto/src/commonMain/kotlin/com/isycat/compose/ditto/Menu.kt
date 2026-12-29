@@ -56,6 +56,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
@@ -137,13 +138,25 @@ public class MenuItem(
     public val font: FontFamily? = null,
     /** The parts of its text that what is searched for matched: bold. */
     public val matched: List<IntRange> = emptyList(),
+    /**
+     * What can be done with the thing the row stands for, as rename or remove one of a list: opens over this menu at the pointer on
+     * a right press, as a finger that rested is let go, or by the Menu key. This menu stays open beneath until one of them is picked.
+     */
+    public val menu: (() -> List<MenuEntry>)? = null,
     public val onClick: () -> Unit = {},
 ) : MenuEntry {
+    @Deprecated("Kept for programs built against 1.0.51", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        text: String, icon: ImageVector? = null, keys: String = "", checked: Boolean = false, enabled: Boolean = true, why: String = "", deletes: Boolean = false, submenu: (() -> List<MenuEntry>)? = null,
+        iconColor: Color = Color.Unspecified, onLit: (() -> Unit)? = null, picture: (@Composable () -> Unit)? = null, detail: String = "", about: String = "", font: FontFamily? = null, matched: List<IntRange> = emptyList(),
+        onClick: () -> Unit = {},
+    ) : this(text, icon, keys, checked, enabled, why, deletes, submenu, iconColor, onLit, picture, detail, about, font, matched, null, onClick)
+
     @Deprecated("Kept for programs built against 1.0.9", level = DeprecationLevel.HIDDEN)
     public constructor(
         text: String, icon: ImageVector? = null, keys: String = "", checked: Boolean = false, enabled: Boolean = true, why: String = "", deletes: Boolean = false, submenu: (() -> List<MenuEntry>)? = null,
         iconColor: Color = Color.Unspecified, onLit: (() -> Unit)? = null, picture: (@Composable () -> Unit)? = null, detail: String = "", about: String = "", font: FontFamily? = null, onClick: () -> Unit = {},
-    ) : this(text, icon, keys, checked, enabled, why, deletes, submenu, iconColor, onLit, picture, detail, about, font, emptyList(), onClick)
+    ) : this(text, icon, keys, checked, enabled, why, deletes, submenu, iconColor, onLit, picture, detail, about, font, emptyList(), null, onClick)
 
     /** Closes what the row stands for, by a cross at its end that leaves the menu open. */
     internal var onClose: (() -> Unit)? = null
@@ -215,17 +228,21 @@ public fun Menu(
  * right press never cancels anything. A finger that rests half a second does the same as it is let go, and presses nothing.
  */
 @Composable
-public fun ContextMenu(entries: () -> List<MenuEntry>, modifier: Modifier = Modifier, content: @Composable () -> Unit): Unit = ContextMenu(entries, modifier, { true }, {}, content)
+public fun ContextMenu(entries: () -> List<MenuEntry>, modifier: Modifier = Modifier, content: @Composable () -> Unit): Unit = ContextMenu(entries, modifier, { true }, {}, content = content)
 
 /**
  * [ContextMenu] for many things at once, as the rows of a list: a press is only its business where one is [on] one of them.
  * [opens] runs before the menu shows, as to take the keyboard, which is then given back there once the menu has gone.
  */
 @Composable
-internal fun ContextMenu(entries: () -> List<MenuEntry>, modifier: Modifier, on: () -> Boolean, opens: () -> Unit, content: @Composable () -> Unit) {
+internal fun ContextMenu(
+    entries: () -> List<MenuEntry>, modifier: Modifier, on: () -> Boolean, opens: () -> Unit, called: Called = remember { Called() },
+    /** Heard as an entry is picked, before it runs. */
+    onPicked: () -> Unit = {},
+    content: @Composable () -> Unit,
+) {
     val hits by rememberUpdatedState(on)
     val opening by rememberUpdatedState(opens)
-    var at by remember { mutableStateOf<IntOffset?>(null) }
     val around = LocalRested.current
     val rested = remember(around) { Rested(around) }
     val slid = remember { SlidTo() }
@@ -241,14 +258,14 @@ internal fun ContextMenu(entries: () -> List<MenuEntry>, modifier: Modifier, on:
                     around?.leave(finger.id)
                     if (restsUntilLetGo(finger) && rested.left != finger.id) {
                         opening()
-                        at = finger.position.round()
+                        called.at = finger.position.round()
                     }
                     return@awaitEachGesture
                 }
                 if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed && event.changes.none { it.isConsumed }) {
                     event.changes.forEach { it.consume() }
                     opening()
-                    at = event.changes.first().position.round()
+                    called.at = event.changes.first().position.round()
                     // Held, it slides to a row and is let go there.
                     slides(slid, event.changes.first()) { here -> lies[0]?.takeIf { it.isAttached }?.localToWindow(here) }
                 }
@@ -257,11 +274,21 @@ internal fun ContextMenu(entries: () -> List<MenuEntry>, modifier: Modifier, on:
         propagateMinConstraints = true,
     ) {
         CompositionLocalProvider(LocalRested provides rested, content = content)
-        at?.let { point ->
+        called.at?.let { point ->
             val shown = remember(point) { entries() }
-            if (shown.isEmpty()) at = null else CompositionLocalProvider(LocalSlidTo provides slid) { MenuPopup(remember(point) { AtPoint(point) }, { at = null }, { shown }, 200.dp, Int.MAX_VALUE) { at = null } }
+            if (shown.isEmpty()) called.at = null else CompositionLocalProvider(LocalSlidTo provides slid) {
+                MenuPopup(remember(point) { AtPoint(point) }, { called.at = null }, { shown }, 200.dp, Int.MAX_VALUE) {
+                    called.at = null
+                    onPicked()
+                }
+            }
         }
     }
+}
+
+/** Where a [ContextMenu] is open, from its content's corner. */
+internal class Called {
+    var at by mutableStateOf<IntOffset?>(null)
 }
 
 /** The rows of a menu, and its submenus, that the press which opened it may slide to while it is held, and be let go on. */
@@ -575,6 +602,8 @@ internal fun MenuBody(
     var left by remember { mutableStateOf(false) }
     var setting by remember { mutableStateOf(false) }
     val inner = remember { SubmenuKeys() }
+    // The row whose own menu the keys asked for.
+    var asks by remember { mutableIntStateOf(-1) }
     val mouse = rememberPointerMoves()
     fun seen() = if (left && at != open) -1 else at
     fun light(to: Int) {
@@ -637,6 +666,8 @@ internal fun MenuBody(
             // Back out of a submenu. The first menu stays.
             Key.DirectionLeft -> if (head == null && handed != null) onLeave() else return false
             Key.Escape -> onLeave()
+            menuKey -> if (item?.menu != null) asks = at else return false
+            Key.F10 -> if (event.isShiftPressed && item?.menu != null) asks = at else return false
             else -> {
                 val letter = event.utf16CodePoint.takeIf { it > ' '.code && head == null }?.toChar() ?: return false
                 if (letters != null) {
@@ -703,7 +734,7 @@ internal fun MenuBody(
                     inner.within = false
                     open = -1
                 },
-                onDone, onRow(entry), told = if (byKeys && head != null) index == at else null, ticksStay = ticksStay,
+                onDone, onRow(entry), told = if (byKeys && head != null) index == at else null, ticksStay = ticksStay, asked = asks == index, onAsked = { asks = -1 },
             ) { run(entry, index) }
             is MenuSetting, is MenuPart -> Box(
                 Modifier.onFocusChanged {
@@ -810,24 +841,35 @@ private fun List<MenuEntry>.grouped(): List<MenuEntry> = filterIndexed { at, ent
 /**
  * A row of a menu, whose submenu has its keys by [inner]; null where the menu never has the keyboard ([MenuChoices]). [told] is
  * whether the keys of a search over the menu lit it, whose tooltip then shows as if pointed at, and no other's; null where none did.
+ * Its own menu opens under it once [asked] for by the keys, which [onAsked] then hears.
  */
 @Composable
 private fun MenuRow(
     item: MenuItem, lit: Boolean, open: Boolean, inner: SubmenuKeys?, tag: String?, letters: ((List<String>) -> List<Char?>)?, opened: List<String>,
-    mouse: PointerMoves, onLight: () -> Unit, onFold: () -> Unit, onDone: () -> Unit, modifier: Modifier, told: Boolean? = null, ticksStay: Boolean = false, onRun: () -> Unit,
+    mouse: PointerMoves, onLight: () -> Unit, onFold: () -> Unit, onDone: () -> Unit, modifier: Modifier, told: Boolean? = null, ticksStay: Boolean = false, asked: Boolean = false, onAsked: () -> Unit = {}, onRun: () -> Unit,
 ) {
     val colors = Ditto.colors
     val ink = if (item.deletes) colors.error else if (item.checked) colors.onPrimaryContainer else colors.onSurface
     val quiet = if (item.checked) ink else colors.onSurfaceVariant
     val about = if (item.enabled || item.why.isEmpty()) item.about else item.why
     item.onShown?.let { shown -> LaunchedEffect(item.text) { shown() } }
+    val own = remember { Called() }
+    if (asked) {
+        val under = with(LocalDensity.current) { IntOffset(12.dp.roundToPx(), Ditto.sizes.menuRow.roundToPx()) }
+        SideEffect {
+            own.at = under
+            onAsked()
+        }
+    }
+    // Lit while its own menu is open, wherever the pointer is.
+    val seen = lit || own.at != null
     Tipped(Modifier.fillMaxWidth(), Side.Right, warmed = true, shows = about.isNotEmpty() && told != false, told = told == true, tip = { TooltipBody(about, emptyList()) }) {
         Box {
-            Row(
+            CallsOwn(item.menu, own, onDone) { Row(
                 modifier.then(if (tag != null) Modifier.testTag(tag) else Modifier).fillMaxWidth().height(Ditto.sizes.menuRow).alpha(if (item.enabled) 1f else OFF)
                     .background(if (item.checked) colors.primaryContainer else Color.Transparent, ROW)
                     // Far fainter than the chosen one, whether the pointer or the keys light it.
-                    .background(if (lit && item.enabled) colors.stateHover else Color.Transparent, ROW)
+                    .background(if (seen && item.enabled) colors.stateHover else Color.Transparent, ROW)
                     // As the mouse moves over it, not as it lies under a menu that has just opened, changed or scrolled.
                     .then(mouse.row(onLight)).slidTo(onLight, onRun)
                     .then(if (item.checked) Modifier.semantics { selected = true } else Modifier)
@@ -837,7 +879,7 @@ private fun MenuRow(
                 Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
             ) {
                 item.picture?.invoke()
-                if (item.icon != null) Icon(item.icon, null, size = Ditto.sizes.smallIcon, tint = if (item.iconColor != Color.Unspecified) item.iconColor else if (item.deletes) ink else if (lit || item.checked) ink else colors.onSurfaceVariant)
+                if (item.icon != null) Icon(item.icon, null, size = Ditto.sizes.smallIcon, tint = if (item.iconColor != Color.Unspecified) item.iconColor else if (item.deletes) ink else if (seen || item.checked) ink else colors.onSurfaceVariant)
                 Row(Modifier.weight(1f), Arrangement.spacedBy(DETAIL), Alignment.CenterVertically) {
                     val face = item.font?.let { Ditto.type.body.copy(fontFamily = it) } ?: Ditto.type.body
                     if (item.matched.isEmpty()) Text(item.text, style = face, color = ink) else Text(marked(item.text, item.matched), style = face, color = ink)
@@ -850,7 +892,7 @@ private fun MenuRow(
                 item.end?.let { (mark, says) -> Tooltip(says) { Icon(mark, says, size = Ditto.sizes.smallIcon, tint = quiet) } }
                 if (item.unsaved) Unsaved(ink)
                 item.onClose?.let { IconButton(DittoIcons.Close, Ditto.words.close(item.text), it, size = IconSize.Small, tint = quiet) }
-            }
+            } }
             if (open && item.submenu != null) {
                 val lift = with(LocalDensity.current) { PADDING.roundToPx() }
                 DisposableEffect(inner) { onDispose { inner?.typed = false } }
@@ -860,4 +902,10 @@ private fun MenuRow(
             }
         }
     }
+}
+
+/** [content] with the [menu] of what a row of a menu stands for, where it has one. */
+@Composable
+private fun CallsOwn(menu: (() -> List<MenuEntry>)?, called: Called, onPicked: () -> Unit, content: @Composable () -> Unit) {
+    if (menu == null) content() else ContextMenu(menu, Modifier, { true }, {}, called, onPicked, content)
 }

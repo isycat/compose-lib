@@ -1,8 +1,10 @@
 package com.isycat.compose.ditto
 
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.platform.ClipboardManager
 import java.awt.Cursor
+import java.awt.event.KeyEvent
 
 internal actual fun resizePointer(way: Resizes): PointerIcon = when (way) {
     Resizes.Across -> PointerIcon(Cursor(Cursor.E_RESIZE_CURSOR))
@@ -22,3 +24,6 @@ internal actual fun ClipboardManager.mayHoldText(): Boolean = hasText()
 
 @Suppress("DEPRECATION")
 internal actual suspend fun ClipboardManager.heldText(): String? = getText()?.text
+
+// Compose's own `Key.Menu` is one no Java window ever sends.
+internal actual val menuKey: Key = Key(KeyEvent.VK_CONTEXT_MENU)

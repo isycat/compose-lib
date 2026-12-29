@@ -2,6 +2,7 @@
 
 package com.isycat.compose.ditto
 
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.fromKeyword
 import androidx.compose.ui.platform.ClipboardManager
@@ -34,3 +35,5 @@ internal actual suspend fun ClipboardManager.heldText(): String? = suspendCancel
 @OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
 private fun readClipboard(then: (String?) -> Unit): Unit =
     js("{ const board = navigator.clipboard; if (board && board.readText) board.readText().then((text) => then(text), () => then(null)); else then(null); }")
+
+internal actual val menuKey: Key = Key.Menu

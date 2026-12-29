@@ -1,5 +1,6 @@
 package com.isycat.compose.ditto
 
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.ClipboardManager
 import kotlin.experimental.ExperimentalNativeApi
 import kotlin.native.OsFamily
@@ -17,3 +18,5 @@ internal actual fun ClipboardManager.mayHoldText(): Boolean = hasText()
 
 @Suppress("DEPRECATION")
 internal actual suspend fun ClipboardManager.heldText(): String? = getText()?.text
+
+internal actual val menuKey: Key = Key.Menu
