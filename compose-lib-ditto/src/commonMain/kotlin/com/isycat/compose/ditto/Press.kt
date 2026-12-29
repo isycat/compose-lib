@@ -115,14 +115,25 @@ private fun Modifier.pressed(
  * What this holds does not take the keyboard as the pointer presses it, so the view a tool is for still hears its keys
  * (Enter ends a line, where the tool's button would take Enter as a press of its own). Tab still stops at it.
  */
-internal fun Modifier.leavesKeyboard(): Modifier = composed {
+internal fun Modifier.leavesKeyboard(): Modifier = leavesKeyboard(keeps = false)
+
+/**
+ * For a button that opens a menu. The pointer's press on it leaves the keyboard where it is, or Enter for a tool taken after
+ * would open the menu again. What is typed in a field is kept, as by a press anywhere else; and Tab still stops at the button.
+ */
+public fun Modifier.opensMenu(): Modifier = leavesKeyboard(keeps = true)
+
+private fun Modifier.leavesKeyboard(keeps: Boolean): Modifier = composed {
     // Asked as the keyboard is asked for, never drawn: no state of the composition's.
     val pressed = remember { booleanArrayOf(false) }
     focusProperties { if (pressed[0]) canFocus = false }.pointerInput(Unit) {
         awaitPointerEventScope {
             while (true) {
                 // Before the button hears the press, and until it has heard the last release.
-                if (awaitPointerEvent(PointerEventPass.Initial).changes.any { it.pressed }) pressed[0] = true
+                if (awaitPointerEvent(PointerEventPass.Initial).changes.any { it.pressed }) {
+                    if (keeps && !pressed[0]) keepTyped()
+                    pressed[0] = true
+                }
                 if (awaitPointerEvent(PointerEventPass.Final).changes.none { it.pressed }) pressed[0] = false
             }
         }
