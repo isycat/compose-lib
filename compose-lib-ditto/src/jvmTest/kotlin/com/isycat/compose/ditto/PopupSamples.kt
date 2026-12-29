@@ -56,6 +56,10 @@ internal val POPUPS: Map<String, Sample> = mapOf(
             }
         }) {}
     },
+    "Licences" to Sample(700, 1060) {
+        val text = "Example licence, line one of the example text\n\n" + (1..60).joinToString("\n") { "$it. Example example example example example example example example" }
+        DialogLayer(Modifier.fillMaxSize(), { Licences(listOf("Example one", "Example two", "Example three, whose name is longer than its row", "Example four").map { Licence(it, text) }, {}) }) {}
+    },
     "QuickSearch" to Sample(400) {
         val items = listOf(
             SearchItem("Element fillet", icon = DittoIcons.JoinInner, keys = "F") {}, SearchItem("Extrude", "Command", icon = DittoIcons.ViewInAr, keys = "E", detail = "Create") {}, SearchItem("Export", "Command", icon = DittoIcons.UploadFile, keys = "Ctrl+Shift+E", detail = "File") {},
