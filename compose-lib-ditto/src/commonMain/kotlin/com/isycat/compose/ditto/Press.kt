@@ -11,6 +11,7 @@ import androidx.compose.foundation.selection.triStateToggleable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.neverEqualPolicy
 import androidx.compose.runtime.remember
@@ -158,13 +159,29 @@ internal class RingHost {
 
 internal val LocalRings = staticCompositionLocalOf<RingHost?> { null }
 
+/** The dialogs open over something. What lies behind one keeps the keyboard in its own layer, and shows no ring for it: the ring is in the dialog. */
+internal class DialogsOver {
+    private var count by mutableIntStateOf(0)
+    val open: Boolean get() = count > 0
+
+    @Composable
+    fun Counts() = DisposableEffect(this) {
+        count++
+        onDispose { count-- }
+    }
+}
+
+internal val LocalDialogsOver = staticCompositionLocalOf { DialogsOver() }
+
 /** A 2 px ring, its middle [away] outside [shape] (2 px clear of it, unless told), while the keyboard is on it; never for a press of the pointer. */
 internal fun Modifier.focusRing(shape: Shape, source: MutableInteractionSource, away: Dp = 3.dp): Modifier = composed {
     val focused by source.collectIsFocusedAsState()
     val byKeys = LocalInputModeManager.current.inputMode == InputMode.Keyboard
     val color = Ditto.colors.primary
     val host = LocalRings.current
-    if (!focused || !byKeys) return@composed this
+    // A heading leaves 2 px round its buttons, and cuts off what is further out.
+    val clear = if (LocalInHeading.current) minOf(away, 1.dp) else away
+    if (!focused || !byKeys || LocalDialogsOver.current.open) return@composed this
     val place = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val drawn = remember { arrayOfNulls<RingHost.Ring>(1) }
     if (host != null) DisposableEffect(host) { onDispose { if (host.ring === drawn[0]) host.ring = null } }
@@ -174,7 +191,7 @@ internal fun Modifier.focusRing(shape: Shape, source: MutableInteractionSource, 
         drawn[0]?.let { ring -> if (host?.ring === ring) host.ring = ring }
     }.drawWithCache {
         // The shape again, that much further out each way.
-        val out = away.toPx()
+        val out = clear.toPx()
         val ring = Path().apply {
             addOutline(shape.createOutline(Size(size.width + out * 2, size.height + out * 2), layoutDirection, this@drawWithCache))
             translate(Offset(-out, -out))

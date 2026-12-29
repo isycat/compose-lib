@@ -220,7 +220,7 @@ private fun <T> Choices(
                 },
             )
         }
-        if (shown.isEmpty()) add(MenuHeading(Ditto.words.nothingByThatName))
+        if (shown.isEmpty()) add(MenuHeading(if (options.isEmpty()) Ditto.words.noOptions else Ditto.words.nothingByThatName))
         if (actions.isNotEmpty()) {
             add(MenuLine)
             addAll(actions)

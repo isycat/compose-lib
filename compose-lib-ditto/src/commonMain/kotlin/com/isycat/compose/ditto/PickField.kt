@@ -159,7 +159,7 @@ public fun <T> PickerGrid(
     }
     Column(modifier) {
         SearchField(query, { query = it }, search, Modifier.fillMaxWidth(), onKey = { keyed(it) }, focused = focused, onEscape = onEscape)
-        if (shown.isEmpty()) Text(Ditto.words.nothingByThatName, Modifier.padding(8.dp), color = Ditto.colors.onSurfaceVariant)
+        if (shown.isEmpty()) Text(if (all.isEmpty()) Ditto.words.noOptions else Ditto.words.nothingByThatName, Modifier.padding(8.dp), color = Ditto.colors.onSurfaceVariant)
         ScrollHints(grid, Modifier.padding(top = 6.dp)) {
             LazyVerticalGrid(GridCells.Fixed(columns), Modifier.fillMaxWidth().heightIn(max = height), grid, horizontalArrangement = Arrangement.spacedBy(3.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 itemsIndexed(shown) { index, pick -> PickCard(pick.name, pick.value == chosen, index == lit, { take(pick) }) { pick.picture() } }
@@ -247,7 +247,7 @@ public fun <T> PickerGrid(
             query, { query = it }, search, Modifier.fillMaxWidth().padding(horizontal = if (popup) 10.dp else 8.dp).padding(bottom = if (popup) 8.dp else 6.dp).onFocusChanged { typing = it.hasFocus },
             onKey = { keyed(it) }, focused = focused, onEscape = onEscape,
         )
-        if (shown.isEmpty()) Text(Ditto.words.nothingByThatName, Modifier.padding(horizontal = 12.dp, vertical = 8.dp), color = Ditto.colors.onSurfaceVariant)
+        if (shown.isEmpty()) Text(if (groups.isEmpty()) Ditto.words.noOptions else Ditto.words.nothingByThatName, Modifier.padding(horizontal = 12.dp, vertical = 8.dp), color = Ditto.colors.onSurfaceVariant)
         ScrollHints(grid, if (popup) Modifier else Modifier.weight(1f)) {
             LazyVerticalGrid(
                 GridCells.Fixed(columns), (if (height != null) Modifier.fillMaxWidth().heightIn(max = height) else Modifier.fillMaxSize()), grid,

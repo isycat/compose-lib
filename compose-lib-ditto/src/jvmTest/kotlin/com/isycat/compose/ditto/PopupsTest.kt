@@ -118,6 +118,26 @@ class PopupsTest {
     }
 
     @Test
+    fun escapeCancelsADialogAtOnceFromTheFieldItOpensIn() {
+        for (search in listOf(false, true)) {
+            var query by mutableStateOf("")
+            said.clear()
+            shown({
+                Dialog("Rename branch", "Rename", {}, { said += "cancel" }) { if (search) SearchField(query, { query = it }, "Name") else Field("old", {}, "Name") }
+            }) {
+                waitForIdle()
+                onNode(hasSetTextAction()).performTextInput("a")
+                onNode(hasSetTextAction()).performKeyInput { pressKey(Key.Escape) }
+                waitForIdle()
+                assertEquals(emptyList(), said, "what was typed goes first")
+                onNode(hasSetTextAction()).performKeyInput { pressKey(Key.Escape) }
+                waitForIdle()
+                assertEquals(listOf("cancel"), said)
+            }
+        }
+    }
+
+    @Test
     fun enterInADialogsOnlyFieldKeepsWhatIsTypedAndEndsTheDialog() {
         var name by mutableStateOf("old")
         shown({

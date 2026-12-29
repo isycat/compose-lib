@@ -20,6 +20,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateSetOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -235,7 +236,10 @@ internal class Typing(private val focus: FocusManager, private val back: KeysBac
 }
 
 /** The fields that have the keyboard, one in each window at most. Only the interface's thread asks. */
-private val typedIn = LinkedHashSet<Typing>()
+private val typedIn = mutableStateSetOf<Typing>()
+
+/** Whether any field is typed in. */
+internal val anyTypedIn: Boolean get() = typedIn.isNotEmpty()
 
 /**
  * Keeps what is typed in the field that has the keyboard, in any window of the program, as leaving it would, and leaves the
@@ -368,6 +372,10 @@ internal fun TypedText(
     // composed, that older text with the caret at its end. Typed and left within one frame, the older is the old value.
     val composed = typing.field
     val handedBack = remember { booleanArrayOf(false) }
+    // What the text field itself has: what it was last composed with, or what it has handed over since. Entered and typed
+    // in within one frame, it does not have what was chosen on entering yet.
+    val held = remember { arrayOf(composed) }
+    SideEffect { held[0] = composed }
     fun type(given: TextFieldValue) {
         var now = symbolsNow.value?.whole(typing.field, given) ?: given
         // With symbols it is no text field of one line to Compose: a line's end that comes otherwise than by Enter is a space.
@@ -395,7 +403,9 @@ internal fun TypedText(
     val scrolls = if (symbols != null && singleLine) Modifier.horizontalScroll(rememberCaretScroll(typing, { layout }) { links.filter(AnnotatedString(typing.field.text)).offsetMapping.originalToTransformed(it) }) else Modifier
     BasicTextField(
         composed,
-        {
+        { edited ->
+            val it = typing.field.edited(held[0], edited)
+            held[0] = edited
             val changed = it.text != typing.field.text
             val older = changed && handedBack[0] && !composed.selection.collapsed && it.text == composed.text && it.selection == TextRange(composed.selection.max)
             handedBack[0] = !changed
@@ -434,7 +444,8 @@ internal fun TypedText(
                     entered()
                 }
                 Key.Escape -> {
-                    if (typing.typed && singleLine) typing.revert() else if (onEscape != null) return@onPreviewKeyEvent onEscape() else typing.giveBack()
+                    if (typing.typed && singleLine) typing.revert() else if (onEscape != null) return@onPreviewKeyEvent onEscape()
+                    else if (dialog?.opensIn(typing.requester) == true) return@onPreviewKeyEvent false else typing.giveBack()
                     true
                 }
                 else -> false
@@ -767,4 +778,17 @@ private fun CaretOffersPopup(offers: CaretOffers, layout: TextLayoutResult?, dra
                 under.calculatePosition(word.translate(anchorBounds.topLeft), windowSize, layoutDirection, popupContentSize)
         }
     })
+}
+
+/**
+ * This text after an edit that turned [before] into [after]: [after] itself, unless this is another text than [before] or
+ * has another part of it chosen. What was typed or pasted then goes in place of what is chosen here.
+ */
+internal fun TextFieldValue.edited(before: TextFieldValue, after: TextFieldValue): TextFieldValue {
+    if (text == before.text && selection == before.selection || after.text == before.text || after.composition != null) return after
+    val from = before.selection.min
+    val rest = before.text.length - before.selection.max
+    val put = after.text.length - rest - from
+    if (put < 1 || !after.text.startsWith(before.text.take(from)) || !after.text.endsWith(before.text.takeLast(rest))) return after
+    return TextFieldValue(text.replaceRange(selection.min, selection.max, after.text.substring(from, from + put)), TextRange(selection.min + put))
 }

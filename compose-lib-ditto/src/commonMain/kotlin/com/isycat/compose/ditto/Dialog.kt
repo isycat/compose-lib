@@ -257,6 +257,9 @@ internal class DialogStart(private val begins: Boolean) {
     /** Whether nothing else is typed in a short dialog, so that Enter there ends the dialog too, as in one for a name. */
     fun endsBy(asked: FocusRequester): Boolean = begins && fields == 1 && field === asked
 
+    /** Whether the dialog opened in it: with nothing typed there, Escape is the dialog's at once. */
+    fun opensIn(asked: FocusRequester): Boolean = begins && field === asked
+
     fun main(asked: FocusRequester) {
         main = asked
     }
@@ -276,6 +279,7 @@ private fun DialogShell(onClose: () -> Unit, modifier: Modifier, bare: Boolean =
     val keys = remember { FocusRequester() }
     val close by rememberUpdatedState(if (outside) onClose else null)
     val start = remember { DialogStart(begins) }
+    LocalDialogsOver.current.Counts()
     val place = LocalKeysPlace.current
     val focus = LocalFocusManager.current
     val scope = rememberCoroutineScope()
@@ -313,7 +317,7 @@ private fun DialogShell(onClose: () -> Unit, modifier: Modifier, bare: Boolean =
             .padding(if (touch) 0.dp else 16.dp),
         if (touch) Alignment.BottomCenter else Alignment.Center,
     ) {
-        CompositionLocalProvider(LocalShade provides Ditto.colors.scrim, LocalDialogStart provides start, LocalRings provides null) {
+        CompositionLocalProvider(LocalShade provides Ditto.colors.scrim, LocalDialogStart provides start, LocalRings provides null, LocalDialogsOver provides remember { DialogsOver() }) {
             Box(
                 Modifier.offset { IntOffset(by.x.roundToInt(), by.y.roundToInt()) }.onSizeChanged { size = it }.onKeyEvent {
                     if (it.type != KeyEventType.KeyDown) return@onKeyEvent false

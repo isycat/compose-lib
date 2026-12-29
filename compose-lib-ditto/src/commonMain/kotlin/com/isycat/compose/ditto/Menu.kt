@@ -434,6 +434,18 @@ public fun MenuChoices(entries: List<MenuEntry>, lit: Int, modifier: Modifier = 
     }
 }
 
+/**
+ * [MenuChoices] at a [side] of what it stands in, as the family of a tool opened by its key over the bar: the keyboard stays with
+ * the window, whose keys the program hears. A press beside it calls [onClose].
+ */
+@Composable
+public fun MenuChoices(
+    entries: List<MenuEntry>, lit: Int, onClose: () -> Unit, modifier: Modifier = Modifier, side: Side = Side.Above, along: Along = Along.Middle, gap: Dp = 10.dp, onLit: (Int) -> Unit = {}, least: Dp = 200.dp,
+) {
+    val away = with(LocalDensity.current) { gap.roundToPx() }
+    Layer(remember(side, along, away) { Beside(side, along, away) }, onClose) { MenuChoices(entries, lit, modifier, onLit, least) }
+}
+
 /** Scrolls as little as shows [from] to [to], clear of the [fade] at either end. */
 private suspend fun ScrollState.reveal(from: Int, to: Int, fade: Int) {
     if (from - fade < value) scrollTo((from - fade).coerceAtLeast(0)) else if (to + fade > value + viewportSize) scrollTo(to + fade - viewportSize)
