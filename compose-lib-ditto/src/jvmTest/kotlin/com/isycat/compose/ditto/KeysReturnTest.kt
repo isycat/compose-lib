@@ -243,4 +243,37 @@ class KeysReturnTest {
             assertEquals(emptyList(), set)
         }
     }
+
+    @Test
+    fun aReasonGivesWayToAnotherFieldTypedIn() {
+        shown({
+            Column {
+                Field("a", {}, "Bad", error = "A name in use")
+                Field("b", {}, "Next")
+            }
+        }) {
+            onNodeWithText("A name in use").assertExists()
+            onNodeWithContentDescription("Next").performClick()
+            waitForIdle()
+            onNodeWithText("A name in use").assertDoesNotExist()
+            onNodeWithContentDescription("Bad").performClick()
+            waitForIdle()
+            onNodeWithText("A name in use").assertExists()
+        }
+    }
+
+    @Test
+    fun anEmptyListOfOptionsSaysSo() {
+        shown({ SelectField(emptyList<Option<Int>>(), null, {}, "Empty") }) {
+            onNodeWithContentDescription("Empty").performClick()
+            onNodeWithText("No options").assertExists()
+        }
+    }
+
+    @Test
+    fun theLongestGiveWayFirst() {
+        assertEquals(40, longest(listOf(60, 40, 50), 120))
+        assertEquals(45, longest(listOf(60, 30, 50), 120))
+        assertEquals(60, longest(listOf(60, 30, 20), 120))
+    }
 }
