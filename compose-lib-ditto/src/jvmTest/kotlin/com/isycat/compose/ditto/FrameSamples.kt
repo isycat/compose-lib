@@ -228,6 +228,9 @@ internal val FRAME: Map<String, Sample> = mapOf(
     "AboutFacts" to Sample(460) {
         About("moonshine", "Example line on what it is for", "0.9.4", rememberVectorPainter(DittoIcons.Home), {}, onCopy = {}, facts = listOf("Graphics" to "Example card", "Java" to "Example version", "Kotlin" to "Example version"))
     },
+    "AboutLinks" to Sample(420) {
+        About("dittoPRINT", "Example line on what it is for", "0.9.4", rememberVectorPainter(DittoIcons.Home), {}, onCopy = {}, links = listOf("Third-party licences" to {}))
+    },
     "StartPagePresets" to Sample(900) {
         fun group(name: String, vararg presets: Pair<String, String>) = PresetGroup(name, presets.map { (preset, line) -> Preset(preset, Diagrams.Page, line = line) {} })
         StartPage(

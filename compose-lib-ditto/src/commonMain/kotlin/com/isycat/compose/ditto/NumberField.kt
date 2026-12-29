@@ -125,6 +125,24 @@ public class Limits(
     /** Whether [value] is past where the fill ends, as a [soft] one may be. */
     internal fun past(value: Double?): Boolean = fills && soft && value != null && value > max
 
+    /** Whether its fill's end is dragged, and so stays under the pointer. */
+    internal val slides: Boolean get() = fills && !stepped && max > min
+
+    /**
+     * What stands at [part] of the way for a drag over [room], in which a step may be [coarsest] at most: whole [step]s, or round
+     * numbers as fine as that takes where a step is wider, so the fill's end stays under the pointer. No finer than [decimals].
+     */
+    internal fun slid(part: Double, room: Float, step: Double, decimals: Int, coarsest: Float): Double {
+        val raw = at(part.coerceIn(0.0, 1.0))
+        if (bent) return curved(raw, 0.0, decimals).coerceIn(min, max)
+        val most = (max - min) * coarsest / room.coerceAtLeast(1f)
+        val fine = if (step <= most) step else {
+            val power = 10.0.pow(floor(log10(most)))
+            maxOf(NICE.first { it * power <= most * (1 + 1e-9) } * power, 10.0.pow(-decimals)).coerceAtMost(step)
+        }
+        return (round(raw / fine) * fine).coerceIn(min, max)
+    }
+
     internal fun hold(value: Double) = if (soft) value else value.coerceIn(min, max)
 }
 
@@ -302,7 +320,7 @@ internal fun NumberBox(
         set(next, null)
     }
 
-    // Dragging: across its own width where it has limits, unless they are stepped, else 4 dp a step.
+    // Dragging: the fill's end goes with the pointer where it has limits, unless they are stepped, else 4 dp a step.
     val escapes = LocalEscapes.current
     val density = LocalDensity.current
     var trailing by remember { mutableIntStateOf(0) }
@@ -311,10 +329,21 @@ internal fun NumberBox(
     val rate by rememberUpdatedState(perPixel)
     val curve by rememberUpdatedState { from: Double, gone: Float -> limits?.takeIf { it.bent && !it.stepped }?.curved(from, gone.toDouble() / width, decimals) }
     val drags = enabled && value != null && (sum == null || LAST_NUMBER.containsMatchIn(sum))
+    // A program that fills it in a way of its own, as a frequency's, says no number for a place: that one goes by the way it is dragged.
+    val range by rememberUpdatedState(limits?.takeIf { fill == null || abs(fill - it.filled(value)) < EVEN })
+    val oneStep by rememberUpdatedState(step)
     val canType by rememberUpdatedState(types)
     val sumNow by rememberUpdatedState(sum)
     val sums by rememberUpdatedState(::summed)
     val dragging = if (!drags) Modifier else Modifier.pointerInput(typing) {
+        val edge = FILL_EDGE.toPx()
+        fun room() = (size.width - 2 * edge).coerceAtLeast(1f)
+
+        /** The number whose fill ends at [x], ten times finer if [slowly]; null where dragging doesn't move the fill's end. */
+        fun under(x: Float, slowly: Boolean): Double? {
+            val finer = if (slowly) 10 else 1
+            return range?.takeIf { it.slides }?.slid(((x - edge) / room()).toDouble(), room(), oneStep / finer, decimals, 4.dp.toPx() / finer)
+        }
         awaitEachGesture {
             // One that what is around has taken already is not the field's: a node picked up, a canvas zoomed with two fingers.
             val down = awaitFirstDown(requireUnconsumed = true, pass = PointerEventPass.Initial)
@@ -324,6 +353,8 @@ internal fun NumberBox(
             val slop = pressSlop(down.type)
             val from = latest ?: return@awaitEachGesture
             var gone = 0f
+            // How far the fill's end stands from the pointer: only once Shift has made it go slower.
+            var apart = 0f
             var now = from
             // A kept sum changes in its last number, and the field shows what it then comes to.
             val of = sumNow
@@ -364,7 +395,7 @@ internal fun NumberBox(
                             dragged = null
                             set(now, kept)
                         } else if (!canType) {
-                            limits?.let { set(held(it.at((pointer.position.x / size.width).coerceIn(0f, 1f).toDouble())), null) }
+                            (under(pointer.position.x, false) ?: limits?.at((pointer.position.x / size.width).coerceIn(0f, 1f).toDouble()))?.let { set(held(it), null) }
                         } else {
                             typing.requester.requestFocus()
                             typing.select(Chosen.All)
@@ -372,11 +403,15 @@ internal fun NumberBox(
                         on = false
                         break
                     }
-                    gone += if (event.keyboardModifiers.isShiftPressed) moved / 10 else moved
+                    val slowly = event.keyboardModifiers.isShiftPressed
+                    gone += if (slowly) moved / 10 else moved
+                    if (on && slowly) apart -= moved * 0.9f
                     if (!on && abs(across) > slop) {
                         on = true
                         // It counts from where it began to be a drag.
                         gone = across - sign(across) * slop
+                        // With Shift it goes on from where it stood; without, the fill's end comes to the pointer.
+                        if (slowly) range?.let { apart = edge + room() * it.filled(from) - pointer.position.x }
                         escapes.add(escape)
                     }
                     if (on) {
@@ -389,7 +424,7 @@ internal fun NumberBox(
                                 added = it.by
                                 it.value
                             } ?: now
-                        } else held(curve(from, gone) ?: (round((from + gone * rate) / fine) * fine)).let { writtenNumber(it, 9).toDouble() }
+                        } else held(under(pointer.position.x + apart, slowly) ?: curve(from, gone) ?: (round((from + gone * rate) / fine) * fine)).let { writtenNumber(it, 9).toDouble() }
                         if (next != now) {
                             now = next
                             dragged = next
@@ -585,6 +620,15 @@ private fun AwaitPointerEventScope.pressSlop(type: PointerType): Float = when (t
     PointerType.Stylus, PointerType.Eraser -> 8.dp.toPx()
     else -> viewConfiguration.touchSlop
 }
+
+/** The round numbers of each power of ten, the largest first. */
+private val NICE = listOf(5.0, 2.0, 1.0)
+
+/** How far off a fill is still the one its limits make: as far as rounding takes it. */
+private const val EVEN = 0.005f
+
+/** What [fieldDrawn] and [FieldFrame] leave free around the fill. */
+private val FILL_EDGE = 2.dp
 
 /** The maths number fields under it read, where an app has names or maths of its own. */
 public val LocalMaths: ProvidableCompositionLocal<Maths> = staticCompositionLocalOf { Sums() }
