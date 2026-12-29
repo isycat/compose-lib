@@ -262,7 +262,7 @@ public fun Tabs(set: TabSet, modifier: Modifier = Modifier) {
                             Tab(
                                 tab, set,
                                 Modifier.width(wide[index]).fillMaxHeight().onGloballyPositioned { placed[tab.key] = it }
-                                    .slides(order, lefts[index], targets[index], up?.left).zIndex(if (up != null) 1f else 0f).alpha(if (up?.off == true) 0.35f else 1f)
+                                    .slides(order, lefts[index], targets[index], up?.takeIf { !it.off }?.left).zIndex(if (up != null) 1f else 0f).alpha(if (up?.off == true) 0.35f else 1f)
                                     .then(if (up == null) Modifier else Modifier.background(if (set.ground == Color.Unspecified) Ditto.colors.surface else set.ground)),
                             )
                         }
@@ -351,7 +351,7 @@ private fun Tab(tab: DocumentTab, set: TabSet, modifier: Modifier, keys: List<St
                             }
                         }
                     })
-                    .choosable(RectangleShape, front, role = Role.Tab, ground = if (filled) ground else Color.Transparent) { if (!came[0]) set.onFront(tab.key) }
+                    .choosable(RectangleShape, front, role = Role.Tab, ground = if (filled) ground else Color.Transparent, lit = !filled) { if (!came[0]) set.onFront(tab.key) }
                     .pointerInput(Unit) {
                         // In front as the mouse presses it, so that a tab which is dragged is in front too. A finger chooses as it
                         // lifts, or scrolling the tabs would choose one. What the cross takes is no press of the tab.
