@@ -155,6 +155,11 @@ internal class Typing(private val focus: FocusManager, private val back: KeysBac
     val requester = FocusRequester()
     internal val menu = TextMenu(requester)
 
+    internal val undo = TextUndo()
+
+    /** Whether a live field has kept a letter whose value has not come back yet: another text that then does is still the person's own. */
+    internal var echoes = false
+
     /** Makes ready for the menu that a right press on the text asks for, there or for a finger null: false where there is none. */
     internal var asked: (Offset?) -> Boolean = { false }
 
@@ -323,7 +328,11 @@ internal fun TypedText(
     if (!(typing.focused && typing.typed) && typing.given != value) {
         typing.given = value
         // What a live field kept comes back as its value: its caret stays where the typing left it.
-        if (typing.field.text != value) typing.field = TextFieldValue(value, if (!typing.focused) TextRange.Zero else selection?.invoke(value) ?: TextRange(value.length))
+        if (typing.field.text != value) {
+            typing.field = TextFieldValue(value, if (!typing.focused) TextRange.Zero else selection?.invoke(value) ?: TextRange(value.length))
+            // It may be another thing's by now, which the text of the one before must never be written to.
+            if (!typing.echoes) typing.undo.begin(typing.field)
+        }
     }
     val parameters = LocalParameters.current
     // A name in it is a link to be pressed, which only the text field itself has.
@@ -383,7 +392,11 @@ internal fun TypedText(
     // What the text field itself has: what it was last composed with, or what it has handed over since. Entered and typed
     // in within one frame, it does not have what was chosen on entering yet.
     val held = remember { arrayOf(composed) }
-    SideEffect { held[0] = composed }
+    SideEffect {
+        held[0] = composed
+        typing.undo.shows(composed)
+        typing.echoes = false
+    }
     fun type(given: TextFieldValue) {
         var now = symbolsNow.value?.whole(typing.field, given) ?: given
         // With symbols it is no text field of one line to Compose: a line's end that comes otherwise than by Enter is a space.
@@ -397,7 +410,10 @@ internal fun TypedText(
         if (changed) {
             typing.typed = !live
             typing.touched = true
-            if (live) keep(now.text)
+            if (live) {
+                typing.echoes = true
+                keep(now.text)
+            }
             // Nothing is judged while a letter is still being put together from its parts.
             if (now.composition == null) {
                 typing.wrong = typing.check(now.text)?.takeIf { refused -> !refused.unfinished }?.why
@@ -426,7 +442,10 @@ internal fun TypedText(
             typing.touched = false
             if (it.isFocused) typedIn += typing else typedIn -= typing
             if (it.isFocused) {
-                if (rests) typing.engaged = true
+                if (rests) {
+                    typing.engaged = true
+                    typing.undo.begin(typing.field)
+                }
                 if (typing.asking) typing.asking = false else if (!pressing[0] || byKeys.inputMode == InputMode.Keyboard) enter() else entering = chosenByPress
                 if (typing.early.isNotEmpty()) typing.type(typing.early)
                 typing.early = ""
@@ -439,6 +458,11 @@ internal fun TypedText(
         }.onPreviewKeyEvent { event ->
             if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
             if (typing.field.composition == null && (offers.keyed(event) || onKey(event))) return@onPreviewKeyEvent true
+            event.undoes?.let { again ->
+                // The text field's own undo never hears it: that one also knows what stood here before.
+                if (typing.field.composition == null) (if (again) typing.undo.redo(typing.field) else typing.undo.undo(typing.field))?.let(typing.put)
+                return@onPreviewKeyEvent true
+            }
             symbolsNow.value?.stepped(event, typing.field)?.let {
                 typing.field = it
                 return@onPreviewKeyEvent true
