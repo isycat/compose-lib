@@ -80,6 +80,6 @@ public fun OnModelField(
     val seen by animateFloatAsState(if (dragged) 0.4f else 1f)
     NumberBox(
         typing, value, onSet, name, modifier.alpha(seen).width(width).outerShadow(Elevation.Panel, RoundedCornerShape(Ditto.sizes.fieldRadius)), unit, onLive, limits, step, decimals, sum, onSum, written,
-        LocalMaths.current, axis, word, "", steppers = false, enabled = true, error, ground = Ditto.colors.surfaceLowest, onEnter = { true.also { onApply() } },
+        LocalMaths.current, axis, word, "", steppers = false, enabled = true, error, ground = Ditto.colors.surfaceLowest, leaves = false, onEnter = { true.also { onApply() } },
     )
 }
