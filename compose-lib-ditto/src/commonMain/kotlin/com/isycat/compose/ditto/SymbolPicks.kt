@@ -207,7 +207,7 @@ internal fun Modifier.offersPicks(caret: FieldCaret?, enabled: Boolean): Modifie
 internal fun PicksButton(caret: FieldCaret?, enabled: Boolean) {
     val popup = caret?.popup ?: return
     val mode = LocalInputModeManager.current
-    val button = @Composable { FieldButton(DittoIcons.AddReaction, popup.picks.name, size = 16.dp, tint = if (popup.open) Ditto.ink else Ditto.colors.onSurfaceVariant, enabled = enabled) { if (popup.open) popup.closeToText() else popup.show(mode.inputMode == InputMode.Keyboard) } }
+    val button = @Composable { FieldButton(DittoIcons.AddReaction, popup.picks.name, tint = if (popup.open) Ditto.ink else Ditto.colors.onSurfaceVariant, enabled = enabled) { if (popup.open) popup.closeToText() else popup.show(mode.inputMode == InputMode.Keyboard) } }
     Box(Modifier.onFocusChanged { popup.smileyHeld = it.hasFocus }.onGloballyPositioned { popup.smileyAt = it.positionInWindow().x }.then(if (popup.picks.searched) Modifier.opensMenu() else Modifier)) { button() }
 }
 
