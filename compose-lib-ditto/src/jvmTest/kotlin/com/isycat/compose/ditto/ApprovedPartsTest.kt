@@ -109,6 +109,10 @@ class ApprovedPartsTest {
             val (icons, bare) = at((full - 1).dp)
             assertEquals(menus.map { it.first }, bare)
             assertEquals(bare, at(icons.dp).second)
+            // 4 at each side, 34 for an icon with its arrow and 2 between them, as in the mock of the narrow window.
+            assertEquals(4 * 34f + 3 * 2 + 8, icons, 0.5f)
+            assertEquals(34f + 2 + 26 + 8, at(70.dp).first, 0.5f)
+            assertEquals(listOf("Add", "More"), at(70.dp).second)
             assertEquals(listOf("Add", "Tracks", "Arrange", "More"), at((icons - 1).dp).second)
             onNodeWithContentDescription("Tracks").performClick()
             waitForIdle()
