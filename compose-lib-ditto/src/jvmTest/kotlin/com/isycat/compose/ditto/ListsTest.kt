@@ -864,8 +864,7 @@ class ListsTest {
         }
         try {
             val opening = drawn()
-            assertTrue(opening.last().second < 100, "more below: it fades out there, $opening")
-            assertEquals(2, opening.map { it.second }.distinct().size, "whole, then faded, and nothing between: $opening")
+            assertTrue(opening.all { it.second < 100 }, "more below: it fades out there from the first frame, $opening")
             runBlocking { scroll.scrollTo(50) }
             val scrolled = drawn()
             assertTrue(scrolled.last().first < 100, "more above now: $scrolled")

@@ -58,6 +58,7 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.utf16CodePoint
 import androidx.compose.ui.input.pointer.PointerButton
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -88,8 +89,11 @@ public fun rememberFileBrowser(disk: Disk, start: String?, kinds: List<FileKind>
 
 /**
  * Opens files, saves one or chooses a directory: one dialog in every program. Down its side are the [disk]'s places, or, kept [FileBrowser.within] a
- * directory, that one's tree. The search has the keyboard, so that letters narrow the rows while the arrows go about them; saving
- * starts in the name, everything but its ending chosen.
+ * directory, that one's tree. The files have the keyboard, and get it back from whatever else is pressed: the arrows go about them, and
+ * letters go to the search, which narrows them. Saving starts in the name, everything but its ending chosen.
+ *
+ * Escape goes one step back at each press: a search with letters is emptied, a field gives the keyboard back to the files, and from
+ * there it cancels.
  *
  * It takes the keys of every system's own dialog, since none of them means something else in another. A path can be typed,
  * pasted or dropped. Saving over a file asks first, in the dialog itself.
@@ -122,16 +126,19 @@ public fun FilePicker(
     val naming = rememberTyping()
     LaunchedEffect(browser, browser.directory) {
         picking.replacing = null
+        // Its row is gone, and a name that nothing types would hold back every key.
+        picking.renaming = null
         browser.read()
     }
     LaunchedEffect(disk) { if (browser.within == null) places = runCatching { disk.places() }.getOrDefault(emptyList()) }
     LaunchedEffect(Unit) {
-        picking.part = if (work == FileWork.Save) PickerPart.Name else PickerPart.Search
+        picking.part = if (work == FileWork.Save) PickerPart.Name else PickerPart.Files
     }
     val listed = places.map { it.path }
     val named = work == FileWork.Save
     ListDialog(
-        title, onCancel, modifier.widthIn(max = 1000.dp).fillMaxWidth().heightIn(max = 640.dp).fillMaxHeight().wayButtons(browser).onPreviewKeyEvent { it.type == KeyEventType.KeyDown && picking.keyed(it, listed, onCancel) }, 204.dp,
+        title, onCancel, modifier.widthIn(max = 1000.dp).fillMaxWidth().heightIn(max = 640.dp).fillMaxHeight().wayButtons(browser).keepsKeyboard { if (picking.part == null) picking.part = PickerPart.Files }
+            .onPreviewKeyEvent { it.type == KeyEventType.KeyDown && picking.keyed(it, listed, onCancel) }, 204.dp,
         onEnter = picking::confirm, heading = {}, tools = { Tools(picking, browser, disk) },
         above = if (!named && browser.kinds.isEmpty() && options == null) null else ({
             if (named) Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -147,10 +154,10 @@ public fun FilePicker(
                 )
             }
         }),
-        answers = { AnswerRow(main, picking::confirm, onCancel = onCancel, enabled = picking.ready && picking.replacing == null, why = picking.missing(words)) { Said(picking, disk) } },
+        answers = { AnswerRow(main, picking::confirm, Modifier.leavesToFiles(picking), onCancel, enabled = picking.ready && picking.replacing == null, why = picking.missing(words)) { Said(picking, disk) } },
         apart = if (picking.replacing != null) 12.dp else 16.dp,
         around = { inner -> DropTarget({ Dropped.Taken(words.open) }, { files -> files.firstNotNullOfOrNull { it.path }?.let(picking::reveal) }, whole = true) { inner() } },
-        list = { if (browser.within != null) WithinTree(browser, disk, Modifier.fillMaxSize()) else Places(places, browser, picking, disk, Modifier.fillMaxSize()) },
+        list = { if (browser.within != null) WithinTree(browser, disk, Modifier.leavesToFiles(picking).fillMaxSize()) else Places(places, browser, picking, disk, Modifier.fillMaxSize()) },
     ) { Rows(picking, browser, disk, Modifier.fillMaxSize()) }
 }
 
@@ -172,7 +179,7 @@ private fun Modifier.wayButtons(browser: FileBrowser) = pointerInput(browser) {
 }
 
 /** Where the keyboard is, or is asked to go. */
-private enum class PickerPart { Path, Places, Search, Name, Button }
+private enum class PickerPart { Path, Places, Search, Files, Name, Button }
 
 /** What a picker is doing: its keys, its name and what it asks. */
 @Stable
@@ -185,7 +192,10 @@ private class Picking(val browser: FileBrowser, private val disk: Disk, val work
 
     /** The part asked to take the keyboard, until it has. */
     var part by mutableStateOf<PickerPart?>(null)
-    var on by mutableStateOf(PickerPart.Search)
+    var on by mutableStateOf(PickerPart.Files)
+
+    /** Letters typed on the files, until the search has the keyboard to take them. */
+    var letters = ""
 
     /** The place the keys are on. */
     var place by mutableStateOf(-1)
@@ -267,15 +277,18 @@ private class Picking(val browser: FileBrowser, private val disk: Disk, val work
     private var begun = emptySet<String>()
 
     /** Enter on a row, or a second press. */
-    fun enter(row: Int, pressed: Boolean) {
+    fun enter(row: Int) {
         val entry = browser.shown.getOrNull(row)
         when {
             entry == null -> confirm()
-            entry.directory -> browser.go(entry.path)
+            entry.directory -> {
+                browser.go(entry.path)
+                part = PickerPart.Files
+            }
             work == FileWork.Open -> browser.enter(row)?.let(pick)
             work == FileWork.Save -> {
                 named(entry.name)
-                if (pressed) confirm() else part = PickerPart.Name
+                confirm()
             }
         }
     }
@@ -291,7 +304,7 @@ private class Picking(val browser: FileBrowser, private val disk: Disk, val work
         if (entry != null) {
             // It speaks of what is chosen, so what it falls on is chosen first.
             if (entry.path !in browser.chosen) press(row, adds = false, runs = false)
-            if (entry.directory || work == FileWork.Open) add(MenuItem(words.open, keys = "Enter") { enter(row, pressed = false) })
+            if (entry.directory || work == FileWork.Open) add(MenuItem(words.open, keys = "Enter") { enter(row) })
             if (browser.within == null) add(MenuItem(words.rename, keys = "F2") { renaming = entry.path })
             add(MenuItem(words.copyPath) { copy(entry.path) })
             add(MenuLine)
@@ -301,7 +314,11 @@ private class Picking(val browser: FileBrowser, private val disk: Disk, val work
         add(MenuItem(words.readAgain, keys = "F5") { later(browser::read) })
     }
 
-    fun make() = later { browser.make()?.let { renaming = it } }
+    fun make() = later {
+        // Its row has to show for its name to be typed.
+        browser.search("")
+        browser.make()?.let { renaming = it }
+    }
 
     private fun go(to: Usual) = later { runCatching { disk.places() }.getOrDefault(emptyList()).firstOrNull { it.usual == to }?.let { browser.go(it.path) } }
 
@@ -319,7 +336,9 @@ private class Picking(val browser: FileBrowser, private val disk: Disk, val work
         val alt = event.isAltPressed && !ctrl && !onMac
         val enter = key == Key.Enter || key == Key.NumPadEnter
         if (key == Key.F6 && replacing == null) return true.also { part = after(if (shift) -1 else 1) }
-        if (on == PickerPart.Path || renaming != null) return false
+        if (renaming != null) return false
+        // Its suggestions hear Escape first, and it itself the rest.
+        if (on == PickerPart.Path) return false
         replacing?.let { file ->
             when {
                 alt && (key == Key.Y || key == Key.R) -> pick(listOf(file))
@@ -332,7 +351,11 @@ private class Picking(val browser: FileBrowser, private val disk: Disk, val work
         val arrows = alt || command && !typing
         val free = browser.within == null
         when {
-            key == Key.Escape -> if (on == PickerPart.Search && browser.query.isNotEmpty()) browser.search("") else cancel()
+            key == Key.Escape -> when {
+                on == PickerPart.Search && browser.query.isNotEmpty() -> browser.search("")
+                on == PickerPart.Search || on == PickerPart.Name -> part = PickerPart.Files
+                else -> cancel()
+            }
             alt && key == Key.D || key == Key.F4 || ctrl && key == Key.L || command && shift && key == Key.G -> part = PickerPart.Path
             alt && key == Key.N && work == FileWork.Save -> part = PickerPart.Name
             alt && key == when (work) { FileWork.Open -> Key.O; FileWork.Save -> Key.S; FileWork.Directory -> Key.C } -> confirm()
@@ -353,7 +376,7 @@ private class Picking(val browser: FileBrowser, private val disk: Disk, val work
             on == PickerPart.Name -> if (enter) confirm() else return false
             // Something copied to be found by its letters is left to the field.
             (ctrl || command) && key == Key.V -> return false.also { later { disk.copied()?.let { path -> browser.search(""); reveal(path) } } }
-            ctrl && key == Key.A && browser.query.isEmpty() && browser.many -> browser.chooseAll()
+            ctrl && key == Key.A && !typing && browser.many -> browser.chooseAll()
             key == Key.DirectionDown -> browser.move(1, shift)
             key == Key.DirectionUp -> browser.move(-1, shift)
             key == Key.PageDown -> browser.move(PAGE, shift)
@@ -361,9 +384,20 @@ private class Picking(val browser: FileBrowser, private val disk: Disk, val work
             key == Key.MoveHome && !typing -> browser.move(-browser.shown.size, shift)
             key == Key.MoveEnd && !typing -> browser.move(browser.shown.size, shift)
             key == Key.Backspace && !typing && !ctrl -> browser.up()
-            enter -> enter(browser.cursor, pressed = false)
+            enter -> enter(browser.cursor)
+            on == PickerPart.Files -> return typed(event)
             else -> return false
         }
+        return true
+    }
+
+    /** A letter on the files goes to the search, and the keyboard with it. */
+    private fun typed(event: KeyEvent): Boolean {
+        // Ctrl and Alt together type letters on many keyboards, and Option on a Mac.
+        if (event.isMetaPressed || event.isCtrlPressed != event.isAltPressed && !(onMac && event.isAltPressed)) return false
+        val letter = event.utf16CodePoint.takeIf { it > ' '.code && it != 127 && it < 0xE000 }?.toChar() ?: return false
+        letters += letter
+        part = PickerPart.Search
         return true
     }
 
@@ -381,8 +415,8 @@ private class Picking(val browser: FileBrowser, private val disk: Disk, val work
     }
 
     private fun after(by: Int): PickerPart {
-        val all = listOfNotNull(PickerPart.Path, PickerPart.Places.takeIf { browser.within == null }, PickerPart.Search, PickerPart.Name.takeIf { work == FileWork.Save })
-        return all[(all.indexOf(if (on == PickerPart.Button) PickerPart.Search else on) + by).mod(all.size)]
+        val all = listOfNotNull(PickerPart.Path, PickerPart.Search, PickerPart.Places.takeIf { browser.within == null }, PickerPart.Files, PickerPart.Name.takeIf { work == FileWork.Save })
+        return all[(all.indexOf(if (on == PickerPart.Button) PickerPart.Files else on) + by).mod(all.size)]
     }
 }
 
@@ -398,6 +432,20 @@ private fun Modifier.part(picking: Picking, part: PickerPart, requester: FocusRe
     return onFocusChanged { if (it.hasFocus) picking.on = part else if (picking.on == part) picking.on = PickerPart.Button }
 }
 
+/** A press of the pointer on what this holds does its work and leaves the keyboard to the files. Tab still stops at it. */
+private fun Modifier.leavesToFiles(picking: Picking) = leavesKeyboard().givesFiles { picking.part = PickerPart.Files }
+
+/** A press in this gives the files the keyboard. */
+private fun Modifier.givesFiles(give: () -> Unit) = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            // The mouse's own back and forward are used by now.
+            if (event.type == PointerEventType.Press && event.changes.none { it.isConsumed }) give()
+        }
+    }
+}
+
 @Composable
 private fun Tools(picking: Picking, browser: FileBrowser, disk: Disk) {
     val words = Ditto.words
@@ -406,23 +454,27 @@ private fun Tools(picking: Picking, browser: FileBrowser, disk: Disk) {
     // What is typed goes too where the search is emptied, as by Escape or on opening a directory.
     LaunchedEffect(browser.query) { if (browser.query.isEmpty()) typing.clear() }
     fun keys(mac: String, others: String) = if (onMac) listOf("⌘", mac) else listOf("Alt", others)
+    val leaves = Modifier.leavesToFiles(picking)
     val ways: @Composable () -> Unit = {
-        IconButton(DittoIcons.ArrowBack, words.back, browser::back, keys = keys("[", "←"), enabled = browser.canGoBack, why = words.nothingBack)
-        IconButton(DittoIcons.ArrowForward, words.forward, browser::forward, keys = keys("]", "→"), enabled = browser.canGoForward, why = words.nothingForward)
-        IconButton(DittoIcons.ArrowUpward, words.upDirectory, browser::up, keys = keys("↑", "↑"), enabled = browser.canGoUp, why = words.atTheTop)
+        IconButton(DittoIcons.ArrowBack, words.back, browser::back, leaves, keys = keys("[", "←"), enabled = browser.canGoBack, why = words.nothingBack)
+        IconButton(DittoIcons.ArrowForward, words.forward, browser::forward, leaves, keys = keys("]", "→"), enabled = browser.canGoForward, why = words.nothingForward)
+        IconButton(DittoIcons.ArrowUpward, words.upDirectory, browser::up, leaves, keys = keys("↑", "↑"), enabled = browser.canGoUp, why = words.atTheTop)
     }
     val finds: @Composable (Modifier) -> Unit = { where ->
-        Box(where.focusRequester(search).focusGroup().part(picking, PickerPart.Search, search)) {
+        Box(where.focusRequester(search).focusGroup().part(picking, PickerPart.Search, search) {
+            if (picking.letters.isNotEmpty()) typing.replace(browser.query + picking.letters)
+            picking.letters = ""
+        }) {
             SearchField(typing, browser.query, browser::search, words.searchDirectory, Modifier.fillMaxWidth())
         }
     }
     val does: @Composable () -> Unit = {
-        IconButton(DittoIcons.CreateNewFolder, words.newDirectory, picking::make, keys = if (onMac) listOf("⇧", "⌘", "N") else listOf("Ctrl", "Shift", "N"), enabled = browser.directory != null, why = words.openADrive)
+        IconButton(DittoIcons.CreateNewFolder, words.newDirectory, picking::make, leaves, keys = if (onMac) listOf("⇧", "⌘", "N") else listOf("Ctrl", "Shift", "N"), enabled = browser.directory != null, why = words.openADrive)
         IconButton(
-            if (browser.showHidden) DittoIcons.Visibility else DittoIcons.VisibilityOff, if (browser.showHidden) words.hideHiddenFiles else words.showHiddenFiles, { browser.showHidden = !browser.showHidden },
+            if (browser.showHidden) DittoIcons.Visibility else DittoIcons.VisibilityOff, if (browser.showHidden) words.hideHiddenFiles else words.showHiddenFiles, { browser.showHidden = !browser.showHidden }, leaves,
             keys = if (onMac) listOf("⇧", "⌘", ".") else listOf("Ctrl", "H"), on = browser.showHidden,
         )
-        IconButton(DittoIcons.Refresh, words.readAgain, { picking.later(browser::read) }, keys = listOf("F5"))
+        IconButton(DittoIcons.Refresh, words.readAgain, { picking.later(browser::read) }, leaves, keys = listOf("F5"))
     }
     BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 10.dp)) {
         val row = Modifier.fillMaxWidth().heightIn(min = 40.dp)
@@ -466,9 +518,20 @@ private fun PathLine(picking: Picking, browser: FileBrowser, disk: Disk, modifie
                 TypedText(
                     typing, here.orEmpty(), Ditto.words.directoryOrFile, { text ->
                         picking.later { browser.typed(text)?.let { if (picking.work == FileWork.Open) picking.pick(listOf(it)) else picking.reveal(it) } }
-                        picking.part = PickerPart.Search
+                        picking.part = PickerPart.Files
                     }, Modifier.fillMaxWidth().alpha(if (typing.focused) 1f else 0f).part(picking, PickerPart.Path, typing.requester) { typing.select(Chosen.All) },
-                    placeholder = Ditto.words.directoryOrFile, chosenByPress = true, onKey = offered::keyed,
+                    placeholder = Ditto.words.directoryOrFile, chosenByPress = true,
+                    onKey = { event ->
+                        when {
+                            offered.keyed(event) -> true
+                            event.type != KeyEventType.KeyDown || event.key != Key.Escape -> false
+                            else -> {
+                                typing.revert()
+                                picking.part = PickerPart.Files
+                                true
+                            }
+                        }
+                    },
                 )
                 if (!typing.focused) Row(Modifier.horizontalScroll(scroll), verticalAlignment = Alignment.CenterVertically) {
                     if (steps.isEmpty()) Text(Ditto.words.thisComputer, style = Ditto.fieldText.copy(fontWeight = FontWeight.SemiBold))
@@ -476,7 +539,7 @@ private fun PathLine(picking: Picking, browser: FileBrowser, disk: Disk, modifie
                         val last = at == steps.lastIndex
                         if (at > 0 && !disk.name(steps[at - 1]).endsWith('/')) Text("/", Modifier.padding(horizontal = 2.dp), Ditto.fieldText, color = Ditto.colors.onSurfaceVariant)
                         Text(
-                            disk.name(step), (if (last) Modifier else Modifier.pressable(RoundedCornerShape(4.dp)) { browser.go(step) }).padding(horizontal = 2.dp),
+                            disk.name(step), (if (last) Modifier else Modifier.leavesToFiles(picking).pressable(RoundedCornerShape(4.dp)) { browser.go(step) }).padding(horizontal = 2.dp),
                             if (last) Ditto.fieldText.copy(fontWeight = FontWeight.SemiBold) else Ditto.fieldText, if (last) Ditto.ink else Ditto.colors.onSurfaceVariant,
                         )
                     }
@@ -497,7 +560,7 @@ private fun Places(places: List<FilePlace>, browser: FileBrowser, picking: Picki
     val inside = remember(places, browser.directory) { generateSequence(browser.directory) { disk.parent(it) }.firstOrNull { at -> places.any { it.path == at } } }
     val keys = remember { FocusRequester() }
     ScrollColumn(modifier.part(picking, PickerPart.Places, keys) { if (picking.place < 0) picking.place = places.indexOfFirst { it.path == inside }.coerceAtLeast(0) }.focusRequester(keys).focusable()) {
-        Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 8.dp, bottom = 4.dp), Arrangement.spacedBy(1.dp)) {
+        Column(Modifier.leavesToFiles(picking).fillMaxWidth().padding(start = 14.dp, end = 8.dp, bottom = 4.dp), Arrangement.spacedBy(1.dp)) {
             places.forEachIndexed { at, place ->
                 if (at == 0 || places[at - 1].group != place.group) Text(
                     place.group, Modifier.padding(start = 8.dp, top = if (at == 0) 14.dp else 15.dp, bottom = 7.dp), Ditto.type.caption.copy(fontWeight = FontWeight.SemiBold), Ditto.colors.onSurfaceVariant,
@@ -556,12 +619,13 @@ private fun Rows(picking: Picking, browser: FileBrowser, disk: Disk, modifier: M
         list.keepSeen(browser.cursor)
     }
     Column(modifier) {
-        TabularHead(Modifier.padding(start = 8.dp, end = 14.dp, top = 8.dp)) {
+        TabularHead(Modifier.leavesToFiles(picking).padding(start = 8.dp, end = 14.dp, top = 8.dp)) {
             Head(browser, FileOrder.Name, Ditto.words.name, Modifier.weight(1f))
             Head(browser, FileOrder.Modified, Ditto.words.modified, Modifier.width(DATE))
             Head(browser, FileOrder.Size, Ditto.words.size, Modifier.width(SIZE), end = true)
         }
         val under = remember { arrayOf<Int?>(null) }
+        val keys = remember { FocusRequester() }
         val clipboard = LocalClipboardManager.current
         val words = Ditto.words
         ContextMenu({ picking.offered(under[0], words) { clipboard.setText(AnnotatedString(it)) } }, Modifier.weight(1f).fillMaxWidth().pointerInput(list) {
@@ -570,12 +634,16 @@ private fun Rows(picking: Picking, browser: FileBrowser, disk: Disk, modifier: M
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
                     val y = event.changes.first().position.y
-                    if (event.type == PointerEventType.Press) under[0] = list.layoutInfo.visibleItemsInfo.firstOrNull { y >= it.offset && y < it.offset + it.size }?.index
+                    if (event.type != PointerEventType.Press) continue
+                    under[0] = list.layoutInfo.visibleItemsInfo.firstOrNull { y >= it.offset && y < it.offset + it.size }?.index
+                    // Not from the name being typed there.
+                    val named = picking.renaming != null && under[0]?.let(browser.shown::getOrNull)?.path == picking.renaming
+                    if (!named && event.changes.none { it.isConsumed }) picking.part = PickerPart.Files
                 }
             }
         }) { Box(Modifier.fillMaxSize().hoverable(source)) {
             LazyColumn(
-                Modifier.fillMaxSize().padding(start = 8.dp, end = 14.dp).middleScroll(list).picksByDrag(list, isRow = { true }, onStart = picking::clear, onTouch = picking::touched), list,
+                Modifier.part(picking, PickerPart.Files, keys) { picking.letters = "" }.focusRequester(keys).focusable().fillMaxSize().padding(start = 8.dp, end = 14.dp).picksByDrag(list, isRow = { true }, onStart = picking::clear, onTouch = picking::touched), list,
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 itemsIndexed(rows, { _, entry -> entry.path }) { at, entry -> FileRow(picking, browser, disk, entry, at, at == rows.lastIndex) }
@@ -611,7 +679,7 @@ private fun FileRow(picking: Picking, browser: FileBrowser, disk: Disk, entry: F
     val row by rememberUpdatedState(at)
     val chosen = entry.path in browser.chosen
     TabularRow(
-        chosen, browser.cursor == at, at == 0, last, pickable = picking.work != FileWork.Directory || entry.directory, { adds, runs -> picking.press(row, adds, runs) }, { picking.enter(row, pressed = true) },
+        chosen, browser.cursor == at, at == 0, last, pickable = picking.work != FileWork.Directory || entry.directory, { adds, runs -> picking.press(row, adds, runs) }, { picking.enter(row) },
     ) { ink, quiet ->
         val facts = Ditto.type.body.copy(fontFeatureSettings = "tnum")
         Row(Modifier.weight(1f), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
@@ -624,7 +692,7 @@ private fun FileRow(picking: Picking, browser: FileBrowser, disk: Disk, entry: F
                 InlineEditor(entry.name, { typed = it }, { end ->
                     picking.renaming = null
                     typed?.let { name -> picking.later { browser.rename(entry.path, name) } }
-                    if (end != NameEnd.Away) picking.part = PickerPart.Search
+                    if (end != NameEnd.Away) picking.part = PickerPart.Files
                 }, Modifier.weight(1f), file = !entry.directory, check = { name -> disk.refuses(name.trim())?.let { Refusal(it) } })
             } else Text(entry.name, Modifier.weight(1f), color = if (entry.hidden && !chosen) quiet else ink)
         }
@@ -653,7 +721,7 @@ private fun NameField(picking: Picking, browser: FileBrowser, typing: Typing, mo
 private fun Kinds(picking: Picking, browser: FileBrowser) {
     val projects = browser.kinds.any { it.isProject }
     val options: List<Option<FileKind?>> = browser.kinds.map { kind -> Option<FileKind?>(kind, kind.whole(one = projects)).apply { tip = kind.about } } + if (projects) emptyList() else listOf(Option<FileKind?>(null, Ditto.words.allFiles))
-    SelectField(options, browser.kind, picking::ofKind, Ditto.words.allFiles, Modifier.width(220.dp))
+    SelectField(options, browser.kind, picking::ofKind, Ditto.words.allFiles, Modifier.leavesToFiles(picking).width(220.dp))
 }
 
 /** What the main button takes, where the rows alone don't show it. */

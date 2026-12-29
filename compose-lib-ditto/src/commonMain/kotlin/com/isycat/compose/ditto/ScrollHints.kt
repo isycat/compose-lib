@@ -1,11 +1,7 @@
 package com.isycat.compose.ditto
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.ScrollableState
-import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -14,22 +10,17 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.State
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -46,17 +37,15 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.launch
 
 /** How far the content fades out at an edge with more past it, which a lit row is kept clear of. */
 internal val FADE = 40.dp
@@ -110,19 +99,30 @@ private fun scrolledOf(state: ScrollableState): Pair<Scrolled, () -> Int>? = whe
  * Says there is more above or below what [state] scrolls. What ends soon fades out there itself into whatever lies behind
  * it, under an arrow that scrolls on when pressed; the hint paints no ground of its own. What is longer than 3 heights, or
  * 200 rows, has a [Scrollbar] over its right edge instead. Which of the two is decided as the area opens; it changes past
- * those marks, back to the fade only under 2 heights, and never while the person scrolls. [kind] fixes it. By touch it is the
+ * those marks, back to the fade only under 2 heights, and never while the person scrolls. The fade begins with the frame in
+ * which something no longer fits, or before it, as soon as something in the area begins to unfold that won't. [kind] fixes it. By touch it is the
  * fade, however long: a finger scrolls anywhere, and a bar would stand in its way.
  */
 @Composable
-public fun ScrollHints(state: ScrollableState, modifier: Modifier = Modifier, kind: ScrollKind? = null, content: @Composable BoxScope.() -> Unit) {
-    // Nothing is measured before the first frame, and a state then says there is more to come: no hint flashes up for it.
-    var measured by remember { mutableStateOf(false) }
+public fun ScrollHints(state: ScrollableState, modifier: Modifier = Modifier, kind: ScrollKind? = null, content: @Composable BoxScope.() -> Unit): Unit =
+    HintedArea(state, modifier, kind, { false }, { 0 }, content)
+
+/**
+ * [ScrollHints] of an area whose lowest [cut] pixels aren't seen yet, as it unfolds: the hint stands at the edge that is
+ * seen and goes down with it. [short] says that it will have less room than it needs, before it has.
+ */
+@Composable
+internal fun HintedArea(state: ScrollableState, modifier: Modifier, kind: ScrollKind?, short: () -> Boolean, cut: () -> Int, content: @Composable BoxScope.() -> Unit) {
     val of = scrolledOf(state)
     val source = remember { MutableInteractionSource() }
     val pointed by source.collectIsHoveredAsState()
     // A button or finger down, as on the bar's thumb: between two moves nothing scrolls, and yet the person does.
     var pressed by remember { mutableStateOf(false) }
     var long by remember(state) { mutableStateOf(false) }
+    // Whether it has been decided between the fade and the bar. Until then the length alone says that there is no fade.
+    var measured by remember(state) { mutableStateOf(false) }
+    // Panels are laid out before they are placed, with less room than they get: nothing is decided from that.
+    var placed by remember(state) { mutableStateOf(false) }
     val nowOf by rememberUpdatedState(of)
     LaunchedEffect(state) {
         withFrameNanos { }
@@ -130,7 +130,7 @@ public fun ScrollHints(state: ScrollableState, modifier: Modifier = Modifier, ki
             val (scrolled, rows) = nowOf ?: return@snapshotFlow Triple(false, 0f, true)
             val bar = if (pressed || state.isScrollInProgress) long else barred(long, scrolled.content, scrolled.viewport, rows())
             // Where it is scrolled to tells only whether it rests, which matters only while one is to become the other.
-            Triple(bar, if (bar == long) 0f else scrolled.offset, scrolled.viewport > 0f)
+            Triple(bar, if (bar == long) 0f else scrolled.offset, placed && scrolled.viewport > 0f)
         }.collectLatest { (bar, _, known) ->
             if (!known) return@collectLatest
             // At once as it opens; later once what scrolls has rested, as between two turns of the wheel it is not in progress.
@@ -140,57 +140,53 @@ public fun ScrollHints(state: ScrollableState, modifier: Modifier = Modifier, ki
         }
     }
     val bar = of != null && (kind ?: if (long && !Ditto.touch) ScrollKind.Bar else ScrollKind.Fade) == ScrollKind.Bar
-    // What there is to scroll as it opens stands there at once; a hint fades in and out only as the person scrolls.
-    var opened by remember(state) { mutableStateOf(false) }
-    LaunchedEffect(state, measured) { if (measured) { withFrameNanos { }; opened = true } }
-    val fading = if (opened) tween<Float>(Ditto.motion.fast) else snap()
-    // Read as the hints are drawn, not as they are composed: fading in or out composes nothing again.
-    val above = animateFloatAsState(if (measured && !bar && state.canScrollBackward) 1f else 0f, fading)
-    val below = animateFloatAsState(if (measured && !bar && state.canScrollForward) 1f else 0f, fading)
-    val scope = rememberCoroutineScope()
+    val above = rememberFading(state)
+    val below = rememberFading(state)
+    val touch = Ditto.touch
     val step = with(LocalDensity.current) { 240.dp.toPx() }
+    val around = LocalGrowth.current
+    val growth = remember { Growth() }
+    // How high the area may become, and how high it is.
+    val room = remember { intArrayOf(0, 0) }
+    DisposableEffect(around, growth) {
+        val gone = around?.add { growth.total().coerceAtMost(room[0] - room[1]) }
+        onDispose { gone?.invoke() }
+    }
     Box(
-        modifier.hoverable(source).pointerInput(Unit) {
+        // What scrolls hears the middle button by itself; this is for the room beside it, where that is narrower than its area.
+        modifier.middleScroll(state).layout { measurable, constraints ->
+            val area = measurable.measure(constraints)
+            room[0] = constraints.maxHeight
+            room[1] = area.height
+            layout(area.width, area.height) {
+                // What it scrolls has been measured by now, so the hint is decided with the very frame that needs it.
+                val fades = !bar && area.height > 0 && (measured || kind != null || touch || of == null || !barred(false, of.first.content, of.first.viewport, of.second()))
+                val all = !state.canScrollForward && !state.canScrollBackward
+                val soon = all && (short() || constraints.hasBoundedHeight && growth.total().let { it > 0 && area.height + it > constraints.maxHeight })
+                above.toward(fades && state.canScrollBackward, atOnce = true)
+                below.toward(fades && (state.canScrollForward || soon), atOnce = cut() == 0)
+                area.place(0, 0)
+                placed = true
+            }
+        }.hoverable(source).pointerInput(Unit) {
             awaitPointerEventScope { while (true) pressed = awaitPointerEvent(PointerEventPass.Initial).changes.any { it.pressed } }
         },
     ) {
         Box(
             Modifier.drawWithContent {
                 // The fade goes at once as a bar comes: never both.
-                val up = if (bar) 0f else above.value
-                val down = if (bar) 0f else below.value
+                val up = if (bar) 0f else above.share
+                val down = if (bar) 0f else below.share
                 if (up == 0f && down == 0f) return@drawWithContent drawContent()
-                // Only what fades is drawn apart, to whole pixels: the rest, most of a long list, as it is.
-                val fade = FADE.toPx().coerceAtMost(size.height / 2).roundToInt().toFloat()
-                val top = if (up > 0f) fade else 0f
-                val bottom = if (down > 0f) size.height - fade else size.height
-                clipRect(0f, top, size.width, bottom) { this@drawWithContent.drawContent() }
-                fun strip(top: Float, bottom: Float, share: Float, up: Boolean) {
-                    if (share == 0f) return
-                    val stops = listOf(0f to Color.Black, 0.5f to Color.Black.copy(alpha = 1 - 0.85f * share), 1f to Color.Black.copy(alpha = 1 - share))
-                    val brush = Brush.verticalGradient(*stops.toTypedArray(), startY = if (up) bottom else top, endY = if (up) top else bottom)
-                    clipRect(0f, top, size.width, bottom) {
-                        drawContext.canvas.saveLayer(Rect(0f, top, size.width, bottom), Paint())
-                        this@drawWithContent.drawContent()
-                        drawRect(brush, Offset(0f, top), Size(size.width, bottom - top), blendMode = BlendMode.DstIn)
-                        drawContext.canvas.restore()
-                    }
-                }
-                strip(0f, top, up, up = true)
-                strip(bottom, size.height, down, up = false)
+                val seen = (size.height - cut()).coerceAtLeast(0f)
+                drawFading(0f, up, seen, down, FADE.toPx().coerceAtMost(seen / 2).roundToInt().toFloat())
             },
-            content = content,
-        )
-        @Composable fun arrow(icon: ImageVector, share: State<Float>, where: Alignment, by: Float) {
-            val shown by remember(share) { derivedStateOf { share.value > 0f } }
-            if (shown) Box(Modifier.align(where).graphicsLayer { alpha = share.value }.padding(2.dp).size(24.dp).pressable(CircleShape) { scope.launch { state.animateScrollBy(by) } }, Alignment.Center) {
-                Icon(icon, null, size = 24.dp, tint = Ditto.colors.onSurfaceVariant)
-            }
-        }
-        if (bar) Box(Modifier.matchParentSize(), Alignment.TopEnd) { Scrollbar(of!!.first, pointed = pointed) }
-        else {
-            arrow(DittoIcons.KeyboardArrowUp, above, Alignment.TopCenter, -step)
-            arrow(DittoIcons.KeyboardArrowDown, below, Alignment.BottomCenter, step)
+        ) { CompositionLocalProvider(LocalGrowth provides growth) { content() } }
+        if (bar) Box(Modifier.matchParentSize(), Alignment.TopEnd) { Scrollbar(of.first, pointed = pointed) }
+        // Over it and no part of its size: what holds nothing stays without a height.
+        else Box(Modifier.matchParentSize()) {
+            HintArrow(DittoIcons.KeyboardArrowUp, above, state, -step, Modifier.align(Alignment.TopCenter))
+            HintArrow(DittoIcons.KeyboardArrowDown, below, state, step, Modifier.align(Alignment.BottomCenter), cut)
         }
     }
 }
@@ -203,7 +199,13 @@ public fun ScrollHints(state: ScrollableState, modifier: Modifier = Modifier, co
 /** A column that scrolls with its [ScrollHints], a fade or a bar as they decide or [kind] says. */
 @Composable
 public fun ScrollColumn(modifier: Modifier = Modifier, state: ScrollState = rememberScrollState(), kind: ScrollKind? = null, content: @Composable ColumnScope.() -> Unit) {
-    CompositionLocalProvider(LocalScroll provides state) { ScrollHints(state, modifier.middleScroll(state), kind) { Column(Modifier.verticalScroll(state), content = content) } }
+    HintedColumn(modifier, state, kind, { false }, { 0 }, content)
+}
+
+/** A [ScrollColumn] that is a [HintedArea]. */
+@Composable
+internal fun HintedColumn(modifier: Modifier, state: ScrollState, kind: ScrollKind?, short: () -> Boolean, cut: () -> Int, content: @Composable ColumnScope.() -> Unit) {
+    CompositionLocalProvider(LocalScroll provides state) { HintedArea(state, modifier, kind, short, cut) { Column(Modifier.verticalScroll(state), content = content) } }
 }
 
 /** As it was in 1.0.2, for programs compiled against that. */
