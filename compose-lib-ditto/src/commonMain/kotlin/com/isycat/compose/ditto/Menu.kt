@@ -644,6 +644,7 @@ internal fun MenuBody(
                     val rows = entries.indices.filter { entries[it] is MenuItem }
                     val row = rows.getOrNull(letters(rows.map { (entries[it] as MenuItem).text }).indexOf(letter.uppercaseChar())) ?: return false
                     light(row)
+                    UsedLetter.used(letter)
                     val pressed = entries[row] as MenuItem
                     if (pressed.submenu != null && pressed.enabled) enter() else run(pressed, row)
                     return true
