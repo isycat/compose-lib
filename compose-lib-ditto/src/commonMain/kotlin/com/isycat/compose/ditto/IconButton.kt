@@ -1,5 +1,6 @@
 package com.isycat.compose.ditto
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
@@ -61,9 +62,18 @@ public fun IconButton(
     tipSide: Side = Side.Below,
     bare: Boolean = false,
 ) {
+    IconButtonOf(icon, name, onClick, modifier, size, keys, on, enabled, opensMenu, tint, tipSide, bare, null)
+}
+
+/** An [IconButton] that also shows the tone of what else does the same and has the same [source], as a panel's heading for its arrow. */
+@Composable
+internal fun IconButtonOf(
+    icon: ImageVector, name: String, onClick: () -> Unit, modifier: Modifier, size: IconSize, keys: List<String>, on: Boolean, enabled: Boolean, opensMenu: Boolean, tint: Color, tipSide: Side, bare: Boolean,
+    source: MutableInteractionSource?,
+) {
     val sized = if (LocalInHeading.current) IconSize.Normal else size
     Tooltip(name, modifier, keys, tipSide) {
-        IconButtonFace(icon, name, sized, on, opensMenu, tint, Modifier.pressable(sized.shape(), enabled, Role.Button, ground = if (on) Ditto.colors.primaryContainer else Color.Transparent, onClick = onClick), bare)
+        IconButtonFace(icon, name, sized, on, opensMenu, tint, Modifier.pressable(sized.shape(), enabled, Role.Button, source, ground = if (on) Ditto.colors.primaryContainer else Color.Transparent, onClick = onClick), bare)
     }
 }
 

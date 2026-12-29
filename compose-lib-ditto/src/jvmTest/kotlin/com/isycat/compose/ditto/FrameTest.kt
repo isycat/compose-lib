@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -708,6 +709,23 @@ class FrameTest {
             place.at = BarPlace.At.Top
             waitForIdle()
             assertEquals(4, seen().size)
+        }
+    }
+
+    /** What does not fit on it is told of at the foot, on both its sides, by the arrow that scrolls on or by the bar. */
+    @Test
+    fun aStartPageShowsThatItScrolls() {
+        for ((count, bar) in listOf(12 to false, 200 to true)) {
+            var opened = 0
+            val presets = List(count) { Preset("Preset $it", Diagrams.Mailer, modifier = Modifier.testTag("tile $it")) { opened++ } }
+            shown({ Box(Modifier.requiredSize(900.dp, 500.dp).testTag("page")) { StartPage("ditto", "", rememberVectorPainter(DittoIcons.Home), emptyList(), emptyList(), listOf(PresetGroup("Boxes", presets))) } }) {
+                val before = onNodeWithTag("tile 0", useUnmergedTree = true).getBoundsInRoot().top
+                val at = if (bar) Offset(894f, 400f) else Offset(356f + (900f - 356f) / 2, 486f)
+                onNodeWithTag("page").performMouseInput { click(at) }
+                waitForIdle()
+                assertTrue(onNodeWithTag("tile 0", useUnmergedTree = true).getBoundsInRoot().top < before, "$count presets scroll by what shows it")
+                assertEquals(0, opened)
+            }
         }
     }
 

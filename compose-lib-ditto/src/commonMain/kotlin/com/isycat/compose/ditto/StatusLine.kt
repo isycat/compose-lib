@@ -103,7 +103,7 @@ private fun Said(fact: Fact) {
     var open by remember { mutableStateOf(false) }
     val press = fact.onClick ?: if (fact.menu != null) ({ open = !open }) else null
     Tooltip(fact.tip, side = Side.Above) {
-        Row(Modifier.height(if (Ditto.touch && press != null) 48.dp else 24.dp).then(if (press != null) Modifier.pressable(RoundedCornerShape(4.dp), onClick = press) else Modifier), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+        Row(Modifier.height(if (Ditto.touch && press != null) 48.dp else 24.dp).then(if (press != null) Modifier.wordsPressable(RoundedCornerShape(4.dp), onClick = press) else Modifier), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
             if (fact.state != null) Dot(fact.state)
             Text(fact.text, Modifier.widthIn(min = fact.slot), Ditto.type.caption.copy(fontFeatureSettings = "tnum"), Ditto.colors.onSurfaceVariant)
             if (open && fact.menu != null) Menu({ open = false }, Side.Above, entries = fact.menu)

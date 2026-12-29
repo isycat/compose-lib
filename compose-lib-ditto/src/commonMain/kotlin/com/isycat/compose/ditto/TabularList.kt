@@ -268,7 +268,7 @@ internal fun TabularHead(modifier: Modifier = Modifier, names: @Composable RowSc
 /** One column's name, with the arrow beside it where the list is [sorted] by it. */
 @Composable
 internal fun TabularName(name: String, sorted: Boolean, descending: Boolean, modifier: Modifier = Modifier, end: Boolean = false, onPress: () -> Unit) {
-    Row(modifier.pressable(RoundedCornerShape(4.dp), onClick = onPress), Arrangement.spacedBy(4.dp, if (end) Alignment.End else Alignment.Start), Alignment.CenterVertically) {
+    Row(modifier.wordsPressable(RoundedCornerShape(4.dp), onClick = onPress), Arrangement.spacedBy(4.dp, if (end) Alignment.End else Alignment.Start), Alignment.CenterVertically) {
         Text(name, Modifier.weight(1f, fill = false), Ditto.type.caption.copy(fontWeight = FontWeight.SemiBold), Ditto.colors.onSurfaceVariant)
         if (sorted) Icon(DittoIcons.ArrowUpward, null, Modifier.rotate(if (descending) 180f else 0f), 12.dp, Ditto.colors.onSurfaceVariant)
     }

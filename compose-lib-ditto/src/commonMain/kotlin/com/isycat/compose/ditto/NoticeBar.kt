@@ -71,7 +71,7 @@ public fun NoticeBar(
                         else -> DittoIcons.Info
                     }, null, size = 16.dp, tint = if (tone == Tone.Quiet) Ditto.colors.primary else tone.ink(),
                 )
-                Column(Modifier.weight(1f, fill = progress != null).then(if (onText != null) Modifier.pressable(RoundedCornerShape(4.dp), onClick = onText) else Modifier), Arrangement.spacedBy(1.dp)) {
+                Column(Modifier.weight(1f, fill = progress != null).then(if (onText != null) Modifier.wordsPressable(RoundedCornerShape(4.dp), onClick = onText) else Modifier), Arrangement.spacedBy(1.dp)) {
                     Text(text, color = Ditto.colors.onSurface, lines = 3)
                     if (about.isNotEmpty()) Text(about, style = Ditto.type.caption, color = Ditto.colors.onSurfaceVariant, lines = 3)
                     if (progress != null) ProgressBar(progress.share, Modifier.padding(top = 5.dp, bottom = 2.dp))

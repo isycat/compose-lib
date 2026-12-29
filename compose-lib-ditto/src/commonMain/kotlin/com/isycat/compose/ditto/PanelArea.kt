@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -493,7 +494,7 @@ private fun BoxScope.PlacedPanel(slot: Slot, specs: List<PanelSpec>, places: Pan
                             spec.title,
                             Modifier.weight(1f, fill = false).onPlaced { x = it.positionInParent().x }.then(handles(listOf(spec.key), false) { Offset(x, 0f) })
                                 // The tab in front folds the panel, as its heading does; another comes to the front, open.
-                                .pressable(RoundedCornerShape(4.dp)) { places.change(spec.key) { it.copy(front = spec.key, folded = it.front == spec.key && !it.folded && !bare) } },
+                                .wordsPressable(RoundedCornerShape(4.dp)) { places.change(spec.key) { it.copy(front = spec.key, folded = it.front == spec.key && !it.folded && !bare) } },
                             quiet = spec !== front,
                         )
                     }
@@ -503,7 +504,7 @@ private fun BoxScope.PlacedPanel(slot: Slot, specs: List<PanelSpec>, places: Pan
         onBare = { if (it) bounds.empty[id] = Unit else bounds.empty -= id },
         content = front.content,
     )
-    if (!slot.folded) Sizers(slot, places, bounds)
+    Sizers(slot, places, bounds)
 }
 
 /** The free edge, which makes its column wider, and the bottom, which gives the panel a height of its own until a double press. */
@@ -512,19 +513,20 @@ private fun BoxScope.Sizers(slot: Slot, places: PanelPlaces, bounds: Bounds) {
     val key = slot.keys.first()
     val inner = if (slot.side == Edge.Right && slot.at == null) Alignment.CenterStart else Alignment.CenterEnd
     val sign = if (inner == Alignment.CenterStart) -1 else 1
+    val sizes = Modifier.acrossPointer().pointerInput(slot.side, sign) {
+        detectTapGestures(onDoubleTap = { places.widths -= slot.side })
+    }.pointerInput(slot.side, sign) {
+        var from = 0.dp
+        dragged { first, by ->
+            if (first) from = places.width(slot.side)
+            places.widths += slot.side to (from + by.x.toDp() * sign).coerceIn(PanelPlaces.LEAST, PanelPlaces.MOST)
+        }
+    }
     Box(Modifier.matchParentSize()) {
-        Box(
-            // Below the heading, which is pressed from edge to edge.
-            Modifier.align(inner).padding(top = if (Ditto.touch) 48.dp else HEADING).width(6.dp).fillMaxHeight().acrossPointer().pointerInput(slot.side, sign) {
-                detectTapGestures(onDoubleTap = { places.widths -= slot.side })
-            }.pointerInput(slot.side, sign) {
-                var from = 0.dp
-                dragged { first, by ->
-                    if (first) from = places.width(slot.side)
-                    places.widths += slot.side to (from + by.x.toDp() * sign).coerceIn(PanelPlaces.LEAST, PanelPlaces.MOST)
-                }
-            },
-        )
+        // Beside the panel from top to bottom, folded or not; inside it only below the heading, which is pressed from edge to edge.
+        Box(Modifier.align(inner).offset(x = OUTSIDE * sign).width(OUTSIDE).fillMaxHeight().then(sizes))
+        if (slot.folded) return@Box
+        Box(Modifier.align(inner).padding(top = if (Ditto.touch) 48.dp else HEADING).width(6.dp).fillMaxHeight().then(sizes))
         if (key !in bounds.empty) Box(
             Modifier.align(Alignment.BottomCenter).height(6.dp).fillMaxWidth().upDownPointer().pointerInput(key) {
                 detectTapGestures(onDoubleTap = { places.change(key) { it.copy(height = null) } })
@@ -579,6 +581,9 @@ internal val NEAR = 48.dp
 private val EDGE = 16.dp
 private val BETWEEN = 8.dp
 private val HEADING = 36.dp
+
+/** How far beside a panel its free edge can still be taken hold of. */
+private val OUTSIDE = 6.dp
 
 /** A heading and three rows. */
 private val LEAST_HEIGHT = 132.dp

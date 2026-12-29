@@ -5,14 +5,15 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.hoverable
-import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.HoverInteraction
+import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -66,6 +67,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
+import kotlinx.coroutines.awaitCancellation
 
 /** The edge of the window a docked panel fills. */
 public enum class Edge { Left, Right, Bottom }
@@ -183,14 +185,14 @@ internal fun PanelName(title: String, onRename: ((String) -> Unit)?, modifier: M
 }
 
 /**
- * A panel's heading, which folds it at one press: the hand, and the theme's step of tone over all of it. No button to the keys
- * or a screen reader, as its arrow is one, and what is typed in it must not press it.
+ * A panel's heading, which folds it at one press: the hand over all of it, and the tone on its arrow, which has the same
+ * [source]; none on the heading itself, as the design draws no band there. No button to the keys or a screen reader, as its
+ * arrow is one, and what is typed in it must not press it.
  */
-private fun Modifier.folds(onFold: () -> Unit): Modifier = composed {
-    val source = remember { MutableInteractionSource() }
+private fun Modifier.folds(over: MutableInteractionSource, source: MutableInteractionSource, onFold: () -> Unit): Modifier = composed {
     // The newest, so that a panel drawn anew between press and release still hears it.
     val fold by rememberUpdatedState(onFold)
-    pointerHoverIcon(PointerIcon.Hand).hoverable(source).indication(source, LocalIndication.current).pointerInput(source) {
+    pointerHoverIcon(PointerIcon.Hand).hoverable(over).pointerInput(source) {
         awaitEachGesture {
             val down = awaitFirstDown()
             if (down.type == PointerType.Mouse && !currentEvent.buttons.isPrimaryPressed) return@awaitEachGesture
@@ -212,6 +214,24 @@ private fun Modifier.folds(onFold: () -> Unit): Modifier = composed {
                 source.tryEmit(if (kept) PressInteraction.Release(press) else PressInteraction.Cancel(press))
             }
             if (kept) fold()
+        }
+    }
+}
+
+/** Tells [arrow] of a pointer [over] the heading, but not of one on its [buttons], which fold nothing. */
+@Composable
+private fun LightsArrow(over: InteractionSource, buttons: InteractionSource, arrow: MutableInteractionSource) {
+    val heading by over.collectIsHoveredAsState()
+    val button by buttons.collectIsHoveredAsState()
+    val lit = heading && !button
+    LaunchedEffect(lit) {
+        if (!lit) return@LaunchedEffect
+        val enter = HoverInteraction.Enter()
+        arrow.emit(enter)
+        try {
+            awaitCancellation()
+        } finally {
+            arrow.tryEmit(HoverInteraction.Exit(enter))
         }
     }
 }
@@ -244,6 +264,9 @@ internal fun PanelFrame(
     if (empty && folded && onFold != null) LaunchedEffect(Unit) { onFold(false) }
     val line = Ditto.colors.outlineVariant
     val around = remember { PanelAround() }
+    val over = remember { MutableInteractionSource() }
+    val buttons = remember { MutableInteractionSource() }
+    val arrow = remember { MutableInteractionSource() }
     val placed = modifier.tellsWhere(around)
     Box(if (docked == null) placed.floating(Floating.Panel) else placed.background(Ditto.colors.glass)) {
         PanelContent(around) {
@@ -252,15 +275,19 @@ internal fun PanelFrame(
                     Row(
                         Modifier.fillMaxWidth().height(if (Ditto.touch) 48.dp else 36.dp)
                             // The taps outside the drag: they keep each press to themselves, and the drag must see it first.
-                            .then(if (onFold == null || bare) Modifier else Modifier.folds { onFold(!folded) }).then(headed)
+                            .then(if (onFold == null || bare) Modifier else Modifier.folds(over, arrow) { onFold(!folded) }).then(headed)
                             .padding(start = Ditto.sizes.padding, end = 4.dp),
                         Arrangement.spacedBy(2.dp), Alignment.CenterVertically,
                     ) {
                         heading()
+                        if (onFold != null && !bare) LightsArrow(over, buttons, arrow)
                         HeadingButtons {
-                            actions()
+                            Row(Modifier.hoverable(buttons), Arrangement.spacedBy(2.dp), Alignment.CenterVertically, actions)
                             // Its place stays, so that the buttons before it stand in the same column as every panel's.
-                            if (onFold != null && bare) Spacer(Modifier.size(IconSize.Normal.box())) else if (onFold != null) IconButton(if (folded) DittoIcons.KeyboardArrowDown else DittoIcons.KeyboardArrowUp, if (folded) Ditto.words.open else Ditto.words.fold, { onFold(!folded) })
+                            if (onFold != null && bare) Spacer(Modifier.size(IconSize.Normal.box())) else if (onFold != null) IconButtonOf(
+                                if (folded) DittoIcons.KeyboardArrowDown else DittoIcons.KeyboardArrowUp, if (folded) Ditto.words.open else Ditto.words.fold, { onFold(!folded) },
+                                Modifier, IconSize.Normal, emptyList(), false, true, false, Color.Unspecified, Side.Below, false, arrow,
+                            )
                         }
                     }
                 }

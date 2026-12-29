@@ -40,7 +40,7 @@ public fun DimensionText(
     val color = if (opens) Ditto.colors.primary else Ditto.colors.onSurfaceVariant
     val style = Ditto.type.small.copy(fontWeight = FontWeight.Medium)
     val edge = with(LocalDensity.current) { Stroke(3.dp.toPx(), join = StrokeJoin.Round) }
-    Box(modifier.then(if (onOpen == null) Modifier else Modifier.pressable(RectangleShape, onClick = onOpen))) {
+    Box(modifier.then(if (onOpen == null) Modifier else Modifier.wordsPressable(RectangleShape, onClick = onOpen))) {
         Text(written(Color.Black), Modifier.clearAndSetSemantics {}, style.copy(drawStyle = edge), Color.Black)
         Text(written(color.copy(alpha = 0.75f)), style = style, color = color)
     }
