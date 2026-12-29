@@ -382,6 +382,17 @@ class WindowTest {
     }
 
     @Test
+    fun panelsThatShowAtOnceNeedingTheEyesRoomHaveIt() {
+        val places = PanelPlaces(emptyList(), listOf("a", "b")).apply { eyeRoom = 56.dp }
+        val panels = listOf(high("a") { 60.dp }, high("b") { 2000.dp })
+        val margins = { _: Edge -> PaddingValues(16.dp, 16.dp, 16.dp, 72.dp) }
+        shown({ PanelArea(places, panels, margins) }) {
+            assertEquals(true, places.eyeBeside)
+            assertEquals(700f - 16, places.bounds("b")!!.bottom, 1f)
+        }
+    }
+
+    @Test
     fun aOneOffPanelThatJustFitsAboveTheEyeLeavesItInTheCorner() {
         val places = PanelPlaces(emptyList(), listOf("a")).apply { eyeRoom = 56.dp }
         var changes = 0
