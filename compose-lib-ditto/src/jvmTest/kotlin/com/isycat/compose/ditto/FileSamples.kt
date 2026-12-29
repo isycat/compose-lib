@@ -1,16 +1,21 @@
 package com.isycat.compose.ditto
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.unit.dp
 
 private fun partsDisk() = MemoryDisk(
@@ -40,6 +45,30 @@ val FILES: Map<String, Sample> = mapOf(
                 DropSign(Dropped.Taken("Place on the page"), over = false, RoundedCornerShape(8.dp), Modifier.size(200.dp, 120.dp))
                 DropSign(Dropped.Taken("Use as texture"), over = true, RoundedCornerShape(8.dp), Modifier.size(200.dp, 120.dp))
                 DropSign(Dropped.Refused("No program here opens .mp3"), over = true, RoundedCornerShape(8.dp), Modifier.size(200.dp, 120.dp))
+            }
+        }
+    },
+    "Carried" to Sample(620) {
+        val picture = remember { ColorPainter(Color(0xFF6FA8C9)) }
+        val second = remember { ColorPainter(Color(0xFFD9B27C)) }
+        Column(verticalArrangement = Arrangement.spacedBy(36.dp)) {
+            Row(Modifier.padding(top = 16.dp), Arrangement.spacedBy(48.dp), Alignment.CenterVertically) {
+                CarriedStack(1, picture = picture)
+                CarriedStack(2, picture = picture, second = second)
+                CarriedStack(12, kind = CarriedKind(DittoIcons.Description, "DXF"))
+                CarriedStack(1, kind = CarriedKind(DittoIcons.Description, "PSD"), refused = true)
+                CarriedStack(1, picture = picture, refused = true)
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                CarriedWords("Place 3 pictures", more = "Notes.docx is left out", icon = DittoIcons.AddCircle)
+                CarriedWords("Place text")
+                CarriedWords("dittoPRINT cannot read PSD files", refused = true)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(48.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.takesDrop(DropPlace.Could).size(120.dp, 32.dp).background(Ditto.colors.surfaceHigh))
+                Box(Modifier.takesDrop(DropPlace.Lit).size(120.dp, 32.dp).background(Ditto.colors.surfaceHigh))
+                Box(Modifier.takesDrop(DropPlace.Lit, large = true).size(90.dp, 120.dp).background(Ditto.colors.surfaceHigh))
+                Box(Modifier.size(200.dp, 130.dp).takesDrop(DropPlace.Lit, shape = RoundedCornerShape(12.dp), inside = true).background(Ditto.colors.surfaceLow))
             }
         }
     },

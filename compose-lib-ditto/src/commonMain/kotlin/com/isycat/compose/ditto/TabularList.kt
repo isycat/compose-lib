@@ -191,7 +191,7 @@ private fun <T, K : Any> Tabular(
             Box(Modifier.weight(1f, fill = fills).hoverable(source)) {
                 var before by remember { mutableStateOf(emptySet<K>()) }
                 LazyColumn(
-                    Modifier.fillMaxWidth().then(if (fills) Modifier.fillMaxHeight() else Modifier).middleScroll(list).picksByDrag(
+                    Modifier.fillMaxWidth().then(if (fills) Modifier.fillMaxHeight() else Modifier).picksByDrag(
                         list, isRow = { lines.getOrNull(it)?.let { line -> line.row != null || named } == true },
                         onStart = { adds ->
                             keys.requestFocus()
@@ -209,7 +209,7 @@ private fun <T, K : Any> Tabular(
                         } else {
                             val own = key(row)
                             val can = pickable(row)
-                            ContextMenu({ menu(row) }) {
+                            ContextMenu({ menu(row) }, Modifier, { true }, { keys.requestFocus() }) {
                                 TabularRow(own in picked, own == cursor, line.first, line.last, can, { adds, runs ->
                                     keys.requestFocus()
                                     if (adds) {

@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -521,6 +522,43 @@ class WindowTest {
             val two = onNodeWithContentDescription("Two").getBoundsInRoot()
             assertTrue(two.top > onNodeWithContentDescription("One").getBoundsInRoot().bottom - 1.dp, "it stands upright")
             assertEquals(BarPlace.At.Left, BarPlace(place.saved).at)
+        }
+    }
+
+    @Test
+    fun aStripIsAnUprightBarWithoutAGrip() {
+        val groups = listOf(listOf(tool("One")), listOf(tool("Two"), tool("Three")))
+        shown({
+            Row {
+                ToolStrip(groups, Modifier.testTag("strip"))
+                Box(Modifier.size(80.dp, 300.dp)) { ActionBar(listOf(listOf(tool("Beside"))), remember { BarPlace("Left") }) }
+            }
+        }) {
+            val one = onNodeWithContentDescription("One").getBoundsInRoot()
+            val beside = onNodeWithContentDescription("Beside").getBoundsInRoot()
+            assertEquals(beside.right - beside.left, one.right - one.left, "its buttons are an action bar's")
+            assertEquals(36.dp, one.bottom - one.top)
+            assertEquals(46.dp, onNodeWithTag("strip").getBoundsInRoot().let { it.right - it.left })
+            assertEquals(one.left, onNodeWithContentDescription("Three").getBoundsInRoot().left, "in one column")
+            assertEquals(6.dp, one.top - onNodeWithTag("strip").getBoundsInRoot().top, "with no grip above the first")
+        }
+    }
+
+    @Test
+    fun aStripTooHighPutsItsLastToolsUnderMoreOneByOne() {
+        val groups = listOf(listOf(tool("One")), listOf(tool("Two"), tool("Three"), tool("Four")))
+        val high = 6 * 2 + 36 * 4 + 9 + 2 * 4
+        var height by mutableStateOf(high)
+        shown({ Box(Modifier.size(200.dp, height.dp)) { ToolStrip(groups, Modifier.testTag("strip")) } }) {
+            assertEquals(high.dp, onNodeWithTag("strip").getBoundsInRoot().let { it.bottom - it.top }, "it has just the room it needs")
+            onNodeWithContentDescription("Four").assertIsDisplayed()
+            height = high - 1
+            waitForIdle()
+            onNodeWithContentDescription("Two").assertIsDisplayed()
+            onNodeWithContentDescription("Four").assertDoesNotExist()
+            assertTrue(onNodeWithTag("strip").getBoundsInRoot().let { it.bottom - it.top } < high.dp)
+            onNodeWithContentDescription("More").performClick()
+            onNodeWithText("Four").assertIsDisplayed()
         }
     }
 

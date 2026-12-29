@@ -64,7 +64,7 @@ public fun TagField(tags: List<String>, onTags: (List<String>) -> Unit, name: St
         firstLit = true,
     ) { add(it.text) }
     Box(modifier) {
-        FieldFrame(ringOf(false, typing.focused, pointed), Modifier.fillMaxWidth(), enabled, lines = true, side = 4.dp, end = 4.dp) {
+        FieldFrame(ringOf(false, typing.focused, pointed), Modifier.fillMaxWidth().asksMenuAround(typing), enabled, lines = true, side = 4.dp, end = 4.dp) {
             val height = Ditto.sizes.control - 8.dp
             FlowRow(Modifier.weight(1f).padding(vertical = 4.dp), Arrangement.spacedBy(6.dp), Arrangement.spacedBy(4.dp)) {
                 tags.forEachIndexed { at, tag ->

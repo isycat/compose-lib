@@ -150,14 +150,48 @@ class PanelSizeTest {
             assertTrue(opened.slots.none { it.folded })
             assertNotEquals(null, opened.slots.single { "c" in it.keys }.height)
         }
-        // One that keeps them itself has its own.
-        val own = PanelPlaces(listOf("a", "b"), listOf("c"), saved = "")
-        run(own, listOf("a", "b", "c")) { assertEquals(288.dp, own.width(Edge.Left)) }
+    }
+
+    private val firstLayout = "width|Left|264.0\nLeft|||false||a|a"
+
+    @Test
+    fun aProgramsOwnFirstLayoutGivesWayToWhatWasKept() {
+        val memory = Memory()
+        fun run(saved: String?, test: ComposeUiTest.(PanelPlaces) -> Unit) = PanelPlaces(listOf("a"), emptyList(), saved).let { places ->
+            shown({ CompositionLocalProvider(LocalPanelsKept provides memory) { PanelArea(places, listOf(panel("a", 2))) } }) { test(places) }
+        }
+        run(firstLayout) {
+            assertEquals(264.dp, it.width(Edge.Left))
+            drag(Offset(16f + 264f + 3f, 60f), Offset(50f, 0f))
+        }
+        run(firstLayout) { assertEquals(314.dp, it.width(Edge.Left)) }
+        // Another text than then is what the program kept itself.
+        run("width|Left|400.0\nLeft|||false||a|a") { assertEquals(400.dp, it.width(Edge.Left)) }
+    }
+
+    @Test
+    fun panelsAProgramSetsBackAreBackAndStaySo() {
+        for (saved in listOf(null, firstLayout)) {
+            val memory = Memory()
+            fun new() = PanelPlaces(listOf("a"), emptyList(), saved)
+            val wide = new().width(Edge.Left)
+            var places by mutableStateOf(new())
+            val content = @Composable { CompositionLocalProvider(LocalPanelsKept provides memory) { PanelArea(places, listOf(panel("a", 2))) } }
+            shown(content) {
+                drag(Offset(16f + wide.value + 3f, 60f), Offset(50f, 0f))
+                assertEquals(wide + 50.dp, places.width(Edge.Left))
+                places = new()
+                waitForIdle()
+                assertEquals(wide, places.width(Edge.Left))
+            }
+            places = new()
+            shown(content) { waitForIdle(); assertEquals(wide, places.width(Edge.Left)) }
+        }
     }
 
     @Test
     fun whatIsKeptComesWithADocumentShownLater() {
-        val memory = Memory("width|Left|400.0")
+        val memory = Memory("began||a\nwidth|Left|400.0")
         val places = PanelPlaces(listOf("a"), emptyList())
         var there by mutableStateOf(false)
         shown({ CompositionLocalProvider(LocalPanelsKept provides memory) { if (there) PanelArea(places, listOf(panel("a", 2))) } }) {

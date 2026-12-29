@@ -27,7 +27,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -36,6 +38,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusTarget
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -47,6 +50,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -240,7 +244,7 @@ private fun DialogShell(onClose: () -> Unit, modifier: Modifier, bare: Boolean =
                 }.focusProperties {
                     // Tab goes round in it, and a field that lets go of the keyboard leaves it to the dialog.
                     onExit = { if (requestedFocusDirection == FocusDirection.Exit) keys.requestFocus() else cancelFocusChange() }
-                }.focusGroup().focusRequester(keys).focusTarget()
+                }.keepsKeyboard { keys.requestFocus() }.focusGroup().focusRequester(keys).focusTarget()
                     .floating(Floating.Dialog, if (touch) RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp) else RoundedCornerShape(18.dp), bare)
                     .then(if (touch) Modifier.fillMaxWidth() else modifier.widthIn(max = 1400.dp)),
             ) {
@@ -256,6 +260,24 @@ private fun DialogShell(onClose: () -> Unit, modifier: Modifier, bare: Boolean =
             }
         }
     }
+}
+
+/**
+ * Has [take] take the keyboard where nothing in this has it any longer, as once a button that had it is gone or turned off: no key
+ * would arrive at all. While the window itself is not in use it waits.
+ */
+@Composable
+internal fun Modifier.keepsKeyboard(take: () -> Unit): Modifier {
+    val takes by rememberUpdatedState(take)
+    var has by remember { mutableStateOf(false) }
+    val used = LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(has, used) {
+        if (has || !used) return@LaunchedEffect
+        // What comes next may take it by itself, and a window in use again gives it back.
+        withFrameNanos {}
+        if (!has) takes()
+    }
+    return onFocusChanged { has = it.hasFocus }
 }
 
 /** The line a dialog begins with, 56 high, or more under a long title. */

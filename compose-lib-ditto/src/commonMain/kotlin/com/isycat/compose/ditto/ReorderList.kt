@@ -165,6 +165,7 @@ internal fun <K : Any> OrderedRows(
         val taking by rememberUpdatedState(takes)
         DisposableEffect(carries) {
             val place = object : CarryPlace {
+                override val room get() = list
                 private var drop: Drop<K>? = null
                 private var at = Offset.Unspecified
                 override var refused: String? = null
@@ -246,7 +247,7 @@ internal fun <K : Any> OrderedRows(
             val at = held
             val from = list?.takeIf { it.isAttached }
             // The part of the list that can be seen, in the window, where the pointer is.
-            if (at == null || from == null) null else (from.parentLayoutCoordinates?.boundsInWindow() ?: from.boundsInWindow()) to from.localToWindow(at.pointer).y
+            if (at == null || at.away || from == null) null else (from.parentLayoutCoordinates?.boundsInWindow() ?: from.boundsInWindow()) to from.localToWindow(at.pointer).y
         }
     }
     val line = Ditto.colors.primary
@@ -273,7 +274,7 @@ internal fun <K : Any> OrderedRows(
             }
         },
     ) {
-        if (lazy != null) LazyColumn(Modifier.fillMaxWidth().middleScroll(lazy), lazy, verticalArrangement = Arrangement.spacedBy(gap)) { itemsIndexed(rows, { _, key -> key.toString() }) { at, key -> face(at, key) } }
+        if (lazy != null) LazyColumn(Modifier.fillMaxWidth(), lazy, verticalArrangement = Arrangement.spacedBy(gap)) { itemsIndexed(rows, { _, key -> key.toString() }) { at, key -> face(at, key) } }
         else Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(gap)) { rows.forEachIndexed { at, it -> key(it) { face(at, it) } } }
         // Above everything, so no panel cuts it.
         lifted?.let { up ->

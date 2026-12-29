@@ -1,6 +1,7 @@
 package com.isycat.compose.ditto
 
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.foundation.text.selection.TextSelectionColors
@@ -252,7 +253,9 @@ public fun DittoTheme(
     val around = LocalPresses.current
     val presses = around ?: remember { Presses() }
     val telling = remember(presses) { if (around == null) Modifier.tellsPresses(presses) else Modifier }
+    val past = LocalOverscrollFactory.current
     CompositionLocalProvider(
+        LocalOverscrollFactory provides remember(past) { past as? MiddleScrollEverywhere ?: MiddleScrollEverywhere(past) },
         LocalColors provides colors,
         LocalType provides remember(fonts, touch) { DittoType(fonts, touch) },
         LocalSizes provides if (touch) DittoSizes.Touch else DittoSizes.Desktop,
