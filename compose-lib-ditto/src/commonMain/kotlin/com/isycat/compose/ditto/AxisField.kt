@@ -49,7 +49,7 @@ public class Part(
 
 /**
  * A point, a turn, a size or a direction: [x], [y] and [z] in one row behind the [name], each known by the colour of its
- * left edge alone. All are as wide as each other, and where they don't fit beside the name they stand on the line under it, as a [PairField]'s do. A press on the name unfolds a
+ * left edge alone. They take their room as a [PairField]'s do, and go under the name only in a very narrow panel. A press on the name unfolds a
  * row for each, the first on the name's own row and the others under it, and another folds it again. [changed] and [onBack] are as a [PropertyRow]'s.
  */
 @Composable
@@ -102,9 +102,9 @@ public fun AxisField(
 
 /**
  * Two numbers that belong together but have no axis: U and V, width and height. Small grey letters ([words]) mark them.
- * [linked], where they can keep their proportions, says whether they do. Both are always
- * as wide as each other: in the column of the other rows' values where numbers and units fit there, else on the line under
- * the name from edge to edge, with the link at the end of the name's own line, and only then a line for each.
+ * [linked], where they can keep their proportions, says whether they do. Both are
+ * as wide as each other in the column of the other rows' values. Longer numbers reach into the room that the name leaves,
+ * and only in a very narrow panel do both go on the line under the name, with the link at the end of the name's own line.
  */
 @Composable
 public fun PairField(
@@ -133,8 +133,7 @@ public fun PairField(
 
 /**
  * Three numbers that belong together but have no axis: width, height and depth. Small grey letters ([words]) mark them, and
- * they stand closer than others do. All are as wide as
- * each other, beside the [name] or without room there on the line under it, as a [PairField]'s are.
+ * they stand closer than others do. They take their room beside the [name] as a [PairField]'s do.
  */
 @Composable
 public fun TripleField(
@@ -175,7 +174,7 @@ private fun Folding(name: String, axes: List<Axis>, modifier: Modifier, changed:
         val says = if (open) Ditto.words.fold(name) else Ditto.words.unfold(name)
         RowMenu(values, Modifier, changed, "", onBack, null, heading) { pressed -> Tooltip(tip) {
             Row(
-                (if (changed == null) Modifier else Modifier.changedLine()).then(pressed).widthIn(min = column).height(height).focusProperties { canFocus = false }.wordsPressable(RoundedCornerShape(4.dp)) { open = !open }.semantics { contentDescription = says }.padding(end = 4.dp),
+                (if (changed == null) Modifier else Modifier.changedLine()).then(pressed).then(if (open) Modifier.widthIn(min = column) else Modifier).height(height).focusProperties { canFocus = false }.wordsPressable(RoundedCornerShape(4.dp)) { open = !open }.semantics { contentDescription = says }.padding(end = 4.dp),
                 Arrangement.spacedBy(1.dp), Alignment.CenterVertically,
             ) {
                 Text(name, style = if (changed != null) Ditto.type.body.changed() else Ditto.type.body, color = if (changed != null) Ditto.ink else Ditto.quietInk)
@@ -231,8 +230,9 @@ private fun OneUnderAnother(label: @Composable () -> Unit, column: Dp, apart: Dp
 }
 
 /**
- * [count] fields, always as wide as each other: in the value column with [after] behind them, else on the line under the
- * [label], from edge to edge with [after] at the end of the label's own line, else a line for each.
+ * [count] fields beside the [label] with [after] behind them: as wide as each other in the value column, else still alike
+ * but reaching into the room that the label leaves, else each as wide as its number. Only where a panel is too narrow for that too do
+ * they stand on the line under the label, in the same order of trying and from edge to edge with [after] at the end of the label's own line, else a line for each.
  */
 @Composable
 private fun Alike(label: @Composable () -> Unit, column: Dp, count: Int, modifier: Modifier, after: (@Composable () -> Unit)?, field: @Composable (Int) -> Unit) {
@@ -254,19 +254,33 @@ private fun Alike(label: @Composable () -> Unit, column: Dp, count: Int, modifie
         val needs = kept.needs?.takeIf { typing || held } ?: boxes.map { it.maxIntrinsicWidth(Constraints.Infinity) }.also { kept.needs = it }
         val end = measurables.getOrNull(count + 1)?.measure(Constraints())
         val behind = if (end == null) 0 else end.width + 6.dp.roundToPx()
-        val from = column.roundToPx()
-        val each = (room - from - behind - gaps) / count
-        val beside = needs.max() <= each && measurables.first().maxIntrinsicWidth(Constraints.Infinity) <= from
-        val named = measurables.first().measure(Constraints(maxWidth = if (beside) from else (room - behind).coerceAtLeast(0)))
+        val called = measurables.first().maxIntrinsicWidth(Constraints.Infinity)
+        val from = maxOf(column.roundToPx(), called)
+        val free = room - behind - gaps
+        val widest = needs.max()
         val under = (room - gaps) / count
-        val stacked = !beside && needs.max() > under
-        val wide = if (beside) each else if (stacked) room else under
-        val placed = boxes.map { it.measure(Constraints.fixedWidth(wide.coerceAtLeast(0))) }
-        val top = if (beside) 0 else named.height + gap
-        layout(room, maxOf(named.height, top + if (stacked) placed.sumOf { it.height } + gaps else placed.maxOf { it.height })) {
+        val spare = room - gaps - needs.sum()
+        val stacked = widest > under && spare < 0
+        val beside = when {
+            (free - from) / count >= widest -> List(count) { (free - from) / count }
+            free - called >= widest * count -> List(count) { widest }
+            free - called >= needs.sum() -> needs.map { it + (free - from - needs.sum()).coerceAtLeast(0) / count }
+            else -> null
+        }
+        val named = measurables.first().measure(Constraints(maxWidth = (room - behind).coerceAtLeast(0)))
+        val wide = beside ?: if (stacked) List(count) { room } else if (widest <= under) List(count) { under } else needs.map { it + spare / count }
+        val placed = boxes.mapIndexed { at, it -> it.measure(Constraints.fixedWidth(wide[at].coerceAtLeast(0))) }
+        val top = if (beside != null) 0 else named.height + gap
+        val inColumn = beside == null && stacked
+        layout(room, maxOf(named.height, top + if (inColumn) placed.sumOf { it.height } + gaps else placed.maxOf { it.height })) {
             named.place(0, 0)
             end?.place(room - end.width, 0)
-            placed.forEachIndexed { at, it -> it.place((if (beside) from else 0) + if (stacked) 0 else at * (wide + gap), top + if (stacked) at * (it.height + gap) else 0) }
+            var x = if (beside == null) 0 else free - beside.sum()
+            var y = top
+            placed.forEach {
+                it.place(x, y)
+                if (inColumn) y += it.height + gap else x += it.width + gap
+            }
         }
     }
 }

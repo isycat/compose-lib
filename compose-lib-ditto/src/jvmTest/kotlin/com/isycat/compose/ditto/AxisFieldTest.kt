@@ -46,7 +46,7 @@ class AxisFieldTest {
     /** Folded, they are as wide as each other and begin and end where the other rows' values do, or go from edge to edge under the name. */
     @Test
     fun foldedOnesAreAlikeAndLineUp() {
-        for ((wide, long, changed) in listOf(Triple(308.dp, false, null), Triple(308.dp, true, null), Triple(308.dp, true, "0"), Triple(220.dp, false, "0"))) runComposeUiTest {
+        for ((wide, long, changed) in listOf(Triple(308.dp, false, null), Triple(308.dp, true, null), Triple(308.dp, true, "0"), Triple(220.dp, true, "0"))) runComposeUiTest {
             setContent {
                 DittoTheme(Scheme.Dark, touch = false, reduceMotion = true) {
                     Panel("Transform", Modifier.width(wide)) {
@@ -59,13 +59,13 @@ class AxisFieldTest {
             val name = onNodeWithText("Location").getUnclippedBoundsInRoot()
             val (x, y, z) = axes.map { onNodeWithContentDescription("Location $it").getUnclippedBoundsInRoot() }
             val other = onNodeWithContentDescription("Width").getUnclippedBoundsInRoot()
-            val beside = wide == 308.dp && !long
-            assertEquals(listOf(x.width.value, x.width.value), listOf(y.width.value, z.width.value), says)
+            val beside = wide == 308.dp
+            if (!beside || !long) assertEquals(listOf(x.width.value, x.width.value), listOf(y.width.value, z.width.value), says)
             assertEquals(listOf(x.top, x.top), listOf(y.top, z.top), says)
             assertEquals(beside, x.top < name.bottom, says)
-            assertEquals(if (beside) other.left.value else name.left.value, x.left.value, 1f, says)
-            assertEquals(other.right.value, z.right.value, 2f, says)
-            if (changed != null) assertTrue(onNodeWithContentDescription("0", substring = true).getUnclippedBoundsInRoot().bottom <= x.top, "$says: the way back on the name's line")
+            if (beside && long) assertTrue(x.left >= name.right - 1.dp && y.left > x.right && x.left <= other.left + 2.dp, "$says: $x between $name and $other") else assertEquals(if (beside) other.left.value else name.left.value, x.left.value, 1f, says)
+            assertEquals(other.right.value - if (beside && changed != null) 26f else 0f, z.right.value, 2f, says)
+            if (changed != null && !beside) assertTrue(onNodeWithContentDescription("0", substring = true).getUnclippedBoundsInRoot().bottom <= x.top, "$says: the way back on the name's line")
         }
     }
 
