@@ -444,18 +444,18 @@ internal fun NumberBox(
     val style = Ditto.fieldText.copy(fontFeatureSettings = "tnum")
     val quiet = Ditto.colors.onSurfaceVariant
     val small = style.fontSize * 0.9f
+    // With no number to drag, as where the things chosen disagree, a press only goes in to type one.
+    val pressing = if (drags || !enabled || !types || typing.focused) Modifier else Modifier.pointerInput(typing) {
+        detectTapGestures {
+            typing.requester.requestFocus()
+            typing.select(Chosen.All)
+        }
+    }
     if (!typing.engaged && types && sum == null && trail == null && !steppers && word.isEmpty() && error == null) {
         val look = Resting(
             typing, name, enabled, ground, axis, fill ?: limits?.takeIf { it.fills }?.filled(shown), limits?.past(shown) == true, side,
             (if (enabled) source else null), { pointed || dragged != null },
         )
-        // With no number to drag, as where the things chosen disagree, a press only goes in to type one.
-        val pressing = if (drags || !enabled) Modifier else Modifier.pointerInput(typing) {
-            detectTapGestures {
-                typing.requester.requestFocus()
-                typing.select(Chosen.All)
-            }
-        }
         RestingNumber(
             text.ifEmpty { if (value == null) placeholder.ifEmpty { Ditto.words.mixed } else placeholder }, text.isEmpty(), behind, units, style, look,
             modifier, Modifier.onSizeChanged { width = it.width.coerceAtLeast(1) }.then(dragging).then(pressing).then(if (drags) Modifier.pointerHoverIcon(PointerIcon.Hand) else if (enabled) Modifier.pointerHoverIcon(PointerIcon.Text) else Modifier)
@@ -488,7 +488,7 @@ internal fun NumberBox(
     val field: @Composable () -> Unit = {
         FieldFrame(
             ringOf(typing.wrong != null || error != null, typing.focused, pointed || dragged != null),
-            Modifier.fillMaxWidth().onSizeChanged { width = it.width.coerceAtLeast(1) }.then(if (types) Modifier else Modifier.onKeyEvent { event ->
+            Modifier.fillMaxWidth().onSizeChanged { width = it.width.coerceAtLeast(1) }.then(if (types) Modifier.asksMenuAround(typing) else Modifier.onKeyEvent { event ->
                 val at: () -> Unit = when (event.key) {
                     Key.DirectionUp, Key.DirectionRight -> ({ nudge(if (event.isShiftPressed) 10.0 else 1.0) })
                     Key.DirectionDown, Key.DirectionLeft -> ({ nudge(if (event.isShiftPressed) -10.0 else -1.0) })
@@ -498,8 +498,8 @@ internal fun NumberBox(
                 }
                 if (event.type == KeyEventType.KeyDown) at()
                 true
-            }).then(dragging).then(wheel)
-                .then(if (typing.focused || !drags) Modifier else Modifier.pointerHoverIcon(PointerIcon.Hand, overrideDescendants = false))
+            }).then(dragging).then(pressing).then(wheel)
+                .then(if (typing.focused || !drags && !(enabled && types)) Modifier else Modifier.pointerHoverIcon(if (drags) PointerIcon.Hand else PointerIcon.Text, overrideDescendants = false))
                 .then(ranged(limits, shown)),
             enabled, axis,
             fill = fill ?: limits?.takeIf { it.fills }?.filled(shown),
