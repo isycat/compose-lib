@@ -364,7 +364,7 @@ internal const val RESTED_MILLIS = 250L
 private const val BEGAN = "began"
 
 /** What is carried now: the panels [keys], [by] so far, to come to [landing]. */
-private class Carried(val keys: List<String>, val whole: Boolean, val by: Offset, val pointer: Offset, val landing: Landing)
+private data class Carried(val keys: List<String>, val whole: Boolean, val by: Offset, val pointer: Offset, val landing: Landing)
 
 /** How far a column with no room for its panels at their lowest is scrolled. */
 private class ColumnScroll {
@@ -696,10 +696,11 @@ private fun BoxScope.PlacedPanel(slot: Slot, specs: List<PanelSpec>, places: Pan
     // Kept here as well as told: letting go may come before the last move has been drawn.
     var held by remember { mutableStateOf<Carried?>(null) }
     fun carry(keys: List<String>, whole: Boolean, by: Offset, pointer: Offset) {
-        // A layout tells the pointer's place anew though it rests, and one laid out for each of those would never end.
-        held?.let { if (it.by == by && it.pointer == pointer) return }
         val from = bounds.slots[id] ?: return
-        held = Carried(keys, whole, by, pointer, landingOf(keys, whole, from.translate(by), pointer, places.slots, bounds.slots, bounds.room, density))
+        val now = Carried(keys, whole, by, pointer, landingOf(keys, whole, from.translate(by), pointer, places.slots, bounds.slots, bounds.room, density))
+        // A layout tells the pointer's place anew though it rests, and one laid out for each of those would never end.
+        if (now == held) return
+        held = now
         onCarry(held)
     }
     fun handles(keys: List<String>, whole: Boolean, origin: () -> Offset) = Modifier.pointerInput(keys, whole) {
