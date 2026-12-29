@@ -43,6 +43,9 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
@@ -53,6 +56,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 
 /**
  * What a drag has changed so far, signed, large at the top of the view: “+2 mm”, “+35°”. Only during a drag, and never a
@@ -268,15 +272,38 @@ private fun Modifier.carried(onDrag: (DpOffset) -> Unit): Modifier {
  * The bare floating eye at a view's bottom right, which opens its view menu: shading, overlays, the channel shown. No box and no ground, only the
  * icon's own shadow. A choice, and a tick set or taken, shows at once and leaves the menu open, so that one after another can be looked at. What is
  * done once, as resetting the view, closes it. A row that comes or goes with a tick moves none of those above it.
+ *
+ * In a narrow window it gives way to the action bar at [bar]: it stands above one that lies where it would, and left of one that stands upright there.
+ * It has to be aligned to the view's bottom right for that.
  */
 @Composable
-public fun ViewEye(modifier: Modifier = Modifier, small: Boolean = false, entries: () -> List<MenuEntry>) {
+public fun ViewEye(modifier: Modifier = Modifier, small: Boolean = false, bar: BarPlace? = null, entries: () -> List<MenuEntry>) {
     var open by remember { mutableStateOf(false) }
-    Box(modifier) {
+    Box(if (bar != null) modifier.clearOf(bar) else modifier) {
         IconButton(DittoIcons.Visibility, Ditto.words.view, { open = !open }, size = if (small) IconSize.Small else IconSize.Tool, tipSide = Side.Left, bare = true)
         if (open) {
             val away = with(LocalDensity.current) { 4.dp.roundToPx() }
             MenuPopup(remember(away) { KeepsTop(Beside(Side.Above, Along.End, away)) }, { open = false }, entries, 200.dp, Int.MAX_VALUE, ticksStay = true) { open = false }
         }
+    }
+}
+
+@Deprecated("Kept for programs built against 1.0.21", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun ViewEye(modifier: Modifier = Modifier, small: Boolean = false, entries: () -> List<MenuEntry>): Unit = ViewEye(modifier, small, null, entries)
+
+/** Room under or right of what it is on, as much as keeps that clear of the [bar]. The bottom right corner stays where it is. */
+@Composable
+private fun Modifier.clearOf(bar: BarPlace): Modifier {
+    var corner by remember { mutableStateOf<Offset?>(null) }
+    return onGloballyPositioned { corner = it.positionInWindow() + Offset(it.size.width.toFloat(), it.size.height.toFloat()) }.layout { measurable, constraints ->
+        val eye = measurable.measure(constraints)
+        val apart = 8.dp.toPx()
+        val meets = corner?.let { at ->
+            bar.covers?.takeIf { it.left - apart < at.x && it.right + apart > at.x - eye.width && it.top - apart < at.y && it.bottom + apart > at.y - eye.height }
+        }
+        val under = if (meets != null && !bar.upright) (corner!!.y - meets.top + apart).roundToInt() else 0
+        val beside = if (meets != null && bar.upright) (corner!!.x - meets.left + apart).roundToInt() else 0
+        layout(eye.width + beside, eye.height + under) { eye.place(0, 0) }
     }
 }
