@@ -1,13 +1,12 @@
 package com.isycat.compose.ditto
 
-import androidx.compose.ui.test.performScrollToIndex
-import androidx.compose.ui.test.hasScrollToIndexAction
-import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -18,6 +17,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.focus.FocusRequester
@@ -37,12 +37,14 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.MouseButton
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -51,6 +53,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runComposeUiTest
@@ -256,6 +259,33 @@ class OffersTest {
             assertEquals(emptyList(), said, "Left leaves the submenu alone")
             press(listOf(Key.DirectionRight, Key.DirectionDown, Key.Enter))
             assertEquals(listOf("closed", "Lower"), said)
+        }
+    }
+
+    /** A tick that takes a row away, or brings it back, moves no row above it, so the pointer is still on the tick. */
+    @Test
+    fun aRowThatGoesFromTheEyesMenuMovesNoneAboveIt() {
+        var height by mutableStateOf(true)
+        shown({
+            Box(Modifier.fillMaxSize().padding(16.dp), Alignment.BottomEnd) {
+                ViewEye {
+                    listOf(MenuItem("Grid"), MenuItem("Height", checked = height) { height = !height }) +
+                        listOfNotNull(MenuSetting("Depth") { Box(Modifier.size(80.dp, 28.dp)) }.takeIf { height }) + listOf(MenuItem("Reset view"))
+                }
+            }
+        }) {
+            fun top(row: String) = onNodeWithText(row).fetchSemanticsNode().boundsInWindow.top
+            onNodeWithContentDescription("View").performClick()
+            waitForIdle()
+            val first = listOf("Grid", "Height").map(::top)
+            val last = top("Reset view")
+            for (shown in listOf(false, true, false)) {
+                onNodeWithText("Height").performClick()
+                waitForIdle()
+                assertEquals(shown, height)
+                assertEquals(first, listOf("Grid", "Height").map(::top))
+                assertEquals(shown, top("Reset view") == last)
+            }
         }
     }
 

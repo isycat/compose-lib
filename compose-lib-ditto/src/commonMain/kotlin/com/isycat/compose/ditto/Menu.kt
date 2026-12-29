@@ -524,9 +524,19 @@ internal fun MenuBody(
     val latest by rememberUpdatedState(entries)
     val done by rememberUpdatedState(onDone)
     val scope = rememberCoroutineScope()
-    var at by remember(entries.size, asked) { mutableIntStateOf(if (lit >= 0) lit else entries.indexOfFirst { it is MenuItem && it.checked && most != Int.MAX_VALUE }) }
+    var at by remember(if (ticksStay) 0 else entries.size, asked) { mutableIntStateOf(if (lit >= 0) lit else entries.indexOfFirst { it is MenuItem && it.checked && most != Int.MAX_VALUE }) }
     val openedAt = remember { opened.firstOrNull()?.let { name -> entries.indexOfFirst { it is MenuItem && it.text == name } } ?: -1 }
     var open by remember { mutableIntStateOf(openedAt) }
+    if (ticksStay) {
+        // A tick may bring rows or take them away: what is lit and what is open stay the same rows.
+        val before = remember { arrayOf(entries) }
+        if (before[0].size != entries.size) {
+            fun now(was: Int) = (before[0].getOrNull(was) as? MenuItem)?.let { row -> entries.indexOfFirst { it is MenuItem && it.text == row.text } } ?: -1
+            at = now(at)
+            open = now(open)
+        }
+        before[0] = entries
+    }
     var keyedAt by remember { mutableIntStateOf(0) }
     // Whether the keys lit a row last, and not the pointer.
     var byKeys by remember { mutableStateOf(false) }
