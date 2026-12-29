@@ -138,7 +138,7 @@ public fun FilePicker(
     val named = work == FileWork.Save
     ListDialog(
         title, onCancel, modifier.widthIn(max = 1000.dp).fillMaxWidth().heightIn(max = 640.dp).fillMaxHeight().wayButtons(browser).keepsKeyboard { if (picking.part == null) picking.part = PickerPart.Files }
-            .onPreviewKeyEvent { it.type == KeyEventType.KeyDown && picking.keyed(it, listed, onCancel) }, 204.dp,
+            .onPreviewKeyEvent { picking.typedAgain(it) || it.type == KeyEventType.KeyDown && picking.keyed(it, listed, onCancel) }, 204.dp,
         onEnter = picking::confirm, heading = {}, tools = { Tools(picking, browser, disk) },
         above = if (!named && browser.kinds.isEmpty() && options == null) null else ({
             if (named) Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -196,6 +196,9 @@ private class Picking(val browser: FileBrowser, private val disk: Disk, val work
 
     /** Letters typed on the files, until the search has the keyboard to take them. */
     var letters = ""
+
+    /** The letter whose press was the last to go to the search from the files. */
+    private var pressed: Char? = null
 
     /** The place the keys are on. */
     var place by mutableStateOf(-1)
@@ -391,12 +394,24 @@ private class Picking(val browser: FileBrowser, private val disk: Disk, val work
         return true
     }
 
+    /**
+     * Whether [event] is the system's typed letter after a press that went to the search already. The search may have the keyboard
+     * by the time it comes, and would take the letter twice.
+     */
+    fun typedAgain(event: KeyEvent): Boolean {
+        val letter = pressed ?: return false
+        if (event.type == KeyEventType.KeyUp) return false
+        pressed = null
+        return event.type == KeyEventType.Unknown && event.utf16CodePoint == letter.code
+    }
+
     /** A letter on the files goes to the search, and the keyboard with it. */
     private fun typed(event: KeyEvent): Boolean {
         // Ctrl and Alt together type letters on many keyboards, and Option on a Mac.
         if (event.isMetaPressed || event.isCtrlPressed != event.isAltPressed && !(onMac && event.isAltPressed)) return false
         val letter = event.utf16CodePoint.takeIf { it > ' '.code && it != 127 && it < 0xE000 }?.toChar() ?: return false
         letters += letter
+        pressed = letter
         part = PickerPart.Search
         return true
     }
