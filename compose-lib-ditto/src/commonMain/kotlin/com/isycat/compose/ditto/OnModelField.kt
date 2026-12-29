@@ -33,8 +33,15 @@ public class OnModelKeys {
         val sign = event.utf16CodePoint.takeIf { it in 32..126 }?.toChar() ?: return false
         if (!sign.isDigit() && sign !in ".,-(") return false
         field.requester.requestFocus()
-        field.select(Chosen.All)
-        field.type(sign.toString())
+        if (field.focused) {
+            field.select(Chosen.All)
+            field.type(sign.toString())
+        } else if (field.engaged) {
+            // At rest its text field comes with the next frame.
+            field.early += sign
+        } else {
+            return false
+        }
         return true
     }
 }
