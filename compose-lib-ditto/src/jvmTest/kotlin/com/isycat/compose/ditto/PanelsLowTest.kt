@@ -171,4 +171,13 @@ class PanelsLowTest {
             assertEquals(990f, right("cube"))
         }
     }
+
+    @Test
+    fun panelsThatNeedTheEyesRoomReachDownIntoItFromTheStart() {
+        val places = PanelPlaces(emptyList(), listOf("a", "b")).apply { eyeRoom = 56.dp }
+        shown({ PanelArea(places, listOf(panel("a") { 1058.dp }, panel("b") { 339.dp }), margins = PaddingValues(16.dp, 16.dp, 16.dp, 72.dp)) }) {
+            assertTrue(places.eyeBeside)
+            assertEquals(704f, places.at("b").bottom)
+        }
+    }
 }
