@@ -175,7 +175,7 @@ public fun NumberField(
     typed: String? = null,
     /** Whether it can be typed in; else a press sets it where it lands. */
     types: Boolean = true,
-    /** Enter, once what is typed is kept: true where it was used. */
+    /** Enter, once what is typed is kept: true where it was used, and then the field keeps the keyboard unless this gives it away. */
     onEnter: () -> Boolean = { false },
     trail: (@Composable RowScope.() -> Unit)? = null,
 ) {
@@ -207,6 +207,8 @@ internal fun NumberBox(
     gap: Dp = 6.dp,
     side: Dp = Ditto.sizes.fieldPadding,
     ground: Color = Ditto.colors.well,
+    /** Enter keeps the number and leaves; a refused one stays. */
+    leaves: Boolean = true,
     onEnter: () -> Boolean = { false },
     onEscape: () -> Unit = {},
     onBlank: (() -> Unit)? = null,
@@ -493,12 +495,10 @@ internal fun NumberBox(
                         style = style,
                         draw = UnitDrawn(if (sum == null) behind else "", quiet, small, units || sum != null),
                         keyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        onEnter = {
-                            // Kept already, a sum gives way to what it comes to.
-                            val had = sum != null && !typing.typed && draft == null
-                            if (had && onSum != null) onSum(null)
-                            onEnter() || had
-                        },
+                        leaves = leaves,
+                        // Kept already, a sum gives way to what it comes to.
+                        settles = { (sum != null).also { if (it) onSum?.invoke(null) } },
+                        onEnter = onEnter,
                         onKey = { event ->
                             val by = if (event.isShiftPressed) 10.0 else if (event.isAltPressed) 0.1 else 1.0
                             when (event.key) {

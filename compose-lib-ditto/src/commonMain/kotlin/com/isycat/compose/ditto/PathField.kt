@@ -73,7 +73,7 @@ public fun PathField(
                     Box(Modifier.weight(1f)) {
                         TypedText(
                             typing, path, name, { onSet(it.trim().trim('"')) }, Modifier.fillMaxWidth().alpha(if (resting) 0f else 1f), placeholder = placeholder,
-                            enabled = enabled, source = source, onKey = offered::keyed, chosen = Chosen.NameWithoutEnding,
+                            enabled = enabled, source = source, onKey = offered::keyed, leaves = true, chosen = Chosen.NameWithoutEnding,
                         )
                         if (resting) BasicText(path, style = Ditto.fieldText.copy(color = Ditto.ink), maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis, onTextLayout = { cut = it.hasVisualOverflow || it.isLineEllipsized(0) })
                     }
