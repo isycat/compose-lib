@@ -468,11 +468,17 @@ internal fun Setting.foundBy(query: String): FoundBy? {
 }
 
 /** How a setting is found, the best first ([foundBy]). */
-internal enum class FoundBy { Word, WordStart, Inside, OtherWords, Letters }
+internal enum class FoundBy { Word, WordStart, Inside, SectionName, OtherWords, Letters }
 
-/** The settings of [section] that [query] finds, best first, those of one group together; and how well the best is found. */
-private fun hitsIn(section: SettingsSection, query: String): Pair<List<Setting>, FoundBy>? {
-    val hits = section.settings.mapNotNull { setting -> setting.foundBy(query)?.let { setting to it } }
+/**
+ * The settings of [section] that [query] finds, best first, those of one group together; and how well the best is found.
+ * All of them where the section is [named] so.
+ */
+private fun hitsIn(section: SettingsSection, query: String, named: Boolean): Pair<List<Setting>, FoundBy>? {
+    val hits = section.settings.mapNotNull { setting ->
+        val by = setting.foundBy(query)
+        (if (named && (by == null || by > FoundBy.SectionName)) FoundBy.SectionName else by)?.let { setting to it }
+    }
     if (hits.isEmpty()) return null
     val groups = hits.groupBy { it.first.group }.values.map { group -> group.sortedBy { it.second } }.sortedBy { it.first().second }
     return groups.flatten().map { it.first } to groups.first().first().second
@@ -480,17 +486,19 @@ private fun hitsIn(section: SettingsSection, query: String): Pair<List<Setting>,
 
 @Composable
 private fun Found(pages: List<SettingsPage>, query: String, view: PageView, modifier: Modifier, onOpen: (key: String) -> Unit) {
+    val sought = query.trim()
     val found = pages.flatMap { page ->
         page.sections.mapNotNull { section ->
-            val hits = hitsIn(section, query)
+            val named = (if (section.name.isEmpty() || page.sections.size == 1) listOf(section.name, page.name) else listOf(section.name)).any { it.contains(sought, ignoreCase = true) }
+            val hits = hitsIn(section, query, named)
             // A table of the person's own has no settings to match: its section's name finds it.
-            val more = section.more.takeIf { section.settings.isEmpty() && section.name.ifEmpty { page.name }.contains(query, ignoreCase = true) }
+            val more = section.more.takeIf { section.settings.isEmpty() && named }
             val name = if (section.name.isEmpty() || page.sections.size == 1) page.name else "${page.name}, ${section.name.replaceFirstChar { it.lowercase() }}"
             if (hits == null && more == null) null else SettingsSection(name, hits?.first.orEmpty(), section.list, note = section.note, more = more) to (hits?.second ?: FoundBy.Inside)
         }
     }.sortedBy { it.second }.map { it.first }
     // A page with a layout of its own is opened, as nothing of it can be shown here.
-    val whole = pages.filter { it.content != null && (it.name.contains(query, ignoreCase = true) || it.about.contains(query, ignoreCase = true)) }
+    val whole = pages.filter { it.content != null && (it.name.contains(sought, ignoreCase = true) || it.about.contains(sought, ignoreCase = true)) }
     Sections(view, modifier, found, before = {
         if (found.isEmpty() && whole.isEmpty()) Text(Ditto.words.nothingByThatName, color = Ditto.colors.onSurfaceVariant)
         for (page in whole) Row(Modifier.padding(bottom = if (page === whole.last()) 14.dp else 2.dp)) { Button(page.name, { onOpen(page.key) }, kind = ButtonKind.Text, icon = page.icon) }

@@ -1,5 +1,8 @@
 package com.isycat.compose.ditto
 
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -81,6 +84,16 @@ class OffersTest {
                 onNodeWithText("offer$at.").assertIsDisplayed()
                 assertEquals(32.dp, with(density) { onNodeWithText("offer$at.").fetchSemanticsNode().boundsInRoot.height.toDp() }, "offer $at whole")
             }
+        }
+    }
+
+    @Test
+    fun aScreenReaderHearsHowManyThereAreAndScrollsToOneOutOfSight() {
+        shown({ SuggestionList(List(100) { Suggestion("offer$it.") }, 0, {}) }) {
+            val list = onNode(hasScrollToIndexAction())
+            assertEquals(100, list.fetchSemanticsNode().config[SemanticsProperties.CollectionInfo].rowCount)
+            list.performScrollToIndex(60)
+            onNodeWithText("offer60.").assertIsDisplayed()
         }
     }
 

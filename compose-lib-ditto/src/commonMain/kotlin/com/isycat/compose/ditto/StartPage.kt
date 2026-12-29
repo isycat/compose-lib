@@ -315,7 +315,8 @@ public fun StartPage(
         // How far down the form begins, once it is placed.
         var formAt by remember { mutableStateOf(-1) }
         BesidePanel(beside, {
-            if (foot.isNotEmpty()) Text(foot, Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 12.dp), Ditto.type.caption, Ditto.colors.onSurfaceVariant)
+            // Not over a card: only once the page is scrolled to its end, whose space is kept for it.
+            if (foot.isNotEmpty() && !works.canScrollForward) Text(foot, Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 12.dp), Ditto.type.caption, Ditto.colors.onSurfaceVariant)
         }) {
             val single = maxWidth < ONE_COLUMN
             val density = LocalDensity.current

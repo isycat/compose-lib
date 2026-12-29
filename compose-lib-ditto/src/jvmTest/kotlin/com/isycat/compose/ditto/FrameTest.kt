@@ -147,7 +147,31 @@ class FrameTest {
             drag(Offset(30f, 20f), Offset(60f, 20f))
             drag(Offset(130f, 20f), Offset(130f, 60f))
             drag(Offset(130f, 20f), Offset(130f, 90f))
-            assertEquals(listOf("Alpha to 1", "Beta off"), said)
+            assertEquals(listOf("Alpha to 1", "front Beta", "front Beta", "Beta off"), said)
+        }
+    }
+
+    @Test
+    fun aTabIsInFrontAsTheMousePressesItAndOnce() {
+        var front by mutableStateOf("Alpha")
+        shown({ Tabs(tabs().let { TabSet(it.tabs, front, { key -> said += "front $key"; front = key as String }) }) }) {
+            onNodeWithText("Gamma").performTouchInput { down(center) }
+            waitForIdle()
+            assertEquals(emptyList(), said, "a finger chooses as it lifts")
+            onNodeWithText("Gamma").performTouchInput { up() }
+            waitForIdle()
+            assertEquals(listOf("front Gamma"), said)
+            said.clear()
+            onNodeWithText("Beta").performMouseInput { moveTo(center); press() }
+            waitForIdle()
+            assertEquals(listOf("front Beta"), said)
+            onNodeWithText("Beta").performMouseInput { release() }
+            waitForIdle()
+            assertEquals(listOf("front Beta"), said)
+            onNodeWithText("Alpha").performMouseInput { moveTo(center) }
+            onNodeWithContentDescription("Close Alpha").performMouseInput { click() }
+            waitForIdle()
+            assertEquals(listOf("front Beta", "close Alpha"), said, "its cross only closes it")
         }
     }
 
@@ -668,17 +692,25 @@ class FrameTest {
             }
         }) {
             fun bounds(text: String) = onNodeWithText(text).getUnclippedBoundsInRoot()
+            fun toEnd(x: Float) {
+                onNodeWithTag("room").performMouseInput { moveTo(Offset(x, 400f)); scroll(100f) }
+                waitForIdle()
+            }
             for (wide in listOf(1000.dp, 640.dp)) {
                 width = wide
                 waitForIdle()
                 val panel = onNodeWithTag("panel").getUnclippedBoundsInRoot()
                 val tiles = List(9) { bounds("Box $it") }
                 assertTrue(tiles.all { it.right <= panel.left } && tiles.map { it.top }.toSet().size > 1, "$tiles beside $panel")
+                // The foot is there once the page is scrolled to its end, never over a tile.
+                onNodeWithText("1.2.3").assertDoesNotExist()
+                toEnd(if (wide == 640.dp) 60f else 420f)
                 assertTrue(bounds("1.2.3").right <= panel.left)
             }
             // With no room for even one document beside it, it lies over the page.
             width = 500.dp
             waitForIdle()
+            toEnd(60f)
             assertTrue(bounds("1.2.3").right > onNodeWithTag("panel").getUnclippedBoundsInRoot().left)
         }
     }
