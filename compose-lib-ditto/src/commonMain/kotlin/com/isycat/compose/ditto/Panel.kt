@@ -63,6 +63,7 @@ import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
@@ -386,6 +387,8 @@ public fun OneOffPanel(
     val keys = remember { FocusRequester() }
     LaunchedEffect(Unit) { if (takesKeys) keys.requestFocus() }
     val around = remember { PanelAround() }
+    val focus = LocalFocusManager.current
+    val back = remember(focus) { KeysBack(focus) { keys.requestFocus() } }
     Box(
         modifier.tellsWhere(around).floating(Floating.OneOff).onKeyEvent {
             if (it.type != KeyEventType.KeyDown) return@onKeyEvent false
@@ -396,7 +399,7 @@ public fun OneOffPanel(
             }
         }.focusRequester(keys).focusProperties { canFocus = true }.focusTarget(),
     ) {
-        PanelContent(around) {
+        CompositionLocalProvider(LocalKeysBack provides back) { PanelContent(around) {
             Column(Modifier.fillMaxWidth()) {
                 Row(Modifier.fillMaxWidth().height(if (Ditto.touch) 48.dp else 36.dp).padding(horizontal = Ditto.sizes.padding), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                     if (icon != null) Icon(icon, null, size = Ditto.sizes.smallIcon)
@@ -405,7 +408,7 @@ public fun OneOffPanel(
                 Column(Modifier.weight(1f, fill = false)) { ScrollColumn(Modifier.fillMaxWidth()) { PropertyRows(Modifier.fillMaxWidth().padding(horizontal = Ditto.sizes.padding), content = content) } }
                 AnswerRow(main, onMain, Modifier.padding(start = Ditto.sizes.padding, top = 16.dp, end = Ditto.sizes.padding, bottom = Ditto.sizes.padding), onCancel, cancel, enabled = enabled, busy = busy, aside = aside)
             }
-        }
+        } }
     }
 }
 

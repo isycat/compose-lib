@@ -65,6 +65,7 @@ public class Choice<T>(
  */
 @Composable
 public fun <T> SegmentedChoice(choices: List<Choice<T>>, chosen: T, onChoose: (T) -> Unit, modifier: Modifier = Modifier, fill: Boolean = false) {
+    RowChoice(choices.filter { it.enabled }.map { it.name to it.value }, choices.firstOrNull { it.value == chosen }?.name, true, onChoose)
     ChoiceTrack(modifier.selectableGroup().arrowsMove(choices, chosen, onChoose), fill) {
         choices.forEach { choice ->
             val on = choice.value == chosen
@@ -76,6 +77,11 @@ public fun <T> SegmentedChoice(choices: List<Choice<T>>, chosen: T, onChoose: (T
 /** [SegmentedChoice] where each is on or off by itself, as symmetry planes are. */
 @Composable
 public fun <T> SegmentedToggles(choices: List<Choice<T>>, on: Set<T>, onChange: (Set<T>) -> Unit, modifier: Modifier = Modifier, fill: Boolean = false) {
+    RowValue(choices.filter { it.value in on }.joinToString(", ") { it.name }) { text ->
+        val names = text.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        val found = names.map { name -> choices.firstOrNull { it.enabled && it.name.equals(name, ignoreCase = true) } }
+        if (null in found) null else ({ onChange(found.mapNotNullTo(LinkedHashSet()) { it?.value }) })
+    }
     ChoiceTrack(modifier, fill) {
         choices.forEach { choice ->
             val lit = choice.value in on
@@ -119,6 +125,7 @@ private fun <T> ChoiceFace(choice: Choice<T>, on: Boolean, modifier: Modifier) {
  */
 @Composable
 public fun <T> ButtonGroup(choices: List<Choice<T>>, chosen: T, onChoose: (T) -> Unit, modifier: Modifier = Modifier, fill: Boolean = false) {
+    RowChoice(choices.filter { it.enabled }.map { it.name to it.value }, choices.firstOrNull { it.value == chosen }?.name, true, onChoose)
     val height = Ditto.sizes.control
     val round = 16.dp.coerceAtMost(height / 2)
     Shared(modifier.selectableGroup().arrowsMove(choices, chosen, onChoose), fill, 2) {
@@ -141,6 +148,7 @@ public fun <T> ButtonGroup(choices: List<Choice<T>>, chosen: T, onChoose: (T) ->
  */
 @Composable
 public fun <T> ChoiceTiles(choices: List<Choice<T>>, chosen: T, onChoose: (T) -> Unit, modifier: Modifier = Modifier, across: Int = 3) {
+    RowChoice(choices.filter { it.enabled }.map { it.name to it.value }, choices.firstOrNull { it.value == chosen }?.name, true, onChoose)
     val style = Ditto.type.small.copy(fontWeight = FontWeight.Medium)
     Column(modifier.fillMaxWidth().selectableGroup().arrowsMove(choices, chosen, onChoose, across), Arrangement.spacedBy(6.dp)) {
         choices.chunked(across).forEach { line ->

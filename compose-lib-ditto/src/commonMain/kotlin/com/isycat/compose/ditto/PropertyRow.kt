@@ -93,8 +93,9 @@ public fun PropertyRows(modifier: Modifier = Modifier, column: LabelColumn = Dit
 /**
  * A [name] and its value on one line; by touch the name stands above. [changed] is what a value set here by hand would
  * go back to, as it reads: it has a brighter name, a line at the panel's left edge and a button back. [about] explains it on a second line, on
- * pages. [menu] is what a right press on the name offers, and [label] goes on the name where a program hears that press
- * itself. A value that is another thing's until one is set here, as a target's of its project, says with [back] whose it
+ * pages. A right press on the name offers Copy, Paste and, once [changed], the way
+ * back, and the program's own [menu] under them; [label] goes on the name where a program hears that press
+ * itself, and then nothing else does. Copy and Paste know the controls of this package, and a program's own by [RowValue]. A value that is another thing's until one is set here, as a target's of its project, says with [back] whose it
  * goes back to, as “Back to the project’s”: that button is round. [tip] explains the name in a tooltip. Values that [wraps] make the row taller, the name beside their first line.
  * On a page of settings ([onPage]) a name is as bright as other text and takes a second line where it is long; above its
  * value, as under 600 wide, a lone switch still stands at the end of its line.
@@ -115,9 +116,9 @@ public fun PropertyRow(
     onPage: Boolean = false,
     back: String = "",
     value: @Composable RowScope.() -> Unit,
-): Unit = DittoSized(DittoSizes.Compact) {
+): Unit = DittoSized(DittoSizes.Compact) { WithRowValues { values ->
     val named: @Composable (Modifier) -> Unit = { place ->
-        if (menu == null) RowName(name, changed != null, tip, place.then(label), onPage) else ContextMenu(menu, place.then(label)) { RowName(name, changed != null, tip, onPage = onPage) }
+        RowMenu(values, place, changed, back, onBack, menu, label) { RowName(name, changed != null, tip, it, onPage) }
     }
     val end: @Composable RowScope.() -> Unit = {
         value()
@@ -135,7 +136,7 @@ public fun PropertyRow(
         }
         if (about.isNotEmpty()) Text(about, Modifier.padding(top = 2.dp, bottom = 2.dp), Ditto.type.caption, Ditto.quietInk, lines = 6)
     }
-}
+} }
 
 @Deprecated("Kept for programs built against 1.0.10", level = DeprecationLevel.HIDDEN)
 @Composable
@@ -227,7 +228,8 @@ public fun SwitchRow(
     back: String = "",
     /** A value that can be switched off stands before its switch, in the same row. */
     value: (@Composable RowScope.() -> Unit)? = null,
-): Unit = DittoSized(DittoSizes.Compact) {
+): Unit = DittoSized(DittoSizes.Compact) { WithRowValues { values ->
+    val named: @Composable () -> Unit = { RowMenu(values, if (value == null) Modifier.fillMaxWidth() else Modifier, changed, back, onBack, null) { RowName(name, changed != null, modifier = it) } }
     val source = remember { MutableInteractionSource() }
     // With a value before it, only the switch presses.
     val whole = value == null
@@ -237,9 +239,9 @@ public fun SwitchRow(
             (if (changed == null) Modifier else Modifier.changedLine()).fillMaxWidth().heightIn(min = Ditto.sizes.control).then(if (whole) Modifier.pressesSwitch(on, enabled, source, onChange) else Modifier),
             Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
         ) {
-            if (value == null) Box(Modifier.weight(1f).then(dim)) { RowName(name, changed != null) }
+            if (value == null) Box(Modifier.weight(1f).then(dim)) { named() }
             else Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                NameCell(name) { RowName(name, changed != null) }
+                NameCell(name) { named() }
                 Row(Modifier.weight(1f), Arrangement.spacedBy(6.dp), Alignment.CenterVertically, value)
             }
             if (changed != null) Box(dim) { BackButton(changed, back, onBack) }
@@ -247,7 +249,7 @@ public fun SwitchRow(
         }
         if (about.isNotEmpty()) Text(about, Modifier.padding(top = 2.dp, bottom = 2.dp), Ditto.type.caption, Ditto.quietInk, lines = 6)
     }
-}
+} }
 
 @Deprecated("Kept for programs built against 1.0.10", level = DeprecationLevel.HIDDEN)
 @Composable

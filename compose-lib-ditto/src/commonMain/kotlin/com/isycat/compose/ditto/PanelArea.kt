@@ -1,6 +1,7 @@
 package com.isycat.compose.ditto
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -26,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ProvidableCompositionLocal
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -39,6 +41,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -81,7 +85,7 @@ public class PanelSpec(
     public val actions: @Composable RowScope.() -> Unit = {},
     /** The program's own entries, over what every panel's heading can do. */
     public val menu: () -> List<MenuEntry> = { emptyList() },
-    /** It shows one named thing: [menu] is that thing's own, and stands alone. */
+    /** It shows one named thing: [menu] is that thing's own, with what every panel can do under it. */
     public val named: Boolean = false,
     public val scrolls: Boolean = true,
     /** For an [icon] whose colour says its kind, as in a tree; without, the quiet ink. */
@@ -153,7 +157,7 @@ public class PanelPlaces(private val left: List<String>, private val right: List
     internal var slots: List<Slot> by mutableStateOf(first())
     internal var widths: Map<Edge, Dp> by mutableStateOf(emptyMap())
 
-    /** Hides them all while the view needs the room: Tab, in programs built round a view. */
+    /** Hides them all while the view needs the room. Tab does that by itself while the view has the keyboard ([ViewPanels]). */
     public var hidden: Boolean by mutableStateOf(false)
 
     /**
@@ -375,6 +379,13 @@ public fun PanelArea(
     val byKey = panels.associateBy { it.key }
     val shown = if (places.hidden) emptyList() else places.slots.mapNotNull { slot -> slot.keys.filter { it in byKey }.takeIf { it.isNotEmpty() }?.let { slot.copy(keys = it, front = if (slot.front in it) slot.front else it.first()) } }
     val gap = carried?.landing as? Landing.Beside
+    val around = LocalViewPanels.current
+    val known = remember(places) { ViewPanelArea(places) }
+    SideEffect { known.given = byKey.keys.toSet() }
+    DisposableEffect(around, known) {
+        around?.areas?.add(known)
+        onDispose { around?.areas?.remove(known) }
+    }
     Layout(
         {
             shown.forEach { slot ->
@@ -383,8 +394,14 @@ public fun PanelArea(
                     val scroll = scrolls.getValue(slot.side)
                     // What a panel's own content does not scroll by, the column does.
                     val scrolled = Modifier.scrollable(scroll.state, Orientation.Vertical, enabled = slot.at == null && scroll.most > 0f, reverseDirection = true)
+                    val door = remember(known) { ViewPanelArea.Door() }
+                    DisposableEffect(known) {
+                        val id = slot.keys.first()
+                        known.doors[id] = door
+                        onDispose { if (known.doors[id] === door) known.doors -= id }
+                    }
                     // Its least height is the panel's own, which is drawn as high as it was dragged.
-                    Box(Modifier.layoutId(slot.keys.first()).then(scrolled), propagateMinConstraints = true) {
+                    Box(Modifier.layoutId(slot.keys.first()).onFocusChanged { door.hasFocus = it.hasFocus }.focusRequester(door.requester).focusGroup().then(scrolled), propagateMinConstraints = true) {
                         PlacedPanel(slot, specs, places, bounds) { carried = it }
                     }
                 }
@@ -393,7 +410,7 @@ public fun PanelArea(
             if (gap != null) Box(Modifier.layoutId(GAP).background(Ditto.colors.primary.copy(alpha = 0.14f), RoundedCornerShape(12.dp)))
             carried?.takeIf { !it.whole }?.let { tab -> Box(Modifier.layoutId(TAB)) { Popover { PanelTitle(byKey[tab.keys.single()]?.title.orEmpty()) } } }
         },
-        modifier,
+        modifier.onFocusChanged { known.hasFocus = it.hasFocus }.onPlaced { known.room = it },
     ) { measurables, constraints ->
         val byId = measurables.associateBy { it.layoutId as String }
         val width = constraints.maxWidth
@@ -560,7 +577,7 @@ private fun BoxScope.PlacedPanel(slot: Slot, specs: List<PanelSpec>, places: Pan
             val said = front.menu()
             // First of all, but where the program has one of its own, as a thing's own menu does.
             val own = if (!renames || said.any { it is MenuItem && it.text.trimEnd('…', '.') == words.rename }) said else listOf(MenuItem(words.rename, keys = "F2") { naming.on = true }) + said
-            if (front.named && own.isNotEmpty()) own else if (own.isEmpty()) every else own + MenuLine + every
+            if (own.isEmpty()) every else own + MenuLine + every
         },
         scrolls = front.scrolls,
         empty = front.empty,

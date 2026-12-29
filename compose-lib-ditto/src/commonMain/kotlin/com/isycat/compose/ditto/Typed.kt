@@ -91,11 +91,19 @@ internal enum class Chosen { All, NameWithoutEnding, None }
 public val LocalTypedIn: ProvidableCompositionLocal<Modifier> = staticCompositionLocalOf { Modifier }
 
 /**
- * One value being typed: its text, and what every kind of field does alike with it. Enter keeps it and stays, Tab and
- * leaving keep it, Escape puts the old one back and, pressed again, leaves. A value set from outside waits while typing.
+ * Takes the keyboard as a field in it lets go of it by a key, where that would else go to nothing: [take] acts only for
+ * fields of the same window ([focus]), not for those of a popup over it.
+ */
+internal class KeysBack(val focus: FocusManager, val take: () -> Unit)
+
+internal val LocalKeysBack: ProvidableCompositionLocal<KeysBack?> = staticCompositionLocalOf { null }
+
+/**
+ * One value being typed: its text, and what every kind of field does alike with it. Enter keeps it, and in a value's field
+ * leaves; Tab and leaving keep it, Escape puts the old one back and, pressed again, leaves. A value set from outside waits while typing.
  */
 @Stable
-internal class Typing(private val focus: FocusManager) {
+internal class Typing(private val focus: FocusManager, private val back: KeysBack?) {
     var field by mutableStateOf(TextFieldValue(""))
     var focused by mutableStateOf(false)
         internal set
@@ -114,7 +122,7 @@ internal class Typing(private val focus: FocusManager) {
     internal var given = ""
     internal var check: (String) -> Refusal? = { null }
     internal var keep: (String) -> Unit = {}
-    internal var back: () -> Unit = {}
+    internal var reverted: () -> Unit = {}
     internal var heard: (String) -> Unit = {}
     val requester = FocusRequester()
 
@@ -138,10 +146,16 @@ internal class Typing(private val focus: FocusManager) {
         typed = false
         wrong = null
         field = TextFieldValue(given, TextRange(given.length))
-        back()
+        reverted()
     }
 
     fun leave() = focus.clearFocus()
+
+    /** Leaves by a key: the keyboard goes to what is around the field. */
+    fun giveBack() {
+        leave()
+        if (back?.focus === focus) back.take()
+    }
 
     fun select(chosen: Chosen) {
         val end = when (chosen) {
@@ -179,7 +193,8 @@ internal class Typing(private val focus: FocusManager) {
 @Composable
 internal fun rememberTyping(): Typing {
     val focus = LocalFocusManager.current
-    return remember(focus) { Typing(focus) }
+    val back = LocalKeysBack.current
+    return remember(focus, back) { Typing(focus, back) }
 }
 
 /**
@@ -215,7 +230,9 @@ internal fun TypedText(
     onEscape: (() -> Boolean)? = null,
     draw: VisualTransformation = VisualTransformation.None,
     keyboard: KeyboardOptions = KeyboardOptions.Default,
-    /** Enter in one line, once kept: true where it was used, so nothing outside hears it. */
+    /** Enter that keeps the value gives up the keyboard too, as in every value's field; one that is refused stays. */
+    leaves: Boolean = false,
+    /** Enter in one line, once kept: true where it was used, so nothing outside hears it, and where the keyboard then goes is its own to say. */
     onEnter: () -> Boolean = { false },
     onKey: (KeyEvent) -> Boolean = { false },
     source: MutableInteractionSource = remember { MutableInteractionSource() },
@@ -226,7 +243,7 @@ internal fun TypedText(
     val draft by rememberUpdatedState(onDraft)
     typing.check = check
     typing.keep = keep
-    typing.back = { draft(null) }
+    typing.reverted = { draft(null) }
     typing.heard = { draft(it) }
     val ink = Ditto.ink
     if (!(typing.focused && typing.typed) && typing.given != value) {
@@ -255,6 +272,16 @@ internal fun TypedText(
         if (parameters == null || at.x > drawn.getLineRight(0) && drawn.lineCount == 1) return null
         val letter = drawn.getOffsetForPosition(at)
         return parameters.find(typing.field.text).around(letter)
+    }
+    /** Enter: true where it was used, as it is by a value that is refused. */
+    fun entered(): Boolean {
+        // With nothing to keep, Enter is the dialog's or the tool's.
+        val had = typing.typed
+        if (!typing.commit()) return true
+        val used = onEnter()
+        // A live value is kept as it is typed, but stands in red while it is refused.
+        if (leaves && !used && typing.focused && typing.wrong == null) typing.giveBack()
+        return used || had
     }
     // The keyboard leaving, Compose hands back what is typed and then, where something was chosen when the field was last
     // composed, that older text with the caret at its end. Typed and left within one frame, the older is the old value.
@@ -306,12 +333,10 @@ internal fun TypedText(
                         }
                     }
                     if (typing.field.composition != null || !singleLine && !(event.isCtrlPressed || event.isMetaPressed)) return@onPreviewKeyEvent false
-                    // With nothing to keep, Enter is the dialog's or the tool's.
-                    val had = typing.typed
-                    if (typing.commit()) onEnter() || had else true
+                    entered()
                 }
                 Key.Escape -> {
-                    if (typing.typed && singleLine) typing.revert() else if (onEscape != null) return@onPreviewKeyEvent onEscape() else typing.leave()
+                    if (typing.typed && singleLine) typing.revert() else if (onEscape != null) return@onPreviewKeyEvent onEscape() else typing.giveBack()
                     true
                 }
                 else -> false
@@ -343,7 +368,7 @@ internal fun TypedText(
         // Done on a phone's or a browser's keyboard is Enter, though no key is pressed. Elsewhere the text field would take
         // the key itself for it, which is then no longer the dialog's.
         keyboardOptions = if (typesOnScreen && singleLine && keyboard.imeAction == ImeAction.Unspecified) keyboard.copy(imeAction = ImeAction.Done) else keyboard,
-        keyboardActions = KeyboardActions(onDone = { if (typing.commit()) onEnter() }),
+        keyboardActions = KeyboardActions(onDone = { entered() }),
         singleLine = singleLine,
         visualTransformation = links,
         interactionSource = source,

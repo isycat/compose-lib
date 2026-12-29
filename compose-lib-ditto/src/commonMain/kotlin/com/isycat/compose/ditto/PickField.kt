@@ -76,6 +76,7 @@ public fun <T> PickField(
     onLoadFile: (() -> Unit)? = null,
 ) {
     val now = all.firstOrNull { it.value == chosen }
+    RowChoice(all.map { it.name to it.value }, now?.name, enabled, onPick)
     PressedField(
         name, now?.name.orEmpty(), modifier, enabled, error, placeholder = placeholder,
         picture = now?.let { { Box(Modifier.size(Ditto.sizes.smallIcon).clip(RoundedCornerShape(3.dp)).background(PICTURE_GROUND), propagateMinConstraints = true) { it.picture() } } },

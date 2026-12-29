@@ -50,7 +50,7 @@ import androidx.compose.ui.unit.dp
  * things disagree: it then reads Mixed, and what is typed goes to all of them. [check] refuses what cannot be kept, and
  * why shows under the field, over what lies there, so nothing moves; with [room] the field keeps a line for it instead.
  *
- * [onSet] takes the value once it is kept: one undo step. [onDraft] hears each letter before that, and null where the
+ * [onSet] takes the value once it is kept: one undo step. Enter keeps it and leaves the field, but one that is refused stays. [onDraft] hears each letter before that, and null where the
  * old value comes back. With [live] each letter is kept, for a name that shows elsewhere as it is typed. A value too
  * long for it ends in an ellipsis at rest, with all of it in a tooltip.
  */
@@ -83,7 +83,7 @@ public fun Field(
     style: TextStyle = if (code) Ditto.type.code else Ditto.fieldText,
     /** Hears a space typed, for a text that has none: the key is then its surroundings' to use. */
     onSpace: (() -> Unit)? = null,
-    /** Enter, once what is typed is kept: true where it was used. */
+    /** Enter, once what is typed is kept: true where it was used, and then the field keeps the keyboard unless this gives it away. */
     onEnter: () -> Boolean = { false },
     /** Escape with nothing typed, in place of leaving: false where it is still to be heard outside, as by a dialog. */
     onEscape: (() -> Boolean)? = null,
@@ -92,6 +92,8 @@ public fun Field(
 ) {
     val typing = rememberTyping()
     val offered = rememberSuggestions(typing, suggest) { taken -> typing.replace(taken.text) }
+    // Never a password. More lines than one are none for a field of one.
+    if (!secret) RowValue(value) { text -> if (enabled && '\n' !in text && check(text) == null) ({ onSet(text) }) else null }
     val source = remember { MutableInteractionSource() }
     val pointed by source.collectIsHoveredAsState()
     WithReason(typing.wrong ?: error, room, modifier) {
@@ -110,7 +112,7 @@ public fun Field(
                     typing, value.orEmpty(), name, onSet, Modifier.fillMaxWidth().then(if (cut) Modifier.alpha(0f) else Modifier), check, onDraft,
                     if (value == null) Ditto.words.mixed else placeholder, enabled, style, selection = selection, chosenByPress = chosenByPress, live = live, onSpace = onSpace, onEscape = onEscape,
                     draw = if (secret) PasswordVisualTransformation() else draw, keyboard = if (secret) KeyboardOptions(keyboardType = KeyboardType.Password) else KeyboardOptions.Default,
-                    source = source, onKey = offered::keyed, onEnter = onEnter, onLayout = { wide = it.size.width },
+                    source = source, onKey = offered::keyed, leaves = true, onEnter = onEnter, onLayout = { wide = it.size.width },
                 )
                 if (cut) Text(remember(typing.field.text, draw) { draw.filter(AnnotatedString(typing.field.text)).text }, style = style)
             }
@@ -122,6 +124,7 @@ public fun Field(
 /** A value that is only read: text without a box, its [unit] dimmed behind it. */
 @Composable
 public fun ReadValue(value: String, modifier: Modifier = Modifier, unit: String = "") {
+    RowValue(if (unit.isEmpty()) value else "$value $unit")
     Box(modifier.heightIn(min = Ditto.sizes.control), contentAlignment = Alignment.CenterStart) {
         Text(UnitDrawn(unit, Ditto.colors.onSurfaceVariant, Ditto.fieldText.fontSize * 0.9f, written = true).filter(AnnotatedString(value)).text, style = Ditto.fieldText)
     }
@@ -174,6 +177,7 @@ public fun TextArea(
     val pointed by source.collectIsHoveredAsState()
     val style: TextStyle = if (code) Ditto.type.code else Ditto.fieldText
     val line: Dp = with(LocalDensity.current) { style.lineHeight.toDp() }
+    RowValue(value) { text -> if (enabled) ({ onSet(text) }) else null }
     val scroll: ScrollState = rememberScrollState()
     WithReason(error, room = false, modifier) {
         FieldFrame(ringOf(error != null, typing.focused, pointed), Modifier.fillMaxWidth(), enabled, height = line * least + 12.dp, lines = true) {
