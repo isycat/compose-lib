@@ -778,8 +778,7 @@ private fun BoxScope.PlacedPanel(slot: Slot, specs: List<PanelSpec>, places: Pan
                 }.takeIf { now.at == null },
             )
             val said = front.menu()
-            // First of all, but where the program has one of its own, as a thing's own menu does.
-            val own = if (!renames || said.any { it is MenuItem && it.text.trimEnd('…', '.') == words.rename }) said else listOf(MenuItem(words.rename, keys = "F2") { naming.on = true }) + said
+            val own = if (renames) withRename(said, words) { naming.on = true } else said
             if (own.isEmpty()) every else own + MenuLine + every
         },
         scrolls = front.scrolls,

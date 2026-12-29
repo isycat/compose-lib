@@ -160,6 +160,13 @@ internal class PanelNaming {
 }
 
 /**
+ * What the program [said] for the menu of a heading that can be renamed, with [words]' Rename first of all, but where the
+ * program has one of its own, as a thing's own menu does.
+ */
+internal fun withRename(said: List<MenuEntry>, words: DittoWords, onRename: () -> Unit): List<MenuEntry> =
+    if (said.any { it is MenuItem && it.text.trimEnd('…', '.') == words.rename }) said else listOf(MenuItem(words.rename, keys = "F2") { onRename() }) + said
+
+/**
  * The name in a panel's heading, typed anew while [naming] says so, where [onRename] hears that. A slow second press on it
  * begins that too, where a press doesn't fold the panel ([slow]).
  */
