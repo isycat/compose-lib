@@ -54,6 +54,8 @@ public fun PathField(
     enabled: Boolean = true,
     suggest: ((String) -> List<Suggestion>)? = null,
     menu: () -> List<MenuEntry> = { emptyList() },
+    /** Enter, once what is typed is kept: true where it was used, and then the field keeps the keyboard unless this gives it away. */
+    onEnter: () -> Boolean = { false },
 ) {
     RowValue(path) { text -> text.trim().trim('"').takeIf { enabled && it.isNotEmpty() && '\n' !in it }?.let { { onSet(it) } } }
     val typing = rememberTyping()
@@ -74,7 +76,7 @@ public fun PathField(
                     Box(Modifier.weight(1f)) {
                         TypedText(
                             typing, path, name, { onSet(it.trim().trim('"')) }, Modifier.fillMaxWidth().alpha(if (resting) 0f else 1f), placeholder = placeholder,
-                            enabled = enabled, source = source, onKey = offered::keyed, leaves = true, chosen = Chosen.NameWithoutEnding, menu = menu,
+                            enabled = enabled, source = source, onKey = offered::keyed, leaves = true, chosen = Chosen.NameWithoutEnding, menu = menu, onEnter = onEnter,
                         )
                         if (resting) BasicText(path, style = Ditto.fieldText.copy(color = Ditto.ink), maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis, onTextLayout = { cut = it.hasVisualOverflow || it.isLineEllipsized(0) })
                     }
@@ -84,6 +86,13 @@ public fun PathField(
         }
     }
 }
+
+@Deprecated("Kept for programs built against 1.0.16", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun PathField(
+    path: String, onSet: (String) -> Unit, onBrowse: () -> Unit, name: String, modifier: Modifier = Modifier, icon: ImageVector = DittoIcons.Folder, placeholder: String = "", missing: String? = null,
+    wanted: Boolean = false, enabled: Boolean = true, suggest: ((String) -> List<Suggestion>)? = null, menu: () -> List<MenuEntry> = { emptyList() },
+): Unit = PathField(path, onSet, onBrowse, name, modifier, icon, placeholder, missing, wanted, enabled, suggest, menu) { false }
 
 /** Something a [ReferenceField] points at. [gone] is why it is there no more: its old name then shows as an error. */
 public class Reference(public val name: String, public val icon: ImageVector? = null, public val gone: String? = null)

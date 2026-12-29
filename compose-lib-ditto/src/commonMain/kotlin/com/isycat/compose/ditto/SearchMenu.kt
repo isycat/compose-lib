@@ -47,7 +47,7 @@ public fun SearchMenu(
         val found = entries(asked)
         fun runs(entry: MenuEntry) = entry is MenuItem && entry.enabled
         MenuBody(
-            found, onClose, Modifier.width(width), least = width, most = most, lit = found.indexOfFirst(::runs), onLeave = onClose, tag = tag, asked = asked,
+            found, onClose, Modifier.width(width), least = width, most = most, lit = found.indexOfFirst { runs(it) }, onLeave = onClose, tag = tag, asked = asked,
             head = { taken ->
                 fun hears(event: KeyEvent): Boolean {
                     if (event.type != KeyEventType.KeyDown) return false
@@ -55,13 +55,13 @@ public fun SearchMenu(
                     if (event.key == Key.Escape && typed.isNotEmpty()) return false
                     if (typed == asked || event.key != Key.Enter && event.key != Key.NumPadEnter) return taken(event)
                     // Enter may come before what was typed is drawn: it takes what the words find now.
-                    (find(typed).firstOrNull(::runs) as? MenuItem)?.takeIf { it.submenu == null }?.let {
+                    (find(typed).firstOrNull { runs(it) } as? MenuItem)?.takeIf { it.submenu == null }?.let {
                         onClose()
                         it.onClick()
                     }
                     return true
                 }
-                SearchField(typed, { typed = it }, placeholder, Modifier.fillMaxWidth().padding(bottom = 4.dp), onKey = ::hears, focused = true)
+                SearchField(typed, { typed = it }, placeholder, Modifier.fillMaxWidth().padding(bottom = 4.dp), onKey = { hears(it) }, focused = true)
             },
         )
     }

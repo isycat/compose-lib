@@ -37,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,6 +46,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
@@ -66,9 +69,12 @@ import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.selected
@@ -87,6 +93,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
+import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.window.PopupPositionProvider
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -210,8 +217,10 @@ internal fun ContextMenu(entries: () -> List<MenuEntry>, modifier: Modifier, on:
     var at by remember { mutableStateOf<IntOffset?>(null) }
     val around = LocalRested.current
     val rested = remember(around) { Rested(around) }
+    val slid = remember { SlidTo() }
+    val lies = remember { arrayOfNulls<LayoutCoordinates>(1) }
     Box(
-        modifier.pointerInput(rested) {
+        modifier.onPlaced { lies[0] = it }.pointerInput(rested) {
             awaitEachGesture {
                 val event = awaitPointerEvent()
                 val finger = event.changes.first()
@@ -229,6 +238,8 @@ internal fun ContextMenu(entries: () -> List<MenuEntry>, modifier: Modifier, on:
                     event.changes.forEach { it.consume() }
                     opening()
                     at = event.changes.first().position.round()
+                    // Held, it slides to a row and is let go there.
+                    slides(slid, event.changes.first()) { here -> lies[0]?.takeIf { it.isAttached }?.localToWindow(here) }
                 }
             }
         },
@@ -237,9 +248,56 @@ internal fun ContextMenu(entries: () -> List<MenuEntry>, modifier: Modifier, on:
         CompositionLocalProvider(LocalRested provides rested, content = content)
         at?.let { point ->
             val shown = remember(point) { entries() }
-            if (shown.isEmpty()) at = null else MenuPopup(remember(point) { AtPoint(point) }, { at = null }, { shown }, 200.dp, Int.MAX_VALUE) { at = null }
+            if (shown.isEmpty()) at = null else CompositionLocalProvider(LocalSlidTo provides slid) { MenuPopup(remember(point) { AtPoint(point) }, { at = null }, { shown }, 200.dp, Int.MAX_VALUE) { at = null } }
         }
     }
+}
+
+/** The rows of a menu, and its submenus, that the press which opened it may slide to while it is held, and be let go on. */
+internal class SlidTo {
+    class Row(var place: LayoutCoordinates? = null, var light: () -> Unit = {}, var run: () -> Unit = {})
+
+    /** Those that opened last lie on top. */
+    val rows = mutableListOf<Row>()
+
+    fun under(at: Offset): Row? = rows.lastOrNull { row -> row.place?.takeIf { it.isAttached }?.let { Rect(it.positionInWindow(), it.size.toSize()).contains(at) } == true }
+}
+
+/**
+ * Follows the press [from], whose places [inWindow] tells in the window, over the rows of [slid] until it is let go. A press let
+ * go at once, or where it came down, only opened the menu.
+ */
+private suspend fun AwaitPointerEventScope.slides(slid: SlidTo, from: PointerInputChange, inWindow: (Offset) -> Offset?) {
+    var slides = false
+    while (true) {
+        val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == from.id } ?: return
+        change.consume()
+        if (!slides && (change.position - from.position).getDistance() > viewConfiguration.touchSlop) slides = true
+        val row = if (slides) inWindow(change.position)?.let(slid::under) else null
+        if (change.pressed) row?.light?.invoke()
+        else {
+            if (change.uptimeMillis - from.uptimeMillis >= DittoMotion.HOLD) row?.run?.invoke()
+            return
+        }
+    }
+}
+
+private val LocalSlidTo = staticCompositionLocalOf<SlidTo?> { null }
+
+/** A row the press that opened the menu may slide to. */
+@Composable
+private fun Modifier.slidTo(onLight: () -> Unit, onRun: () -> Unit): Modifier {
+    val slid = LocalSlidTo.current ?: return this
+    val row = remember { SlidTo.Row() }
+    DisposableEffect(slid) {
+        slid.rows += row
+        onDispose { slid.rows -= row }
+    }
+    SideEffect {
+        row.light = onLight
+        row.run = onRun
+    }
+    return onGloballyPositioned { row.place = it }
 }
 
 /** Which finger a [ContextMenu] has left to one that lies in it, and so do those [around] it. */
@@ -529,7 +587,8 @@ internal fun MenuBody(
             Key.Enter, Key.NumPadEnter -> if (item?.submenu != null && item.enabled) enter() else item?.let { run(it, at) }
             Key.Spacebar -> if (head != null) return false else if (item?.submenu != null && item.enabled) enter() else item?.let { run(it, at) }
             Key.DirectionRight -> if (item?.submenu != null && item.enabled) enter() else return false
-            Key.DirectionLeft -> if (head == null) onLeave() else return false
+            // Back out of a submenu. The first menu stays.
+            Key.DirectionLeft -> if (head == null && handed != null) onLeave() else return false
             Key.Escape -> onLeave()
             else -> {
                 val letter = event.utf16CodePoint.takeIf { it > ' '.code && head == null }?.toChar() ?: return false
@@ -554,7 +613,7 @@ internal fun MenuBody(
     }
     if (handed != null) {
         SideEffect {
-            handed.take = ::keyed
+            handed.take = { keyed(it) }
             handed.enter = { if (at < 0) step(-1, 1) else left = false }
         }
         LaunchedEffect(handed) { if (handed.within && at < 0) step(-1, 1) }
@@ -619,10 +678,10 @@ internal fun MenuBody(
     FloatingContent {
         Column(
             modifier.floating(Floating.Menu).then(mouse.over).then(if (head == null) Modifier.pointerLeft { if (pointed) left = true } else Modifier).widthIn(min = least).then(if (long) Modifier.width(maxOf(least, widestOf(entries))) else Modifier.width(IntrinsicSize.Max)).padding(PADDING)
-                .onKeyEvent(::keyed)
+                .onKeyEvent { keyed(it) }
                 .then(if (head == null) Modifier.focusable() else Modifier),
         ) {
-            head?.invoke(::keyed)
+            head?.invoke { keyed(it) }
             val height = if (most == Int.MAX_VALUE) Dp.Unspecified else Ditto.sizes.menuRow * most
             if (long) ScrollHints(rows) {
                 // The bar has a lane beside the rows.
@@ -720,7 +779,7 @@ private fun MenuRow(
                 modifier.then(if (tag != null) Modifier.testTag(tag) else Modifier).fillMaxWidth().height(Ditto.sizes.menuRow).alpha(if (item.enabled) 1f else OFF)
                     .background(if (lit && item.enabled || item.checked) colors.primaryContainer else Color.Transparent, ROW)
                     // As the mouse moves over it, not as it lies under a menu that has just opened, changed or scrolled.
-                    .then(mouse.row(onLight))
+                    .then(mouse.row(onLight)).slidTo(onLight, onRun)
                     .then(if (item.checked) Modifier.semantics { selected = true } else Modifier)
                     .then(if (inner == null) Modifier.focusProperties { canFocus = false } else Modifier)
                     .then(if (item.enabled) Modifier.pressable(ROW, onClick = onRun) else Modifier)

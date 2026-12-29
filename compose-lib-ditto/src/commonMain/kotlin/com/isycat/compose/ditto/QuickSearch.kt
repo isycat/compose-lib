@@ -256,7 +256,7 @@ internal fun QuickSearchBox(
                 Key.DirectionUp -> move(-1)
                 Key.PageDown -> state.chosen = (state.chosen + ROWS).coerceAtMost(current().lastIndex).coerceAtLeast(0)
                 Key.PageUp -> state.chosen = (state.chosen - ROWS).coerceAtLeast(0)
-                Key.Enter, Key.NumPadEnter -> current().getOrNull(state.chosen)?.let(::run)
+                Key.Enter, Key.NumPadEnter -> current().getOrNull(state.chosen)?.let { run(it) }
                 Key.Escape -> if (state.query.isEmpty()) onClose() else state.type(TextFieldValue(""))
                 else -> {
                     val number = DIGITS.indexOfFirst { digit -> it.key in digit }

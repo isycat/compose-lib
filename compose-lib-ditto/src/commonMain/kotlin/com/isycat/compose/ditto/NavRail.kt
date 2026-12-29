@@ -58,7 +58,7 @@ public class NavPlace(
  */
 @Composable
 public fun NavRail(places: List<NavPlace>, at: Any, onGo: (key: Any) -> Unit, modifier: Modifier = Modifier, last: NavPlace? = null, top: (@Composable () -> Unit)? = null) {
-    Column(modifier.width(88.dp).fillMaxHeight().padding(vertical = 12.dp).selectableGroup(), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
+    Column(modifier.width(88.dp).fillMaxHeight().padding(vertical = 12.dp).oneStop(arrows = true).selectableGroup(), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
         top?.invoke()
         places.forEach { Destination(it, it.key == at, onGo) }
         if (last != null) {

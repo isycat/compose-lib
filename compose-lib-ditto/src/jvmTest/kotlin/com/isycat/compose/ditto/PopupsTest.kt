@@ -118,11 +118,35 @@ class PopupsTest {
     }
 
     @Test
-    fun enterInAFieldKeepsWhatIsTypedAndThenIsTheDialogs() {
-        shown({ Dialog("Rename branch", "Rename", { said += "main" }, {}) { Field("old", { said += it }, "Name") } }) {
-            val field = onNode(hasSetTextAction())
-            field.performTextInput("new")
-            repeat(2) { field.performKeyInput { pressKey(Key.Enter) } }
+    fun enterInADialogsOnlyFieldKeepsWhatIsTypedAndEndsTheDialog() {
+        var name by mutableStateOf("old")
+        shown({
+            val now = name
+            Dialog("Rename branch", "Rename", { said += now }, {}) { Field(name, { name = it }, "Name") }
+        }) {
+            onNode(hasSetTextAction()).performTextReplacement("new")
+            onNode(hasSetTextAction()).performKeyInput { pressKey(Key.Enter) }
+            waitForIdle()
+            assertEquals(listOf("new"), said, "the program has the name by then")
+        }
+    }
+
+    /** As in Export, where a number is typed among others. */
+    @Test
+    fun enterInOneOfADialogsFieldsKeepsWhatIsTypedAndThenIsTheDialogs() {
+        shown({
+            Dialog("Export", "Export", { said += "main" }, {}) {
+                Field("old", { said += it }, "Name")
+                Field("other", {}, "Other")
+            }
+        }) {
+            val field = onNodeWithContentDescription("Name")
+            field.performTextReplacement("new")
+            field.performKeyInput { pressKey(Key.Enter) }
+            waitForIdle()
+            assertEquals(listOf("new"), said)
+            field.performKeyInput { pressKey(Key.Enter) }
+            waitForIdle()
             assertEquals(listOf("new", "main"), said)
         }
     }

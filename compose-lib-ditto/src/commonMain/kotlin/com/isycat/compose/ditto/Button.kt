@@ -26,6 +26,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -312,10 +314,12 @@ public fun AnswerRow(
     /** Why the main button can't be pressed, in its tooltip while it is not [enabled]. */
     why: String = "", aside: @Composable RowScope.() -> Unit = {},
 ) {
+    val start = LocalDialogStart.current
+    val keys = remember(start) { FocusRequester().also { start?.main(it) } }
     Row(modifier.fillMaxWidth(), Arrangement.spacedBy(gap), Alignment.CenterVertically) {
         Row(Modifier.weight(1f), Arrangement.spacedBy(gap), Alignment.CenterVertically, aside)
         if (onCancel != null) Button(cancel, onCancel)
-        Button(main, onMain, kind = if (deletes) ButtonKind.Danger else ButtonKind.Main, icon = icon, enabled = enabled, busy = busy, tip = if (enabled) "" else why)
+        Button(main, onMain, Modifier.focusRequester(keys), kind = if (deletes) ButtonKind.Danger else ButtonKind.Main, icon = icon, enabled = enabled, busy = busy, tip = if (enabled) "" else why)
     }
 }
 

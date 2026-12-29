@@ -215,14 +215,14 @@ public fun Preferences(
     val inside by rememberUpdatedState<@Composable BoxWithConstraintsScope.() -> Unit> inside@{
         if (maxWidth < NARROW) return@inside CompositionLocalProvider(LocalNarrow provides true) {
             if (listed ?: lists) Column(Modifier.fillMaxSize()) {
-                SearchField(sought, ::seek, Ditto.words.searchSettings, Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp))
+                SearchField(sought, { seek(it) }, Ditto.words.searchSettings, Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp))
                 fun enter(key: String) {
                     seek("")
                     asked[0] = key
                     onOpen(key)
                     list(false)
                 }
-                if (sought.isNotEmpty()) Found(every, sought, view, Modifier.weight(1f).fillMaxWidth(), ::enter)
+                if (sought.isNotEmpty()) Found(every, sought, view, Modifier.weight(1f).fillMaxWidth(), { enter(it) })
                 else Box(Modifier.weight(1f)) {
                     Column(Modifier.fillMaxSize().verticalScroll(phoneList).padding(horizontal = 8.dp)) {
                         @Composable
@@ -255,7 +255,7 @@ public fun Preferences(
         }
         Row(Modifier.fillMaxSize()) {
             Column(Modifier.width(220.dp).fillMaxHeight().background(Ditto.colors.surfaceLow).padding(start = LIST_SIDE, top = 16.dp, bottom = 16.dp)) {
-                SearchField(sought, ::seek, Ditto.words.searchSettings, Modifier.fillMaxWidth().padding(end = LIST_SIDE, bottom = 10.dp))
+                SearchField(sought, { seek(it) }, Ditto.words.searchSettings, Modifier.fillMaxWidth().padding(end = LIST_SIDE, bottom = 10.dp))
                 Box(Modifier.weight(1f)) {
                     val list = rememberScrollState()
                     // The bar's lane is the room beside the rows, never over the lit one.

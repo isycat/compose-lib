@@ -25,6 +25,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -32,6 +35,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
@@ -82,7 +86,7 @@ public fun DateField(value: Day?, onSet: (Day?) -> Unit, name: String, today: Da
 public fun DatePicker(picked: Day?, today: Day, onPick: (Day?) -> Unit, onCancel: () -> Unit, modifier: Modifier = Modifier, optional: Boolean = false) {
     var now by remember(picked) { mutableStateOf(picked) }
     Calendar(
-        now?.let { Days(it, it) }, today, { now = it }, modifier, onCancel, { now?.let(onPick) },
+        now?.let { Days(it, it) }, today, { now = it }, modifier, onCancel, { now?.let(onPick) }, onEnter = onPick,
     ) {
         if (optional) Button(Ditto.words.clear, { onPick(null) }, kind = ButtonKind.Text)
         Spacer(Modifier.weight(1f))
@@ -102,20 +106,19 @@ public fun DateRangePicker(picked: Days?, today: Day, onPick: (Days) -> Unit, on
     fun keep() {
         if (to != null && shown != null) onPick(shown)
     }
+    fun pick(day: Day) {
+        val first = from
+        if (first == null || to != null) {
+            from = day
+            to = null
+            under = day
+        } else {
+            from = minOf(first, day)
+            to = maxOf(first, day)
+        }
+    }
     Calendar(
-        shown, today,
-        { day ->
-            val first = from
-            if (first == null || to != null) {
-                from = day
-                to = null
-                under = day
-            } else {
-                from = minOf(first, day)
-                to = maxOf(first, day)
-            }
-        },
-        modifier, onCancel, ::keep, onPoint = { under = it }, jumpsTo = picked?.to,
+        shown, today, { pick(it) }, modifier, onCancel, { keep() }, { if (to != null && (it == from || it == to)) keep() else pick(it) }, onPoint = { under = it }, jumpsTo = picked?.to,
         chips = if (shortcuts.isEmpty()) null else {
             {
                 shortcuts.forEach { ready ->
@@ -129,25 +132,38 @@ public fun DateRangePicker(picked: Days?, today: Day, onPick: (Days) -> Unit, on
     ) {
         Spacer(Modifier.weight(1f))
         Button(Ditto.words.cancel, onCancel, kind = ButtonKind.Text)
-        Button(Ditto.words.apply, ::keep, kind = ButtonKind.Text, enabled = to != null, tip = if (to == null) Ditto.words.pickBothDays else "")
+        Button(Ditto.words.apply, { keep() }, kind = ButtonKind.Text, enabled = to != null, tip = if (to == null) Ditto.words.pickBothDays else "")
     }
 }
 
 @Composable
 private fun Calendar(
-    shown: Days?, today: Day, onDay: (Day) -> Unit, modifier: Modifier, onCancel: () -> Unit, onKeep: () -> Unit, onPoint: (Day) -> Unit = {}, jumpsTo: Day? = shown?.from,
+    shown: Days?, today: Day, onDay: (Day) -> Unit, modifier: Modifier, onCancel: () -> Unit, onKeep: () -> Unit, /** Enter on a day. */ onEnter: (Day) -> Unit,
+    onPoint: (Day) -> Unit = {}, jumpsTo: Day? = shown?.from,
     chips: (@Composable () -> Unit)? = null, foot: @Composable RowScope.() -> Unit,
 ) {
     var month by remember { mutableStateOf((jumpsTo ?: today).let { Day(it.year, it.month, 1) }) }
     LaunchedEffect(jumpsTo) { if (jumpsTo != null) month = Day(jumpsTo.year, jumpsTo.month, 1) }
     val words = Ditto.words
+    // The days are one stop for Tab, at the day the arrows went to last, or the first of a month turned to since.
+    var cursor by remember { mutableStateOf(jumpsTo ?: today) }
+    var moves by remember { mutableStateOf(0) }
+    val keys = remember { FocusRequester() }
+    val stop = if (cursor.year == month.year && cursor.month == month.month) cursor else month
+    LaunchedEffect(moves) { keys.requestFocus() }
+    fun go(to: Day) {
+        cursor = to
+        month = Day(to.year, to.month, 1)
+        moves++
+        onPoint(to)
+    }
     Box(
         modifier.floating(Floating.Menu).onKeyEvent {
             if (it.type != KeyEventType.KeyDown) return@onKeyEvent false
             when (it.key) {
                 Key.Escape -> onCancel()
-                Key.PageUp -> month = month.plusMonths(-1)
-                Key.PageDown -> month = month.plusMonths(1)
+                Key.PageUp -> go(stop.plusMonths(-1))
+                Key.PageDown -> go(stop.plusMonths(1))
                 Key.Enter, Key.NumPadEnter -> onKeep()
                 else -> return@onKeyEvent false
             }
@@ -167,7 +183,31 @@ private fun Calendar(
                 Row { words.weekdays.forEach { Box(Modifier.size(CELL, 40.dp), Alignment.Center) { Text(it) } } }
                 val first = month + -month.weekday
                 val weeks = (month.weekday + Day.lengthOf(month.year, month.month) + 6) / 7
-                for (week in 0 until weeks) Row { for (at in 0..6) DayCell(first + (week * 7 + at), month, shown, today, onDay, onPoint) }
+                Column(
+                    Modifier.onPreviewKeyEvent {
+                        if (it.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                        when (it.key) {
+                            Key.DirectionLeft -> go(stop + -1)
+                            Key.DirectionRight -> go(stop + 1)
+                            Key.DirectionUp -> go(stop + -7)
+                            Key.DirectionDown -> go(stop + 7)
+                            Key.Enter, Key.NumPadEnter -> onEnter(stop)
+                            else -> return@onPreviewKeyEvent false
+                        }
+                        true
+                    },
+                ) {
+                    for (week in 0 until weeks) Row {
+                        for (at in 0..6) {
+                            val day = first + (week * 7 + at)
+                            val stops = if (day == stop) Modifier.focusRequester(keys) else Modifier.focusProperties { canFocus = false }
+                            DayCell(day, month, shown, today, stops, {
+                                cursor = it
+                                onDay(it)
+                            }, onPoint)
+                        }
+                    }
+                }
                 if (chips != null) FlowRow(Modifier.padding(vertical = 8.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) { chips() }
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically, foot)
             }
@@ -193,7 +233,7 @@ private fun Turner(name: String, before: String, after: String, onTurn: (Int) ->
 }
 
 @Composable
-private fun DayCell(day: Day, month: Day, shown: Days?, today: Day, onDay: (Day) -> Unit, onPoint: (Day) -> Unit) {
+private fun DayCell(day: Day, month: Day, shown: Days?, today: Day, stops: Modifier, onDay: (Day) -> Unit, onPoint: (Day) -> Unit) {
     val colors = Ditto.colors
     val end = shown != null && (day == shown.from || day == shown.to)
     val between = shown != null && shown.from != shown.to && day >= shown.from && day <= shown.to
@@ -215,7 +255,7 @@ private fun DayCell(day: Day, month: Day, shown: Days?, today: Day, onDay: (Day)
             Modifier.size(40.dp).semantics {
                 contentDescription = day.toString()
                 selected = end || between
-            }.alpha(if (day.month == month.month) 1f else 0.38f).pressable(CircleShape, source = source, ground = if (end) colors.primary else Color.Transparent) { onDay(day) }
+            }.alpha(if (day.month == month.month) 1f else 0.38f).then(stops).pressable(CircleShape, source = source, ground = if (end) colors.primary else Color.Transparent) { onDay(day) }
                 .insideLine(1.dp, if (day == today && !end) colors.primary else Color.Transparent, CircleShape),
             Alignment.Center,
         ) {
