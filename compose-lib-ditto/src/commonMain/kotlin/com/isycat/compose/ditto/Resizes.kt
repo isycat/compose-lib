@@ -150,7 +150,7 @@ internal suspend fun PointerInputScope.dragged(onDrag: PointerInputScope.(first:
 }
 
 /** How far a press on an edge moves before it sizes anything, so that a double press stays one. */
-internal val STILL = 3.dp
+private val STILL = 3.dp
 
 /** Further than any window goes, in pixels. */
 private const val REACH = 10_000
