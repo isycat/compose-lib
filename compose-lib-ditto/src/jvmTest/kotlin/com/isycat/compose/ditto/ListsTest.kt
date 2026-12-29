@@ -240,6 +240,19 @@ class ListsTest {
     }
 
     @Test
+    fun aRowsMenuPutAwayLeavesTheTreeItsKeys() {
+        shown({ Tree(listOf(TreeItem("a", "Alpha"), TreeItem("b", "Beta")), chosen, { chosen = it }, Modifier.size(300.dp, 200.dp), menu = { listOf(MenuItem("Of $it")) }) }) {
+            onNodeWithText("Alpha").performMouseInput { click(button = MouseButton.Secondary) }
+            onNodeWithText("Of a").assertExists()
+            onAllNodes(isRoot())[1].performKeyInput { pressKey(Key.Escape) }
+            waitForIdle()
+            onNodeWithText("Of a").assertDoesNotExist()
+            onAllNodes(isRoot())[0].performKeyInput { pressKey(Key.DirectionDown) }
+            assertEquals(setOf("b"), chosen)
+        }
+    }
+
+    @Test
     fun aNestedListIsWalkedByItsKeys() {
         var picked by mutableStateOf<String?>(null)
         val items = listOf(NestedItem("a", "Alpha", open = true), NestedItem("b", "Beta", 1), NestedItem("c", "Gamma", open = false))

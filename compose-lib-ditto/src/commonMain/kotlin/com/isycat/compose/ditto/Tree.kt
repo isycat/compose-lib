@@ -320,7 +320,7 @@ public fun <K : Any> Tree(
     ) {
         val step = Ditto.sizes.indent
         // One for all rows: one for each would be made for every row that scrolls or is found.
-        ContextMenu(::offered, Modifier, { acts.under != null }) {
+        ContextMenu(::offered, Modifier, { acts.under != null }, { keys.requestFocus() }) {
             OrderedRows(
                 order, onMove, Modifier.fillMaxWidth(), chosen, gap, indent = { key -> step * (item(key)?.level ?: 0) + 20.dp }, intoRows = intoRows,
                 refuses = { moved, drop ->

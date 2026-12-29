@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -35,6 +37,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
@@ -47,14 +51,14 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.PointerInputScope
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.layoutId
@@ -67,6 +71,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlin.math.roundToInt
 
 /** One of the panels a [PanelArea] places: a [Panel] by its [key], under which its place is kept. */
@@ -137,9 +143,10 @@ internal sealed interface Landing {
 }
 
 /**
- * Where a program's panels stand: [left] and [right] at first, from the top. A program keeps [saved] and hands it back
- * at the next start, which changes nothing about panels it doesn't name. Those of [folded] are folded at first, and a
- * column is as wide as [wide] says until it is sized.
+ * Where a program's panels stand: [left] and [right] at first, from the top. What the person changes is kept from run to
+ * run by what holds the window ([LocalPanelsKept]), with nothing for a program to do. One that keeps [saved] itself hands
+ * it back at the next start, and then that alone holds; it changes nothing about panels it doesn't name. Those of
+ * [folded] are folded at first, and a column is as wide as [wide] says until it is sized.
  */
 @Stable
 public class PanelPlaces(private val left: List<String>, private val right: List<String>, private val folded: Set<String>, private val wide: Map<Edge, Dp> = emptyMap(), saved: String? = null) {
@@ -165,6 +172,31 @@ public class PanelPlaces(private val left: List<String>, private val right: List
 
     init {
         if (saved != null) read(saved)
+    }
+
+    /** Whether what [LocalPanelsKept] has is not for these: the program handed back its own, or they have taken it. */
+    private var settled = saved != null
+
+    /** Whether the program keeps these itself. */
+    internal val own: Boolean = saved != null
+
+    /** Those the program opened before the panels were first drawn, which stay open whatever was kept. */
+    private val opened = mutableSetOf<String>()
+
+    /** Takes up what was [kept] in a run before, once. */
+    internal fun takeUp(kept: PanelsKept) {
+        if (settled) return
+        settled = true
+        val text = kept.read() ?: return
+        read(text)
+        opened.toList().forEach(::show)
+    }
+
+    /** [saved] as text to keep in place of [before], whose lines about other panels stay. */
+    internal fun savedOver(before: String?): String {
+        val known = (left + right).toSet()
+        val others = before.orEmpty().lines().filter { line -> line.split('|').let { parts -> parts.size == 7 && parts[6].split(',').none { it in known } } }
+        return (listOf(saved) + others).joinToString("\n")
     }
 
     /** Everything about their places, as text to keep. */
@@ -203,6 +235,7 @@ public class PanelPlaces(private val left: List<String>, private val right: List
 
     /** Opens the panel of [key] and brings it to the front of those it shares its place with. */
     public fun show(key: String) {
+        if (!settled) opened += key
         hidden = false
         change(key) { it.copy(front = key, folded = false) }
     }
@@ -240,6 +273,49 @@ public class PanelPlaces(private val left: List<String>, private val right: List
         val MOST = 560.dp
     }
 }
+
+/**
+ * Keeps from run to run where the panels of a [PanelArea] stand, how large they are and which are folded, as one text.
+ * What holds a window gives it to its documents by [LocalPanelsKept], one for each type of them.
+ */
+public interface PanelsKept {
+    /** What was last kept, or null for nothing. */
+    public fun read(): String?
+
+    /** Keeps [places] in place of what was kept. */
+    public fun write(places: String)
+}
+
+/** Where every [PanelArea] under it keeps its panels' places and sizes; without one they hold until the program ends. */
+public val LocalPanelsKept: ProvidableCompositionLocal<PanelsKept?> = staticCompositionLocalOf { null }
+
+/** Has [places] kept by [LocalPanelsKept], first taking up what is there: before they are drawn, so that none jumps. */
+@Composable
+private fun Keeps(places: PanelPlaces) {
+    val kept = LocalPanelsKept.current ?: return
+    if (places.own) return
+    val last = remember(places, kept) {
+        places.takeUp(kept)
+        arrayOf(places.saved)
+    }
+    fun keep() {
+        val now = places.saved
+        if (now == last[0]) return
+        last[0] = now
+        kept.write(places.savedOver(kept.read()))
+    }
+    // Once a drag rests, not at each of its steps.
+    LaunchedEffect(places, kept) {
+        snapshotFlow { places.saved }.collectLatest {
+            delay(RESTED_MILLIS)
+            keep()
+        }
+    }
+    DisposableEffect(places, kept) { onDispose { keep() } }
+}
+
+/** How long the panels rest before their places are kept. */
+private const val RESTED_MILLIS = 250L
 
 /** What is carried now: the panels [keys], [by] so far, to come to [landing]. */
 private class Carried(val keys: List<String>, val whole: Boolean, val by: Offset, val pointer: Offset, val landing: Landing)
@@ -280,8 +356,9 @@ private class Bounds {
  * The panels over a view, which fills it: in a column at each side, 16 from the window's edge and 8 apart, or floating
  * where they were let go. In a column too tall for the window a panel that needs less than an even share has all it needs,
  * and the taller ones share the rest evenly and scroll. None is lower than its heading and three rows: where there is no
- * room for that, the column scrolls as a whole. Dragging a heading moves the panel, its edge sizes it, and what
- * it can do is on a right press; [places] keeps it all. Only [panels] that are given show, and the others keep their places.
+ * room for that, the column scrolls as a whole. Dragging a heading moves the panel. Its free side edge sizes the column and
+ * its bottom edge the panel, higher than what it holds too; a double press there undoes that. What it can do is on a right
+ * press. [places] has it all, and [LocalPanelsKept] keeps it for the next start. Only [panels] that are given show, and the others keep their places.
  *
  * [oneOff] is the [OneOffPanel] open now, on top of the right-hand column. [margins] keep clear what lies along the
  * window's edges: the status text below, a bar above.
@@ -294,6 +371,7 @@ public fun PanelArea(
     margins: PaddingValues = PaddingValues(EDGE),
     oneOff: (@Composable () -> Unit)? = null,
 ) {
+    Keeps(places)
     val bounds = remember { Bounds() }
     val scrolls = remember { Edge.entries.associateWith { ColumnScroll() } }
     val leastHeight = if (Ditto.touch) LEAST_HEIGHT_TOUCH else LEAST_HEIGHT
@@ -322,7 +400,8 @@ public fun PanelArea(
                         known.doors[id] = door
                         onDispose { if (known.doors[id] === door) known.doors -= id }
                     }
-                    Box(Modifier.layoutId(slot.keys.first()).onFocusChanged { door.hasFocus = it.hasFocus }.focusRequester(door.requester).focusGroup().then(scrolled)) {
+                    // Its least height is the panel's own, which is drawn as high as it was dragged.
+                    Box(Modifier.layoutId(slot.keys.first()).onFocusChanged { door.hasFocus = it.hasFocus }.focusRequester(door.requester).focusGroup().then(scrolled), propagateMinConstraints = true) {
                         PlacedPanel(slot, specs, places, bounds) { carried = it }
                     }
                 }
@@ -544,9 +623,9 @@ private fun BoxScope.Sizers(slot: Slot, places: PanelPlaces, bounds: Bounds) {
         // Beside the panel from top to bottom, folded or not; inside it only below the heading, which is pressed from edge to edge.
         Box(Modifier.align(inner).offset(x = OUTSIDE * sign).width(OUTSIDE).fillMaxHeight().then(sizes))
         if (slot.folded) return@Box
-        Box(Modifier.align(inner).padding(top = if (Ditto.touch) 48.dp else HEADING).width(6.dp).fillMaxHeight().then(sizes))
+        Box(Modifier.align(inner).padding(top = if (Ditto.touch) 48.dp else HEADING).width(INSIDE).fillMaxHeight().then(sizes))
         if (key !in bounds.empty) Box(
-            Modifier.align(Alignment.BottomCenter).height(6.dp).fillMaxWidth().upDownPointer().pointerInput(key) {
+            Modifier.align(Alignment.BottomCenter).offset(y = OUTSIDE).height(INSIDE + OUTSIDE).fillMaxWidth().upDownPointer().pointerInput(key) {
                 detectTapGestures(onDoubleTap = { places.change(key) { it.copy(height = null) } })
             }.pointerInput(key) {
                 var from = 0.dp
@@ -559,15 +638,17 @@ private fun BoxScope.Sizers(slot: Slot, places: PanelPlaces, bounds: Bounds) {
     }
 }
 
-/** Hears how far a drag has gone since it began. */
+/** Hears how far a drag has gone since the press, once that is [STILL]: less is a hand that shakes, so that a double press stays one. */
 private suspend fun PointerInputScope.dragged(onDrag: PointerInputScope.(first: Boolean, by: Offset) -> Unit) = awaitEachGesture {
     val down = awaitFirstDown(requireUnconsumed = false)
     var by = Offset.Zero
+    var begun = false
     drag(down.id) {
-        val first = by == Offset.Zero
         by += it.positionChange()
+        if (!begun && by.getDistance() < STILL.toPx()) return@drag
         it.consume()
-        this@dragged.onDrag(first, by)
+        this@dragged.onDrag(!begun, by)
+        begun = true
     }
 }
 
@@ -600,8 +681,14 @@ private val EDGE = 16.dp
 private val BETWEEN = 8.dp
 private val HEADING = 36.dp
 
-/** How far beside a panel its free edge can still be taken hold of. */
+/** How far beside a panel its free edge can still be taken hold of, and how far under it its bottom: short of the next panel. */
 private val OUTSIDE = 6.dp
+
+/** And how far within it, where the bar of a list has its lane. */
+private val INSIDE = 4.dp
+
+/** How far a press on an edge moves before it sizes anything. */
+private val STILL = 3.dp
 
 /** A heading and three rows. */
 private val LEAST_HEIGHT = 132.dp

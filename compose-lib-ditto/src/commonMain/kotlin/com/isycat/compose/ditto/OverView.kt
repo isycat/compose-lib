@@ -133,7 +133,7 @@ public fun Prompt(question: String, answers: List<Answer>, about: AnnotatedStrin
 
 /** [text] with its links underlined in the accent, where they have no style of their own. */
 @Composable
-private fun linked(text: AnnotatedString): AnnotatedString {
+internal fun linked(text: AnnotatedString): AnnotatedString {
     if (!text.hasLinkAnnotations(0, text.length)) return text
     val color = Ditto.colors.primary
     return remember(text, color) {
