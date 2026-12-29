@@ -175,7 +175,7 @@ class FieldsTest {
     }
 
     @Test
-    fun threeLetteredNumbersFitBesideTheirNameAndStayThereWhileTyped() {
+    fun threeLetteredNumbersShareALineAndStayThereWhileTyped() {
         var width by mutableStateOf(200.0)
         val mm = Measure.Millimetres
         // A panel 308 wide, with 12 at its sides.
@@ -183,7 +183,7 @@ class FieldsTest {
             fun top(word: String) = onNodeWithContentDescription("Inside $word").getBoundsInRoot()
             val wide = listOf("W", "H", "D").map { top(it) }
             assertEquals(1, wide.map { it.top }.toSet().size)
-            assertTrue(wide.all { it.top < 14.dp }, "beside the name: $wide")
+            assertTrue(wide[0].top >= onNodeWithText("Inside").getBoundsInRoot().bottom, "too long for the values' column: $wide")
             onNodeWithContentDescription("Inside W").performClick()
             onNodeWithContentDescription("Inside W").performTextReplacement("200 + 1000000")
             waitForIdle()
