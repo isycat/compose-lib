@@ -153,7 +153,7 @@ internal val ACTIONS: Map<String, Sample> = mapOf(
             RichTooltipBody("Fillet", "Rounds the picked edges.", listOf("F"), 260.dp, null)
         }
     },
-    "KeysWhole" to Sample(300, 190) {
+    "KeysWhole" to Sample(190, 420) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             TooltipBody("Reload all pictures from their files (Ctrl+R)", emptyList())
             TooltipBody("Play the environment  (Space)", emptyList())

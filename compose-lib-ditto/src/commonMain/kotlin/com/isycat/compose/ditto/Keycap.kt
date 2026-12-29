@@ -120,7 +120,7 @@ internal fun capsOf(text: String): List<List<String>> {
     }
     fun begins(word: String) = word.take(1) in MAC_MODIFIERS || word.substringBefore('+', "") in MODIFIERS
     val steps = mutableListOf<String>()
-    for (word in text.substringBefore(", ").split(' ')) if (steps.isEmpty() || begins(word) || word.length == 1 && steps.last().length == 1) steps += word else steps[steps.lastIndex] += " $word"
+    for (word in text.substringBefore(", ").split(' ').filter { it.isNotEmpty() }) if (steps.isEmpty() || begins(word) || word.length == 1 && steps.last().length == 1) steps += word else steps[steps.lastIndex] += " $word"
     return steps.map(::step)
 }
 
