@@ -182,7 +182,7 @@ internal val FRAME: Map<String, Sample> = mapOf(
             Box(Modifier.padding(top = 12.dp).weight(1f)) {
                 StartPage(
                     "dittoCAD", "Parts, assemblies and drawings, made by hand or in code.", rememberVectorPainter(DittoIcons.JoinInner),
-                    listOf(StartAction("New document", "One empty part", DittoIcons.Add, listOf("Ctrl", "N")) {}, StartAction("Open…", "A document saved before", DittoIcons.FolderOpen, listOf("Ctrl", "O")) {}),
+                    listOf(StartAction("New document", "One empty part", DittoIcons.Add, listOf("Ctrl", "N")) {}, StartAction("Open…", "A document saved before, or a package (.zip) with all that it needs in it, from any directory on this computer or a disk", DittoIcons.FolderOpen, listOf("Ctrl", "O")) {}),
                     listOf(RecentDocument("Bearing block", "", onOpen = {}) { Diagrams.Bracket.Drawn() }, RecentDocument("Hinge pin", "", missing = true, onRemove = {}, onOpen = {}) { Diagrams.Cube.Drawn() }),
                     listOf(PresetGroup("Samples", listOf(Preset("Sample model", Diagrams.Cube) {}))),
                 )

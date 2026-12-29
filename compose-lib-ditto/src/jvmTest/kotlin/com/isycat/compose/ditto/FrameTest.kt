@@ -30,6 +30,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.MouseButton
@@ -66,9 +67,11 @@ import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /** What a window is framed with: its tabs, title bar, splits, places, preferences and start page. */
@@ -937,6 +940,19 @@ class FrameTest {
             width = 1000.dp
             waitForIdle()
             assertTrue(onNodeWithText("Recent").getUnclippedBoundsInRoot().left > onNodeWithText("New project").getUnclippedBoundsInRoot().right)
+        }
+    }
+
+    @Test
+    fun aStartActionShowsAllItSaysOfItself() {
+        val about = "A .example file, which reads what stands in the directory it is in, or a package (.zip) saved with all of that in it, from any place on this computer."
+        shown({ Box(Modifier.requiredWidth(1000.dp).height(500.dp)) { StartPage("ditto", "", rememberVectorPainter(DittoIcons.Home), listOf(StartAction("Open…", about, DittoIcons.FolderOpen, listOf("Ctrl", "O")) {}, StartAction("New", "Empty", DittoIcons.Add) {}), emptyList(), emptyList()) } }) {
+            val lines = ArrayList<TextLayoutResult>()
+            onNodeWithText(about, useUnmergedTree = true).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!(lines)
+            assertTrue(lines.single().lineCount > 3, "it takes ${lines.single().lineCount} lines here")
+            assertFalse(lines.single().hasVisualOverflow)
+            // The row grows with it, and the next one stands under it.
+            assertTrue(onNodeWithText("New").getUnclippedBoundsInRoot().top > onNodeWithText(about, useUnmergedTree = true).getUnclippedBoundsInRoot().bottom)
         }
     }
 

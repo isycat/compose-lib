@@ -113,6 +113,10 @@ internal val FIELDS: Map<String, Sample> = mapOf(
             Ground(220.dp) {
                 PairField("Dimensions", "W" to "H", Part(52.92, {}), Part(28.35, {}), unit = mm, linked = true)
                 Line { listOf("", "W").forEach { NumberField(123456.78, {}, "Width", Modifier.width(76.dp), unit = mm, word = it) } }
+                PropertyRow("Padding") {
+                    NumberField(8.0, {}, "Padding across", Modifier.weight(1f), unit = mm, icon = DittoIcons.SwapHoriz)
+                    NumberField(4.0, {}, "Padding down", Modifier.weight(1f), unit = mm, icon = DittoIcons.SwapVert)
+                }
             }
         }
     },

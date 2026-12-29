@@ -38,6 +38,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -216,10 +217,23 @@ public fun NumberField(
     types: Boolean = true,
     /** Enter, once what is typed is kept: true where it was used, and then the field keeps the keyboard unless this gives it away. */
     onEnter: () -> Boolean = { false },
+    /** Before the number, where a sign says it sooner than a [word]: the arrows of a padding across and down. */
+    icon: ImageVector? = null,
     trail: (@Composable RowScope.() -> Unit)? = null,
 ) {
-    NumberBox(rememberTyping(), value, onSet, name, modifier, unit, onLive, limits, step, decimals, sum, onSum, written, maths, axis, word, placeholder, steppers, enabled, error, onBlank = onBlank, onBack = onBack, onSpace = onSpace, fill = fill, say = say, typed = typed, types = types, onEnter = onEnter, trail = trail)
+    NumberBox(rememberTyping(), value, onSet, name, modifier, unit, onLive, limits, step, decimals, sum, onSum, written, maths, axis, word, placeholder, steppers, enabled, error, onBlank = onBlank, onBack = onBack, onSpace = onSpace, fill = fill, say = say, typed = typed, types = types, onEnter = onEnter, icon = icon, trail = trail)
 }
+
+@Deprecated("Kept for programs built against 1.0.34", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun NumberField(
+    value: Double?, onSet: (Double) -> Unit, name: String, modifier: Modifier = Modifier, unit: Measure? = null, onLive: (Double) -> Unit = {}, limits: Limits? = null, step: Double = 1.0, decimals: Int = 2,
+    sum: String? = null, onSum: ((String?) -> Unit)? = null, written: Boolean = false, maths: Maths = LocalMaths.current, axis: Color = Color.Unspecified, word: String = "", placeholder: String = "",
+    steppers: Boolean = false, enabled: Boolean = true, error: String? = null, onBlank: (() -> Unit)? = null, onBack: () -> Unit = {}, onSpace: (() -> Unit)? = null, fill: Float? = null,
+    say: (Double) -> String = { writtenNumber(it, decimals) }, typed: String? = null, types: Boolean = true, onEnter: () -> Boolean = { false }, trail: (@Composable RowScope.() -> Unit)? = null,
+): Unit = NumberField(
+    value, onSet, name, modifier, unit, onLive, limits, step, decimals, sum, onSum, written, maths, axis, word, placeholder, steppers, enabled, error, onBlank, onBack, onSpace, fill, say, typed, types, onEnter, null, trail,
+)
 
 @Composable
 internal fun NumberBox(
@@ -257,6 +271,7 @@ internal fun NumberBox(
     say: (Double) -> String = { writtenNumber(it, decimals) },
     typed: String? = null,
     types: Boolean = true,
+    icon: ImageVector? = null,
     trail: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val source = remember { MutableInteractionSource() }
@@ -474,7 +489,7 @@ internal fun NumberBox(
             typing.select(Chosen.All)
         }
     }
-    if (!typing.engaged && types && sum == null && trail == null && !steppers && word.isEmpty() && error == null) {
+    if (!typing.engaged && types && sum == null && trail == null && !steppers && word.isEmpty() && icon == null && error == null) {
         val look = Resting(
             typing, name, enabled, ground, axis, fill ?: limits?.takeIf { it.fills }?.filled(shown), limits?.past(shown) == true, side,
             (if (enabled) source else null), { pointed }, { dragged != null }, limits?.marks.orEmpty(),
@@ -528,6 +543,7 @@ internal fun NumberBox(
             fill = fill ?: limits?.takeIf { it.fills }?.filled(shown),
             gap = gap, side = side, ground = ground, past = limits?.past(shown) == true, detents = limits?.marks.orEmpty(),
             lead = {
+                if (icon != null) Icon(icon, null, size = Ditto.fieldIcon, tint = quiet)
                 if (word.isNotEmpty()) Text(word, style = Ditto.type.caption, color = quiet)
                 if (short) Text("=", style = style.copy(fontWeight = FontWeight.SemiBold), color = Ditto.colors.accentText)
             },

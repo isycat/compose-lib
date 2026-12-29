@@ -42,6 +42,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -205,6 +206,30 @@ class FieldsTest {
                 // Only a number that is cut has a tooltip with all of it.
                 assertEquals(1, onAllNodesWithText(if (word == "W") "52.92mm" else "28.35mm").fetchSemanticsNodes().size, "$room, $word")
             }
+        }
+    }
+
+    @Test
+    fun aNumberWithAnIconIsDraggedAndTypedAsAnyOther() {
+        var set by mutableStateOf(8.0)
+        shown({ NumberField(set, { set = it }, "Padding across", Modifier.width(120.dp), unit = Measure.Millimetres, icon = DittoIcons.SwapHoriz) }) {
+            val field = onNodeWithContentDescription("Padding across")
+            // Begun on the icon.
+            field.performMouseInput {
+                moveTo(Offset(14f, centerY))
+                press()
+                moveBy(Offset(10f, 0f))
+                moveBy(Offset(10f, 0f))
+                release()
+            }
+            waitForIdle()
+            assertTrue(set > 8.0, "dragged to $set")
+            field.performMouseInput { click(Offset(14f, centerY)) }
+            waitForIdle()
+            onNode(isFocused()).performTextInput("3")
+            onNode(isFocused()).performKeyInput { pressKey(Key.Enter) }
+            waitForIdle()
+            assertEquals(3.0, set)
         }
     }
 
