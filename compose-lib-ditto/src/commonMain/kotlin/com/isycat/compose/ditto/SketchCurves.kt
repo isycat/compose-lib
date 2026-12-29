@@ -59,7 +59,7 @@ public fun DrawScope.sketchRegion(loops: List<List<Offset>>, colors: DittoColors
         fill.close()
     }
     fill.fillType = PathFillType.EvenOdd
-    drawPath(fill, colors.picked.copy(alpha = if (picked) REGION_PICKED else REGION_HOVERED))
+    drawPath(fill, colors.sketchPicked.copy(alpha = if (picked) REGION_PICKED else REGION_HOVERED))
 }
 
 /** One of the sketch's own axes, between two places far outside the view. */
@@ -71,8 +71,8 @@ public fun DrawScope.sketchAxis(from: Offset, to: Offset, colors: DittoColors) {
 public fun DrawScope.sketchBox(from: Offset, to: Offset, colors: DittoColors, crossing: Boolean) {
     val topLeft = Offset(minOf(from.x, to.x), minOf(from.y, to.y))
     val size = Size(abs(to.x - from.x), abs(to.y - from.y))
-    drawRect(colors.picked.copy(alpha = BOX_FILL), topLeft, size)
-    drawRect(colors.picked, topLeft, size, style = Stroke(STROKE.toPx(), pathEffect = if (crossing) dashes() else null))
+    drawRect(colors.sketchPicked.copy(alpha = BOX_FILL), topLeft, size)
+    drawRect(colors.sketchPicked, topLeft, size, style = Stroke(STROKE.toPx(), pathEffect = if (crossing) dashes() else null))
 }
 
 /** A double-headed arrow through the free point [at], along a way it can go: [way] is its direction, of any length. */
@@ -122,7 +122,7 @@ public fun DrawScope.sketchSnap(at: Offset, on: SketchSnap, colors: DittoColors)
 public fun DrawScope.sketchTrimmed(points: List<Offset>, colors: DittoColors): Unit = polyline(points, colors.error, BOLD.toPx())
 
 private fun DittoColors.sketch(state: SketchState, isPicked: Boolean): Color = when {
-    isPicked -> picked
+    isPicked -> sketchPicked
     state == SketchState.CONFLICT -> error
     state == SketchState.FREE -> primary
     else -> onSurface

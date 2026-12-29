@@ -85,7 +85,7 @@ private fun Sign(mark: SketchMark, modifier: Modifier, onHover: (Any, Boolean) -
     val press by rememberUpdatedState(onPress)
     val tint = when {
         mark.conflict -> colors.error
-        mark.picked -> colors.picked
+        mark.picked -> colors.sketchPicked
         else -> colors.onSurfaceVariant
     }
     Box(

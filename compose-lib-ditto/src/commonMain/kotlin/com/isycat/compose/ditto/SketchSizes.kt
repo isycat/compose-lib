@@ -146,7 +146,7 @@ public fun SketchSizes(
     for (style in looks.values) style.keep(written)
     val mark = with(density) { (LINK_MARK + LINK_SPACE).roundToPx() }
     val extents = sizes.mapIndexed { index, size ->
-        styles[index].size(size.text).let { if (size.linked == null) it else IntSize(it.width + mark, it.height) }
+        styles[index].size(size.text).let { if (size.linked == null || size.key == null) it else IntSize(it.width + mark, it.height) }
     }
     val labels = sizes.mapIndexed { index, size -> Label(density.placeOf(size, extents[index]), extents[index], isFixed = size.place != null) }
     val places = apart(labels, with(density) { APART.toPx() }, covered)
@@ -379,7 +379,7 @@ private fun Density.bestPlace(size: SketchSize, extent: IntSize): Place? {
         val square = side ?: Offset(unit.y, -unit.x).let { if (it.y > 0) -it else it }
         middle + square * (extent.height / 2f + BESIDE.toPx())
     } else {
-        pastEnd(size, start, end, (ARROW_LENGTH + OUTSIDE_TAIL).toPx() + half)
+        pastEnd(size, start, end, (ARROW_LENGTH + OUTSIDE_TAIL + GAP_PAD).toPx() + half)
     }
     return Place(at, angle, gap = false)
 }

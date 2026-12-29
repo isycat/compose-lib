@@ -85,8 +85,8 @@ class SketchTest {
         // 28 off, and beside its line by half its height and 4.
         val beside = assertNotNull(at(40f))
         assertEquals(Offset(20f, 72f - 11f) to false, beside.centre to beside.gap)
-        // Past the arrow of 8, its tail of 6, the 4 round the text and half of that.
-        assertEquals(Offset(10f + 8 + 6 + 4 + 20, 72f), assertNotNull(at(10f)).centre)
+        // Past the arrow of 8, its tail of 6, 4 of room, the 4 round the text and half of that.
+        assertEquals(Offset(10f + 8 + 6 + 4 + 4 + 20, 72f), assertNotNull(at(10f)).centre)
         assertNull(at(3f))
     }
 

@@ -393,7 +393,7 @@ public val ContrastColors: DittoColors = DittoColors(
 )
 
 /** What is picked in a sketch, in every scheme: its curves, points, regions and signs. */
-public val DittoColors.picked: Color get() = Color(0xFFFFB86B)
+public val DittoColors.sketchPicked: Color get() = Color(0xFFFFB86B)
 
 /** X, Y and Z of the handles on a model and of the view cube, the same in every scheme as they lie on the model: dittoCAD's own. */
 internal val HandleAxes = listOf(Color(0xFFE5534B), Color(0xFF57AB5A), Color(0xFF539BF5))
