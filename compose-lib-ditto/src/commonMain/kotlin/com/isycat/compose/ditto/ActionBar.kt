@@ -188,17 +188,25 @@ public class ToolStock(
  */
 @Composable
 public fun ActionBar(groups: List<List<Tool>>, place: BarPlace, modifier: Modifier = Modifier, margins: PaddingValues = PaddingValues(10.dp), end: (@Composable () -> Unit)? = null): Unit =
-    StockedBar(groups, place, null, modifier, margins, end)
+    StockedBar(groups, emptyList(), place, null, modifier, margins, end)
+
+/**
+ * An [ActionBar] that ends in [last], what a person came for, as what a sketch is made into: with too little room the
+ * other groups go under More before these, whole and from the right, then the first group's tools one by one.
+ */
+@Composable
+public fun ActionBar(groups: List<List<Tool>>, last: List<List<Tool>>, place: BarPlace, modifier: Modifier = Modifier, margins: PaddingValues = PaddingValues(10.dp), end: (@Composable () -> Unit)? = null): Unit =
+    StockedBar(groups, last, place, null, modifier, margins, end)
 
 /** An [ActionBar] whose first group a person arranges, from and into [stock]. */
 @Composable
 public fun ActionBar(groups: List<List<Tool>>, place: BarPlace, stock: ToolStock, modifier: Modifier = Modifier, margins: PaddingValues = PaddingValues(10.dp), end: (@Composable () -> Unit)? = null): Unit =
-    StockedBar(groups, place, stock, modifier, margins, end)
+    StockedBar(groups, emptyList(), place, stock, modifier, margins, end)
 
 @Composable
-private fun StockedBar(groups: List<List<Tool>>, place: BarPlace, stock: ToolStock?, modifier: Modifier, margins: PaddingValues, end: (@Composable () -> Unit)?) {
-    val shown = groups.filter { it.isNotEmpty() }
-    if (shown.isEmpty()) return
+private fun StockedBar(groups: List<List<Tool>>, last: List<List<Tool>>, place: BarPlace, stock: ToolStock?, modifier: Modifier, margins: PaddingValues, end: (@Composable () -> Unit)?) {
+    val fits = BarFit(groups.filter { it.isNotEmpty() }, last.filter { it.isNotEmpty() }, whole = stock != null)
+    if (fits.all.isEmpty()) return
     DisposableEffect(place) { onDispose { place.covers = null } }
     var by by remember { mutableStateOf<Offset?>(null) }
     var stood by remember { mutableStateOf(Offset.Zero) }
@@ -211,19 +219,12 @@ private fun StockedBar(groups: List<List<Tool>>, place: BarPlace, stock: ToolSto
         val density = LocalDensity.current
         val room = if (upright) maxHeight - margins.calculateTopPadding() - margins.calculateBottomPadding() else maxWidth - margins.calculateLeftPadding(LayoutDirection.Ltr) - margins.calculateRightPadding(LayoutDirection.Ltr)
         val finish = if (end == null) 0.dp else RULE + GAP * 2 + with(density) { (if (upright) ending.height else ending.width).toDp() }
-        // The length with the first [count] groups on it: every piece has a size of its own, so it needs no trying out.
-        fun long(count: Int): Dp {
-            val tools = shown.take(count).sumOf { it.size } + (if (count < shown.size) 1 else 0) + if (stock != null) 1 else 0
-            val rules = count - if (count < shown.size) 0 else 1
-            return PADDING * 2 + GRIP + (button + GAP) * tools + (RULE + GAP) * rules + finish
+        // Every piece has a size of its own, so it needs no trying out.
+        val (out, under) = fits.within { out, more ->
+            val tools = out.sumOf { it.size } + (if (more) 1 else 0) + if (stock != null) 1 else 0
+            val rules = out.size - if (more) 0 else 1
+            PADDING * 2 + GRIP + (button + GAP) * tools + (RULE + GAP) * rules + finish <= room
         }
-        val count = (shown.size downTo 2).firstOrNull { long(it) <= room } ?: 1
-        val first = shown.first()
-        // Too long by itself, the first group keeps as many tools as fit beside More. One a person arranges stays whole.
-        val kept = if (count > 1 || stock != null || long(1) <= room) first.size
-        else ((room - PADDING * 2 - GRIP - RULE - GAP - finish) / (button + GAP)).toInt().minus(1).coerceIn(1, first.size)
-        val out = listOf(first.take(kept)) + shown.subList(1, count)
-        val under = (listOf(first.drop(kept)) + shown.drop(count)).filter { it.isNotEmpty() }
         val extent = constraints.maxWidth to constraints.maxHeight
         Layout({
             Box(Modifier.onGloballyPositioned { place.covers = it.boundsInWindow() }) { Bar(out, underMore(under), upright, end?.let { { Box(Modifier.onSizeChanged { size -> ending = size }) { it() } } }, place, stock, carrying, { stood }, { extent }) { by = it } }
@@ -253,6 +254,27 @@ private fun StockedBar(groups: List<List<Tool>>, place: BarPlace, stock: ToolSto
             }
         }
         if (stock != null) CarriedTool(carrying, view)
+    }
+}
+
+/** What of a bar's [groups] and its [last] is out and what is under More. The first group stays [whole] where a person arranges it. */
+private class BarFit(groups: List<List<Tool>>, last: List<List<Tool>>, private val whole: Boolean) {
+    private val rest = groups.ifEmpty { last }
+    private val last = if (groups.isEmpty()) emptyList() else last
+    val all = rest + this.last
+
+    /** The most that [fits], the second under More: whole groups go first, then the first one's tools, then the last groups. */
+    fun within(fits: (out: List<List<Tool>>, more: Boolean) -> Boolean): Pair<List<List<Tool>>, List<List<Tool>>> {
+        val first = rest.first()
+        val fewer = if (whole) emptySequence() else (first.size - 1 downTo 1).asSequence()
+        val beside = (rest.size downTo 1).asSequence().map { rest.take(it) + last } + fewer.map { listOf(first.take(it)) + last }
+        val alone = if (last.isEmpty()) emptySequence() else sequenceOf(listOf(first)) + fewer.map { listOf(first.take(it)) }
+        val ways = beside + alone
+        val out = ways.firstOrNull { fits(it, it != all) } ?: ways.last()
+        val ended = out.size > 1 && last.isNotEmpty() && out.last() === last.last()
+        val from = if (ended) out.size - last.size else out.size
+        val under = listOf(first.drop(out.first().size)) + rest.drop(from) + if (ended) emptyList() else last
+        return out to under.filter { it.isNotEmpty() }
     }
 }
 

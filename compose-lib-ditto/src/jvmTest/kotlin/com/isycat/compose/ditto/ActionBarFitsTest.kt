@@ -57,4 +57,34 @@ class ActionBarFitsTest {
         }
         assertEquals(listOf("Tool 15", "Delete"), said)
     }
+
+    @Test
+    fun theLastGroupsStayWhileTheOthersGoUnderMore() = runComposeUiTest {
+        var width by mutableStateOf(1500.dp)
+        val place = BarPlace()
+        fun tools(name: String, count: Int) = List(count) { Tool("$name $it", DittoIcons.Add) {} }
+        setContent {
+            DittoTheme(reduceMotion = true) {
+                Box(Modifier.requiredWidth(width).height(300.dp).testTag("view")) {
+                    ActionBar(listOf(tools("Draw", 9), tools("Hold", 19)), listOf(tools("Make", 5)), place)
+                }
+            }
+        }
+        fun out(name: String, of: Int) = (0 until of).count { onAllNodesWithContentDescription("$name $it").fetchSemanticsNodes().isNotEmpty() }
+        fun at(wide: Int): Triple<Int, Int, Int> {
+            width = wide.dp
+            waitForIdle()
+            val view = onNodeWithTag("view").getUnclippedBoundsInRoot()
+            if (out("Hold", 19) == 0) assertTrue(onNodeWithContentDescription("More").getUnclippedBoundsInRoot().right < view.right, "ends inside at $wide")
+            return Triple(out("Draw", 9), out("Hold", 19), out("Make", 5))
+        }
+        assertEquals(Triple(9, 19, 5), at(1500))
+        assertEquals(Triple(9, 0, 5), at(1240), "a whole group goes, never the last")
+        val (draw, hold, make) = at(480)
+        assertTrue(draw in 1..8 && hold == 0 && make == 5, "then the first group's tools one by one: $draw, $hold, $make")
+        assertEquals(0, at(240).third, "too narrow for both, the first group stays")
+        onNodeWithContentDescription("More").performClick()
+        waitForIdle()
+        for (name in listOf("Draw 8", "Hold 0", "Make 4")) onNodeWithText(name).assertExists()
+    }
 }
