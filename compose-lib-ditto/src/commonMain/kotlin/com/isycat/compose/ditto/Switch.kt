@@ -35,11 +35,16 @@ import androidx.compose.ui.unit.dp
 
 /**
  * Turns one thing on or off, at once: slim on a desktop, larger by touch. [on] is null where the things chosen
- * disagree; the first press then turns them all on. [tick] draws a tick in the knob while on.
+ * disagree; the first press then turns them all on. [tick] draws a tick in the knob while on. [why] says in a tooltip what keeps it
+ * from being pressed while it is not [enabled].
  */
 @Composable
-public fun Switch(on: Boolean?, onChange: (Boolean) -> Unit, name: String, modifier: Modifier = Modifier, enabled: Boolean = true, tick: Boolean = false): Unit =
-    SwitchOf(on, onChange, name, modifier, enabled, tick, null)
+public fun Switch(on: Boolean?, onChange: (Boolean) -> Unit, name: String, modifier: Modifier = Modifier, enabled: Boolean = true, tick: Boolean = false, why: String = ""): Unit =
+    if (enabled || why.isEmpty()) SwitchOf(on, onChange, name, modifier, enabled, tick, null) else Tooltip(why, modifier) { SwitchOf(on, onChange, name, Modifier, enabled, tick, null) }
+
+@Deprecated("Kept for programs built against 1.0.16", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun Switch(on: Boolean?, onChange: (Boolean) -> Unit, name: String, modifier: Modifier = Modifier, enabled: Boolean = true, tick: Boolean = false): Unit = Switch(on, onChange, name, modifier, enabled, tick, "")
 
 /** A [Switch] that also shows the tone of the row it stands in, where that has the same [source]. */
 @Composable
@@ -73,28 +78,37 @@ internal fun SwitchOf(on: Boolean?, onChange: (Boolean) -> Unit, name: String, m
     }
 }
 
-/** Marks some of many. [on] is null for some of them. One thing that applies at once is a [Switch]. */
+/** Marks some of many. [on] is null for some of them. One thing that applies at once is a [Switch]. While it is not [enabled], [why] says so in a tooltip. */
 @Composable
-public fun Checkbox(on: Boolean?, onChange: (Boolean) -> Unit, name: String, modifier: Modifier = Modifier, enabled: Boolean = true) {
+public fun Checkbox(on: Boolean?, onChange: (Boolean) -> Unit, name: String, modifier: Modifier = Modifier, enabled: Boolean = true, why: String = "") {
     RowSwitch(on, enabled, onChange)
     val row = LocalPageRow.current
     if (row != null && !row.above) row.Told()
-    Box(modifier.then(if (row != null) row.placed else Modifier).semantics { contentDescription = name }.switchable(TICK_BOX, on, enabled, onChange = onChange)) { TickBox(on) }
+    Tooltip(if (enabled) "" else why, modifier) { Box(Modifier.then(if (row != null) row.placed else Modifier).semantics { contentDescription = name }.switchable(TICK_BOX, on, enabled, onChange = onChange)) { TickBox(on) } }
 }
 
-/** A [Checkbox] with its name beside it, all of which presses. Before the name may stand a [dot] in the colour of what it marks, as a layer's. */
+@Deprecated("Kept for programs built against 1.0.16", level = DeprecationLevel.HIDDEN)
 @Composable
-public fun CheckRow(text: String, on: Boolean?, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, dot: Color = Color.Unspecified) {
+public fun Checkbox(on: Boolean?, onChange: (Boolean) -> Unit, name: String, modifier: Modifier = Modifier, enabled: Boolean = true): Unit = Checkbox(on, onChange, name, modifier, enabled, "")
+
+/** A [Checkbox] with its name beside it, all of which presses. Before the name may stand a [dot] in the colour of what it marks, as a layer's. While it is not [enabled], [why] says so in a tooltip. */
+@Composable
+public fun CheckRow(text: String, on: Boolean?, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, dot: Color = Color.Unspecified, why: String = "") {
     val source = remember { MutableInteractionSource() }
-    Row(
-        modifier.heightIn(min = Ditto.sizes.row).wordsSwitchable(RoundedCornerShape(4.dp), on, enabled, source, onChange).padding(end = 4.dp),
+    Tooltip(if (enabled) "" else why, modifier) { Row(
+        Modifier.heightIn(min = Ditto.sizes.row).wordsSwitchable(RoundedCornerShape(4.dp), on, enabled, source, onChange).padding(end = 4.dp),
         Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
     ) {
         TickBox(on, source)
         if (dot != Color.Unspecified) Box(Modifier.padding(horizontal = 4.dp).size(8.dp).background(dot, CircleShape))
         Text(text)
-    }
+    } }
 }
+
+@Deprecated("Kept for programs built against 1.0.16", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun CheckRow(text: String, on: Boolean?, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, dot: Color = Color.Unspecified): Unit =
+    CheckRow(text, on, onChange, modifier, enabled, dot, "")
 
 @Deprecated("Kept for programs built against 1.0.8", level = DeprecationLevel.HIDDEN)
 @Composable

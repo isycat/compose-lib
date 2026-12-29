@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,12 +24,15 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,11 +49,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -57,6 +64,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 /** How wide a [Dialog] is. */
 public object DialogWidth {
@@ -85,11 +93,13 @@ public fun Dialog(
     enabled: Boolean = true,
     busy: Boolean = false,
     aside: @Composable RowScope.() -> Unit = {},
+    /** Why the main button can't be pressed, in its tooltip while it is not [enabled]. */
+    why: String = "",
     content: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     DialogFrame(
         title, onCancel, modifier.width(width), closes = true, onEnter = { if (enabled && !busy) onMain() },
-        foot = { AnswerRow(main, onMain, onCancel = onCancel, cancel = cancel, enabled = enabled, busy = busy, gap = 8.dp, deletes = deletes, aside = aside) },
+        foot = { AnswerRow(main, onMain, onCancel = onCancel, cancel = cancel, enabled = enabled, busy = busy, gap = 8.dp, deletes = deletes, why = why, aside = aside) },
     ) {
         // Leaves room for the focus ring of what stands at its edge.
         Column(Modifier.weight(1f, fill = false)) {
@@ -102,6 +112,13 @@ public fun Dialog(
         }
     }
 }
+
+@Deprecated("Kept for programs built against 1.0.16", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun Dialog(
+    title: String, main: String, onMain: () -> Unit, onCancel: () -> Unit, modifier: Modifier = Modifier, about: String = "", width: Dp = DialogWidth.Question, cancel: String = Ditto.words.cancel, deletes: Boolean = false,
+    enabled: Boolean = true, busy: Boolean = false, aside: @Composable RowScope.() -> Unit = {}, content: (@Composable ColumnScope.() -> Unit)? = null,
+): Unit = Dialog(title, main, onMain, onCancel, modifier, about, width, cancel, deletes, enabled, busy, aside, "", content)
 
 /**
  * What every dialog is: its ground, heading and [foot], over a shaded window. It is dragged by its heading, keeps the
@@ -125,7 +142,7 @@ public fun DialogFrame(
     foot: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    DialogShell(onClose, modifier, onEnter = onEnter) { head ->
+    DialogShell(onClose, modifier, onEnter = onEnter, begins = true) { head ->
         // With no title, what it holds begins at its top, under the cross.
         if (title.isEmpty()) Box {
             Column(content = content)
@@ -208,15 +225,64 @@ internal fun ListDialog(
 /** How solid each ground of a dialog with a list is. */
 private const val REGION = 0.88f
 
+/** Where the keyboard begins in a dialog: at its first field, or with none at its main button. Each says so as it is first composed. */
+internal class DialogStart(private val begins: Boolean) {
+    private var field: FocusRequester? = null
+    private var main: FocusRequester? = null
+
+    private var fields = 0
+
+    fun field(asked: FocusRequester) {
+        if (field == null) field = asked
+        fields++
+    }
+
+    /** Whether nothing else is typed in a short dialog, so that Enter there ends the dialog too, as in one for a name. */
+    fun endsBy(asked: FocusRequester): Boolean = begins && fields == 1 && field === asked
+
+    fun main(asked: FocusRequester) {
+        main = asked
+    }
+
+    /** Never by touch at a field, which would bring the keys up over the sheet. */
+    fun begin(touch: Boolean) {
+        (if (field != null) field.takeUnless { touch } else main)?.requestFocus()
+    }
+}
+
+internal val LocalDialogStart = staticCompositionLocalOf<DialogStart?> { null }
+
 /** Where every dialog stands, how it opens, moves and keeps the keys. [content] is given what makes a part of it the one it is dragged by. */
 @Composable
-private fun DialogShell(onClose: () -> Unit, modifier: Modifier, bare: Boolean = false, onEnter: () -> Unit, content: @Composable (head: Modifier) -> Unit) {
+private fun DialogShell(onClose: () -> Unit, modifier: Modifier, bare: Boolean = false, onEnter: () -> Unit, begins: Boolean = false, content: @Composable (head: Modifier) -> Unit) {
     val touch = Ditto.touch
     val keys = remember { FocusRequester() }
     val opened = remember { Animatable(0f) }
     val slow = Ditto.motion.standard
+    val start = remember { DialogStart(begins) }
+    val place = LocalKeysPlace.current
+    val focus = LocalFocusManager.current
+    val scope = rememberCoroutineScope()
+    // After all that is in it, for the time of going round backwards.
+    val last = remember { FocusRequester() }
+    val round = remember { booleanArrayOf(false) }
+    fun toLast() {
+        round[0] = true
+        last.requestFocus()
+        scope.launch {
+            focus.moveFocus(FocusDirection.Previous)
+            round[0] = false
+        }
+    }
+    // Shift Tab from the first thing in it comes to the dialog itself, which is no stop.
+    val back = remember { booleanArrayOf(false) }
+    val enters by rememberUpdatedState(onEnter)
+    // Asked before the keyboard comes here.
+    val had = remember { place?.at }
+    DisposableEffect(place) { onDispose { place?.back = had } }
     LaunchedEffect(Unit) {
         keys.requestFocus()
+        if (begins) start.begin(touch)
         opened.animateTo(1f, tween(slow))
     }
     var by by remember { mutableStateOf(Offset.Zero) }
@@ -227,7 +293,7 @@ private fun DialogShell(onClose: () -> Unit, modifier: Modifier, bare: Boolean =
             .padding(if (touch) 0.dp else 16.dp),
         if (touch) Alignment.BottomCenter else Alignment.Center,
     ) {
-        CompositionLocalProvider(LocalShade provides Ditto.colors.scrim) {
+        CompositionLocalProvider(LocalShade provides Ditto.colors.scrim, LocalDialogStart provides start, LocalRings provides null) {
             Box(
                 Modifier.offset { IntOffset(by.x.roundToInt(), by.y.roundToInt()) }.onSizeChanged { size = it }.graphicsLayer {
                     val scale = 0.96f + 0.04f * opened.value
@@ -236,15 +302,41 @@ private fun DialogShell(onClose: () -> Unit, modifier: Modifier, bare: Boolean =
                 }.onKeyEvent {
                     if (it.type != KeyEventType.KeyDown) return@onKeyEvent false
                     when (it.key) {
-                        Key.Enter, Key.NumPadEnter -> onEnter()
+                        // What was typed has to have arrived in the program: it is composed after the first frame begins.
+                        Key.Enter, Key.NumPadEnter -> scope.launch {
+                            repeat(2) { withFrameNanos {} }
+                            enters()
+                        }
                         Key.Escape -> onClose()
                         else -> return@onKeyEvent false
                     }
                     true
                 }.focusProperties {
                     // Tab goes round in it, and a field that lets go of the keyboard leaves it to the dialog.
-                    onExit = { if (requestedFocusDirection == FocusDirection.Exit) keys.requestFocus() else cancelFocusChange() }
-                }.keepsKeyboard { keys.requestFocus() }.focusGroup().focusRequester(keys).focusTarget()
+                    onExit = {
+                        when (requestedFocusDirection) {
+                            FocusDirection.Exit -> keys.requestFocus()
+                            FocusDirection.Next -> {
+                                keys.requestFocus()
+                                scope.launch { focus.moveFocus(FocusDirection.Next) }
+                            }
+                            FocusDirection.Previous -> toLast()
+                            else -> cancelFocusChange()
+                        }
+                    }
+                }.keepsKeyboard { keys.requestFocus() }.onPreviewKeyEvent {
+                    if (it.type == KeyEventType.KeyDown) back[0] = it.key == Key.Tab && it.isShiftPressed
+                    false
+                }.focusGroup().focusRequester(keys).onFocusChanged {
+                    if (it.isFocused && back[0]) {
+                        back[0] = false
+                        scope.launch {
+                            // Not while it is still on its way here.
+                            withFrameNanos {}
+                            toLast()
+                        }
+                    }
+                }.focusTarget()
                     .floating(Floating.Dialog, if (touch) RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp) else RoundedCornerShape(18.dp), bare)
                     .then(if (touch) Modifier.fillMaxWidth() else modifier.widthIn(max = 1400.dp)),
             ) {
@@ -257,6 +349,7 @@ private fun DialogShell(onClose: () -> Unit, modifier: Modifier, bare: Boolean =
                     }
                 }
                 FloatingContent { DittoSized(DittoSizes.Standard) { content(head) } }
+                Spacer(Modifier.focusRequester(last).focusProperties { canFocus = round[0] }.focusTarget())
             }
         }
     }

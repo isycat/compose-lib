@@ -1,8 +1,13 @@
 package com.isycat.compose.ditto
 
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -40,6 +45,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -81,6 +87,16 @@ class OffersTest {
                 onNodeWithText("offer$at.").assertIsDisplayed()
                 assertEquals(32.dp, with(density) { onNodeWithText("offer$at.").fetchSemanticsNode().boundsInRoot.height.toDp() }, "offer $at whole")
             }
+        }
+    }
+
+    @Test
+    fun aScreenReaderHearsHowManyThereAreAndScrollsToOneOutOfSight() {
+        shown({ SuggestionList(List(100) { Suggestion("offer$it.") }, 0, {}) }) {
+            val list = onNode(hasScrollToIndexAction())
+            assertEquals(100, list.fetchSemanticsNode().config[SemanticsProperties.CollectionInfo].rowCount)
+            list.performScrollToIndex(60)
+            onNodeWithText("offer60.").assertIsDisplayed()
         }
     }
 
@@ -240,6 +256,56 @@ class OffersTest {
             assertEquals(emptyList(), said, "Left leaves the submenu alone")
             press(listOf(Key.DirectionRight, Key.DirectionDown, Key.Enter))
             assertEquals(listOf("closed", "Lower"), said)
+        }
+    }
+
+    /** The names of a menu's settings are read whole, and their fields begin on one line. */
+    @Test
+    fun theLongestNameOfAMenusSettingsMakesTheirColumn() {
+        shown({
+            MenuContent(listOf("Wireframe overlay", "Depth").map { MenuSetting(it) { Box(Modifier.fillMaxWidth().height(28.dp).testTag("of $it")) } }, {})
+        }) {
+            val (long, short) = listOf("Wireframe overlay", "Depth").map { onNodeWithTag("of $it").fetchSemanticsNode().boundsInRoot }
+            assertEquals(long.left, short.left)
+            assertTrue(onNodeWithText("Wireframe overlay").fetchSemanticsNode().boundsInRoot.right <= long.left)
+            assertTrue(long.left > 12f + 96f, "${long.left}")
+        }
+    }
+
+    /** The looks of a view are tried one after another, so choosing one leaves the eye's menu open; what is done once closes it. */
+    @Test
+    fun aTickOfTheEyeLeavesItsMenuOpen() {
+        var shading by mutableStateOf("Studio")
+        var grid by mutableStateOf(false)
+        shown({
+            // Read outside the list, as a program does that hands its state down.
+            val on = grid
+            ViewEye {
+                listOf(
+                    MenuItem("Shading", submenu = { listOf("Studio", "Clay").map { MenuItem(it, checked = it == shading) { shading = it } } }),
+                    MenuItem("Grid", checked = on) { grid = !grid },
+                    MenuItem("Reset view") { said += "reset" },
+                )
+            }
+        }) {
+            onNodeWithContentDescription("View").performClick()
+            onNodeWithText("Shading").performClick()
+            for (look in listOf("Clay", "Studio", "Studio")) {
+                onNodeWithText(look).performClick()
+                waitForIdle()
+                assertEquals(look, shading)
+                onNodeWithText(look).assertIsDisplayed()
+            }
+            for (shown in listOf(true, false, true)) {
+                onNodeWithText("Grid").performClick()
+                waitForIdle()
+                assertEquals(shown, grid)
+                onNodeWithText("Grid").assertIsDisplayed()
+            }
+            onNodeWithText("Reset view").performClick()
+            waitForIdle()
+            assertEquals(listOf("reset"), said)
+            onNodeWithText("Grid").assertDoesNotExist()
         }
     }
 

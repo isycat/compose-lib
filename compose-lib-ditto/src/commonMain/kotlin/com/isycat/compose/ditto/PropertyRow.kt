@@ -1,8 +1,5 @@
 package com.isycat.compose.ditto
 
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -19,7 +16,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -41,8 +37,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
@@ -225,12 +219,13 @@ private fun PageRow(modifier: Modifier, name: @Composable () -> Unit, value: @Co
     }
 }
 
-/** A [name] with its switch at the row's end; the whole row presses it. [on] is null where the things chosen disagree. */
+/** A [name] with its switch at the row's end; the whole row presses it. [on] is null where the things chosen disagree. While it is not [enabled], [why] says so in a tooltip. */
 @Composable
 public fun SwitchRow(
     name: String, on: Boolean?, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, about: String = "", changed: String? = null, onBack: () -> Unit = {},
     /** Whose value it goes back to, as a [PropertyRow]'s. */
     back: String = "",
+    why: String = "",
     /** A value that can be switched off stands before its switch, in the same row. */
     value: (@Composable RowScope.() -> Unit)? = null,
 ): Unit = DittoSized(DittoSizes.Compact) { WithRowValues { values ->
@@ -239,7 +234,7 @@ public fun SwitchRow(
     // With a value before it, only the switch presses.
     val whole = value == null
     val dim = if (whole && !enabled) Modifier.alpha(OFF) else Modifier
-    Column(modifier.fillMaxWidth()) {
+    Tooltip(if (enabled) "" else why, modifier.fillMaxWidth()) { Column(Modifier.fillMaxWidth()) {
         Row(
             (if (changed == null) Modifier else Modifier.changedLine()).fillMaxWidth().heightIn(min = Ditto.sizes.control).then(if (whole) Modifier.pressesSwitch(on, enabled, source, onChange) else Modifier),
             Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
@@ -253,15 +248,22 @@ public fun SwitchRow(
             SwitchOf(on, onChange, name, Modifier, enabled, false, if (whole) source else null)
         }
         if (about.isNotEmpty()) Text(about, Modifier.padding(top = 2.dp, bottom = 2.dp), Ditto.type.caption, Ditto.quietInk, lines = 6)
-    }
+    } }
 } }
+
+@Deprecated("Kept for programs built against 1.0.16", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun SwitchRow(
+    name: String, on: Boolean?, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, about: String = "", changed: String? = null, onBack: () -> Unit = {}, back: String = "",
+    value: (@Composable RowScope.() -> Unit)? = null,
+): Unit = SwitchRow(name, on, onChange, modifier, enabled, about, changed, onBack, back, "", value)
 
 @Deprecated("Kept for programs built against 1.0.10", level = DeprecationLevel.HIDDEN)
 @Composable
 public fun SwitchRow(
     name: String, on: Boolean?, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, about: String = "", changed: String? = null, onBack: () -> Unit = {},
     value: (@Composable RowScope.() -> Unit)? = null,
-): Unit = SwitchRow(name, on, onChange, modifier, enabled, about, changed, onBack, "", value)
+): Unit = SwitchRow(name, on, onChange, modifier, enabled, about, changed, onBack, "", "", value)
 
 /** A row's name: cut where its column ends, with all of it in a tooltip then. */
 @Composable
@@ -324,20 +326,14 @@ internal fun NameCell(name: String, content: @Composable () -> Unit) {
     Box(Modifier.width(column.width), Alignment.CenterStart) {
         Box(Modifier.padding(end = 6.dp)) { content() }
         if (column.range.start < column.range.endInclusive) Box(Modifier.matchParentSize(), Alignment.CenterEnd) {
+            var from by remember { mutableStateOf(0.dp) }
             Spacer(
-                Modifier.width(6.dp).fillMaxHeight().acrossPointer().pointerInput(column) {
-                    detectTapGestures(onDoubleTap = {
-                        val widest = column.names.values.maxOfOrNull { measurer.measure(it, style, maxLines = 1).size.width } ?: 0
-                        column.drag(with(density) { widest.toDp() } + 12.dp)
-                    })
-                }.pointerInput(column) {
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        drag(down.id) {
-                            column.drag(column.width + it.positionChange().x.toDp())
-                            it.consume()
-                        }
-                    }
+                Modifier.width(6.dp).fillMaxHeight().resizes(Resizes.Across, onReset = {
+                    val widest = column.names.values.maxOfOrNull { measurer.measure(it, style, maxLines = 1).size.width } ?: 0
+                    column.drag(with(density) { widest.toDp() } + 12.dp)
+                }) { first, by ->
+                    if (first) from = column.width
+                    column.drag(from + by.x)
                 },
             )
         }

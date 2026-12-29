@@ -182,6 +182,8 @@ public fun NodeGraph(
     fun ask(at: Offset) {
         val socket = canvas.socketAt(at)?.first
         val node = canvas.nodeAt(at)
+        // The menu speaks of what is chosen, so a right press on another node chooses that first.
+        if (node != null && node.key !in canvas.chosen) canvas.actions.onChoose(setOf(node.key))
         val entries = socket?.let(opensSocket).orEmpty().ifEmpty { opens(look.onCanvas(at), node?.key, if (node != null) null else canvas.wires.wireAt(canvas, at)) }
         if (entries.isNotEmpty()) asked = at.round() to entries
     }
@@ -205,7 +207,7 @@ public fun NodeGraph(
             val event = awaitPointerEvent()
             if (event.changes.any { it.isConsumed }) return@awaitEachGesture
             if (event.type == PointerEventType.Scroll) {
-                look.zoomAt(change.position, 1.1f.pow(-change.scrollDelta.y))
+                look.zoomAt(change.position, 1.1f.pow(-change.scrollDelta.y / wheelNotch))
                 change.consume()
             }
             if (event.type != PointerEventType.Press) return@awaitEachGesture

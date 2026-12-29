@@ -154,11 +154,11 @@ public fun <T> PickerGrid(
         if (event.type != KeyEventType.KeyDown) return true
         val enter = event.key == Key.Enter || event.key == Key.NumPadEnter
         // Enter may come before what was typed is drawn: it takes what the words find now, not what the last frame showed.
-        if (enter && query != asked) matching().firstOrNull()?.let(::take) else if (enter) shown.getOrNull(to)?.let(::take) else if (to in shown.indices) lit = to
+        if (enter && query != asked) matching().firstOrNull()?.let { take(it) } else if (enter) shown.getOrNull(to)?.let { take(it) } else if (to in shown.indices) lit = to
         return true
     }
     Column(modifier) {
-        SearchField(query, { query = it }, search, Modifier.fillMaxWidth(), onKey = ::keyed, focused = focused, onEscape = onEscape)
+        SearchField(query, { query = it }, search, Modifier.fillMaxWidth(), onKey = { keyed(it) }, focused = focused, onEscape = onEscape)
         if (shown.isEmpty()) Text(Ditto.words.nothingByThatName, Modifier.padding(8.dp), color = Ditto.colors.onSurfaceVariant)
         ScrollHints(grid, Modifier.padding(top = 6.dp)) {
             LazyVerticalGrid(GridCells.Fixed(columns), Modifier.fillMaxWidth().heightIn(max = height), grid, horizontalArrangement = Arrangement.spacedBy(3.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -245,7 +245,7 @@ public fun <T> PickerGrid(
     Column(modifier) {
         SearchField(
             query, { query = it }, search, Modifier.fillMaxWidth().padding(horizontal = if (popup) 10.dp else 8.dp).padding(bottom = if (popup) 8.dp else 6.dp).onFocusChanged { typing = it.hasFocus },
-            onKey = ::keyed, focused = focused, onEscape = onEscape,
+            onKey = { keyed(it) }, focused = focused, onEscape = onEscape,
         )
         if (shown.isEmpty()) Text(Ditto.words.nothingByThatName, Modifier.padding(horizontal = 12.dp, vertical = 8.dp), color = Ditto.colors.onSurfaceVariant)
         ScrollHints(grid, if (popup) Modifier else Modifier.weight(1f)) {

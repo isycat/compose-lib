@@ -26,6 +26,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -187,12 +189,12 @@ private fun ButtonLabel(text: String, icon: ImageVector?, kind: ButtonKind, busy
 /**
  * A main action with other ways of the same thing behind its arrow: Material 3's split button. The left half does what
  * it says; the program makes the way last chosen in [ways] the left half's from then on. [large] is a page's main
- * action, at its bottom right; otherwise it is the small one, for panels.
+ * action, at its bottom right; otherwise it is the small one, for panels. Where it cannot be pressed, [why] says so.
  */
 @Composable
 public fun SplitButton(
     text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, large: Boolean = false, enabled: Boolean = true, busy: Boolean = false,
-    ways: () -> List<MenuEntry>,
+    why: String = "", ways: () -> List<MenuEntry>,
 ) {
     var open by remember { mutableStateOf(false) }
     val height = if (large) 40.dp else Ditto.sizes.button
@@ -203,8 +205,8 @@ public fun SplitButton(
         val pressed by source.collectIsPressedAsState()
         return if (!hovered && !pressed) 4.dp else if (large) 12.dp else 8.dp
     }
-    Row(
-        modifier.onKeyEvent {
+    Tooltip(if (enabled) "" else why, modifier) { Row(
+        Modifier.onKeyEvent {
             val opens = it.type == KeyEventType.KeyDown && it.key == Key.DirectionDown && it.isAltPressed
             if (opens) open = true
             opens
@@ -233,8 +235,14 @@ public fun SplitButton(
             }
             if (open) Menu({ open = false }, along = Along.End, entries = ways)
         }
-    }
+    } }
 }
+
+@Deprecated("Kept for programs built against 1.0.16", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun SplitButton(
+    text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, large: Boolean = false, enabled: Boolean = true, busy: Boolean = false, ways: () -> List<MenuEntry>,
+): Unit = SplitButton(text, onClick, modifier, icon, large, enabled, busy, "", ways)
 
 /** What can be done to the thing a panel shows, by its [name]. */
 @Stable
@@ -302,11 +310,22 @@ public fun AnswerRow(
     main: String, onMain: () -> Unit, modifier: Modifier = Modifier, onCancel: (() -> Unit)? = null, cancel: String = Ditto.words.cancel,
     enabled: Boolean = true, busy: Boolean = false, gap: Dp = if (Ditto.sizes == DittoSizes.Standard) 8.dp else 12.dp, icon: ImageVector? = null,
     /** What it answers yes to deletes something: the main button is outlined in red, and no pill. */
-    deletes: Boolean = false, aside: @Composable RowScope.() -> Unit = {},
+    deletes: Boolean = false,
+    /** Why the main button can't be pressed, in its tooltip while it is not [enabled]. */
+    why: String = "", aside: @Composable RowScope.() -> Unit = {},
 ) {
+    val start = LocalDialogStart.current
+    val keys = remember(start) { FocusRequester().also { start?.main(it) } }
     Row(modifier.fillMaxWidth(), Arrangement.spacedBy(gap), Alignment.CenterVertically) {
         Row(Modifier.weight(1f), Arrangement.spacedBy(gap), Alignment.CenterVertically, aside)
         if (onCancel != null) Button(cancel, onCancel)
-        Button(main, onMain, kind = if (deletes) ButtonKind.Danger else ButtonKind.Main, icon = icon, enabled = enabled, busy = busy)
+        Button(main, onMain, Modifier.focusRequester(keys), kind = if (deletes) ButtonKind.Danger else ButtonKind.Main, icon = icon, enabled = enabled, busy = busy, tip = if (enabled) "" else why)
     }
 }
+
+@Deprecated("Kept for programs built against 1.0.16", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun AnswerRow(
+    main: String, onMain: () -> Unit, modifier: Modifier = Modifier, onCancel: (() -> Unit)? = null, cancel: String = Ditto.words.cancel, enabled: Boolean = true, busy: Boolean = false,
+    gap: Dp = if (Ditto.sizes == DittoSizes.Standard) 8.dp else 12.dp, icon: ImageVector? = null, deletes: Boolean = false, aside: @Composable RowScope.() -> Unit = {},
+): Unit = AnswerRow(main, onMain, modifier, onCancel, cancel, enabled, busy, gap, icon, deletes, "", aside)

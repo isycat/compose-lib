@@ -41,10 +41,12 @@ public fun Chip(
     onRemove: (() -> Unit)? = null,
     onDot: (() -> Unit)? = null,
     dotName: String = Ditto.words.colour,
-) {
+    /** Why it can't be pressed, in a tooltip while it is not [enabled]. */
+    why: String = "",
+): Unit = Reasoned(enabled, why, modifier) { place ->
     val look = ChipLook.here(on)
     ChipFace(
-        text, on, look, modifier, icon, dot, opensMenu, onRemove, onDot = onDot, dotName = dotName,
+        text, on, look, place, icon, dot, opensMenu, onRemove, onDot = onDot, dotName = dotName,
         pressed = Modifier.switchable(look.shape, on, enabled, ground = if (on) Ditto.colors.secondaryContainer else Color.Transparent, onChange = onChange),
     )
 }
@@ -64,13 +66,35 @@ public fun Chip(
     onRemove: (() -> Unit)? = null,
     onDot: (() -> Unit)? = null,
     dotName: String = Ditto.words.colour,
-) {
+    /** Why it can't be pressed, in a tooltip while it is not [enabled]. */
+    why: String = "",
+): Unit = Reasoned(enabled, why, modifier) { place ->
     val look = ChipLook.here(on)
     ChipFace(
-        text, on, look, modifier, null, if (on) color else color.copy(alpha = color.alpha / 2), false, onRemove, onDot = onDot, dotName = dotName,
+        text, on, look, place, null, if (on) color else color.copy(alpha = color.alpha / 2), false, onRemove, onDot = onDot, dotName = dotName,
         ink = if (on) Ditto.colors.onSurface else Ditto.colors.onSurfaceVariant, line = if (on) color else Ditto.colors.outlineVariant,
         pressed = Modifier.switchable(look.shape, on, enabled, ground = if (on) color.copy(alpha = color.alpha * CHIP_TINT) else Color.Transparent, onChange = onChange),
     )
+}
+
+@Deprecated("Kept for programs built against 1.0.16", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun Chip(
+    text: String, on: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, dot: Color = Color.Unspecified, opensMenu: Boolean = false, enabled: Boolean = true,
+    onRemove: (() -> Unit)? = null, onDot: (() -> Unit)? = null, dotName: String = Ditto.words.colour,
+): Unit = Chip(text, on, onChange, modifier, icon, dot, opensMenu, enabled, onRemove, onDot, dotName, "")
+
+@Deprecated("Kept for programs built against 1.0.16", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun Chip(
+    text: String, on: Boolean, onChange: (Boolean) -> Unit, color: Color, modifier: Modifier = Modifier, enabled: Boolean = true, onRemove: (() -> Unit)? = null, onDot: (() -> Unit)? = null,
+    dotName: String = Ditto.words.colour,
+): Unit = Chip(text, on, onChange, color, modifier, enabled, onRemove, onDot, dotName, "")
+
+/** [content] in a tooltip that says [why] while it is off, and with nothing round it else. What it is given goes on it. */
+@Composable
+private fun Reasoned(enabled: Boolean, why: String, modifier: Modifier, content: @Composable (Modifier) -> Unit) {
+    if (enabled || why.isEmpty()) content(modifier) else Tooltip(why, modifier) { content(Modifier) }
 }
 
 private const val CHIP_TINT = 0.2f

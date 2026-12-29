@@ -81,6 +81,7 @@ public fun Slider(
     val set by rememberUpdatedState(onSet)
     val now by rememberUpdatedState(value)
     val source = remember { MutableInteractionSource() }
+    val escapes = LocalEscapes.current
     val handle = HANDLE
     fun stepped(by: Double) = set(writtenNumber((value + by * step).coerceIn(limits.min, limits.max), 9).toDouble())
     Row(modifier.alpha(if (enabled) 1f else OFF), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
@@ -114,7 +115,15 @@ public fun Slider(
                         val room = size.width - handle.toPx()
                         val first = now
                         var at: Double? = null
+                        // Escape puts it back, and the rest of the drag does nothing.
+                        var over = false
+                        val back = {
+                            over = true
+                            held = null
+                            live(first)
+                        }
                         fun move(x: Float) {
+                            if (over) return
                             val raw = limits.min + (limits.max - limits.min) * ((x - handle.toPx() / 2) / room).coerceIn(0f, 1f)
                             val stop = stops.minByOrNull { abs(it - raw) }?.takeIf { abs(it - raw) / (limits.max - limits.min) * room < 10.dp.toPx() }
                             val next = stop ?: writtenNumber(round(raw / step) * step, 9).toDouble().coerceIn(limits.min, limits.max)
@@ -126,14 +135,16 @@ public fun Slider(
                         }
                         try {
                             down.consume()
+                            escapes.add(back)
                             move(down.position.x)
                             val whole = drag(down.id) {
                                 it.consume()
                                 move(it.position.x)
                             }
                             // Where what is around took the drag for its own, it never was the slider's.
-                            at?.let { if (whole) set(it) else live(first) }
+                            at?.let { if (over) Unit else if (whole) set(it) else live(first) }
                         } finally {
+                            escapes.remove(back)
                             held = null
                         }
                     }

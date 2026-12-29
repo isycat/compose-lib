@@ -4,9 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.ScrollableState
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.gestures.scrollable
@@ -60,9 +57,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.boundsInWindow
@@ -77,10 +72,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
-import kotlin.math.roundToInt
 
 /** One of the panels a [PanelArea] places: a [Panel] by its [key], under which its place is kept. */
 public class PanelSpec(
@@ -216,7 +211,7 @@ public class PanelPlaces(private val left: List<String>, private val right: List
         val known = (left + right).toSet()
         val others = before.orEmpty().lines().filter { line ->
             val parts = line.split('|')
-            (parts.size == 7 || parts[0] == BEGAN) && parts.last().split(',').none { it in known }
+            line.startsWith(SECOND_VIEW) || (parts.size == 7 || parts[0] == BEGAN) && parts.last().split(',').none { it in known }
         }
         return (listOf(began + known.joinToString(","), saved) + others).joinToString("\n")
     }
@@ -319,7 +314,7 @@ public class PanelPlaces(private val left: List<String>, private val right: List
 
 /**
  * Keeps from run to run where the panels of a [PanelArea] stand, how large they are and which are folded, as one text.
- * What holds a window gives it to its documents by [LocalPanelsKept], one for each type of them.
+ * What holds a window gives it to its documents by [LocalPanelsKept], one for each type of them. A [SecondViewPlace] has a line in it too.
  */
 public interface PanelsKept {
     /** What was last kept, or null for nothing. */
@@ -361,7 +356,7 @@ private fun Keeps(places: PanelPlaces) {
 }
 
 /** How long the panels rest before their places are kept. */
-private const val RESTED_MILLIS = 250L
+internal const val RESTED_MILLIS = 250L
 
 /** What the line of a kept text begins with that says which [PanelPlaces.saved] the program had given. */
 private const val BEGAN = "began"
@@ -538,8 +533,9 @@ public fun PanelArea(places: PanelPlaces, panels: List<PanelSpec>, margins: (Edg
         val between = BETWEEN.roundToPx()
         bounds.room = Rect(0f, 0f, width.toFloat(), height.toFloat())
         fun wide(side: Edge) = places.width(side).roundToPx().coerceAtMost((width - start - (width - end)).coerceAtLeast(0))
+        // Read here and not as it places: with a floating panel among them, a pass asked for was not placed anew.
+        bounds.pass
         layout(width, height) {
-            bounds.pass
             // Whether each panel had the room it ends with. As they appear that takes a second pass, and they are seen after it.
             var known = true
             val seen = bounds.unseen < 0
@@ -557,7 +553,7 @@ public fun PanelArea(places: PanelPlaces, panels: List<PanelSpec>, margins: (Edg
                 fun lifted(slot: Slot) = carried?.whole == true && carried?.keys?.first() in slot.keys
                 fun sized(slot: Slot) = bounds.height(slot)?.roundToPx()
                 fun leastOf(slot: Slot) = if (slot.folded) heading else least.coerceAtMost(bounds.asks[slot.keys.first()] ?: least)
-                val sharing = slots.filterNot(::lifted)
+                val sharing = slots.filterNot { lifted(it) }
                 val oneOffRoom = (low - y - sharing.sumOf { leastOf(it) + between }).coerceAtLeast((low - y) / 2).coerceAtLeast(0)
                 val tool = if (side == Edge.Right) byId[ONE_OFF]?.measure(Constraints(minWidth = lane, maxWidth = lane, maxHeight = oneOffRoom)) else null
                 if (tool != null) y += tool.height + between
@@ -582,7 +578,7 @@ public fun PanelArea(places: PanelPlaces, panels: List<PanelSpec>, margins: (Edg
                     val order = sharing.sortedWith(compareBy({ sized(it) == null }, { end(it) ?: Int.MAX_VALUE }))
                     return order.withIndex().associate { (at, slot) ->
                         val share = (rest / (order.size - at)).coerceAtLeast(least)
-                        val most = if (sized(slot) != null) (rest - order.drop(at + 1).sumOf(::leastOf)).coerceAtLeast(least) else share
+                        val most = if (sized(slot) != null) (rest - order.drop(at + 1).sumOf { leastOf(it) }).coerceAtLeast(least) else share
                         val height = (end(slot) ?: Int.MAX_VALUE).coerceAtMost(most)
                         rest -= height
                         slot.keys.first() to height
@@ -594,7 +590,7 @@ public fun PanelArea(places: PanelPlaces, panels: List<PanelSpec>, margins: (Edg
                     val even = (left / (byNeed.size - at)).coerceAtLeast(least)
                     // One that unfolds has the room it ends with from the start; until it is that high the others keep theirs.
                     val share = if (!slot.folded && (fresh(slot) || growing(id) > 0)) maxOf(even, first.getValue(id)) else even
-                    val asked = sized(slot)?.coerceAtMost((left - byNeed.drop(at + 1).sumOf(::leastOf)).coerceAtLeast(least))
+                    val asked = sized(slot)?.coerceAtMost((left - byNeed.drop(at + 1).sumOf { leastOf(it) }).coerceAtLeast(least))
                     // One that is folding goes on from the height it had.
                     val room = asked ?: if (slot.folded) share.coerceAtLeast(bounds.slots[id]?.height?.roundToInt() ?: 0) else share
                     val panel = byId.getValue(id).measure(Constraints(minWidth = lane, maxWidth = lane, minHeight = asked ?: 0, maxHeight = room))
@@ -736,6 +732,7 @@ private fun BoxScope.PlacedPanel(slot: Slot, specs: List<PanelSpec>, places: Pan
     val naming = remember(front.key) { PanelNaming() }
     val renames = lone && front.onRename != null
     PanelFrame(
+        front.title,
         Modifier.fillMaxWidth().then(
             if (!renames) Modifier else Modifier.onKeyEvent { event ->
                 (event.key == Key.F2 && event.type == KeyEventType.KeyDown && !naming.on).also { if (it) naming.on = true }
@@ -788,45 +785,23 @@ private fun BoxScope.Sizers(slot: Slot, places: PanelPlaces, bounds: Bounds) {
     val key = slot.keys.first()
     val inner = if (slot.side == Edge.Right && slot.at == null) Alignment.CenterStart else Alignment.CenterEnd
     val sign = if (inner == Alignment.CenterStart) -1 else 1
-    val sizes = Modifier.acrossPointer().pointerInput(slot.side, sign) {
-        detectTapGestures(onDoubleTap = { places.widths -= slot.side })
-    }.pointerInput(slot.side, sign) {
-        var from = 0.dp
-        dragged { first, by ->
-            if (first) from = places.width(slot.side)
-            places.widths += slot.side to (from + by.x.toDp() * sign).coerceIn(PanelPlaces.LEAST, PanelPlaces.MOST)
-        }
+    var from by remember { mutableStateOf(0.dp) }
+    @Composable
+    fun Modifier.sizes() = resizes(Resizes.Across, onReset = { places.widths -= slot.side }) { first, by ->
+        if (first) from = places.width(slot.side)
+        places.widths += slot.side to (from + by.x * sign).coerceIn(PanelPlaces.LEAST, PanelPlaces.MOST)
     }
+    val density = LocalDensity.current
     Box(Modifier.matchParentSize()) {
         // Beside the panel from top to bottom, folded or not; inside it only below the heading, which is pressed from edge to edge.
-        Box(Modifier.align(inner).offset(x = OUTSIDE * sign).width(OUTSIDE).fillMaxHeight().then(sizes))
-        if (slot.folded) return@Box
-        Box(Modifier.align(inner).padding(top = if (Ditto.touch) 48.dp else HEADING).width(INSIDE).fillMaxHeight().then(sizes))
-        if (key !in bounds.empty) Box(
-            Modifier.align(Alignment.BottomCenter).offset(y = OUTSIDE).height(INSIDE + OUTSIDE).fillMaxWidth().upDownPointer().pointerInput(key) {
-                detectTapGestures(onDoubleTap = { places.change(key) { it.copy(height = null) } })
-            }.pointerInput(key) {
-                var from = 0.dp
-                dragged { first, by ->
-                    if (first) from = (bounds.slots[key]?.height ?: 0f).toDp()
-                    places.change(key) { it.copy(height = (from + by.y.toDp()).coerceAtLeast(HEADING * 2)) }
-                }
+        Box(Modifier.align(inner).offset(x = OUTSIDE * sign).width(OUTSIDE).fillMaxHeight().sizes())
+        if (!slot.folded) Box(Modifier.align(inner).padding(top = if (Ditto.touch) 48.dp else HEADING).width(INSIDE).fillMaxHeight().sizes())
+        if (!slot.folded && key !in bounds.empty) Box(
+            Modifier.align(Alignment.BottomCenter).offset(y = OUTSIDE).height(INSIDE + OUTSIDE).fillMaxWidth().resizes(Resizes.UpDown, onReset = { places.change(key) { it.copy(height = null) } }) { first, by ->
+                if (first) from = with(density) { (bounds.slots[key]?.height ?: 0f).toDp() }
+                places.change(key) { it.copy(height = (from + by.y).coerceAtLeast(HEADING * 2)) }
             },
         )
-    }
-}
-
-/** Hears how far a drag has gone since the press, once that is [STILL]: less is a hand that shakes, so that a double press stays one. */
-private suspend fun PointerInputScope.dragged(onDrag: PointerInputScope.(first: Boolean, by: Offset) -> Unit) = awaitEachGesture {
-    val down = awaitFirstDown(requireUnconsumed = false)
-    var by = Offset.Zero
-    var begun = false
-    drag(down.id) {
-        by += it.positionChange()
-        if (!begun && by.getDistance() < STILL.toPx()) return@drag
-        it.consume()
-        this@dragged.onDrag(!begun, by)
-        begun = true
     }
 }
 
@@ -860,13 +835,10 @@ private val BETWEEN = 8.dp
 private val HEADING = 36.dp
 
 /** How far beside a panel its free edge can still be taken hold of, and how far under it its bottom: short of the next panel. */
-private val OUTSIDE = 6.dp
+internal val OUTSIDE = 6.dp
 
 /** And how far within it, where the bar of a list has its lane. */
 private val INSIDE = 4.dp
-
-/** How far a press on an edge moves before it sizes anything. */
-private val STILL = 3.dp
 
 /** After so many passes the panels show, whether or not their heights hold still. */
 private const val MOST_UNSEEN = 4

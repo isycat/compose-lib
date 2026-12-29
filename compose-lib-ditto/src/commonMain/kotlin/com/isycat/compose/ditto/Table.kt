@@ -70,7 +70,6 @@ import androidx.compose.ui.input.pointer.isMetaPressed
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.selected
@@ -341,7 +340,7 @@ public fun <T, K : Any> Table(
         LaunchedEffect(row) { list.keepSeen(rowAt()) }
         // The rows go on under the lane of the bar, so that the ground of a chosen one reaches the edge.
         Box(Modifier.hoverable(source)) {
-            Column(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).focusRequester(keys).onKeyEvent(::hears).focusable()) {
+            Column(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).getsKeysBack().focusRequester(keys).onKeyEvent { hears(it) }.focusable()) {
                 Heads(state, columns, laid, sorted, before, whole + 12.dp)
                 val now by rememberUpdatedState(sorted)
                 val pressed by rememberUpdatedState { own: K, at: String?, adds: Boolean, runs: Boolean, again: Boolean ->
@@ -409,7 +408,7 @@ public fun <T, K : Any> Table(
                             // Its menu shut again, the keys are the table's.
                             keys.requestFocus()
                             menu(item)
-                        }, ::ended)
+                        }, { end, down -> ended(end, down) })
                     }
                 }
             }
@@ -433,8 +432,9 @@ private fun <T> Heads(state: TableState, columns: List<TableColumn<T>>, laid: Li
         state.widths += column.key to with(density) { widest.toDp() } + CELL * 2 + 16.dp + if (column.icon != null) 24.dp else 0.dp
     }
     val line = Ditto.colors.primary
+    val lastColumn = Ditto.words.lastColumn
     ContextMenu({
-        columns.map { column -> MenuItem(column.name, checked = column.key !in state.hidden, enabled = column.key in state.hidden || state.hidden.size < columns.size - 1) { state.hidden = if (column.key in state.hidden) state.hidden - column.key else state.hidden + column.key } }
+        columns.map { column -> MenuItem(column.name, checked = column.key !in state.hidden, enabled = column.key in state.hidden || state.hidden.size < columns.size - 1, why = lastColumn) { state.hidden = if (column.key in state.hidden) state.hidden - column.key else state.hidden + column.key } }
     }) {
         Row(Modifier.width(whole).height(HEAD).background(Ditto.colors.surfaceHighest)) {
             if (before > 0.dp) Spacer(Modifier.width(before))
@@ -462,19 +462,11 @@ private fun <T> Heads(state: TableState, columns: List<TableColumn<T>>, laid: Li
                         Text(column.name, Modifier.weight(1f, fill = false), headStyle, Ditto.colors.onSurface)
                         if (state.sortedBy == column.key) Icon(DittoIcons.ArrowUpward, null, Modifier.rotate(if (state.descending) 180f else 0f), 14.dp)
                     }
+                    var from by remember { mutableStateOf(0.dp) }
                     Box(
-                        Modifier.align(Alignment.CenterEnd).width(6.dp).fillMaxHeight().acrossPointer().pointerInput(column.key) {
-                            detectTapGestures(onDoubleTap = { fit(column) })
-                        }.pointerInput(column.key) {
-                            awaitEachGesture {
-                                val down = awaitFirstDown(requireUnconsumed = false)
-                                var wide = now.firstOrNull { it.first.key == column.key }?.second ?: return@awaitEachGesture
-                                drag(down.id) {
-                                    wide += it.positionChange().x.toDp()
-                                    it.consume()
-                                    state.widths += column.key to wide.coerceAtLeast(TableState.LEAST)
-                                }
-                            }
+                        Modifier.align(Alignment.CenterEnd).width(6.dp).fillMaxHeight().resizes(Resizes.Across, onReset = { fit(column) }) { first, by ->
+                            if (first) from = now.firstOrNull { it.first.key == column.key }?.second ?: return@resizes
+                            state.widths += column.key to (from + by.x).coerceAtLeast(TableState.LEAST)
                         },
                     )
                 }

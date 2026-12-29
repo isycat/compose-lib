@@ -248,7 +248,7 @@ internal fun NumberBox(
     var before by remember { mutableStateOf<Double?>(null) }
     var draft by remember { mutableStateOf<String?>(null) }
     val shown = dragged ?: value
-    val text = if (sum != null && dragged == null) sum else if (typed != null && typing.focused) typed else shown?.let(::said).orEmpty()
+    val text = if (sum != null && dragged == null) sum else if (typed != null && typing.focused) typed else shown?.let { said(it) }.orEmpty()
 
     // A number said in words says its unit too, or has none: "Never", "5 minutes"; "08:30" has it.
     val behind = unit?.symbol?.takeUnless { written || typed != null && !typing.focused && text.any(Char::isLetter) }.orEmpty()
@@ -334,7 +334,7 @@ internal fun NumberBox(
     val oneStep by rememberUpdatedState(step)
     val canType by rememberUpdatedState(types)
     val sumNow by rememberUpdatedState(sum)
-    val sums by rememberUpdatedState(::summed)
+    val sums by rememberUpdatedState { of: String, by: Double, had: Double, fine: Double -> summed(of, by, had, fine) }
     val dragging = if (!drags) Modifier else Modifier.pointerInput(typing) {
         val edge = FILL_EDGE.toPx()
         fun room() = (size.width - 2 * edge).coerceAtLeast(1f)
@@ -471,7 +471,7 @@ internal fun NumberBox(
                 if (event.type != PointerEventType.Scroll || !typing.focused) continue
                 val by = event.changes.first().scrollDelta.y
                 event.changes.forEach { it.consume() }
-                if (by != 0f) wheelStep(by, event.keyboardModifiers.isShiftPressed, event.keyboardModifiers.isAltPressed, ::nudge)
+                if (by != 0f) wheelStep(by, event.keyboardModifiers.isShiftPressed, event.keyboardModifiers.isAltPressed, { nudge(it) })
             }
         }
     }
@@ -581,19 +581,21 @@ private fun RestingNumber(text: String, quietly: Boolean, unit: String, units: B
     val drawn = UnitDrawn(if (quietly) "" else unit, quiet, style.fontSize * 0.9f, units)
     val whole = remember(text, drawn) { drawn.filter(AnnotatedString(text)).text }
     val unitAt = remember(text, drawn) { if (quietly) null else drawn.unitAt(text) }
+    // What stands for a number has no unit, as "Mixed".
+    val said = if (quietly) text else text + unit
     var cut by remember { mutableStateOf(false) }
     val measured = look.axis != Color.Unspecified
     val side = look.side
     val field: @Composable (Modifier) -> Unit = { place ->
         Spacer(
             place.fillMaxWidth().then(pressed).then(if (look.source == null) Modifier else Modifier.hoverable(look.source)).engages(look.typing, look.name, look.enabled)
-                .semantics { this[SemanticsProperties.Text] = listOf(AnnotatedString(text + unit)) }
+                .semantics { this[SemanticsProperties.Text] = listOf(AnnotatedString(said)) }
                 .alpha(if (look.enabled) 1f else OFF).height(Ditto.sizes.control).fieldDrawn(look, Ditto.colors, Ditto.sizes.fieldRadius)
                 .padding(start = if (measured) side + 3.dp else side, end = side)
                 .wrapContentHeight().numberDrawn(lines, whole, unitAt, ink, style) { if (cut != it) cut = it },
         )
     }
-    if (cut) Tooltip(text + unit, modifier) { field(Modifier) } else field(modifier)
+    if (cut) Tooltip(said, modifier) { field(Modifier) } else field(modifier)
 }
 
 private fun Modifier.fieldDrawn(look: Resting, colors: DittoColors, radius: Dp): Modifier = drawBehind {

@@ -36,5 +36,5 @@ internal fun Layer(place: PopupPositionProvider, onClose: (() -> Unit)? = null, 
     Popup(
         place, onClose, PopupProperties(focusable = focusable, clippingEnabled = false),
         onPreviewKeyEvent = keys,
-    ) { layers.frame { CompositionLocalProvider(LocalRowValues provides null) { DittoSized(DittoSizes.Compact, content) } } }
+    ) { layers.frame { CompositionLocalProvider(LocalRowValues provides null) { CompositionLocalProvider(LocalRings provides null, LocalDialogStart provides null, LocalKeysPlace provides null) { DittoSized(DittoSizes.Compact, content) } } } }
 }

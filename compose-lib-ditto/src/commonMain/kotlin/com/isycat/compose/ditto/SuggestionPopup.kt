@@ -21,6 +21,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
@@ -60,11 +61,17 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalGraphicsContext
+import androidx.compose.ui.semantics.CollectionInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.ScrollAxisRange
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.collectionInfo
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.scrollBy
+import androidx.compose.ui.semantics.scrollToIndex
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.verticalScrollAxisRange
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
@@ -80,6 +87,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.PopupPositionProvider
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 /**
  * One way to finish what is typed: its [text], a kind's [icon] and a [detail] at the right. In code a kind has a [mark]
@@ -191,9 +199,17 @@ private fun OfferBox(rows: OfferRows, modifier: Modifier, width: Dp, code: Boole
             val icons = offerIcons(rows)
             val graphics = LocalGraphicsContext.current
             val drawn = remember(graphics) { DrawnOffers(graphics) }
+            val scope = rememberCoroutineScope()
             Layout(
                 content = { repeat(rows.slots) { OfferRow(rows, it) } },
                 Modifier.clipToBounds().scrollable(rows, Orientation.Vertical, reverseDirection = true).pointerHoverIcon(PointerIcon.Hand).pointerInput(rows) { rows.follow(this) }
+                    .semantics {
+                        // The rows out of sight are not made: a screen reader hears here how many there are, and scrolls to them.
+                        collectionInfo = CollectionInfo(rows.rows, 1)
+                        verticalScrollAxisRange = ScrollAxisRange({ rows.offset }, { rows.content - rows.viewport })
+                        scrollBy { _, y -> scope.launch { rows.to(rows.offset + y) }; true }
+                        scrollToIndex { at -> scope.launch { rows.to(at.toFloat() * rows.row) }; at in 0..<rows.rows }
+                    }
                     .drawBehind { drawn.draw(this, rows, ink, icons) },
             ) { slots, constraints ->
                 val high = constraints.constrainHeight(rows.natural)

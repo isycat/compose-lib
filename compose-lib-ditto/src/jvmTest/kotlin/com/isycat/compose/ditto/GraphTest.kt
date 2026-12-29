@@ -258,7 +258,7 @@ class GraphTest {
         assertEquals(listOf("choose C", "open C"), said.takeLast(2))
         finger { longClick(Offset(80f, 60f)) }
         onNodeWithText("On A").assertExists()
-        assertEquals("open C", said.last())
+        assertEquals("choose A", said.last(), "the menu is of what is chosen")
     }
 
     @Test

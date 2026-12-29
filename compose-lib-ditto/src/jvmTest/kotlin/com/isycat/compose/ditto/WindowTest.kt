@@ -1,13 +1,11 @@
 package com.isycat.compose.ditto
 
-import androidx.compose.runtime.remember
-import androidx.compose.ui.unit.Dp
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -15,6 +13,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -23,12 +22,15 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -41,6 +43,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.rightClick
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -99,8 +102,8 @@ class WindowTest {
             assertFalse(folded())
             onAllNodes(hasSetTextAction()).assertCountEquals(0)
 
-            onNodeWithContentDescription(DittoWords().fold).requestFocus()
-            onNodeWithContentDescription(DittoWords().fold).performKeyInput { pressKey(Key.F2) }
+            onNodeWithContentDescription("Cube").requestFocus()
+            onNodeWithContentDescription("Cube").performKeyInput { pressKey(Key.F2) }
             waitForIdle()
             onNode(hasSetTextAction()).performKeyInput { pressKey(Key.Escape) }
             waitForIdle()
@@ -156,6 +159,40 @@ class WindowTest {
         }
     }
 
+    /** The heading is the one button that folds: a stop for the keys, which its arrow is not. */
+    @Test
+    fun theKeysFoldAPanelByItsHeading() {
+        val places = places()
+        var acted = 0
+        val panel = PanelSpec("a", "Cube", onRename = {}, actions = { IconButton(DittoIcons.Close, "Act", { acted++ }) }) { Text("In a") }
+        shown({ PanelArea(places, listOf(panel)) }) {
+            fun folded() = places.slots.single { "a" in it.keys }.folded
+            val heading = onNodeWithContentDescription("Cube")
+            onAllNodes(hasClickAction()).assertCountEquals(2)
+            heading.requestFocus()
+            for (key in listOf(Key.Enter, Key.Spacebar)) {
+                heading.performKeyInput { pressKey(key) }
+                waitForIdle()
+                heading.assert(hasStateDescription(DittoWords().open))
+                assertTrue(folded(), "$key")
+                heading.performKeyInput { pressKey(key) }
+                waitForIdle()
+                assertFalse(folded(), "$key")
+            }
+            // On a button of it, and in its name's field, they are that one's own.
+            onNodeWithContentDescription("Act").requestFocus()
+            onNodeWithContentDescription("Act").performKeyInput { pressKey(Key.Enter) }
+            waitForIdle()
+            assertEquals(1 to false, acted to folded())
+            heading.requestFocus()
+            heading.performKeyInput { pressKey(Key.F2) }
+            waitForIdle()
+            onNode(hasSetTextAction()).performKeyInput { pressKey(Key.Spacebar); pressKey(Key.Enter) }
+            waitForIdle()
+            assertFalse(folded())
+        }
+    }
+
     @Test
     fun onePressAnywhereOnAHeadingFoldsAtOnce() {
         val places = places()
@@ -165,10 +202,10 @@ class WindowTest {
             fun folded() = places.slots.single { "a" in it.keys }.folded
             val heading = onNodeWithText("Cube").getBoundsInRoot()
             val middle = heading.top.value + (heading.bottom - heading.top).value / 2
-            val arrow = onNodeWithContentDescription(DittoWords().fold).getBoundsInRoot()
+            val end = onNodeWithContentDescription("Cube").getBoundsInRoot().right.value
             mainClock.autoAdvance = false
-            // Its first and last pixels, the name, and the empty middle.
-            for (at in listOf(Offset(18f, middle), Offset(200f, 17f), Offset(200f, 51f), Offset(heading.left.value + 5, middle), Offset(arrow.right.value + 1, middle))) {
+            // Its first and last pixels, the name, the empty middle, the arrow and what is beside that.
+            for (at in listOf(Offset(18f, middle), Offset(200f, 17f), Offset(200f, 51f), Offset(heading.left.value + 5, middle), Offset(end - 20, middle), Offset(end - 2, middle))) {
                 val before = folded()
                 onNodeWithTag("room").performMouseInput { click(at) }
                 // No wait for a second press.

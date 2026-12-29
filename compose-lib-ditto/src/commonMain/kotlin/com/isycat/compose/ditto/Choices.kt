@@ -1,5 +1,7 @@
 package com.isycat.compose.ditto
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -20,15 +22,24 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.InputMode
@@ -38,11 +49,16 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSize
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 
 /** One of a few to choose from: its [name], and its [icon] beside it, or alone where [iconOnly], the name then its tooltip. */
 public class Choice<T>(
@@ -66,10 +82,12 @@ public class Choice<T>(
 @Composable
 public fun <T> SegmentedChoice(choices: List<Choice<T>>, chosen: T, onChoose: (T) -> Unit, modifier: Modifier = Modifier, fill: Boolean = false) {
     RowChoice(choices.filter { it.enabled }.map { it.name to it.value }, choices.firstOrNull { it.value == chosen }?.name, true, onChoose)
-    ChoiceTrack(modifier.selectableGroup().arrowsMove(choices, chosen, onChoose), fill) {
-        choices.forEach { choice ->
+    val stops = rememberStops(choices.size)
+    val sliding = rememberSlidingGround(choices.indexOfFirst { it.value == chosen })
+    ChoiceTrack(modifier.selectableGroup().arrowsMove(choices, chosen, onChoose, stops), fill, sliding.under) {
+        choices.forEachIndexed { at, choice ->
             val on = choice.value == chosen
-            Segment(choice, on, fill, Modifier.choosable(TRACK, on, choice.enabled, ground = segmentGround(on)) { onChoose(choice.value) })
+            Segment(choice, on, fill, sliding.on(at).focusRequester(stops[at]).choosable(TRACK, on, choice.enabled) { onChoose(choice.value) })
         }
     }
 }
@@ -82,7 +100,7 @@ public fun <T> SegmentedToggles(choices: List<Choice<T>>, on: Set<T>, onChange: 
         val found = names.map { name -> choices.firstOrNull { it.enabled && it.name.equals(name, ignoreCase = true) } }
         if (null in found) null else ({ onChange(found.mapNotNullTo(LinkedHashSet()) { it?.value }) })
     }
-    ChoiceTrack(modifier, fill) {
+    ChoiceTrack(modifier.oneStop(arrows = true), fill) {
         choices.forEach { choice ->
             val lit = choice.value in on
             Segment(choice, lit, fill, Modifier.switchable(TRACK, lit, choice.enabled, ground = segmentGround(lit)) { onChange(if (it) on + choice.value else on - choice.value) })
@@ -96,10 +114,53 @@ private val TRACK = RoundedCornerShape(8.dp)
 private fun segmentGround(on: Boolean) = if (on) Ditto.colors.secondaryContainer else Color.Transparent
 
 @Composable
-private fun ChoiceTrack(modifier: Modifier, fill: Boolean, content: @Composable () -> Unit) {
+private fun ChoiceTrack(modifier: Modifier, fill: Boolean, under: Modifier = Modifier, content: @Composable () -> Unit) {
     // Inside, as a panel's body cuts off what a first row draws above itself.
-    val drawn = modifier.background(Ditto.colors.surfaceContainer, TRACK).drawInsideLine(TRACK, 1.dp, Ditto.colors.outlineVariant)
+    val drawn = modifier.background(Ditto.colors.surfaceContainer, TRACK).drawInsideLine(TRACK, 1.dp, Ditto.colors.outlineVariant).then(under)
     Shared(drawn, fill, 0, content)
+}
+
+/** The ground of the one chosen, which slides from the last to the next. It stands at once where it first shows, and where the row itself changes. */
+private class SlidingGround(private val color: Color, private val time: Int, private val scope: CoroutineScope) {
+    private val placed = mutableMapOf<Int, Rect>()
+    private val stands = Animatable(Rect.Zero, Rect.VectorConverter)
+    private var shown = -1
+    private var to by mutableIntStateOf(-1)
+
+    val under: Modifier = Modifier.drawBehind {
+        if (to < 0) return@drawBehind
+        val at = stands.value
+        translate(at.left, at.top) { drawOutline(TRACK.createOutline(at.size, layoutDirection, this), color) }
+    }
+
+    fun on(index: Int): Modifier = Modifier.onPlaced {
+        placed[index] = Rect(it.positionInParent(), it.size.toSize())
+        if (index == to) goes(slides = false)
+    }
+
+    fun choose(index: Int) {
+        to = index
+        goes(slides = true)
+    }
+
+    private fun goes(slides: Boolean) {
+        val place = placed[to] ?: return
+        val same = shown == to
+        if (same && stands.targetValue == place) return
+        val from = shown
+        shown = to
+        scope.launch { if (slides && from >= 0 && !same) stands.animateTo(place, tween(time)) else stands.snapTo(place) }
+    }
+}
+
+@Composable
+private fun rememberSlidingGround(chosen: Int): SlidingGround {
+    val color = Ditto.colors.secondaryContainer
+    val time = Ditto.motion.fast
+    val scope = rememberCoroutineScope()
+    val ground = remember(color, time) { SlidingGround(color, time, scope) }
+    SideEffect { ground.choose(chosen) }
+    return ground
 }
 
 @Composable
@@ -129,14 +190,15 @@ public fun <T> ButtonGroup(choices: List<Choice<T>>, chosen: T, onChoose: (T) ->
     RowChoice(choices.filter { it.enabled }.map { it.name to it.value }, choices.firstOrNull { it.value == chosen }?.name, true, onChoose)
     val height = Ditto.sizes.control
     val round = 16.dp.coerceAtMost(height / 2)
-    Shared(modifier.selectableGroup().arrowsMove(choices, chosen, onChoose), fill, 2) {
+    val stops = rememberStops(choices.size)
+    Shared(modifier.selectableGroup().arrowsMove(choices, chosen, onChoose, stops), fill, 2) {
         choices.forEachIndexed { at, choice ->
             val on = choice.value == chosen
             val start = if (on || at == 0) round else 4.dp
             val end = if (on || at == choices.lastIndex) round else 4.dp
             ChoiceFace(
                 choice, on,
-                Modifier.choosable(RoundedCornerShape(start, end, end, start), on, choice.enabled, ground = if (on) Ditto.colors.secondaryContainer else Ditto.unchosen) { onChoose(choice.value) }
+                Modifier.focusRequester(stops[at]).choosable(RoundedCornerShape(start, end, end, start), on, choice.enabled, ground = if (on) Ditto.colors.secondaryContainer else Ditto.unchosen) { onChoose(choice.value) }
                     .height(height).padding(horizontal = if (fill) 6.dp else if (Ditto.touch) 18.dp else 10.dp),
             )
         }
@@ -151,15 +213,16 @@ public fun <T> ButtonGroup(choices: List<Choice<T>>, chosen: T, onChoose: (T) ->
 public fun <T> ChoiceTiles(choices: List<Choice<T>>, chosen: T, onChoose: (T) -> Unit, modifier: Modifier = Modifier, across: Int = 3) {
     RowChoice(choices.filter { it.enabled }.map { it.name to it.value }, choices.firstOrNull { it.value == chosen }?.name, true, onChoose)
     val style = Ditto.type.small.copy(fontWeight = FontWeight.Medium)
-    Column(modifier.fillMaxWidth().selectableGroup().arrowsMove(choices, chosen, onChoose, across), Arrangement.spacedBy(6.dp)) {
-        choices.chunked(across).forEach { line ->
+    val stops = rememberStops(choices.size)
+    Column(modifier.fillMaxWidth().selectableGroup().arrowsMove(choices, chosen, onChoose, stops, across), Arrangement.spacedBy(6.dp)) {
+        choices.chunked(across).forEachIndexed { row, line ->
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                line.forEach { choice ->
+                line.forEachIndexed { at, choice ->
                     val on = choice.value == chosen
                     val ink = if (on) Ditto.colors.accentText else Ditto.colors.onSurfaceVariant
                     Tooltip(choice.tip.ifEmpty { if (choice.iconOnly) choice.name else "" }, Modifier.weight(1f)) {
                         Column(
-                            Modifier.fillMaxWidth().height(64.dp).choosable(TILE, on, choice.enabled, ground = if (on) Ditto.colors.primaryContainer else Ditto.colors.well) { onChoose(choice.value) }.padding(top = 8.dp, bottom = 6.dp),
+                            Modifier.fillMaxWidth().height(64.dp).focusRequester(stops[row * across + at]).choosable(TILE, on, choice.enabled, ground = if (on) Ditto.colors.primaryContainer else Ditto.colors.well) { onChoose(choice.value) }.padding(top = 8.dp, bottom = 6.dp),
                             Arrangement.SpaceBetween, Alignment.CenterHorizontally,
                         ) {
                             choice.icon?.let { Icon(it, choice.name.takeIf { choice.iconOnly }, size = 24.dp, tint = if (choice.color != Color.Unspecified) choice.color else ink) }
@@ -175,8 +238,18 @@ public fun <T> ChoiceTiles(choices: List<Choice<T>>, chosen: T, onChoose: (T) ->
 
 private val TILE = RoundedCornerShape(10.dp)
 
-/** Left and Right move the choice and apply it at once, and Up and Down where there are lines of them, [across] in each. */
-private fun <T> Modifier.arrowsMove(choices: List<Choice<T>>, chosen: T, onChoose: (T) -> Unit, across: Int = 0): Modifier = onKeyEvent { event ->
+/** Where the keyboard goes for each of [count] choices. */
+@Composable
+private fun rememberStops(count: Int): List<FocusRequester> = remember(count) { List(count) { FocusRequester() } }
+
+/**
+ * One stop for Tab, at the choice made. Left and Right move the choice and apply it at once, and Up and Down where there are
+ * lines of them, [across] in each; the keyboard goes along to its place in [stops].
+ */
+private fun <T> Modifier.arrowsMove(choices: List<Choice<T>>, chosen: T, onChoose: (T) -> Unit, stops: List<FocusRequester>, across: Int = 0): Modifier = oneStop {
+    val at = choices.indexOfFirst { it.value == chosen && it.enabled }
+    stops.getOrNull(if (at >= 0) at else choices.indexOfFirst { it.enabled })
+}.onKeyEvent { event ->
     val by = when (event.key) {
         Key.DirectionLeft -> -1
         Key.DirectionRight -> 1
@@ -187,7 +260,10 @@ private fun <T> Modifier.arrowsMove(choices: List<Choice<T>>, chosen: T, onChoos
     if (event.type != KeyEventType.KeyDown) return@onKeyEvent true
     var at = choices.indexOfFirst { it.value == chosen } + by
     while (at in choices.indices && !choices[at].enabled) at += by
-    choices.getOrNull(at)?.let { onChoose(it.value) }
+    choices.getOrNull(at)?.let {
+        onChoose(it.value)
+        stops[at].requestFocus()
+    }
     true
 }
 
@@ -227,13 +303,14 @@ public fun <T> ViewSwitch(views: List<Choice<T>>, shown: T, onShow: (T) -> Unit,
     val keyed = within && LocalInputModeManager.current.inputMode == InputMode.Keyboard
     // At rest it lets what it floats over show through.
     val strength by animateFloatAsState(if (pointed || keyed || Ditto.touch) 1f else 0.5f, tween(Ditto.motion.fast))
-    Row(modifier.graphicsLayer { alpha = strength }.hoverable(source).onFocusChanged { within = it.hasFocus }.floating(Floating.Bar).height(if (Ditto.touch) 48.dp else 34.dp).padding(horizontal = 6.dp).selectableGroup().arrowsMove(views, shown, onShow), Arrangement.spacedBy(2.dp)) {
+    val stops = rememberStops(views.size)
+    Row(modifier.graphicsLayer { alpha = strength }.hoverable(source).onFocusChanged { within = it.hasFocus }.floating(Floating.Bar).height(if (Ditto.touch) 48.dp else 34.dp).padding(horizontal = 6.dp).selectableGroup().arrowsMove(views, shown, onShow, stops), Arrangement.spacedBy(2.dp)) {
         FloatingContent {
-            views.forEach { view ->
+            views.forEachIndexed { at, view ->
                 val on = view.value == shown
                 Tooltip(view.tip) {
                     Box(
-                        Modifier.fillMaxHeight().choosable(RectangleShape, on, view.enabled, Role.Tab) { onShow(view.value) }.padding(horizontal = 10.dp).width(IntrinsicSize.Max),
+                        Modifier.fillMaxHeight().focusRequester(stops[at]).choosable(RectangleShape, on, view.enabled, Role.Tab) { onShow(view.value) }.padding(horizontal = 10.dp).width(IntrinsicSize.Max),
                         Alignment.Center,
                     ) {
                         LitWord(view.name, on)

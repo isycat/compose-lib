@@ -39,11 +39,11 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -113,7 +113,7 @@ public fun Prompt(question: String, answers: List<Answer>, about: AnnotatedStrin
                 else -> return@onKeyEvent false
             }
             true
-        }.focusRequester(keys).focusTarget(),
+        }.getsKeysBack().focusRequester(keys).focusTarget(),
     ) {
         FloatingContent {
             Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally) {
@@ -172,6 +172,8 @@ private fun Hung(icon: ImageVector?, size: Dp = 20.dp, text: @Composable () -> U
  * the swap or the expanding, and the cross. Where it can show more than one thing, [tabs] name them in place of the name,
  * the one at [shown] lit, and [onTab] chooses another; whatever else is chosen about the view is in the menu of its
  * [ViewEye]. It is dragged by the heading ([onDrag]) and sized by its corner ([onSize]).
+ *
+ * A program hands over a [SecondViewPlace] instead, and wires none of that.
  */
 @Composable
 public fun SecondView(
@@ -190,11 +192,26 @@ public fun SecondView(
     onTab: (Int) -> Unit = {},
     content: @Composable BoxScope.() -> Unit,
 ) {
+    var gone by remember { mutableStateOf(DpOffset.Zero) }
+    val corner = Modifier.resizes(Resizes.Falling) { first, by ->
+        if (first) gone = DpOffset.Zero
+        onSize(by - gone)
+        gone = by
+    }
+    SecondViewFrame(name, onClose, modifier, remark, onSwap, onExpand, Modifier.carried(onDrag), corner, tabs, shown, onTab, content)
+}
+
+/** What a [SecondView] draws, its [heading] and the grip in its [corner] being what they are given to do. */
+@Composable
+internal fun SecondViewFrame(
+    name: String, onClose: () -> Unit, modifier: Modifier, remark: String, onSwap: (() -> Unit)?, onExpand: (() -> Unit)?, heading: Modifier, corner: Modifier, tabs: List<String>, shown: Int, onTab: (Int) -> Unit,
+    content: @Composable BoxScope.() -> Unit,
+) {
     val line = Ditto.colors.outline
     Box(modifier.floating(Floating.Panel)) {
         FloatingContent {
             Column(Modifier.fillMaxWidth()) {
-                Row(Modifier.fillMaxWidth().height(if (Ditto.touch) 48.dp else 36.dp).headingLight().carried(onDrag).padding(start = if (tabs.isEmpty()) Ditto.sizes.padding else Ditto.sizes.padding - TAB_SIDE, end = 4.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().height(if (Ditto.touch) 48.dp else 36.dp).headingLight().then(heading).padding(start = if (tabs.isEmpty()) Ditto.sizes.padding else Ditto.sizes.padding - TAB_SIDE, end = 4.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
                     if (tabs.isEmpty()) {
                         PanelTitle(name)
                         Text(remark, Modifier.weight(1f).padding(start = 6.dp), Ditto.type.caption, Ditto.colors.onSurfaceVariant)
@@ -213,7 +230,7 @@ public fun SecondView(
                 }
                 Box(Modifier.weight(1f).fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp).clip(RoundedCornerShape(8.dp)).background(Ditto.colors.surfaceLowest), content = content)
             }
-            Box(Modifier.align(Alignment.BottomEnd).size(14.dp).pointerHoverIcon(PointerIcon.Hand).carried(onSize).drawBehind {
+            Box(Modifier.align(Alignment.BottomEnd).size(14.dp).then(corner).drawBehind {
                 // Two lines across the corner.
                 for (long in listOf(9.dp.toPx(), 5.dp.toPx())) drawLine(line, Offset(size.width - 3.dp.toPx() - long, size.height - 3.dp.toPx()), Offset(size.width - 3.dp.toPx(), size.height - 3.dp.toPx() - long), 1.dp.toPx())
             })
@@ -242,12 +259,19 @@ private fun Modifier.carried(onDrag: (DpOffset) -> Unit): Modifier {
     }
 }
 
-/** The bare floating eye at a view's bottom right, which opens its view menu: shading, overlays, the channel shown. No box and no ground, only the icon's own shadow. */
+/**
+ * The bare floating eye at a view's bottom right, which opens its view menu: shading, overlays, the channel shown. No box and no ground, only the
+ * icon's own shadow. A choice, and a tick set or taken, shows at once and leaves the menu open, so that one after another can be looked at. What is
+ * done once, as resetting the view, closes it.
+ */
 @Composable
 public fun ViewEye(modifier: Modifier = Modifier, small: Boolean = false, entries: () -> List<MenuEntry>) {
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
         IconButton(DittoIcons.Visibility, Ditto.words.view, { open = !open }, size = if (small) IconSize.Small else IconSize.Tool, tipSide = Side.Left, bare = true)
-        if (open) Menu({ open = false }, Side.Above, Along.End, entries = entries)
+        if (open) {
+            val away = with(LocalDensity.current) { 4.dp.roundToPx() }
+            MenuPopup(remember(away) { Beside(Side.Above, Along.End, away) }, { open = false }, entries, 200.dp, Int.MAX_VALUE, ticksStay = true) { open = false }
+        }
     }
 }

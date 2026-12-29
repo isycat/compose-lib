@@ -6,6 +6,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.hoverable
@@ -16,13 +17,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -45,11 +46,13 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusTarget
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
@@ -64,6 +67,12 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
@@ -76,7 +85,7 @@ public enum class Edge { Left, Right, Bottom }
  * A titled place for one thing, floating over the view or filling a side of the window ([docked]). [title] names the
  * thing it shows, never the kind of panel. [actions] are at most two icon buttons, all of one size whatever size they
  * ask for, which still work while it is folded; whatever else its heading can do is in its [menu], on a right press. With
- * [onFold] it folds to its heading by a press anywhere on it, its arrow included.
+ * [onFold] it folds to its heading by a press anywhere on it, which is one button; its arrow only shows whether it is open.
  *
  * With nothing in it, it is only its heading, without the arrow, and shows by itself what comes first. An open one finds that
  * out; a folded one is told by [empty], which a program says wherever its list can be. A panel that says something in place
@@ -101,7 +110,7 @@ public fun Panel(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     PanelFrame(
-        modifier, docked, folded, onFold, Modifier, actions, menu, scrolls, empty,
+        title, modifier, docked, folded, onFold, Modifier, actions, menu, scrolls, empty,
         heading = {
             if (icon != null) Icon(icon, null, Modifier.padding(end = 6.dp), Ditto.sizes.smallIcon)
             PanelTitle(title, Modifier.weight(1f))
@@ -201,13 +210,22 @@ internal fun Modifier.headingLight(): Modifier = composed {
 }
 
 /**
- * A panel's heading, which folds it at one press, as that is let go: the hand over all of it. No button to the keys or a
- * screen reader, as its arrow is one, and what is typed in it must not press it.
+ * A panel's heading, which folds it at one press, as that is let go: the hand over all of it, and one stop for the keys,
+ * with a ring inside its edges. A screen reader is told its [name], and by [says] what a press does. What is typed in it, or pressed on a button
+ * of it, doesn't press it.
  */
-private fun Modifier.folds(onFold: () -> Unit): Modifier = composed {
+private fun Modifier.folds(name: String, says: String, onFold: () -> Unit): Modifier = composed {
     // The newest, so that a panel drawn anew between press and release still hears it.
     val fold by rememberUpdatedState(onFold)
-    pointerHoverIcon(PointerIcon.Hand).pointerInput(Unit) {
+    val source = remember { MutableInteractionSource() }
+    val keys = remember { HeadingKeys() }
+    focusRing(RoundedCornerShape(Floating.Panel.radius - 4.dp), source, (-3).dp).semantics {
+        contentDescription = name
+        role = Role.Button
+        stateDescription = says
+        onClick(says) { fold(); true }
+    }.onFocusChanged { keys.here(it.isFocused) }.onKeyEvent { event -> keys.hear(event) { fold() } }.focusable(interactionSource = source)
+        .pointerHoverIcon(PointerIcon.Hand).pointerInput(Unit) {
         awaitEachGesture {
             val down = awaitFirstDown()
             if (down.type == PointerType.Mouse && !currentEvent.buttons.isPrimaryPressed) return@awaitEachGesture
@@ -225,12 +243,33 @@ private fun Modifier.folds(onFold: () -> Unit): Modifier = composed {
     }
 }
 
+/** Enter and Space on a heading that has the keyboard itself: they press it as they are let go, once however long they are held. */
+private class HeadingKeys {
+    private var here = false
+    private var held: Key? = null
+
+    fun here(now: Boolean) {
+        here = now
+        held = null
+    }
+
+    fun hear(event: KeyEvent, press: () -> Unit): Boolean {
+        if (!here || event.key != Key.Enter && event.key != Key.NumPadEnter && event.key != Key.Spacebar) return false
+        if (event.type == KeyEventType.KeyDown) held = event.key else if (event.type == KeyEventType.KeyUp && held == event.key) {
+            held = null
+            press()
+        }
+        return true
+    }
+}
+
 /** How long after the first press a second one on a panel's name still belongs to it. */
 private const val SECOND_PRESS_MILLIS = 3000L
 
-/** A panel, [headed] being the gestures its heading has beyond folding. */
+/** A panel called [name], [headed] being the gestures its heading has beyond folding. */
 @Composable
 internal fun PanelFrame(
+    name: String,
     modifier: Modifier,
     docked: Edge?,
     folded: Boolean,
@@ -263,7 +302,7 @@ internal fun PanelFrame(
                     Row(
                         Modifier.fillMaxWidth().height(if (Ditto.touch) 48.dp else 36.dp)
                             // The taps outside the drag: they keep each press to themselves, and the drag must see it first.
-                            .then(if (onFold == null || bare) Modifier else Modifier.folds { onFold(!folded) }).then(headed)
+                            .then(if (onFold == null || bare) Modifier else Modifier.folds(name, if (folded) Ditto.words.open else Ditto.words.fold) { onFold(!folded) }).then(headed)
                             .then(if (docked == null) Modifier.headingLight() else Modifier)
                             .padding(start = Ditto.sizes.padding, end = 4.dp),
                         Arrangement.spacedBy(2.dp), Alignment.CenterVertically,
@@ -272,10 +311,9 @@ internal fun PanelFrame(
                         HeadingButtons {
                             Row(Modifier, Arrangement.spacedBy(2.dp), Alignment.CenterVertically, actions)
                             // Its place stays, so that the buttons before it stand in the same column as every panel's.
-                            if (onFold != null && bare) Spacer(Modifier.size(IconSize.Normal.box())) else if (onFold != null) IconButtonOf(
-                                if (folded) DittoIcons.KeyboardArrowDown else DittoIcons.KeyboardArrowUp, if (folded) Ditto.words.open else Ditto.words.fold, { onFold(!folded) },
-                                Modifier, IconSize.Normal, emptyList(), false, true, false, Color.Unspecified, Side.Below, false, null,
-                            )
+                            if (onFold != null) Box(Modifier.size(IconSize.Normal.box()), Alignment.Center) {
+                                if (!bare) Icon(if (folded) DittoIcons.KeyboardArrowDown else DittoIcons.KeyboardArrowUp, null, size = IconSize.Normal.icon(), tint = Ditto.quietInk)
+                            }
                         }
                     }
                 }
@@ -377,8 +415,10 @@ public fun OneOffPanel(
     aside: @Composable RowScope.() -> Unit = {},
     /** Whether it has the keyboard as it appears. Without, that stays where it was, as with a view whose letters pick tools, and Enter and Escape are the program's until the panel is pressed. */
     takesKeys: Boolean = true,
+    /** Why [main] can't be pressed, in its tooltip while it is not [enabled]. */
+    why: String = "",
     content: @Composable ColumnScope.() -> Unit,
-): Unit = OneOffPanel(title, onMain, onCancel, Ditto.words.cancel, modifier, main, icon, enabled, busy, aside, takesKeys, content)
+): Unit = OneOffPanel(title, onMain, onCancel, Ditto.words.cancel, modifier, main, icon, enabled, busy, aside, takesKeys, why, content)
 
 /** A [OneOffPanel] whose way out is called [cancel], such as Close where [onMain] mends what the panel found and leaving changes nothing. */
 @Composable
@@ -395,6 +435,8 @@ public fun OneOffPanel(
     aside: @Composable RowScope.() -> Unit = {},
     /** Whether it has the keyboard as it appears. Without, that stays where it was, as with a view whose letters pick tools, and Enter and Escape are the program's until the panel is pressed. */
     takesKeys: Boolean = true,
+    /** Why [main] can't be pressed, in its tooltip while it is not [enabled]. */
+    why: String = "",
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val keys = remember { FocusRequester() }
@@ -419,25 +461,39 @@ public fun OneOffPanel(
                     PanelTitle(title, Modifier.weight(1f))
                 }
                 Column(Modifier.weight(1f, fill = false)) { ScrollColumn(Modifier.fillMaxWidth()) { PropertyRows(Modifier.fillMaxWidth().padding(horizontal = Ditto.sizes.padding), content = content) } }
-                AnswerRow(main, onMain, Modifier.padding(start = Ditto.sizes.padding, top = 16.dp, end = Ditto.sizes.padding, bottom = Ditto.sizes.padding), onCancel, cancel, enabled = enabled, busy = busy, aside = aside)
+                AnswerRow(main, onMain, Modifier.padding(start = Ditto.sizes.padding, top = 16.dp, end = Ditto.sizes.padding, bottom = Ditto.sizes.padding), onCancel, cancel, enabled = enabled, busy = busy, why = why, aside = aside)
             }
         } }
     }
 }
+
+@Deprecated("Kept for programs built against 1.0.16", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun OneOffPanel(
+    title: String, onMain: () -> Unit, onCancel: (() -> Unit)?, modifier: Modifier = Modifier, main: String = Ditto.words.apply, icon: ImageVector? = null, enabled: Boolean = true, busy: Boolean = false,
+    aside: @Composable RowScope.() -> Unit = {}, takesKeys: Boolean = true, content: @Composable ColumnScope.() -> Unit,
+): Unit = OneOffPanel(title, onMain, onCancel, Ditto.words.cancel, modifier, main, icon, enabled, busy, aside, takesKeys, "", content)
+
+@Deprecated("Kept for programs built against 1.0.16", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun OneOffPanel(
+    title: String, onMain: () -> Unit, onCancel: (() -> Unit)?, cancel: String, modifier: Modifier = Modifier, main: String = Ditto.words.apply, icon: ImageVector? = null, enabled: Boolean = true, busy: Boolean = false,
+    aside: @Composable RowScope.() -> Unit = {}, takesKeys: Boolean = true, content: @Composable ColumnScope.() -> Unit,
+): Unit = OneOffPanel(title, onMain, onCancel, cancel, modifier, main, icon, enabled, busy, aside, takesKeys, "", content)
 
 @Deprecated("Kept for programs built against 1.0.15", level = DeprecationLevel.HIDDEN)
 @Composable
 public fun OneOffPanel(
     title: String, onMain: () -> Unit, onCancel: (() -> Unit)?, modifier: Modifier = Modifier, main: String = Ditto.words.apply, icon: ImageVector? = null, enabled: Boolean = true, busy: Boolean = false,
     aside: @Composable RowScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit,
-): Unit = OneOffPanel(title, onMain, onCancel, Ditto.words.cancel, modifier, main, icon, enabled, busy, aside, true, content)
+): Unit = OneOffPanel(title, onMain, onCancel, Ditto.words.cancel, modifier, main, icon, enabled, busy, aside, true, "", content)
 
 @Deprecated("Kept for programs built against 1.0.15", level = DeprecationLevel.HIDDEN)
 @Composable
 public fun OneOffPanel(
     title: String, onMain: () -> Unit, onCancel: (() -> Unit)?, cancel: String, modifier: Modifier = Modifier, main: String = Ditto.words.apply, icon: ImageVector? = null, enabled: Boolean = true, busy: Boolean = false,
     aside: @Composable RowScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit,
-): Unit = OneOffPanel(title, onMain, onCancel, cancel, modifier, main, icon, enabled, busy, aside, true, content)
+): Unit = OneOffPanel(title, onMain, onCancel, cancel, modifier, main, icon, enabled, busy, aside, true, "", content)
 
 /** An arrow that turns over as what it heads folds. */
 @Composable
