@@ -39,7 +39,6 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -172,6 +171,8 @@ private fun Hung(icon: ImageVector?, size: Dp = 20.dp, text: @Composable () -> U
  * the swap or the expanding, and the cross. Where it can show more than one thing, [tabs] name them in place of the name,
  * the one at [shown] lit, and [onTab] chooses another; whatever else is chosen about the view is in the menu of its
  * [ViewEye]. It is dragged by the heading ([onDrag]) and sized by its corner ([onSize]).
+ *
+ * A program hands over a [SecondViewPlace] instead, and wires none of that.
  */
 @Composable
 public fun SecondView(
@@ -189,12 +190,19 @@ public fun SecondView(
     shown: Int = 0,
     onTab: (Int) -> Unit = {},
     content: @Composable BoxScope.() -> Unit,
+): Unit = SecondViewFrame(name, onClose, modifier, remark, onSwap, onExpand, Modifier.carried(onDrag), Modifier.pointerHoverIcon(falling).carried(onSize), tabs, shown, onTab, content)
+
+/** What a [SecondView] draws, its [heading] and the grip in its [corner] being what they are given to do. */
+@Composable
+internal fun SecondViewFrame(
+    name: String, onClose: () -> Unit, modifier: Modifier, remark: String, onSwap: (() -> Unit)?, onExpand: (() -> Unit)?, heading: Modifier, corner: Modifier, tabs: List<String>, shown: Int, onTab: (Int) -> Unit,
+    content: @Composable BoxScope.() -> Unit,
 ) {
     val line = Ditto.colors.outline
     Box(modifier.floating(Floating.Panel)) {
         FloatingContent {
             Column(Modifier.fillMaxWidth()) {
-                Row(Modifier.fillMaxWidth().height(if (Ditto.touch) 48.dp else 36.dp).carried(onDrag).padding(start = if (tabs.isEmpty()) Ditto.sizes.padding else Ditto.sizes.padding - TAB_SIDE, end = 4.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().height(if (Ditto.touch) 48.dp else 36.dp).then(heading).padding(start = if (tabs.isEmpty()) Ditto.sizes.padding else Ditto.sizes.padding - TAB_SIDE, end = 4.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
                     if (tabs.isEmpty()) {
                         PanelTitle(name)
                         Text(remark, Modifier.weight(1f).padding(start = 6.dp), Ditto.type.caption, Ditto.colors.onSurfaceVariant)
@@ -213,7 +221,7 @@ public fun SecondView(
                 }
                 Box(Modifier.weight(1f).fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp).clip(RoundedCornerShape(8.dp)).background(Ditto.colors.surfaceLowest), content = content)
             }
-            Box(Modifier.align(Alignment.BottomEnd).size(14.dp).pointerHoverIcon(PointerIcon.Hand).carried(onSize).drawBehind {
+            Box(Modifier.align(Alignment.BottomEnd).size(14.dp).then(corner).drawBehind {
                 // Two lines across the corner.
                 for (long in listOf(9.dp.toPx(), 5.dp.toPx())) drawLine(line, Offset(size.width - 3.dp.toPx() - long, size.height - 3.dp.toPx()), Offset(size.width - 3.dp.toPx(), size.height - 3.dp.toPx() - long), 1.dp.toPx())
             })

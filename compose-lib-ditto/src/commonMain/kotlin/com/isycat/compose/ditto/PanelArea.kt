@@ -195,7 +195,7 @@ public class PanelPlaces(private val left: List<String>, private val right: List
     /** [saved] as text to keep in place of [before], whose lines about other panels stay. */
     internal fun savedOver(before: String?): String {
         val known = (left + right).toSet()
-        val others = before.orEmpty().lines().filter { line -> line.split('|').let { parts -> parts.size == 7 && parts[6].split(',').none { it in known } } }
+        val others = before.orEmpty().lines().filter { line -> line.startsWith(SECOND_VIEW) || line.split('|').let { parts -> parts.size == 7 && parts[6].split(',').none { it in known } } }
         return (listOf(saved) + others).joinToString("\n")
     }
 
@@ -276,7 +276,7 @@ public class PanelPlaces(private val left: List<String>, private val right: List
 
 /**
  * Keeps from run to run where the panels of a [PanelArea] stand, how large they are and which are folded, as one text.
- * What holds a window gives it to its documents by [LocalPanelsKept], one for each type of them.
+ * What holds a window gives it to its documents by [LocalPanelsKept], one for each type of them. A [SecondViewPlace] has a line in it too.
  */
 public interface PanelsKept {
     /** What was last kept, or null for nothing. */
@@ -315,7 +315,7 @@ private fun Keeps(places: PanelPlaces) {
 }
 
 /** How long the panels rest before their places are kept. */
-private const val RESTED_MILLIS = 250L
+internal const val RESTED_MILLIS = 250L
 
 /** What is carried now: the panels [keys], [by] so far, to come to [landing]. */
 private class Carried(val keys: List<String>, val whole: Boolean, val by: Offset, val pointer: Offset, val landing: Landing)
@@ -639,7 +639,7 @@ private fun BoxScope.Sizers(slot: Slot, places: PanelPlaces, bounds: Bounds) {
 }
 
 /** Hears how far a drag has gone since the press, once that is [STILL]: less is a hand that shakes, so that a double press stays one. */
-private suspend fun PointerInputScope.dragged(onDrag: PointerInputScope.(first: Boolean, by: Offset) -> Unit) = awaitEachGesture {
+internal suspend fun PointerInputScope.dragged(onDrag: PointerInputScope.(first: Boolean, by: Offset) -> Unit) = awaitEachGesture {
     val down = awaitFirstDown(requireUnconsumed = false)
     var by = Offset.Zero
     var begun = false
@@ -682,7 +682,7 @@ private val BETWEEN = 8.dp
 private val HEADING = 36.dp
 
 /** How far beside a panel its free edge can still be taken hold of, and how far under it its bottom: short of the next panel. */
-private val OUTSIDE = 6.dp
+internal val OUTSIDE = 6.dp
 
 /** And how far within it, where the bar of a list has its lane. */
 private val INSIDE = 4.dp
