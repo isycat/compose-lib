@@ -47,19 +47,19 @@ public class Job(
     public enum class State { Running, Failed, Done, Stopped }
 }
 
-/** The newest of the running [jobs] with its bar, or how many there are, for the status line; a press lists them all. Nothing where none runs or failed, unless [onDismissEnded] can take away those that ended: the sign then stays until they are gone. */
+/** The newest of the running [jobs] with its bar, or how many there are, for the status line; a press lists them all. Where none runs, the last that failed, until it is retried or dismissed. One that is done or was stopped leaves the sign at once and waits in the list, where [onDismissEnded] takes such ones away. */
 @Composable
 public fun JobsSign(jobs: List<Job>, modifier: Modifier = Modifier, onDismissEnded: (() -> Unit)? = null) {
     val busy = jobs.filter { it.state == Job.State.Running }
     val failed = jobs.count { it.state == Job.State.Failed }
     var open by remember { mutableStateOf(false) }
-    if (busy.isEmpty() && failed == 0 && !open && (onDismissEnded == null || jobs.isEmpty())) return
+    if (busy.isEmpty() && failed == 0 && !open) return
     Box(modifier) {
         Row(Modifier.height(20.dp).pressable(RoundedCornerShape(4.dp)) { open = !open }.padding(horizontal = 4.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
             val quiet = Ditto.colors.onSurfaceVariant
             if (busy.isEmpty()) {
                 if (failed > 0) Dot(Tone.Failed)
-                Text((jobs.lastOrNull { it.state == Job.State.Failed } ?: jobs.lastOrNull().takeIf { onDismissEnded != null })?.name ?: Ditto.words.nothingRunning, style = Ditto.type.caption, color = quiet)
+                Text(jobs.lastOrNull { it.state == Job.State.Failed }?.name ?: Ditto.words.nothingRunning, style = Ditto.type.caption, color = quiet)
             } else {
                 Text(if (busy.size == 1) busy.single().name else Ditto.words.jobs(busy.size), style = Ditto.type.caption, color = quiet)
                 ProgressBar(busy.last().share.takeIf { busy.size == 1 }, Modifier.width(64.dp))
