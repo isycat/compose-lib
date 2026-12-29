@@ -389,7 +389,8 @@ internal fun TypedText(
                     entered()
                 }
                 Key.Escape -> {
-                    if (typing.typed && singleLine) typing.revert() else if (onEscape != null) return@onPreviewKeyEvent onEscape() else typing.giveBack()
+                    if (typing.typed && singleLine) typing.revert() else if (onEscape != null) return@onPreviewKeyEvent onEscape()
+                    else if (dialog?.opensIn(typing.requester) == true) return@onPreviewKeyEvent false else typing.giveBack()
                     true
                 }
                 else -> false

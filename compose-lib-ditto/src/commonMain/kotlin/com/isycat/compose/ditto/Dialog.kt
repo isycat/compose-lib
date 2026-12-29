@@ -257,6 +257,9 @@ internal class DialogStart(private val begins: Boolean) {
     /** Whether nothing else is typed in a short dialog, so that Enter there ends the dialog too, as in one for a name. */
     fun endsBy(asked: FocusRequester): Boolean = begins && fields == 1 && field === asked
 
+    /** Whether the dialog opened in it: with nothing typed there, Escape is the dialog's at once. */
+    fun opensIn(asked: FocusRequester): Boolean = begins && field === asked
+
     fun main(asked: FocusRequester) {
         main = asked
     }
