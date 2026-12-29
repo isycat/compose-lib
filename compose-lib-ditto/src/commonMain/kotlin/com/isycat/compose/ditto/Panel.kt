@@ -27,9 +27,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -268,6 +270,8 @@ internal fun PanelFrame(
     val over = remember { MutableInteractionSource() }
     val buttons = remember { MutableInteractionSource() }
     val arrow = remember { MutableInteractionSource() }
+    // Here, as it is told to the panel and not to what it holds.
+    val short = LocalPanelShort.current
     val placed = modifier.tellsWhere(around)
     Box(if (docked == null) placed.floating(Floating.Panel) else placed.background(Ditto.colors.glass)) {
         PanelContent(around) {
@@ -292,9 +296,10 @@ internal fun PanelFrame(
                         }
                     }
                 }
-                Unfolding(!folded && !empty) {
+                val unfolds = remember { Unfolds() }
+                Unfolding(!folded && !empty, unfolds) {
                     val inside = Modifier.fillMaxWidth()
-                    if (scrolls) ScrollColumn(inside) { PanelBody({ nothing = it }, content) } else Column(inside.onSizeChanged { nothing = it.height == 0 }.clip(if (docked == null) RoundedCornerShape(bottomStart = Floating.Panel.radius, bottomEnd = Floating.Panel.radius) else RectangleShape), content = content)
+                    if (scrolls) HintedColumn(inside, rememberScrollState(), null, short, { unfolds.cut }) { PanelBody({ nothing = it }, content) } else Column(inside.onSizeChanged { nothing = it.height == 0 }.clip(if (docked == null) RoundedCornerShape(bottomStart = Floating.Panel.radius, bottomEnd = Floating.Panel.radius) else RectangleShape), content = content)
                 }
             }
             // The one line a docked panel has, on the edge that faces the work.
@@ -314,7 +319,7 @@ internal fun PanelFrame(
 /** What floats in a panel that stands where [around] says. */
 @Composable
 private fun PanelContent(around: PanelAround, content: @Composable () -> Unit) =
-    FloatingContent { CompositionLocalProvider(LocalPanelAround provides around, content) }
+    LocalPanelGrowth.current.let { growth -> FloatingContent { CompositionLocalProvider(LocalPanelAround provides around, LocalGrowth provides growth, LocalPanelGrowth provides null, LocalPanelShort provides { false }, content = content) } }
 
 @Composable
 private fun PanelBody(onEmpty: (Boolean) -> Unit, content: @Composable ColumnScope.() -> Unit) {
@@ -332,9 +337,34 @@ private fun PanelBody(onEmpty: (Boolean) -> Unit, content: @Composable ColumnSco
 
 /** [content] while [open], which folds away to nothing: at once with reduced motion. */
 @Composable
-internal fun Unfolding(open: Boolean, content: @Composable () -> Unit) {
+internal fun Unfolding(open: Boolean, unfolds: Unfolds = remember { Unfolds() }, content: @Composable () -> Unit) {
     val time = tween<IntSize>(Ditto.motion.standard)
-    AnimatedVisibility(open, enter = expandVertically(time, Alignment.Top), exit = shrinkVertically(time, Alignment.Top)) { content() }
+    val growth = LocalGrowth.current
+    AnimatedVisibility(
+        open,
+        Modifier.layout { measurable, constraints ->
+            val seen = measurable.measure(constraints)
+            // What it holds was measured whole just now, so where this ends is known from its first frame.
+            unfolds.cut = (unfolds.whole - seen.height).coerceAtLeast(0)
+            unfolds.pending = if (open) unfolds.cut else -seen.height
+            layout(seen.width, seen.height) { seen.place(0, 0) }
+        },
+        enter = expandVertically(time, Alignment.Top), exit = shrinkVertically(time, Alignment.Top),
+    ) {
+        DisposableEffect(growth, unfolds) {
+            val gone = growth?.add { unfolds.pending }
+            onDispose {
+                gone?.invoke()
+                unfolds.cut = 0
+                unfolds.pending = 0
+            }
+        }
+        Box(Modifier.layout { measurable, constraints ->
+            val held = measurable.measure(constraints)
+            unfolds.whole = held.height
+            layout(held.width, held.height) { held.place(0, 0) }
+        }, propagateMinConstraints = true) { content() }
+    }
 }
 
 /** The surface of a panel with no heading, for the small things that float beside what they are about: a rename box, a card, a legend. */
