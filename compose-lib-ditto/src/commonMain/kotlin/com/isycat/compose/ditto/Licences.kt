@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -93,7 +92,7 @@ private fun LicenceText(licence: Licence) {
             true
         }.focusable(interactionSource = source).semantics { contentDescription = licence.name },
     ) {
-        SelectionContainer {
+        SelectableText {
             LazyColumn(Modifier.fillMaxSize(), state, PaddingValues(20.dp)) {
                 items(pieces) { Text(it, Modifier.fillMaxWidth(), Ditto.type.caption, Ditto.colors.onSurfaceVariant, lines = Int.MAX_VALUE) }
             }
