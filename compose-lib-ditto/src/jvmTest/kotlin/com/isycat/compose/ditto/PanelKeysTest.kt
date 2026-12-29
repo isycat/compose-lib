@@ -2,6 +2,7 @@ package com.isycat.compose.ditto
 
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -16,6 +17,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -23,6 +25,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.rightClick
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.test.withKeyDown
@@ -108,6 +111,44 @@ class PanelKeysTest {
         assertNull(panels.within)
         press(Key.Tab)
         assertFalse(places.hidden, "on a button over the view")
+    }
+
+    private fun ComposeUiTest.hold(key: Key, millis: Long = 1200) {
+        onRoot().performKeyInput { keyDown(key); advanceEventTime(millis) }
+        waitForIdle()
+    }
+
+    private fun ComposeUiTest.letGo(key: Key) {
+        onRoot().performKeyInput { keyUp(key) }
+        waitForIdle()
+    }
+
+    @Test
+    fun heldDownItTurnsThePanelsOverOnce() = shown({ Program(Modifier.focusable()) }) {
+        runOnIdle { view.requestFocus() }
+        for (hidden in listOf(true, false, true)) for (millis in listOf(1200L, 1260L)) {
+            if (millis == 1260L) press(Key.Tab)
+            hold(Key.Tab, millis)
+            assertEquals(hidden, places.hidden)
+            letGo(Key.Tab)
+        }
+    }
+
+    /** The field outside the views hands the keyboard on to the view while Tab is held. */
+    @Test
+    fun heldFromAFieldItLeavesThePanelsAlone() = shown({
+        Column {
+            Field("Red", {}, "Beside")
+            Program(Modifier.focusable())
+        }
+    }) {
+        onNodeWithContentDescription("Beside").performClick()
+        waitForIdle()
+        hold(Key.Tab)
+        assertFalse(places.hidden)
+        letGo(Key.Tab)
+        press(Key.Tab)
+        assertTrue(places.hidden, "a press of its own")
     }
 
     @Test

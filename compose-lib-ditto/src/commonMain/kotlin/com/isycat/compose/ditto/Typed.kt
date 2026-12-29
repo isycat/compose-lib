@@ -29,6 +29,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -40,8 +41,10 @@ import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -191,6 +194,9 @@ internal class Typing(private val focus: FocusManager, private val back: KeysBac
     }
 
     fun leave() = focus.clearFocus()
+
+    /** Goes on to the next thing that takes the keyboard, or [back] to the one before. */
+    fun goOn(back: Boolean) = focus.moveFocus(if (back) FocusDirection.Previous else FocusDirection.Next)
 
     fun isIn(window: FocusManager) = focus === window
 
@@ -490,6 +496,7 @@ internal fun TypedText(
                 typing.field = typing.field.copy(selection = TextRange.Zero)
             }
         }.onPreviewKeyEvent { event ->
+            TabHeld.hears(event)
             if (UsedLetter.isTypedBy(event)) return@onPreviewKeyEvent true
             if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
             if (typing.field.composition == null && (offers.keyed(event) || onKey(event))) return@onPreviewKeyEvent true
@@ -524,6 +531,8 @@ internal fun TypedText(
                     else if (dialog?.opensIn(typing.requester) == true) return@onPreviewKeyEvent false else typing.giveBack()
                     true
                 }
+                // With symbols the text field would type it, and its offers and own keys have had it by now.
+                Key.Tab -> symbols != null && singleLine && !event.isCtrlPressed && !event.isAltPressed && !event.isMetaPressed && true.also { typing.goOn(back = event.isShiftPressed) }
                 else -> false
             }
         }.then(typing.menu.placed).pointerInput(parameters) {

@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
@@ -87,6 +88,37 @@ class InlineSymbolsTest {
         val pixels = text().captureToImage().toPixelMap()
         val lit = (0..<pixels.width).filter { x -> (0..<minOf(pixels.height, 30)).any { y -> pixels[x, y].let { it.green > 0.95f && it.red < 0.05f } } }
         return lit.fold(emptyList()) { all, x -> if (all.isNotEmpty() && all.last().last == x - 1) all.dropLast(1) + listOf(all.last().first..x) else all + listOf(x..x) }
+    }
+
+    @Test
+    fun tabGoesOnFromBothOnceTheOffersHaveHadIt() {
+        for (area in listOf(true, false)) {
+            var value by mutableStateOf("fl")
+            shown({
+                Field("Above", {}, "Before")
+                if (area) TextArea(value, { value = it }, "Text", suggestAt = offers, symbols = find) else Field(value, { value = it }, "Text", suggestAt = offers, symbols = find)
+                Field("Below", {}, "After")
+            }) {
+                val text = onNodeWithContentDescription("Text")
+                fun tab(shift: Boolean = false) {
+                    text.performKeyInput { if (shift) withKeyDown(Key.ShiftLeft) { pressKey(Key.Tab) } else pressKey(Key.Tab) }
+                    waitForIdle()
+                }
+                text.requestFocus()
+                text.performTextInputSelection(TextRange(2))
+                text.performTextInput("y")
+                waitForIdle()
+                tab()
+                text.assertIsFocused()
+                tab()
+                onNodeWithContentDescription("After").assertIsFocused()
+                assertEquals("flying ", value)
+                text.requestFocus()
+                tab(shift = true)
+                onNodeWithContentDescription("Before").assertIsFocused()
+                assertEquals("flying ", value)
+            }
+        }
     }
 
     @Test
