@@ -85,7 +85,7 @@ internal fun TooltipBody(text: String, keys: List<String>) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         FloatingContent {
-            Text(words, Modifier.widthIn(max = WIDEST), Ditto.type.small, lines = Int.MAX_VALUE)
+            Text(words, Modifier.weight(1f, fill = false).widthIn(max = WIDEST), Ditto.type.small, lines = Int.MAX_VALUE)
             if (keys.isNotEmpty()) Keycaps(keys) else if (own != null) Keycaps(listOf(own))
         }
     }

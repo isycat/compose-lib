@@ -28,6 +28,7 @@ class KeysWrittenTest {
         assertEquals(listOf(listOf("Page Up")), capsOf("Page Up"))
         assertEquals(listOf(listOf("Delete")), capsOf("Delete, Backspace"))
         assertEquals(listOf(listOf("Ctrl", ",")), capsOf("Ctrl+,"))
+        assertEquals(listOf(listOf("Ctrl", "Y"), listOf("Ctrl", "Shift", "Z")), capsOf("Ctrl+Y  Ctrl+Shift+Z"))
     }
 
     @Test
