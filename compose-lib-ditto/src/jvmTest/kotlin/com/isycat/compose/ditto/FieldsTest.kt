@@ -59,6 +59,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
+import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
@@ -346,7 +347,63 @@ class FieldsTest {
         }
     }
 
-    /** Across the whole field it goes from the least to the most, and the same way always multiplies by the same. */
+    /** Wherever it is pressed, however wide the range and its step, the fill ends under the pointer while it is dragged. */
+    @Test
+    fun aFillsEndIsDraggedUnderThePointer() {
+        val cases = listOf(
+            Limits(0.0, 100.0) to 1.0, Limits(-180.0, 180.0) to 1.0, Limits(0.0, 1.0) to 1.0, Limits(0.0, 24.0) to 0.05,
+            Limits(0.0, 180.0) to 5.0, Limits(0.0, 100.0, soft = true) to 1.0, Limits(0.01, 100.0, logarithmic = true) to 1.0,
+        )
+        for ((limits, step) in cases) for (press in listOf(0.1f, 0.8f)) {
+            var value by mutableStateOf(limits.at(0.37))
+            shown({ NumberField(value, { value = it }, "Width", Modifier.width(300.dp), limits = limits, step = step, onLive = { value = it }) }) {
+                val field = onNodeWithContentDescription("Width")
+                field.performMouseInput {
+                    moveTo(Offset(width * press, centerY))
+                    press()
+                }
+                waitForIdle()
+                assertEquals(0.37f, limits.filled(value), 0.001f, "Pressed, it stays")
+                for (at in listOf(0.5f, 0.2f, 0.93f, 0.61f)) {
+                    field.performMouseInput { moveTo(Offset(width * at, centerY)) }
+                    waitForIdle()
+                    val room = field.fetchSemanticsNode().size.width
+                    val apart = abs((room - 4) * limits.filled(value) + 2 - room * at)
+                    assertTrue(apart <= 2.5f, "${limits.min} to ${limits.max} by $step, pressed at $press: $apart from the pointer at $at")
+                }
+                // Past either end it stays there.
+                field.performMouseInput { moveTo(Offset(width + 40f, centerY)) }
+                waitForIdle()
+                assertEquals(limits.max, value, 1e-9)
+                field.performMouseInput { release() }
+            }
+        }
+    }
+
+    /** With Shift a drag goes on from where the number stood, ten times slower, and does not leap as Shift is let go. */
+    @Test
+    fun shiftDragsAFillFromWhereItStands() {
+        var value by mutableStateOf(37.0)
+        shown({ NumberField(value, { value = it }, "Width", Modifier.width(204.dp), limits = Limits(0.0, 100.0), onLive = { value = it }) }) {
+            val field = onNodeWithContentDescription("Width")
+            field.performKeyInput { keyDown(Key.ShiftLeft) }
+            field.performMouseInput {
+                moveTo(Offset(150f, centerY))
+                press()
+                repeat(6) { moveBy(Offset(4f, 0f)) }
+            }
+            waitForIdle()
+            assertTrue(value in 37.5..38.5, "$value")
+            val slow = value
+            field.performKeyInput { keyUp(Key.ShiftLeft) }
+            field.performMouseInput { moveBy(Offset(2f, 0f)) }
+            waitForIdle()
+            assertEquals(slow + 1, value, 0.6)
+            field.performMouseInput { release() }
+        }
+    }
+
+    /** Across the whole field it goes from the least to the most, evenly by what it multiplies. */
     @Test
     fun aWideRangeIsDraggedByWhatItMultiplies() {
         fun after(from: Double, limits: Limits): Double {
@@ -363,10 +420,9 @@ class FieldsTest {
             return value
         }
         val wide = Limits(0.01, 100.0, logarithmic = true)
-        val small = after(0.1, wide) / 0.1
-        val large = after(10.0, wide) / 10.0
-        assertTrue(small > 2 && large in small * 0.9..small * 1.1, "$small, $large")
-        assertEquals(100.0, after(90.0, wide))
+        // Dragged to 115 of 150: the fill ends there, whatever it was.
+        assertEquals(wide.at((115.0 - 2) / 146), after(0.1, wide), 0.1)
+        assertEquals(after(0.1, wide), after(90.0, wide))
         // With nothing to multiply from, it is straight.
         assertEquals(after(10.0, Limits(0.0, 100.0)), after(10.0, Limits(0.0, 100.0, logarithmic = true)))
         assertEquals(0.5f, wide.filled(1.0))
