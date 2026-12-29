@@ -90,7 +90,7 @@ class GraphTest {
         override fun fits(node: Any, wire: Wire) = node == "C"
     }
 
-    private fun shown(wires: List<Wire> = wired, chosen: Set<Any> = emptySet(), test: ComposeUiTest.() -> Unit) = runComposeUiTest {
+    private fun shown(wires: List<Wire> = wired, chosen: Set<Any> = emptySet(), nodes: List<GraphNode> = this.nodes, test: ComposeUiTest.() -> Unit) = runComposeUiTest {
         setContent {
             DittoTheme(Scheme.Dark, touch = false, reduceMotion = true) {
                 Box(Modifier.size(700.dp, 500.dp).testTag("room").focusable().takesMoves { taken }) {
@@ -269,5 +269,28 @@ class GraphTest {
         waitForIdle()
         onNodeWithText("In").assertDoesNotExist()
         onNodeWithText("A").assertExists()
+    }
+
+    /** C lies over a node of the same place: held still, both are listed, and the hidden one is chosen. */
+    @Test
+    fun heldStillNodesOverEachOtherAreListed() {
+        val hidden = GraphNode("D", "D", Offset(130f, 210f), NodeWork.Maths, listOf(NodeRow.Input("in", "In", number)), width = 160.dp)
+        shown(nodes = listOf(hidden) + nodes) {
+            fun hold(at: Offset) {
+                mouse { moveTo(at); press(); advanceEventTime(400) }
+                mainClock.advanceTimeBy(400)
+                waitForIdle()
+            }
+            hold(Offset(80f, 60f))
+            mouse { release() }
+            // A alone lies there: its name stands on it and nowhere else.
+            onAllNodesWithText("D").assertCountEquals(1)
+            hold(Offset(250f, 275f))
+            onAllNodesWithText("D").assertCountEquals(2)
+            mouse { release() }
+            onAllNodesWithText("D")[1].performMouseInput { click() }
+            waitForIdle()
+            assertEquals(listOf("choose A", "choose C", "choose D"), said)
+        }
     }
 }
