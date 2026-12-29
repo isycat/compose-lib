@@ -15,6 +15,7 @@ import androidx.compose.ui.focus.Focusability
 import androidx.compose.ui.focus.getFocusedRect
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
@@ -22,7 +23,11 @@ import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.node.DelegatingNode
 import androidx.compose.ui.node.ModifierNodeElement
@@ -72,12 +77,18 @@ public class ViewPanels {
         }
     }
 
+    /** Those of them that have panels to hide or show. */
+    private fun turned(): List<ViewPanelArea> = ofView().filter { area -> area.places.slots.any { slot -> slot.keys.any { it in area.given } } }
+
+    /** Whether [hideOrShow] would do anything now. */
+    internal val turns: Boolean get() = turned().isNotEmpty()
+
     /**
      * Hides the panels over the view that has the keyboard, or shows them again. False, with nothing done, where a field, a
      * button or a panel has it, or no panels are there: Tab is then what it always is.
      */
     public fun hideOrShow(): Boolean {
-        val areas = ofView().filter { area -> area.places.slots.any { slot -> slot.keys.any { it in area.given } } }
+        val areas = turned()
         if (areas.isEmpty()) return false
         val hide = areas.any { !it.places.hidden }
         areas.forEach { it.places.hidden = hide }
@@ -100,15 +111,51 @@ public val LocalViewPanels: ProvidableCompositionLocal<ViewPanels?> = staticComp
  */
 @Composable
 public fun AroundView(modifier: Modifier = Modifier, panels: ViewPanels = remember { ViewPanels() }, onTab: Boolean = true, content: @Composable () -> Unit) {
+    val repeats = remember { booleanArrayOf(false) }
     CompositionLocalProvider(LocalViewPanels provides panels) {
         Box(
             modifier.then(
-                if (!onTab) Modifier else Modifier.onKeyEvent { event ->
-                    event.key == Key.Tab && event.type == KeyEventType.KeyDown && !event.isShiftPressed && !event.isCtrlPressed && !event.isAltPressed && !event.isMetaPressed && panels.hideOrShow()
+                if (!onTab) Modifier else Modifier.pointerInput(Unit) {
+                    // Its letting go may have gone elsewhere: a press here begins anew.
+                    awaitPointerEventScope { while (true) if (awaitPointerEvent(PointerEventPass.Initial).type == PointerEventType.Press) TabHeld.letGo() }
+                }.onPreviewKeyEvent {
+                    repeats[0] = TabHeld.hears(it)
+                    false
+                }.onKeyEvent { event ->
+                    event.key == Key.Tab && event.type == KeyEventType.KeyDown && !event.isShiftPressed && !event.isCtrlPressed && !event.isAltPressed && !event.isMetaPressed &&
+                        // Held down, it turns them over once, and one held since a field not at all: it stays the view's all the while.
+                        if (repeats[0]) panels.turns else panels.hideOrShow()
                 },
             ).then(AroundElement(panels)),
             propagateMinConstraints = true,
         ) { content() }
+    }
+}
+
+/**
+ * Whether Tab is held down, as the fields and the views hear it: its press repeats while it is, and the keyboard may have gone
+ * from one to the other since. Only the interface's thread asks.
+ */
+internal object TabHeld {
+    private var down = false
+    private var repeated = false
+
+    /** The one heard last, by itself: two repeats may well equal each other. */
+    private var last: Any? = null
+
+    /** Hears any key; true where it is a repeat of Tab's press. The same event may come by a view and then a field in it. */
+    fun hears(event: KeyEvent): Boolean {
+        if (event.nativeKeyEvent === last) return repeated
+        last = event.nativeKeyEvent
+        val tab = event.key == Key.Tab
+        repeated = tab && down && event.type == KeyEventType.KeyDown
+        if (event.type == KeyEventType.KeyDown) down = tab
+        else if (tab && event.type == KeyEventType.KeyUp) down = false
+        return repeated
+    }
+
+    fun letGo() {
+        down = false
     }
 }
 

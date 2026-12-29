@@ -85,7 +85,7 @@ internal fun PhoneTitle(
             }
         }
         // The window's own frame is moved by what the name leaves; without one the name takes it all.
-        Box(Modifier.weight(1f).padding(end = if (window == null) 0.dp else DRAG)) { OpenDocument(name.text, atHome, tabs, if (window == null) owned.fillMaxWidth() else owned) }
+        Box(Modifier.weight(1f).padding(end = if (window == null) 0.dp else DRAG)) { OpenDocument(name.text, atHome && onHome != null, tabs, if (window == null) owned.fillMaxWidth() else owned) }
         if (onSearch != null) Box(owned) { IconButton(DittoIcons.Search, Ditto.words.search, onSearch, doors, IconSize.Tool, searchKeys) }
         Spacer(Modifier.width(4.dp))
         buttons()
