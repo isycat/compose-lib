@@ -1,9 +1,15 @@
 package com.isycat.compose.ditto
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -14,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -81,15 +88,20 @@ private class ReachNode(var held: Boolean) : Modifier.Node(), LayoutModifierNode
  * a drag. Give it a size of its own before, and draw what it shows before too.
  */
 @Composable
-public fun Modifier.resizes(way: Resizes, onReset: (() -> Unit)? = null, onDrag: (first: Boolean, by: DpOffset) -> Unit): Modifier {
+public fun Modifier.resizes(way: Resizes, onReset: (() -> Unit)? = null, onDrag: (first: Boolean, by: DpOffset) -> Unit): Modifier = resizes(way, remember { EdgeLight() }, onReset, onDrag)
+
+/** [resizes] which tells [light] what the pointer does with it. Several strips that size the same edge share one. */
+@Composable
+internal fun Modifier.resizes(way: Resizes, light: EdgeLight, onReset: (() -> Unit)? = null, onDrag: (first: Boolean, by: DpOffset) -> Unit): Modifier {
     var held by remember { mutableStateOf(false) }
     val drags by rememberUpdatedState(onDrag)
     val resets by rememberUpdatedState(onReset)
-    return pointerInput(Unit) { detectTapGestures(onDoubleTap = { resets?.invoke() }) }
+    return hoverable(light.source).pointerInput(Unit) { detectTapGestures(onDoubleTap = { resets?.invoke() }) }
         .pointerInput(Unit) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
                 held = true
+                light.held = true
                 try {
                     var by = Offset.Zero
                     var begun = false
@@ -102,14 +114,43 @@ public fun Modifier.resizes(way: Resizes, onReset: (() -> Unit)? = null, onDrag:
                     }
                 } finally {
                     held = false
+                    light.held = false
                 }
             }
         }
         .resizeArrows(way, held)
 }
 
+/** What the pointer does with an edge that sizes something: whether it is over it, or drags it. */
+@Stable
+internal class EdgeLight {
+    val source = MutableInteractionSource()
+    var held: Boolean by mutableStateOf(false)
+}
+
+/** The line of an edge that [light] is told of: there at once under the pointer, and stronger while it is dragged. */
+@Composable
+internal fun EdgeLine(light: EdgeLight, modifier: Modifier) {
+    val pointed by light.source.collectIsHoveredAsState()
+    if (pointed || light.held) Box(modifier.background(Ditto.colors.primary.copy(alpha = if (light.held) 0.95f else 0.72f), RoundedCornerShape(1.dp)))
+}
+
+/** Hears how far a drag has gone since the press, once that is [STILL]. */
+internal suspend fun PointerInputScope.dragged(onDrag: PointerInputScope.(first: Boolean, by: Offset) -> Unit): Unit = awaitEachGesture {
+    val down = awaitFirstDown(requireUnconsumed = false)
+    var by = Offset.Zero
+    var begun = false
+    drag(down.id) {
+        by += it.positionChange()
+        if (!begun && by.getDistance() < STILL.toPx()) return@drag
+        it.consume()
+        this@dragged.onDrag(!begun, by)
+        begun = true
+    }
+}
+
 /** How far a press on an edge moves before it sizes anything, so that a double press stays one. */
-internal val STILL = 3.dp
+private val STILL = 3.dp
 
 /** Further than any window goes, in pixels. */
 private const val REACH = 10_000

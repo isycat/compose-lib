@@ -102,12 +102,16 @@ class PanelHeadingTest {
         }) {
             onAllNodes(hasStateDescription(DittoWords().open)).assertCountEquals(1)
             onAllNodes(hasStateDescription(DittoWords().fold)).assertCountEquals(0)
+            // Folded, one that holds something has only its name and arrow.
+            onNodeWithTag("full").assertDoesNotExist()
+            places.fold("b", false)
+            waitForIdle()
             assertEquals(at("full").left, at("empty").left)
             onNodeWithText("First").performClick()
             items = listOf(ListItem(1, "Bevel"))
             waitForIdle()
             onNodeWithText("Bevel").assertIsDisplayed()
-            onAllNodes(hasStateDescription(DittoWords().fold)).assertCountEquals(1)
+            onAllNodes(hasStateDescription(DittoWords().fold)).assertCountEquals(2)
         }
     }
 
@@ -125,10 +129,10 @@ class PanelHeadingTest {
         var full by mutableStateOf(false)
         fun ComposeUiTest.next() = onNodeWithText("Next").getBoundsInRoot().top - onNodeWithText("First").getBoundsInRoot().top
         shown({ PanelArea(places, listOf(PanelSpec("a", "First") { if (full) Text("In it") }, PanelSpec("b", "Next") { Text("In that") })) }) {
-            assertEquals(44.dp, next())
+            assertEquals(46.dp, next())
             full = true
             waitForIdle()
-            assertEquals(208.dp, next())
+            assertEquals(210.dp, next())
         }
     }
 

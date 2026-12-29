@@ -1,12 +1,15 @@
 package com.isycat.compose.ditto
 
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,8 +77,9 @@ internal fun IconButtonOf(
     source: MutableInteractionSource?, why: String = "",
 ) {
     val sized = if (LocalInHeading.current) IconSize.Normal else size
+    val own = source ?: remember { MutableInteractionSource() }
     Tooltip(namedTip(name, enabled, why), modifier, keys, tipSide) {
-        IconButtonFace(icon, name, sized, on, opensMenu, tint, Modifier.pressable(sized.shape(), enabled, Role.Button, source, ground = if (on) Ditto.colors.primaryContainer else Color.Transparent, onClick = onClick), bare)
+        IconButtonFace(icon, name, sized, on, opensMenu, tint, own, Modifier.pressable(sized.shape(), enabled, Role.Button, own, ground = if (on) Ditto.colors.primaryContainer else Color.Transparent, onClick = onClick), bare)
     }
 }
 
@@ -93,12 +97,14 @@ public fun IconButton(
     opensMenu: Boolean = false, tint: Color = Color.Unspecified, tipSide: Side = Side.Below,
 ): Unit = IconButton(icon, name, onClick, modifier, size, keys, on, enabled, opensMenu, tint, tipSide, false)
 
-/** An icon button's box and icon, [pressed] being what makes it one. */
+/** An icon button's box and icon, [pressed] being what makes it one, with the same [source]: its icon is brighter under the pointer. */
 @Composable
-internal fun IconButtonFace(icon: ImageVector, name: String, size: IconSize, on: Boolean, opensMenu: Boolean, tint: Color, pressed: Modifier, bare: Boolean = false) {
+internal fun IconButtonFace(icon: ImageVector, name: String, size: IconSize, on: Boolean, opensMenu: Boolean, tint: Color, source: MutableInteractionSource?, pressed: Modifier, bare: Boolean = false) {
+    val pointed = source?.collectIsHoveredAsState()?.value == true
     val ink = when {
-        tint != Color.Unspecified -> tint
+        tint != Color.Unspecified && tint != Ditto.quietInk -> tint
         on -> Ditto.colors.accentText
+        pointed -> Ditto.ink
         else -> Ditto.quietInk
     }
     // Far quieter than the icon: it says that there is more, and is not to be looked at.

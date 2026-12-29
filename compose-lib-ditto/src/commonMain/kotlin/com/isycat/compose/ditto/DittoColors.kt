@@ -158,6 +158,9 @@ internal val DittoColors.fieldFill: Color get() = if (primaryContainer == Select
 /** The line at the foot of [fieldFill], quieter than the number in the dark scheme. */
 internal val DittoColors.fieldLine: Color get() = if (primaryContainer == Selected) primary.copy(alpha = 0.63f) else primary
 
+/** [fieldLine] under the pointer and while it is dragged. */
+internal val DittoColors.fieldLineLit: Color get() = if (primaryContainer == Selected) primary.copy(alpha = 0.95f) else primary
+
 public val DarkColors: DittoColors = DittoColors(
     primary = Color(0xFFBCB1F1),
     onPrimary = Color(0xFF1F1650),
@@ -225,7 +228,7 @@ public val DarkColors: DittoColors = DittoColors(
     raised = Color(0x1F756D9D),
     accentText = Color(0xFFD3CAF5),
     edge = Color(0x00000000),
-    scrim = Color(0x8F08080C),
+    scrim = Color(0x6608080C),
     glow = Color(0x8C8F63FF),
 )
 

@@ -1,10 +1,5 @@
 package com.isycat.compose.ditto
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -18,18 +13,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -75,7 +68,6 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
@@ -86,8 +78,9 @@ public enum class Edge { Left, Right, Bottom }
 /**
  * A titled place for one thing, floating over the view or filling a side of the window ([docked]). [title] names the
  * thing it shows, never the kind of panel. [actions] are at most two icon buttons, all of one size whatever size they
- * ask for, which still work while it is folded; whatever else its heading can do is in its [menu], on a right press. With
- * [onFold] it folds to its heading by a press anywhere on it, which is one button; its arrow only shows whether it is open.
+ * ask for, which are there while it is open; whatever else its heading can do is in its [menu], on a right press. With
+ * [onFold] it folds to its heading, at once, by a press anywhere on it, which is one button; its arrow only shows whether it is
+ * open. A title too long for one line goes on in the next.
  *
  * With nothing in it, it is only its heading, without the arrow, and shows by itself what comes first. An open one finds that
  * out; a folded one is told by [empty], which a program says wherever its list can be. A panel that says something in place
@@ -115,7 +108,7 @@ public fun Panel(
         title, modifier, docked, folded, onFold, Modifier, actions, menu, scrolls, empty,
         heading = {
             if (icon != null) Icon(icon, null, Modifier.padding(end = 6.dp), Ditto.sizes.smallIcon)
-            PanelTitle(title, Modifier.weight(1f))
+            PanelTitle(title, Modifier.weight(1f), lines = if (folded) 1 else TITLE_LINES)
         },
         content = content,
     )
@@ -154,8 +147,11 @@ public fun PanelHeading(title: String, modifier: Modifier = Modifier, icon: Imag
     PanelHeading(title, modifier, icon, menu, Ditto.quietInk, actions)
 
 @Composable
-internal fun PanelTitle(title: String, modifier: Modifier = Modifier, quiet: Boolean = false) =
-    Text(title, modifier, Ditto.type.panelTitle, if (quiet) Ditto.colors.onSurfaceVariant else Ditto.colors.primary)
+internal fun PanelTitle(title: String, modifier: Modifier = Modifier, quiet: Boolean = false, lines: Int = 1) =
+    Text(title, modifier.padding(vertical = if (lines > 1) 4.dp else 0.dp), Ditto.type.panelTitle, if (quiet) Ditto.colors.onSurfaceVariant else Ditto.colors.primary, lines)
+
+/** How many lines the title of an open panel may take: all it needs. */
+internal const val TITLE_LINES = Int.MAX_VALUE
 
 /** Whether a panel's name is being typed in its heading. */
 @Stable
@@ -168,9 +164,9 @@ internal class PanelNaming {
  * begins that too, where a press doesn't fold the panel ([slow]).
  */
 @Composable
-internal fun PanelName(title: String, onRename: ((String) -> Unit)?, modifier: Modifier, naming: PanelNaming, slow: Boolean) {
+internal fun PanelName(title: String, onRename: ((String) -> Unit)?, modifier: Modifier, naming: PanelNaming, slow: Boolean, lines: Int) {
     if (onRename != null && naming.on) return InlineEdit(title, onRename, { naming.on = false }, modifier, style = Ditto.type.panelTitle)
-    if (onRename == null || !slow) return PanelTitle(title, modifier)
+    if (onRename == null || !slow) return PanelTitle(title, modifier, lines = lines)
     Box(modifier) {
         PanelTitle(title, Modifier.pointerInput(Unit) {
             var last = 0L
@@ -191,7 +187,7 @@ internal fun PanelName(title: String, onRename: ((String) -> Unit)?, modifier: M
                     if (still && since in viewConfiguration.doubleTapTimeoutMillis..SECOND_PRESS_MILLIS) naming.on = true
                 }
             }
-        })
+        }, lines = lines)
     }
 }
 
@@ -294,15 +290,13 @@ internal fun PanelFrame(
     if (empty && folded && onFold != null) LaunchedEffect(Unit) { onFold(false) }
     val line = Ditto.colors.outlineVariant
     val around = remember { PanelAround() }
-    // Here, as it is told to the panel and not to what it holds.
-    val short = LocalPanelShort.current
     val placed = modifier.tellsWhere(around)
     Box(if (docked == null) placed.floating(Floating.Panel) else placed.background(Ditto.colors.glass)) {
         PanelContent(around) {
             Column(Modifier.fillMaxWidth()) {
                 ContextMenu(menu) {
                     Row(
-                        Modifier.fillMaxWidth().height(if (Ditto.touch) 48.dp else 36.dp)
+                        Modifier.fillMaxWidth().heightIn(min = if (Ditto.touch) 48.dp else 36.dp)
                             // The taps outside the drag: they keep each press to themselves, and the drag must see it first.
                             .then(if (onFold == null || bare) Modifier else Modifier.folds(name, if (folded) Ditto.words.open else Ditto.words.fold) { onFold(!folded) }).then(headed)
                             .then(if (docked == null) Modifier.headingLight() else Modifier)
@@ -311,7 +305,7 @@ internal fun PanelFrame(
                     ) {
                         heading()
                         HeadingButtons {
-                            Row(Modifier, Arrangement.spacedBy(2.dp), Alignment.CenterVertically, actions)
+                            if (!folded || bare) Row(Modifier, Arrangement.spacedBy(2.dp), Alignment.CenterVertically, actions)
                             // Its place stays, so that the buttons before it stand in the same column as every panel's.
                             if (onFold != null) Box(Modifier.size(IconSize.Normal.box()), Alignment.Center) {
                                 if (!bare) Icon(if (folded) DittoIcons.KeyboardArrowDown else DittoIcons.KeyboardArrowUp, null, size = IconSize.Normal.icon(), tint = Ditto.quietInk)
@@ -319,10 +313,9 @@ internal fun PanelFrame(
                         }
                     }
                 }
-                val unfolds = remember { Unfolds() }
-                Unfolding(!folded && !empty, unfolds) {
+                Unfolding(!folded && !empty) {
                     val inside = Modifier.fillMaxWidth()
-                    if (scrolls) HintedColumn(inside, rememberScrollState(), null, short, { unfolds.cut }) { PanelBody({ nothing = it }, content) } else Column(inside.onSizeChanged { nothing = it.height == 0 }.clip(if (docked == null) RoundedCornerShape(bottomStart = Floating.Panel.radius, bottomEnd = Floating.Panel.radius) else RectangleShape), content = content)
+                    if (scrolls) ScrollColumn(inside) { PanelBody({ nothing = it }, content) } else Column(inside.onSizeChanged { nothing = it.height == 0 }.clip(if (docked == null) RoundedCornerShape(bottomStart = Floating.Panel.radius, bottomEnd = Floating.Panel.radius) else RectangleShape), content = content)
                 }
             }
             // The one line a docked panel has, on the edge that faces the work.
@@ -342,7 +335,7 @@ internal fun PanelFrame(
 /** What floats in a panel that stands where [around] says. */
 @Composable
 private fun PanelContent(around: PanelAround, content: @Composable () -> Unit) =
-    LocalPanelGrowth.current.let { growth -> FloatingContent { CompositionLocalProvider(LocalPanelAround provides around, LocalGrowth provides growth, LocalPanelGrowth provides null, LocalPanelShort provides { false }, content = content) } }
+    LocalPanelsUnfolded.current.let { unfolded -> FloatingContent { CompositionLocalProvider(LocalPanelAround provides around, LocalUnfolded provides unfolded, LocalPanelsUnfolded provides null, content = content) } }
 
 @Composable
 private fun PanelBody(onEmpty: (Boolean) -> Unit, content: @Composable ColumnScope.() -> Unit) {
@@ -358,36 +351,13 @@ private fun PanelBody(onEmpty: (Boolean) -> Unit, content: @Composable ColumnSco
     )
 }
 
-/** [content] while [open], which folds away to nothing: at once with reduced motion. */
+/** [content] while [open]. It is there and gone at once, and the hints around it hear of it ([Unfolded]). */
 @Composable
-internal fun Unfolding(open: Boolean, unfolds: Unfolds = remember { Unfolds() }, content: @Composable () -> Unit) {
-    val time = tween<IntSize>(Ditto.motion.standard)
-    val growth = LocalGrowth.current
-    AnimatedVisibility(
-        open,
-        Modifier.layout { measurable, constraints ->
-            val seen = measurable.measure(constraints)
-            // What it holds was measured whole just now, so where this ends is known from its first frame.
-            unfolds.cut = (unfolds.whole - seen.height).coerceAtLeast(0)
-            unfolds.pending = if (open) unfolds.cut else -seen.height
-            layout(seen.width, seen.height) { seen.place(0, 0) }
-        },
-        enter = expandVertically(time, Alignment.Top), exit = shrinkVertically(time, Alignment.Top),
-    ) {
-        DisposableEffect(growth, unfolds) {
-            val gone = growth?.add { unfolds.pending }
-            onDispose {
-                gone?.invoke()
-                unfolds.cut = 0
-                unfolds.pending = 0
-            }
-        }
-        Box(Modifier.layout { measurable, constraints ->
-            val held = measurable.measure(constraints)
-            unfolds.whole = held.height
-            layout(held.width, held.height) { held.place(0, 0) }
-        }, propagateMinConstraints = true) { content() }
-    }
+internal fun Unfolding(open: Boolean, content: @Composable () -> Unit) {
+    val around = LocalUnfolded.current
+    // As it is composed, so that the layout of this very frame knows.
+    remember(open) { around?.mark() }
+    if (open) content()
 }
 
 /** The surface of a panel with no heading, for the small things that float beside what they are about: a rename box, a card, a legend. */
@@ -532,6 +502,5 @@ public fun OneOffPanel(
 /** An arrow that turns over as what it heads folds. */
 @Composable
 internal fun FoldArrow(open: Boolean, modifier: Modifier = Modifier) {
-    val turn by animateFloatAsState(if (open) 0f else -90f, tween(Ditto.motion.standard))
-    Icon(DittoIcons.KeyboardArrowDown, null, modifier.rotate(turn), 14.dp, Ditto.colors.onSurfaceVariant)
+    Icon(DittoIcons.KeyboardArrowDown, null, modifier.rotate(if (open) 0f else -90f), 14.dp, Ditto.colors.onSurfaceVariant)
 }
