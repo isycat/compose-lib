@@ -27,6 +27,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,6 +45,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -52,8 +54,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 
 /**
  * The window a [TitleBar] is the title bar of, given by the program where the system's own came off. Without one the bar
@@ -137,6 +141,9 @@ public class TitleMenu(
  *
  * As the window narrows the name goes first, then the search becomes an icon, then the tabs get narrower and scroll.
  *
+ * In a window of two sides ([TabSides]) each side's tabs start where its document does, or after what the bar has before
+ * them where that is further in, and have the room up to the next side's.
+ *
  * Under 600 wide ([DittoTheme]'s `touch`) it holds the mark, the menu, the open document's name and the search as an icon.
  * The name opens the list of the tabs, home is the menu's first entry, and the [history] and the [actions] are not in it:
  * the program gives them to a [BottomBar].
@@ -159,7 +166,7 @@ public fun TitleBar(
     history: History? = null,
     /** What a program adds before the search, only while it matters. */
     actions: @Composable RowScope.() -> Unit = {},
-): Unit = TitleBar(AnnotatedString(name), modifier, mark, Color.Unspecified, window, menu, null, onHome, atHome, emptyList(), tabs, onSearch, searchKeys, history, false, Modifier, actions)
+): Unit = TitleBar(AnnotatedString(name), modifier, mark, Color.Unspecified, window, menu, null, onHome, atHome, emptyList(), tabs, onSearch, searchKeys, history, false, Modifier, null, actions)
 
 /** The same for a [name] with faces of its own, and a program that opens its menu itself or starts slowly. */
 @Composable
@@ -187,6 +194,8 @@ public fun TitleBar(
     waiting: Boolean = false,
     /** On the menu's button and the search, which open what gives the keyboard back as it closes. */
     doors: Modifier = Modifier,
+    /** The second side's tabs, in a window that shows two documents side by side; [tabs] are then the first's. */
+    sides: TabSides? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val button = Ditto.sizes.control
@@ -208,12 +217,32 @@ public fun TitleBar(
         if (Ditto.touch) return@BoxWithConstraints PhoneTitle(name, mark, markTint, window, menu, menuState, onHome, atHome, tabs, onSearch, searchKeys, doors, owned) {
             if (window != null && drawsButtons) WindowButtons(window, ownedButtons.onGloballyPositioned { own.buttons = it })
         }.also { window?.TopEdge() }
-        val sides = (window?.systemButtons ?: 0.dp) + 4.dp + (if (mark != null) 36.dp else 16.dp) + (if (menu != null) button else 0.dp) + (if (onHome != null) ICON_TAB else 0.dp) + 8.dp +
-            (if (history != null) (button + IconSize.Small.box()) * 2 + 8.dp else 0.dp) + (if (drawsButtons) window.buttonWidth * 3 + BETWEEN_BUTTONS * 2 else 0.dp)
-        val wished = sides + if (tabs != null) wishedWidth(tabs) else 0.dp
+        val before = (window?.systemButtons ?: 0.dp) + 4.dp + (if (mark != null) 36.dp else 16.dp) + (if (menu != null) button else 0.dp) + (if (onHome != null) ICON_TAB else 0.dp)
+        val after = 8.dp + (if (history != null) (button + IconSize.Small.box()) * 2 + 8.dp else 0.dp) + (if (drawsButtons) window.buttonWidth * 3 + BETWEEN_BUTTONS * 2 else 0.dp)
+        val wishedTabs = if (tabs != null) wishedWidth(tabs) else 0.dp
         val searchWide = if (onSearch != null) SEARCH + 12.dp else 0.dp
-        val nameShows = mark == null || maxWidth >= wished + searchWide + named + DRAG
-        val searchShows = maxWidth >= wished + searchWide + DRAG
+        val whole = maxWidth
+        // Followed only where it changes what shows: the sides move with every step their edge is dragged.
+        val shows by if (sides == null) remember(whole, before, after, wishedTabs, searchWide, named, mark == null) {
+            val free = whole - before - after - wishedTabs - searchWide - DRAG
+            mutableStateOf(Shows(mark == null || free >= named, free >= 0.dp))
+        } else {
+            val wishedSecond = wishedWidth(sides.second)
+            remember(sides.places, whole, before, after, wishedTabs, wishedSecond, searchWide, named, mark == null, density) {
+                derivedStateOf {
+                    val from = own.bar?.takeIf { it.isAttached }?.localToWindow(Offset.Zero)?.x ?: 0f
+                    val first = with(density) { sides.places.first?.let { (it.left - from).toDp() } } ?: 0.dp
+                    val second = with(density) { sides.places.second?.let { (it.left - from).toDp() } } ?: (whole / 2)
+                    Shows(
+                        // Beside the first side's tabs, where they start or in what they leave.
+                        mark == null || before + named <= first || before + named + wishedTabs <= second,
+                        second + wishedSecond + DRAG + searchWide + after <= whole,
+                    )
+                }
+            }
+        }
+        val nameShows = shows.name
+        val searchShows = shows.search
         Row(Modifier.fillMaxSize().padding(start = window?.systemButtons ?: 0.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 if (mark != null) Image(mark, if (nameShows) null else name.text, Modifier.size(20.dp), colorFilter = if (markTint == Color.Unspecified) null else ColorFilter.tint(markTint))
@@ -221,10 +250,20 @@ public fun TitleBar(
             }
             if (menu != null) TitleMenuButton(menuState, doors, owned, IconSize.Normal, menu)
             Spacer(Modifier.width(4.dp))
-            // Beside what scrolls, so that it stays in sight.
-            if (onHome != null) HomeTab(atHome, homeKeys, tabs, owned.onGloballyPositioned { tabs?.places?.home = it }, onHome)
+            val home: @Composable () -> Unit = { if (onHome != null) HomeTab(atHome, homeKeys, tabs, owned.onGloballyPositioned { tabs?.places?.home = it }, onHome) }
             // What the tabs leave is where the window is dragged by.
-            Box(Modifier.weight(1f).fillMaxHeight().onGloballyPositioned { tabs?.places?.bar = it }) { if (tabs != null) Tabs(tabs, owned) }
+            val row: @Composable (TabSet?, Modifier) -> Unit = { set, inBar -> Box(inBar.fillMaxHeight().onGloballyPositioned { set?.places?.bar = it }) { if (set != null) Tabs(set, owned) } }
+            if (sides == null) {
+                // Beside what scrolls, so that it stays in sight.
+                home()
+                row(tabs, Modifier.weight(1f))
+            } else SidesOfBar(sides.places, if (onHome != null) ICON_TAB else 0.dp, Modifier.weight(1f)) {
+                Row(Modifier.fillMaxSize()) {
+                    home()
+                    row(tabs, Modifier.weight(1f))
+                }
+                row(sides.second, Modifier.fillMaxWidth())
+            }
             Row(owned, verticalAlignment = Alignment.CenterVertically, content = actions)
             if (onSearch != null) Box(owned.padding(horizontal = 6.dp)) {
                 if (searchShows) SearchDoor(onSearch, searchKeys, doors) else IconButton(DittoIcons.Search, Ditto.words.search, onSearch, doors, keys = searchKeys)
@@ -236,6 +275,41 @@ public fun TitleBar(
             if (window != null && drawsButtons) WindowButtons(window, ownedButtons.onGloballyPositioned { own.buttons = it })
         }
         window?.TopEdge()
+    }
+}
+
+@Deprecated("Kept for programs built against 1.0.16", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun TitleBar(
+    name: AnnotatedString, modifier: Modifier = Modifier, mark: Painter? = null, markTint: Color = Color.Unspecified, window: TitleWindow? = null, menu: (() -> List<MenuEntry>)? = null,
+    menuState: TitleMenu? = null, onHome: (() -> Unit)? = null, atHome: Boolean = false, homeKeys: List<String> = emptyList(), tabs: TabSet? = null, onSearch: (() -> Unit)? = null,
+    searchKeys: List<String> = listOf("Ctrl", "Space"), history: History? = null, waiting: Boolean = false, doors: Modifier = Modifier, actions: @Composable RowScope.() -> Unit = {},
+): Unit = TitleBar(name, modifier, mark, markTint, window, menu, menuState, onHome, atHome, homeKeys, tabs, onSearch, searchKeys, history, waiting, doors, null, actions)
+
+/** Whether a bar has room for the program's name, and for the search as a field. */
+private data class Shows(val name: Boolean, val search: Boolean)
+
+/**
+ * The two sides' rows of tabs in what a bar has between its menu and its search, each from where its side starts in the
+ * window ([places]). Where that is under the bar's own things a row starts after them, and each keeps room for one tab,
+ * the first beside [home].
+ */
+@Composable
+private fun SidesOfBar(places: SidePlaces, home: Dp, modifier: Modifier, rows: @Composable () -> Unit) {
+    var at by remember { mutableStateOf(0f) }
+    Layout(rows, modifier.fillMaxHeight().onGloballyPositioned { at = it.localToWindow(Offset.Zero).x }) { (first, second), constraints ->
+        val width = constraints.maxWidth
+        val least = SIDE_TABS.roundToPx()
+        val firstLeast = least + home.roundToPx()
+        val parts = ((places.second?.left ?: (at + width / 2f)) - at).roundToInt()
+            .coerceAtMost(width - least).coerceAtLeast(firstLeast.coerceAtMost(width))
+        val from = ((places.first?.left ?: at) - at).roundToInt().coerceIn(0, (parts - firstLeast).coerceAtLeast(0))
+        val one = first.measure(Constraints.fixed(parts - from, constraints.maxHeight))
+        val two = second.measure(Constraints.fixed(width - parts, constraints.maxHeight))
+        layout(width, constraints.maxHeight) {
+            one.place(from, 0)
+            two.place(parts, 0)
+        }
     }
 }
 
@@ -354,6 +428,9 @@ private fun Modifier.takesPresses(window: TitleWindow): Modifier = composed {
 }
 
 private val SEARCH = 260.dp
+
+/** The least room each side's tabs keep in the bar of a window of two: a tab as narrow as they get. */
+private val SIDE_TABS = 96.dp
 
 /** As much of a program's name as the bar shows. */
 private val MOST_NAME = 320.dp

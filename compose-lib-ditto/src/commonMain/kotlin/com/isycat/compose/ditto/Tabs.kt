@@ -137,7 +137,37 @@ public class TabSet(
     public val closeKeys: String = "",
     /** Told where the tabs lie, for a program that puts a tab torn off another window's bar into this one. */
     public val places: TabPlaces? = null,
-)
+    /**
+     * Where the tabs of the window's other side lie ([TabSides]): one dragged over them shows where among them it would go,
+     * and let go there is [onTear]'s.
+     */
+    public val beside: TabPlaces? = null,
+    /**
+     * Hears where a tab pulled off the bar is, in pixels of this window, so that the program can light what would take it;
+     * null once it is on the bar again, let go or put back.
+     */
+    public val onCarry: ((key: Any, at: Offset?) -> Unit)? = null,
+) {
+    @Deprecated("Kept for programs built against 1.0.16", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        tabs: List<DocumentTab>, front: Any?, onFront: (key: Any) -> Unit, onMove: ((key: Any, to: Int) -> Unit)? = null, onTear: ((key: Any, at: Offset) -> Unit)? = null,
+        onKeep: (key: Any) -> Unit = {}, onAdd: (() -> Unit)? = null, look: TabLook = TabLook.Filled, ground: Color = Color.Unspecified, closeKeys: String = "", places: TabPlaces? = null,
+    ) : this(tabs, front, onFront, onMove, onTear, onKeep, onAdd, look, ground, closeKeys, places, null, null)
+}
+
+/**
+ * The tabs of a window that shows two documents side by side: those of its [TitleBar]'s own [TabSet] stand over the first,
+ * [second]'s over the second. No line parts them in the bar. The program tells [places] where the two lie.
+ */
+@Stable
+public class TabSides(public val second: TabSet, public val places: SidePlaces)
+
+/** Where a window's two sides lie in it, in its pixels, told by the program as it lays them out. */
+@Stable
+public class SidePlaces {
+    public var first: Rect? by mutableStateOf(null)
+    public var second: Rect? by mutableStateOf(null)
+}
 
 /** Where a [TabSet]'s tabs lie in their window, in its pixels. */
 @Stable
@@ -146,6 +176,9 @@ public class TabPlaces {
     internal var row: LayoutCoordinates? = null
     internal val tabs = mutableMapOf<Any, LayoutCoordinates>()
     internal var home: LayoutCoordinates? = null
+
+    /** Before which of the tabs one dragged over from the window's other side would go; null while none is. */
+    internal var coming: Int? by mutableStateOf(null)
 
     /** The part of the window where a tab let go joins these: the row, and in a [TitleBar] what they leave of it too. */
     public val area: Rect?
@@ -185,13 +218,17 @@ public fun Tabs(set: TabSet, modifier: Modifier = Modifier) {
         val from = row?.takeIf { it.isAttached } ?: return null
         return placed[key]?.takeIf { it.isAttached }?.let { from.localBoundingBoxOf(it, clipBounds = false) }
     }
+    fun inWindow(at: Offset): Offset? = row?.takeIf { it.isAttached }?.localToWindow(at)
     val takes = if (set.onMove == null && set.onTear == null) Modifier else Modifier.pointerInput(Unit) {
         var from: Any? = null
         carries(escapes, within = true, { by, press ->
             val key = from ?: now.tabs.firstOrNull { !it.fixed && rectOf(it.key)?.contains(press) == true }?.key ?: return@carries
             from = key
             val at = press + by
-            val off = now.onTear != null && (at.y > size.height + TEAR.toPx() || at.y < -TEAR.toPx())
+            // Over the other side's tabs it has left these, however little it was pulled down.
+            val over = if (now.onTear == null) null else now.beside?.let { beside -> inWindow(at)?.takeIf { beside.area?.contains(it) == true }?.let { beside.indexAt(it.x) } }
+            now.beside?.coming = over
+            val off = over != null || now.onTear != null && (at.y > size.height + TEAR.toPx() || at.y < -TEAR.toPx())
             val to = if (off || now.onMove == null) null else {
                 val others = now.tabs.filter { it.key != key }
                 val first = others.takeWhile { it.fixed }.size
@@ -199,13 +236,17 @@ public fun Tabs(set: TabSet, modifier: Modifier = Modifier) {
                     .coerceIn(first, (others.size - others.drop(first).takeLastWhile { it.fixed }.size)).takeIf { it != now.tabs.indexOfFirst { tab -> tab.key == key } }
             }
             val stood = held?.stood ?: rectOf(key)?.topLeft ?: return@carries
+            val wasOff = held?.off == true
             held = Pulled(key, stood, at, press, off, to)
             pulled = held
+            if (off || wasOff) now.onCarry?.invoke(key, if (off) inWindow(at) else null)
         }, rests = true) { kept ->
             val end = held
             from = null
             held = null
             pulled = null
+            now.beside?.coming = null
+            if (end?.off == true) now.onCarry?.invoke(end.key, null)
             if (!kept || end == null) return@carries
             if (end.off) row?.takeIf { it.isAttached }?.let { now.onTear?.invoke(end.key, it.localToWindow(end.at)) }
             else if (end.to != null) now.onMove?.invoke(end.key, end.to)
@@ -221,9 +262,9 @@ public fun Tabs(set: TabSet, modifier: Modifier = Modifier) {
                 Row(
                     Modifier.selectableGroup().onGloballyPositioned { row = it; places.row = it }.then(takes).drawWithContent {
                         drawContent()
-                        val at = pulled ?: return@drawWithContent
-                        val to = at.to ?: return@drawWithContent
-                        val others = set.tabs.filter { it.key != at.key }
+                        val at = pulled
+                        val to = at?.to ?: places.coming ?: return@drawWithContent
+                        val others = set.tabs.filter { it.key != at?.key }
                         val x = others.getOrNull(to)?.let { rectOf(it.key)?.left } ?: others.lastOrNull()?.let { rectOf(it.key)?.right } ?: return@drawWithContent
                         drawRect(line, Offset((x - 1.dp.toPx()).coerceAtLeast(0f), 0f), Size(2.dp.toPx(), size.height))
                     },
