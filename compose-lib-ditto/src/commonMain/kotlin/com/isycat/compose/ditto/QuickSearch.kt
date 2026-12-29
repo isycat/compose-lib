@@ -49,6 +49,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
@@ -274,11 +275,14 @@ internal fun QuickSearchBox(
                     Box(Modifier.weight(1f)) {
                         val style = Ditto.type.body.copy(fontSize = 16.sp, lineHeight = 24.sp)
                         if (query.isEmpty()) Text(placeholder, style = style, color = Ditto.colors.onSurfaceVariant)
+                        var laid by remember { mutableStateOf<TextLayoutResult?>(null) }
+                        val menu = rememberTextMenu(keys)
                         BasicTextField(
                             state.typed, state::type,
-                            LocalTypedIn.current.fillMaxWidth().then(if (tag == null) Modifier else Modifier.testTag(tag)).focusRequester(keys).semantics { contentDescription = placeholder }, textStyle = style.copy(color = Ditto.colors.onSurface), singleLine = true,
-                            cursorBrush = SolidColor(Ditto.colors.primary),
+                            LocalTypedIn.current.textMenu(menu, state.typed, state::type) { laid }.fillMaxWidth().then(if (tag == null) Modifier else Modifier.testTag(tag)).focusRequester(keys).semantics { contentDescription = placeholder }, textStyle = style.copy(color = Ditto.colors.onSurface), singleLine = true,
+                            cursorBrush = SolidColor(Ditto.colors.primary), onTextLayout = { laid = it },
                         )
+                        TextMenuPopup(menu, state.typed, state::type)
                     }
                 }
                 SearchLine()

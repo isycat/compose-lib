@@ -302,6 +302,8 @@ public fun <K : Any> Tree(
     acts.onMiddle = onMiddle
     fun offered(): List<MenuEntry> {
         val key = acts.under ?: return emptyList()
+        // Its menu shut again, the keys are the tree's, as after any other press on a row.
+        keys.requestFocus()
         // The menu speaks of what is chosen, so a right press outside it chooses first.
         if (key !in chosen) press(key, adds = false, runs = false)
         return menu(key)
