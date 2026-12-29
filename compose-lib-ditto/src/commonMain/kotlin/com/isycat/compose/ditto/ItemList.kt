@@ -42,6 +42,7 @@ import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -383,9 +384,21 @@ private fun <K : Any> Pieces(
     val byKey = remember(items) { items.associateBy { it.key } }
     val steps = remember { PieceSteps() }
     val stepped: (Int) -> Unit = { at -> items.getOrNull(at)?.let { if (chosen.isNotEmpty()) onStep(it.key) } }
-    val lies = modifier.focusProperties {
-        // Tab comes to what is picked, from where the arrows go on.
-        onEnter = { if (requestedFocusDirection == FocusDirection.Next) steps.pieces[items.indexOfFirst { it.key in chosen }]?.requestFocus() }
+    val picked = items.indexOfFirst { it.key in chosen }
+    steps.stop = if (picked >= 0 && items[picked].pickable) picked else items.indexOfFirst { it.pickable }
+    val bare = items.lastOrNull()?.let { it.on == null && it.hidden == null && it.trail == null && it.field == null && it.settings == null && it.open == null && onRemove == null } == true
+    val lies = modifier.onFocusChanged { if (!it.hasFocus) steps.passing = false }.onPreviewKeyEvent {
+        // Heard before anything on a piece takes it: a field may move the keyboard on by itself.
+        if (it.type == KeyEventType.KeyDown) steps.passing = it.key == Key.Tab
+        false
+    }.pointerInput(steps) {
+        awaitPointerEventScope { while (true) if (awaitPointerEvent(PointerEventPass.Initial).type == PointerEventType.Press) steps.passing = false }
+    }.focusProperties {
+        // Tab comes to what is picked, from where the arrows go on; backwards it comes to what is on the last piece first.
+        onEnter = {
+            if (requestedFocusDirection == FocusDirection.Next) steps.pieces[picked]?.requestFocus()
+            else if (requestedFocusDirection == FocusDirection.Previous && bare) steps.pieces[steps.stop]?.requestFocus()
+        }
     }.focusGroup()
     val step = Ditto.sizes.indent
     if (!oneColumn && onMove == null && takes == null && items.size > 1 && items.none { it.settings != null || it.open != null || it.level > 0 || it.beside != null }) {
@@ -497,9 +510,18 @@ internal fun pieceShape(first: Boolean, last: Boolean, lit: Boolean): Shape {
     return RoundedCornerShape(top, top, foot, foot)
 }
 
-/** The pieces of a list that take the keyboard, by where they stand: Up and Down go from one to the next, past what is on them. */
+/**
+ * The pieces of a list that take the keyboard, by where they stand: Up and Down go from one to the next, past what is on them.
+ * For Tab they are one stop together, at [stop]; it goes on through the fields and buttons on them.
+ */
 internal class PieceSteps {
     val pieces = mutableMapOf<Int, FocusRequester>()
+
+    /** The piece Tab stops at: the one picked, or the first. */
+    var stop = -1
+
+    /** Whether Tab is what moves the keyboard. */
+    var passing = false
 
     /** Where the keyboard went, or null at the end. */
     fun from(at: Int, by: Int): Int? {
@@ -526,7 +548,10 @@ private fun <K> Piece(
     var returns by remember { mutableStateOf(false) }
     LaunchedEffect(onName == null) {
         // The piece takes the keyboard once it can be pressed again.
-        if (onName == null && returns) keys.requestFocus()
+        if (onName == null && returns) {
+            steps.passing = false
+            keys.requestFocus()
+        }
         returns = false
     }
     val colors = Ditto.colors
@@ -553,7 +578,7 @@ private fun <K> Piece(
                             else -> return@onKeyEvent false
                         }
                         true
-                    }.focusRequester(keys).onFocusChanged { here[0] = it.isFocused }.then(if (item.pickable && onName == null) Modifier.then(twice.hears).pressable(shape) {
+                    }.focusRequester(keys).onFocusChanged { here[0] = it.isFocused }.focusProperties { if (steps.passing && at != steps.stop && !here[0]) canFocus = false }.then(if (item.pickable && onName == null) Modifier.then(twice.hears).pressable(shape) {
                         val naming = if (twice.click()) renames()?.onClick else null
                         // The first press of a chosen one let go of it: what is renamed stays chosen.
                         if (naming == null || !lit) onPick()
