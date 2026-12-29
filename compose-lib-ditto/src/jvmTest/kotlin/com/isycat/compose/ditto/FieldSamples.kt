@@ -58,6 +58,7 @@ internal val FIELDS: Map<String, Sample> = mapOf(
             Rows {
                 Line {
                     Said("With a range", 150.dp) { NumberField(48.0, {}, "Size", unit = Measure.Pixels, limits = Limits(0.0, 130.0)) }
+                    Said("Past a soft range", 150.dp) { NumberField(140.0, {}, "Share", unit = Measure.Percent, limits = Limits(0.0, 100.0, soft = true)) }
                     Said("A wide range", 150.dp) { NumberField(1.0, {}, "Scale", limits = Limits(0.01, 100.0, logarithmic = true)) }
                     Said("No range", 150.dp) { NumberField(12.5, {}, "Width", unit = Measure.Millimetres) }
                     Said("Wrong", 150.dp) { NumberField(180.0, {}, "Width", unit = Measure.Millimetres, error = "Past the sheet’s edge") }

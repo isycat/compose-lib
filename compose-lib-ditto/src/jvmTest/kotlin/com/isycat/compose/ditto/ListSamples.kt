@@ -41,6 +41,19 @@ internal val LISTS: Map<String, Sample> = mapOf(
             Tree(listOf(TreeItem(0, "Courtyard", icon = DittoIcons.FolderOpen, open = true, hidden = false), found(1, "Lantern"), found(2, "Lamp post", inactive = true), found(3, "Plaza")), setOf(3), {})
         }
     },
+    "TreeNotes" to Sample(250) {
+        Popover(Modifier.width(300.dp)) {
+            Tree(
+                listOf(
+                    TreeItem("a", "Gearbox assembly", icon = DittoIcons.JoinInner, detail = "assembly", open = true, hidden = false, onEdit = {}),
+                    TreeItem("b", "Bearing block", 1, DittoIcons.ViewInAr, detail = "part", hidden = false, marks = listOf(DittoIcons.Link), onEdit = {}),
+                    TreeItem("c", "Edge A", 1, DittoIcons.CropSquare, detail = "2 mm", marks = listOf(DittoIcons.Link), note = "Linked to Element fillet"),
+                    TreeItem("d", "Rib", 1, DittoIcons.CropSquare, detail = "extrude", hidden = false, suppressed = true, note = "Suppressed"),
+                ),
+                setOf("c"), {},
+            )
+        }
+    },
     "TreeRow" to Sample(270) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             val colors = Ditto.colors
