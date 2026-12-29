@@ -120,6 +120,9 @@ internal class Typing(private val focus: FocusManager, private val back: KeysBac
     /** Whether the text field itself stands, for one that rests as its text until the keyboard comes. */
     var engaged by mutableStateOf(false)
         internal set
+
+    /** Whether the text field is composed in the resting text's place, whose going then takes the keyboard from neither. */
+    internal var stands = false
     internal var given = ""
     internal var check: (String) -> Refusal? = { null }
     internal var keep: (String) -> Unit = {}
@@ -285,6 +288,7 @@ internal fun TypedText(
         RestingText(typing, name, draw, style.copy(color = ink), placeholder, modifier, enabled, onCut)
         return
     }
+    typing.stands = true
     if (rests) LaunchedEffect(Unit) { if (typing.engaged) typing.requester.requestFocus() }
     val byKeys = LocalInputModeManager.current
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
@@ -455,9 +459,16 @@ private fun RestingText(typing: Typing, name: String, draw: VisualTransformation
     )
 }
 
-/** Takes the keyboard for [typing]'s text field, which then stands. A right press does too, for its menu. */
-internal fun Modifier.engages(typing: Typing, name: String, enabled: Boolean): Modifier =
-    (if (enabled) asksMenu(typing.menu) { typing.engage() } else this).focusRequester(typing.requester).onFocusChanged { if (it.isFocused) typing.engaged = true }.focusable(enabled).semantics { contentDescription = name }
+/**
+ * Takes the keyboard for [typing]'s text field, which then stands. A right press does too, for its menu. Where the keyboard
+ * has gone on before the text field came, none comes: it would take the keyboard back.
+ */
+internal fun Modifier.engages(typing: Typing, name: String, enabled: Boolean): Modifier {
+    typing.stands = false
+    return (if (enabled) asksMenu(typing.menu) { typing.engage() } else this).focusRequester(typing.requester).onFocusChanged {
+        if (it.isFocused) typing.engaged = true else if (!typing.stands) typing.engaged = false
+    }.focusable(enabled).semantics { contentDescription = name }
+}
 
 /** The small pill right above a parameter's name that is chosen: goes to where it is set. */
 @Composable
