@@ -89,7 +89,7 @@ class TabSidesTest {
             onNodeWithTag("room").performMouseInput { release() }
             waitForIdle()
             assertEquals(null, right.coming)
-            assertEquals(listOf("Alpha up", "Alpha down", "Alpha off, before 1 there"), said.distinct())
+            assertEquals(listOf("front Alpha", "Alpha up", "Alpha down", "Alpha off, before 1 there"), said.distinct(), "it comes forward as it is pressed")
         }
     }
 }
