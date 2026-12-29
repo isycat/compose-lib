@@ -13,6 +13,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ProvidableCompositionLocal
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -336,6 +337,10 @@ internal fun TypedText(
     // composed, that older text with the caret at its end. Typed and left within one frame, the older is the old value.
     val composed = typing.field
     val handedBack = remember { booleanArrayOf(false) }
+    // What the text field itself has: what it was last composed with, or what it has handed over since. Entered and typed
+    // in within one frame, it does not have what was chosen on entering yet.
+    val held = remember { arrayOf(composed) }
+    SideEffect { held[0] = composed }
     fun type(now: TextFieldValue) {
         val changed = now.text != typing.field.text
         if (onSpace != null && ' ' in now.text && ' ' !in typing.field.text) {
@@ -355,7 +360,9 @@ internal fun TypedText(
     }
     BasicTextField(
         composed,
-        {
+        { edited ->
+            val it = typing.field.edited(held[0], edited)
+            held[0] = edited
             val changed = it.text != typing.field.text
             val older = changed && handedBack[0] && !composed.selection.collapsed && it.text == composed.text && it.selection == TextRange(composed.selection.max)
             handedBack[0] = !changed
@@ -625,4 +632,17 @@ internal fun rememberSuggestions(typing: Typing, suggest: ((String) -> List<Sugg
     val open = typing.focused && typing.typed && text.isNotEmpty()
     LaunchedEffect(open, text) { if (open && suggest != null) offered.offer(text, suggest(text)) else offered.close() }
     return offered
+}
+
+/**
+ * This text after an edit that turned [before] into [after]: [after] itself, unless this is another text than [before] or
+ * has another part of it chosen. What was typed or pasted then goes in place of what is chosen here.
+ */
+internal fun TextFieldValue.edited(before: TextFieldValue, after: TextFieldValue): TextFieldValue {
+    if (text == before.text && selection == before.selection || after.text == before.text || after.composition != null) return after
+    val from = before.selection.min
+    val rest = before.text.length - before.selection.max
+    val put = after.text.length - rest - from
+    if (put < 1 || !after.text.startsWith(before.text.take(from)) || !after.text.endsWith(before.text.takeLast(rest))) return after
+    return TextFieldValue(text.replaceRange(selection.min, selection.max, after.text.substring(from, from + put)), TextRange(selection.min + put))
 }
