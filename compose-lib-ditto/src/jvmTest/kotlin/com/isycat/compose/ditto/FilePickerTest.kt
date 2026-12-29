@@ -139,6 +139,113 @@ class FilePickerTest {
         assertEquals(listOf("/home/parts/a2.step"), picked)
     }
 
+    /** The directory with a shortcut to a directory, to a file, to a file of another kind and to one that is gone. */
+    private fun withShortcuts() {
+        disk.paths += listOf("/d/jigs/", "/d/jigs/clamp.step", "/home/parts/jigs.lnk", "/home/parts/clamp.lnk", "/home/parts/read me.lnk", "/home/parts/lost.lnk", "/home/parts/lost jigs.lnk")
+        disk.targets = mapOf(
+            "/home/parts/jigs.lnk" to "/d/jigs/", "/home/parts/clamp.lnk" to "/d/jigs/clamp.step", "/home/parts/read me.lnk" to "/home/parts/notes.txt",
+            "/home/parts/lost.lnk" to "/d/lost.step", "/home/parts/lost jigs.lnk" to "/d/lost jigs/",
+        )
+    }
+
+    @Test
+    fun aShortcutIsWhatItLeadsTo() {
+        withShortcuts()
+        shown(FileWork.Open) { browser ->
+            assertEquals(listOf("jigs", "lost jigs", "old", "a2.step", "a10.step", "clamp", "lost"), browser.names)
+            onNodeWithText("clamp").performMouseInput { doubleClick() }
+            waitForIdle()
+            assertEquals(listOf("/d/jigs/clamp.step"), picked)
+            onNodeWithText("jigs").performMouseInput { doubleClick() }
+            waitForIdle()
+            assertEquals("/d/jigs", browser.directory)
+            assertEquals(listOf("clamp.step"), browser.names)
+            // Back where it was, with the shortcut chosen.
+            press(Key.DirectionLeft, listOf(Key.AltLeft))
+            assertEquals("/home/parts", browser.directory)
+            assertEquals(setOf("/home/parts/jigs.lnk"), browser.chosen)
+        }
+    }
+
+    @Test
+    fun aShortcutWhoseTargetIsGoneSaysSo() {
+        withShortcuts()
+        shown(FileWork.Open) { browser ->
+            for ((name, gone) in listOf("lost" to "/d/lost.step", "lost jigs" to "/d/lost jigs")) {
+                onNodeWithText(name).performMouseInput { doubleClick() }
+                waitForIdle()
+                assertEquals(DittoWords().nothingAt(gone), browser.problem)
+                assertEquals("/home/parts", browser.directory)
+            }
+            assertNull(picked)
+        }
+        shown(FileWork.Directory, kinds = emptyList()) { browser ->
+            onNodeWithText("lost jigs").performClick()
+            onNodeWithText("Choose directory").performClick()
+            waitForIdle()
+            assertNull(picked)
+            assertEquals(DittoWords().nothingAt("/d/lost jigs"), browser.problem)
+        }
+    }
+
+    @Test
+    fun aShortcutsDirectoryIsChosenAndItsFileSavedOver() {
+        withShortcuts()
+        shown(FileWork.Directory, kinds = emptyList()) {
+            onNodeWithText("jigs").performClick()
+            onNodeWithText("Choose directory").performClick()
+            waitForIdle()
+            assertEquals(listOf("/d/jigs"), picked)
+        }
+        shown(FileWork.Save, "new") {
+            onNodeWithText("clamp").performClick()
+            waitForIdle()
+            onNodeWithText("Save").performClick()
+            waitForIdle()
+            onNodeWithText("Replace").performClick()
+            assertEquals(listOf("/d/jigs/clamp.step"), picked)
+        }
+    }
+
+    @Test
+    fun severalShortcutsAreGivenAsTheirTargets() {
+        withShortcuts()
+        shown(FileWork.Open, many = true) {
+            onNodeWithText("a10.step").performMouseInput { click() }
+            press(Key.DirectionDown, listOf(Key.ShiftLeft))
+            onNodeWithText("Open").performClick()
+            waitForIdle()
+            assertEquals(listOf("/home/parts/a10.step", "/d/jigs/clamp.step"), picked)
+        }
+    }
+
+    @Test
+    fun aShortcutLeadsNowhereOutsideWhereItIsKeptWithin() {
+        withShortcuts()
+        shown(FileWork.Open, within = "/home/parts") { browser ->
+            for (name in listOf("jigs", "clamp")) {
+                onNodeWithText(name).performMouseInput { doubleClick() }
+                waitForIdle()
+                assertTrue("outside" in browser.problem.orEmpty(), browser.problem)
+                assertEquals("/home/parts", browser.directory)
+            }
+            assertNull(picked)
+        }
+    }
+
+    @Test
+    fun aShortcutTypedOrDroppedIsItsTarget() {
+        withShortcuts()
+        val browser = FileBrowser(disk, "/home/parts", step)
+        runBlocking {
+            assertEquals("/d/jigs/clamp.step", browser.typed("clamp.lnk"))
+            assertEquals("/d/jigs/clamp.step", browser.reveal("/home/parts/clamp.lnk")?.path)
+            assertEquals("/d/jigs", browser.directory)
+            assertNull(browser.target("/home/parts/jigs.lnk"))
+        }
+        assertEquals("/d/jigs", browser.directory)
+    }
+
     @Test
     fun savingStartsInTheNameAndAddsTheEnding() = shown(FileWork.Save, "bracket.step") {
         // What is typed takes the place of the name but not of its ending.

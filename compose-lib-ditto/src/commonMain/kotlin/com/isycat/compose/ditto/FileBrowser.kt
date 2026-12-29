@@ -9,17 +9,30 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.vector.ImageVector
 import kotlin.coroutines.cancellation.CancellationException
 
-/** A file or a directory, by its [path]. [size] is in bytes and [modified] in milliseconds since 1970; null is not known. */
+/**
+ * A file or a directory, by its [path]. [size] is in bytes and [modified] in milliseconds since 1970; null is not known.
+ *
+ * A shortcut, a file that only says where another is (Windows' `.lnk`, a Mac's alias), has that one's path as its [target], and is a
+ * [directory] where that is one. The picker opens and gives the target, and goes by its ending; a shortcut whose target is gone is
+ * listed all the same, and says so as it is opened. A link that the system itself follows is no shortcut: it is what it leads to.
+ */
 public class FileEntry(
     public val path: String,
     public val name: String,
     public val directory: Boolean,
-    public val size: Long? = null,
-    public val modified: Long? = null,
-    public val hidden: Boolean = false,
+    public val size: Long?,
+    public val modified: Long?,
+    public val hidden: Boolean,
     /** In place of what its kind has. */
-    public val icon: ImageVector? = null,
-)
+    public val icon: ImageVector?,
+    public val target: String?,
+) {
+    public constructor(path: String, name: String, directory: Boolean, size: Long? = null, modified: Long? = null, hidden: Boolean = false, icon: ImageVector? = null) :
+        this(path, name, directory, size, modified, hidden, icon, null)
+
+    /** Where opening it goes. */
+    internal val leads get() = target ?: path
+}
 
 /** The directories that a system's own dialog has keys for. */
 public enum class Usual { Home, Desktop, Documents, Downloads }
@@ -139,7 +152,7 @@ public class FileBrowser(
             FileOrder.Modified -> compareBy<FileEntry> { it.modified ?: 0 }.then(byName)
             FileOrder.Size -> compareBy<FileEntry> { it.size ?: 0 }.then(byName)
         }.let { if (descending) it.reversed() else it }
-        val (directories, files) = entries.filter { (showHidden || !it.hidden) && (it.directory || kind?.has(it.name) != false) && it.name.contains(query.trim(), ignoreCase = true) }.partition { it.directory }
+        val (directories, files) = entries.filter { (showHidden || !it.hidden) && (it.directory || kind?.has(it.leads) != false) && it.name.contains(query.trim(), ignoreCase = true) }.partition { it.directory }
         directories.sortedWith(if (order == FileOrder.Size) byName else by) + files.sortedWith(by)
     }
 
@@ -153,7 +166,10 @@ public class FileBrowser(
 
     /** The row the keys are on, as its place in [shown]; -1 is none. */
     internal val cursor: Int by derivedStateOf { shown.indexOfFirst { it.path == at } }
-    internal val files get() = shown.filter { !it.directory && it.path in chosen }.map { it.path }
+    internal val files get() = shown.filter { !it.directory && it.path in chosen }
+
+    /** The directory chosen, or null where none is. */
+    internal val chosenDirectory get() = shown.firstOrNull { it.directory && it.path in chosen }
 
     private val before = mutableStateListOf<String?>()
     private val after = mutableStateListOf<String?>()
@@ -227,7 +243,8 @@ public class FileBrowser(
             val there = rows.map { it.path }.toSet()
             chosen = chosen.intersect(there)
             if (at !in there) at = null
-            awaited?.takeIf { it in there }?.let { choose(setOf(it), it) }
+            // A directory come out of may have been gone into by its shortcut here.
+            awaited?.let { path -> path.takeIf { it in there } ?: rows.firstOrNull { it.target == path }?.path }?.let { choose(setOf(it), it) }
             awaited = null
         }.onFailure {
             entries = emptyList()
@@ -269,18 +286,34 @@ public class FileBrowser(
         if (many) chosen = shown.filter { !it.directory }.map { it.path }.toSet()
     }
 
-    /** Opens the directory in [row], or gives the files chosen with the one there. */
-    internal fun enter(row: Int): List<String>? {
-        val entry = shown.getOrNull(row) ?: return null
-        if (entry.directory) return null.also { go(entry.path) }
-        if (entry.path !in chosen) press(row)
-        return files
+    /**
+     * The paths [entries] lead to, those of shortcuts looked for first; null says why in [problem]. Where a shortcut turns out to
+     * lead to a directory, that opens instead.
+     */
+    internal suspend fun led(entries: List<FileEntry>): List<String>? = entries.map { led(it) ?: return null }
+
+    internal suspend fun led(entry: FileEntry): String? {
+        val target = entry.target ?: return entry.path
+        val from = directory
+        val there = there(target)
+        // Looking for it can take a while, as on a network, and the person may be elsewhere by then.
+        if (there == null || from != directory) return null
+        return if (there.directory) null.also { go(target) } else target
+    }
+
+    /** Whether what a shortcut leads to is still at [path]; says so in [problem] where it isn't. */
+    internal suspend fun isThere(path: String): Boolean = there(path) != null
+
+    /** What is at [path], or null, which says why in [problem]. */
+    private suspend fun there(path: String): FileEntry? {
+        if (!holds(path)) return null.also { problem = words.isOutside(path, disk.name(within!!)) }
+        return runCatching { disk.entry(path) }.getOrNull() ?: null.also { problem = words.nothingAt(path) }
     }
 
     /** Goes to [path]: a directory opens, and a file is chosen in its own. Gives the file. */
     internal suspend fun reveal(path: String): FileEntry? {
-        if (!holds(path)) return null.also { problem = words.isOutside(path, disk.name(within!!)) }
-        val entry = runCatching { disk.entry(path) }.getOrNull() ?: return null.also { problem = words.nothingAt(path) }
+        val entry = there(path) ?: return null
+        if (entry.target != null) return led(entry)?.let { reveal(it) }
         if (entry.directory) return null.also { go(path) }
         val here = disk.parent(path) == directory
         // Elsewhere, the picker reads the directory as it opens.
@@ -293,8 +326,8 @@ public class FileBrowser(
     /** What was typed as a path: a directory opens, and a file is given. */
     internal suspend fun typed(text: String): String? {
         val path = disk.resolve(directory, bare(text)) ?: return null.also { problem = words.noPath(text) }
-        if (!holds(path)) return null.also { problem = words.isOutside(path, disk.name(within!!)) }
-        val entry = runCatching { disk.entry(path) }.getOrNull() ?: return null.also { problem = words.nothingAt(path) }
+        val entry = there(path) ?: return null
+        if (entry.target != null) return led(entry)
         if (entry.directory) go(path) else return path
         return null
     }
@@ -312,7 +345,7 @@ public class FileBrowser(
         val path = disk.resolve(directory, typed) ?: return null.also { problem = disk.refuses(typed) ?: words.noPath(typed) }
         if (!holds(path)) return null.also { problem = words.isOutside(path, disk.name(within!!)) }
         // A directory typed is opened, as every system's own dialog does, unless a project may be saved into it.
-        if (runCatching { disk.entry(path) }.getOrNull()?.directory == true) return if (takes(path)) path else null.also { go(path) }
+        runCatching { disk.entry(path) }.getOrNull()?.takeIf { it.directory }?.let { return if (it.target == null && takes(path)) path else null.also { _ -> led(it)?.let(::go) } }
         disk.refuses(disk.name(path))?.let { return null.also { _ -> problem = it } }
         val parent = disk.parent(path)
         if (parent == null || runCatching { disk.entry(parent) }.getOrNull()?.directory != true) return null.also { problem = words.nothingAt(parent ?: path) }

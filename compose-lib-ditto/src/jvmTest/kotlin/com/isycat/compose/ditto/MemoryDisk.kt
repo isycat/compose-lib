@@ -10,11 +10,15 @@ class MemoryDisk(vararg paths: String) : Disk {
     var dates = emptyMap<String, String>()
     var sizes = emptyMap<String, Long>()
 
+    /** Where the shortcuts among the paths lead, a directory's ending in `/`. */
+    var targets = emptyMap<String, String>()
+
     private fun entryOf(path: String): FileEntry {
         val bare = path.trimEnd('/')
         val name = name(bare)
         val at = dates.keys.indexOf(name)
         val icon = if (name.endsWith(".step")) DittoIcons.ViewInAr else null
+        targets[path]?.let { return FileEntry(bare, name.removeSuffix(".lnk"), it.endsWith("/"), null, null, false, null, it.trimEnd('/')) }
         return FileEntry(bare, name, path.endsWith("/"), sizes[name], at.takeIf { it >= 0 }?.toLong(), name.startsWith("."), icon)
     }
 

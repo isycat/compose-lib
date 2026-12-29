@@ -204,7 +204,7 @@ private class Picking(val browser: FileBrowser, private val disk: Disk, val work
     var place by mutableStateOf(-1)
 
     /** What choosing a directory takes: the one chosen, or the one open. */
-    val directory get() = browser.shown.firstOrNull { it.directory && it.path in browser.chosen }?.path ?: browser.directory
+    val directory get() = browser.chosenDirectory?.leads ?: browser.directory
 
     val ready
         get() = when (work) {
@@ -229,12 +229,15 @@ private class Picking(val browser: FileBrowser, private val disk: Disk, val work
     fun confirm() {
         if (replacing != null) return
         when (work) {
-            FileWork.Open -> browser.files.ifEmpty { null }?.let(pick) ?: browser.shown.getOrNull(browser.cursor)?.takeIf { it.directory }?.let { browser.go(it.path) }
+            FileWork.Open -> browser.files.ifEmpty { null }?.let(::give) ?: browser.shown.getOrNull(browser.cursor)?.takeIf { it.directory }?.let(::open)
             FileWork.Save -> later {
                 val to = browser.target(name) ?: return@later
                 if (browser.exists(to) && !browser.takes(to)) replacing = to else pick(listOf(to))
             }
-            FileWork.Directory -> directory?.let { pick(listOf(it)) }
+            FileWork.Directory -> {
+                val taken = directory ?: return
+                if (browser.chosenDirectory?.target == null) pick(listOf(taken)) else later { if (browser.isThere(taken)) pick(listOf(taken)) }
+            }
         }
     }
 
@@ -262,7 +265,7 @@ private class Picking(val browser: FileBrowser, private val disk: Disk, val work
         val entry = browser.shown.getOrNull(row) ?: return
         if (work == FileWork.Directory && !entry.directory) return
         browser.press(row, adds, runs)
-        if (work == FileWork.Save && !entry.directory) named(entry.name)
+        if (work == FileWork.Save && !entry.directory) named(entry.target ?: entry.name)
     }
 
     /** A press beside the files, or a drag begun there: takes the pick away, where it doesn't add to it. */
@@ -275,7 +278,7 @@ private class Picking(val browser: FileBrowser, private val disk: Disk, val work
     fun touched(rows: List<Int>) {
         val taken = rows.mapNotNull { browser.shown.getOrNull(it) }.filter { work != FileWork.Directory || it.directory }.map { it.path }
         browser.choose(if (browser.many) begun + taken else setOfNotNull(taken.lastOrNull()))
-        if (work == FileWork.Save) browser.shown.firstOrNull { it.path in browser.chosen && !it.directory }?.let { named(it.name) }
+        if (work == FileWork.Save) browser.shown.firstOrNull { it.path in browser.chosen && !it.directory }?.let { named(it.target ?: it.name) }
     }
     private var begun = emptySet<String>()
 
@@ -285,15 +288,27 @@ private class Picking(val browser: FileBrowser, private val disk: Disk, val work
         when {
             entry == null -> confirm()
             entry.directory -> {
-                browser.go(entry.path)
+                open(entry)
                 part = PickerPart.Files
             }
-            work == FileWork.Open -> browser.enter(row)?.let(pick)
+            work == FileWork.Open -> {
+                if (entry.path !in browser.chosen) browser.press(row)
+                give(browser.files)
+            }
             work == FileWork.Save -> {
-                named(entry.name)
+                named(entry.target ?: entry.name)
                 confirm()
             }
         }
+    }
+
+    /** Gives the program [files], or what they lead to. */
+    private fun give(files: List<FileEntry>) {
+        if (files.all { it.target == null }) pick(files.map { it.path }) else later { browser.led(files)?.let(pick) }
+    }
+
+    private fun open(directory: FileEntry) {
+        if (directory.target == null) browser.go(directory.path) else later { browser.led(directory) }
     }
 
     fun reveal(path: String) = later {
@@ -365,7 +380,7 @@ private class Picking(val browser: FileBrowser, private val disk: Disk, val work
             arrows && key == Key.DirectionLeft || command && key == Key.LeftBracket -> browser.back()
             arrows && key == Key.DirectionRight || command && key == Key.RightBracket -> browser.forward()
             arrows && key == Key.DirectionUp -> browser.up()
-            arrows && key == Key.DirectionDown -> browser.shown.getOrNull(browser.cursor)?.takeIf { it.directory }?.let { browser.go(it.path) }
+            arrows && key == Key.DirectionDown -> browser.shown.getOrNull(browser.cursor)?.takeIf { it.directory }?.let(::open)
             free && (alt && key == Key.MoveHome || command && shift && key == Key.H) -> go(Usual.Home)
             free && command && shift && key == Key.D -> go(Usual.Desktop)
             free && command && shift && key == Key.O -> go(Usual.Documents)
@@ -567,7 +582,7 @@ private fun PathLine(picking: Picking, browser: FileBrowser, disk: Disk, modifie
 
 /** The directories of the one open that go on as [text] does. */
 private fun offers(browser: FileBrowser, disk: Disk, text: String): List<Suggestion> =
-    browser.shown.filter { it.directory && it.path.startsWith(disk.resolve(browser.directory, text) ?: return emptyList(), ignoreCase = true) }.take(8).map { Suggestion(it.path, icon = DittoIcons.Folder) }
+    browser.shown.filter { it.directory && it.target == null && it.path.startsWith(disk.resolve(browser.directory, text) ?: return emptyList(), ignoreCase = true) }.take(8).map { Suggestion(it.path, icon = DittoIcons.Folder) }
 
 @Composable
 private fun Places(places: List<FilePlace>, browser: FileBrowser, picking: Picking, disk: Disk, modifier: Modifier) {
@@ -606,7 +621,7 @@ private fun WithinTree(browser: FileBrowser, disk: Disk, modifier: Modifier) {
     val open = remember(root) { mutableStateMapOf(root to true) }
     LaunchedEffect(browser.directory) { generateSequence(browser.directory) { if (it == root) null else disk.parent(it) }.forEach { open[it] = true } }
     val unread = open.filter { it.value && it.key !in inside }.keys
-    LaunchedEffect(unread) { for (path in unread) inside[path] = runCatching { disk.list(path) }.getOrDefault(emptyList()).filter { it.directory && !it.hidden }.sortedWith { a, b -> compareNames(a.name, b.name) } }
+    LaunchedEffect(unread) { for (path in unread) inside[path] = runCatching { disk.list(path) }.getOrDefault(emptyList()).filter { it.directory && it.target == null && !it.hidden }.sortedWith { a, b -> compareNames(a.name, b.name) } }
     val rows = buildList {
         fun add(path: String, level: Int) {
             val shown = open[path] == true
@@ -708,7 +723,7 @@ private fun FileRow(picking: Picking, browser: FileBrowser, disk: Disk, entry: F
                     picking.renaming = null
                     typed?.let { name -> picking.later { browser.rename(entry.path, name) } }
                     if (end != NameEnd.Away) picking.part = PickerPart.Files
-                }, Modifier.weight(1f), file = !entry.directory, check = { name -> disk.refuses(name.trim())?.let { Refusal(it) } })
+                }, Modifier.weight(1f), file = !entry.directory && entry.target == null, check = { name -> disk.refuses(name.trim())?.let { Refusal(it) } })
             } else Text(entry.name, Modifier.weight(1f), color = if (entry.hidden && !chosen) quiet else ink)
         }
         Text(entry.modified?.let(disk::written).orEmpty(), Modifier.width(DATE), facts, quiet)
