@@ -267,6 +267,17 @@ private fun <T> Modifier.arrowsMove(choices: List<Choice<T>>, chosen: T, onChoos
     true
 }
 
+/** How long the longest of [asked] may be for all of them to fit in [room]. */
+internal fun longest(asked: List<Int>, room: Int): Int {
+    var left = room
+    asked.sorted().forEachIndexed { at, one ->
+        val share = left / (asked.size - at)
+        if (one > share) return share
+        left -= one
+    }
+    return asked.maxOrNull() ?: 0
+}
+
 /** Lays parts out in a row [gap] dp apart: each as wide as it asks, or, where they [fill] a width, sharing what is left alike. */
 @Composable
 private fun Shared(modifier: Modifier, fill: Boolean, gap: Int, content: @Composable () -> Unit) {
@@ -278,8 +289,11 @@ private fun Shared(modifier: Modifier, fill: Boolean, gap: Int, content: @Compos
         val total = asked.sum()
         val widths = when {
             !constraints.hasBoundedWidth || parts.isEmpty() || !fill && total <= room -> asked
-            // Too narrow for the names: each gives way by its own share.
-            total > room -> asked.map { (it.toLong() * room / total).toInt() }
+            // Too narrow for the names: the longest give way, down to one width, so that none is squeezed out.
+            total > room -> {
+                val most = longest(asked, room.coerceAtLeast(0))
+                asked.map { minOf(it, most) }
+            }
             else -> asked.mapIndexed { at, it -> it + (room - total) / parts.size + if (at < (room - total) % parts.size) 1 else 0 }
         }
         val placed = parts.mapIndexed { at, part -> part.measure(Constraints.fixedWidth(widths[at].coerceAtLeast(0))) }

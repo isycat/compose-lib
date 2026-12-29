@@ -32,7 +32,7 @@ public class Crumb(
 /**
  * Where you are, from the outside in, and the way back up: each name of the [path] goes there. Over a view it floats, and
  * stands in the middle of the top; in a [docked] program it lies plainly in its row. Too long for its room, its middle becomes
- * “…” with a menu. At the top level there is nothing to show, and nothing is.
+ * “…” with a menu, and where even that is too long, all but the last. At the top level there is nothing to show, and nothing is.
  */
 @Composable
 public fun Breadcrumbs(path: List<Crumb>, modifier: Modifier = Modifier, docked: Boolean = false) {
@@ -55,12 +55,18 @@ public fun Breadcrumbs(path: List<Crumb>, modifier: Modifier = Modifier, docked:
             left -= widths[hidden] + step
             if (hidden == 1) left += 12.dp + step
         }
+        // The first goes under the menu too, or neither of the two names could be read.
+        val first = left <= maxWidth
         val ground = if (docked) Modifier.height(Ditto.sizes.row) else Modifier.floating(Floating.Bar, CircleShape).height(if (Ditto.touch) 48.dp else 32.dp)
         Row(ground.padding(horizontal = edge - 4.dp), verticalAlignment = Alignment.CenterVertically) {
             val names: @Composable () -> Unit = {
                 path.forEachIndexed { at, crumb ->
+                    if (at == 0 && !first) {
+                        Hidden(path.subList(0, hidden + 1))
+                        return@forEachIndexed
+                    }
                     if (at in 1..hidden) {
-                        if (at == 1) {
+                        if (at == 1 && first) {
                             Chevron(null)
                             Hidden(path.subList(1, hidden + 1))
                         }
