@@ -1,6 +1,9 @@
 package com.isycat.compose.ditto
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
@@ -13,12 +16,14 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ProvidableCompositionLocal
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,6 +47,8 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.isCtrlPressed
 import androidx.compose.ui.input.pointer.isMetaPressed
 import androidx.compose.ui.input.pointer.pointerHoverIcon
@@ -117,6 +124,15 @@ internal class Typing(private val focus: FocusManager, private val back: KeysBac
     var wrong by mutableStateOf<String?>(null)
         internal set
 
+    /** What was chosen as the keyboard left. */
+    internal var left: TextRange? = null
+
+    /** The keyboard is asked for with the caret where it is, and nothing is chosen as it comes. */
+    internal var asking = false
+
+    /** Takes a text and its caret as if typed. */
+    internal var put: (TextFieldValue) -> Unit = {}
+
     /** Whether the text field itself stands, for one that rests as its text until the keyboard comes. */
     var engaged by mutableStateOf(false)
         internal set
@@ -186,6 +202,20 @@ internal class Typing(private val focus: FocusManager, private val back: KeysBac
         typed = true
         wrong = null
         heard(text)
+    }
+
+    /** Types [text] where the caret is, or was as the keyboard left, else at the end; [apart] from a word beside it. */
+    fun insert(text: String, apart: Boolean) {
+        val all = field.text
+        val at = (if (focused) field.selection else left ?: TextRange(all.length)).let { TextRange(it.min.coerceAtMost(all.length), it.max.coerceAtMost(all.length)) }
+        if (!focused) {
+            asking = true
+            requester.requestFocus()
+            asking = !focused
+        }
+        val before = if (apart && at.min > 0 && !all[at.min - 1].isWhitespace()) " " else ""
+        val after = if (apart && at.max < all.length && all[at.max].isLetterOrDigit()) " " else ""
+        put(TextFieldValue(all.replaceRange(at.min, at.max, before + text + after), TextRange(at.min + before.length + text.length)))
     }
 
     /** Empties it, with nothing to keep: what was typed has gone elsewhere. */
@@ -267,6 +297,9 @@ internal fun TypedText(
     onCut: (Boolean) -> Unit = {},
     /** What its menu has of the field's own, all it has where nothing can be typed. */
     menu: () -> List<MenuEntry> = { emptyList() },
+    suggestAt: ((String, Int) -> List<CaretOffer>)? = null,
+    symbols: ((String) -> List<InlineSymbol>)? = null,
+    caret: FieldCaret? = null,
 ) {
     if (enabled) BeginsDialog(typing)
     val dialog = LocalDialogStart.current
@@ -295,7 +328,11 @@ internal fun TypedText(
     val byKeys = LocalInputModeManager.current
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     var lit by remember { mutableStateOf<NamedIn?>(null) }
-    val links = if (parameters == null) draw else Links(parameters, Ditto.colors.primary, lit?.range, draw)
+    val accent = Ditto.colors.primary
+    val chosenNow = typing.field.selection.takeIf { typing.focused }
+    val symboled = symbols?.let { find -> remember(typing.field.text, chosenNow, find, draw, accent) { SymbolsDrawn(typing.field.text, find(typing.field.text), chosenNow, draw, accent) } }
+    val symbolsNow = rememberUpdatedState(symboled)
+    val links = (symboled ?: draw).let { if (parameters == null) it else Links(parameters, accent, lit?.range, it) }
     // The press that enters it chooses all as it ends: the text's own caret comes down before that.
     var entering by remember { mutableStateOf(false) }
     val pressing = remember { booleanArrayOf(false) }
@@ -317,13 +354,12 @@ internal fun TypedText(
         return used || had && dialog?.endsBy(typing.requester) != true
     }
 
-    val asking = remember { booleanArrayOf(false) }
     typing.asked = asked@{ at ->
         if (!enabled) return@asked menu().isNotEmpty()
         val entered = !typing.focused
-        asking[0] = true
+        typing.asking = true
         typing.requester.requestFocus()
-        asking[0] = false
+        typing.asking = false
         if (entered && (chosenByPress || rests)) enter()
         else typing.field.pressed(layout?.letterAt(at, typing.menu.place)?.let { links.filter(AnnotatedString(typing.field.text)).offsetMapping.transformedToOriginal(it) })?.let { typing.field = it }
         true
@@ -332,7 +368,10 @@ internal fun TypedText(
     // composed, that older text with the caret at its end. Typed and left within one frame, the older is the old value.
     val composed = typing.field
     val handedBack = remember { booleanArrayOf(false) }
-    fun type(now: TextFieldValue) {
+    fun type(given: TextFieldValue) {
+        var now = symbolsNow.value?.whole(typing.field, given) ?: given
+        // With symbols it is no text field of one line to Compose: a line's end that comes otherwise than by Enter is a space.
+        if (symbols != null && singleLine && '\n' in now.text) now = now.copy(text = now.text.replace('\n', ' '))
         val changed = now.text != typing.field.text
         if (onSpace != null && ' ' in now.text && ' ' !in typing.field.text) {
             onSpace()
@@ -349,6 +388,11 @@ internal fun TypedText(
             }
         }
     }
+    typing.put = { if (enabled) type(it) }
+    if (caret != null) SideEffect { caret.typing = typing }
+    val offers = rememberCaretOffers(typing, suggestAt)
+    // The text field's own scrolling can't be asked how far it is, and symbols are drawn where the text is: it lies in one that moves it whole.
+    val scrolls = if (symbols != null && singleLine) Modifier.horizontalScroll(rememberCaretScroll(typing, { layout }) { links.filter(AnnotatedString(typing.field.text)).offsetMapping.originalToTransformed(it) }) else Modifier
     BasicTextField(
         composed,
         {
@@ -357,21 +401,26 @@ internal fun TypedText(
             handedBack[0] = !changed
             if (!older) type(it)
         },
-        LocalTypedIn.current.then(modifier).getsKeysBack(typing.requester).focusRequester(typing.requester).semantics { contentDescription = name }.onFocusChanged {
+        LocalTypedIn.current.then(modifier).then(scrolls).getsKeysBack(typing.requester).focusRequester(typing.requester).semantics { contentDescription = name }.onFocusChanged {
             if (it.isFocused == typing.focused) return@onFocusChanged
             typing.focused = it.isFocused
             if (it.isFocused) typedIn += typing else typedIn -= typing
             if (it.isFocused) {
                 if (rests) typing.engaged = true
-                if (asking[0]) Unit else if (!pressing[0] || byKeys.inputMode == InputMode.Keyboard) enter() else entering = chosenByPress
+                if (typing.asking) typing.asking = false else if (!pressing[0] || byKeys.inputMode == InputMode.Keyboard) enter() else entering = chosenByPress
             } else {
                 if (rests) typing.engaged = false
                 if (!typing.commit()) typing.revert()
+                typing.left = typing.field.selection
                 typing.field = typing.field.copy(selection = TextRange.Zero)
             }
         }.onPreviewKeyEvent { event ->
             if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-            if (typing.field.composition == null && onKey(event)) return@onPreviewKeyEvent true
+            if (typing.field.composition == null && (offers.keyed(event) || onKey(event))) return@onPreviewKeyEvent true
+            symbolsNow.value?.stepped(event, typing.field)?.let {
+                typing.field = it
+                return@onPreviewKeyEvent true
+            }
             when (event.key) {
                 Key.Enter, Key.NumPadEnter -> {
                     if (parameters != null && event.isCtrlPressed) {
@@ -391,6 +440,7 @@ internal fun TypedText(
                 else -> false
             }
         }.then(typing.menu.placed).pointerInput(parameters) {
+            var symbol: InlineSymbol? = null
             val menuPresses = MenuPresses(typing.menu) { typing.asked(it) }
             awaitPointerEventScope {
                 while (true) {
@@ -398,12 +448,22 @@ internal fun TypedText(
                     with(menuPresses) { hears(event) }
                     if (event.type == PointerEventType.Press && event.changes.none { it.isConsumed }) pressing[0] = true
                     if (event.type == PointerEventType.Release) pressing[0] = false
+                    if (event.type == PointerEventType.Press) symbol = if (event.changes.any { it.isConsumed || it.type == PointerType.Mouse } && !event.buttons.isPrimaryPressed) null else layout?.let { symbolsNow.value?.under(event.changes.first().position, it) }
+                    if (event.type == PointerEventType.Move && symbol != null && layout?.let { symbolsNow.value?.under(event.changes.first().position, it) } == null) symbol = null
                     val held = event.keyboardModifiers.isCtrlPressed || event.keyboardModifiers.isMetaPressed
                     lit = if (held && event.type != PointerEventType.Exit) nameAt(event.changes.first().position) else null
                     val under = lit
                     if (event.type == PointerEventType.Press && under != null) {
                         event.changes.forEach { it.consume() }
                         parameters?.goTo(under.name)
+                    }
+                    val named = symbol?.name
+                    if (event.type == PointerEventType.Release && named != null) {
+                        symbol = null
+                        entering = false
+                        // After the text has put its caret down.
+                        awaitPointerEvent(PointerEventPass.Final)
+                        if (typing.focused && named.last < typing.field.text.length) typing.field = typing.field.copy(selection = TextRange(named.first, named.last + 1))
                     }
                     if (event.type == PointerEventType.Release && entering) {
                         entering = false
@@ -420,7 +480,7 @@ internal fun TypedText(
         // the key itself for it, which is then no longer the dialog's.
         keyboardOptions = if (typesOnScreen && singleLine && keyboard.imeAction == ImeAction.Unspecified) keyboard.copy(imeAction = ImeAction.Done) else keyboard,
         keyboardActions = KeyboardActions(onDone = { entered() }),
-        singleLine = singleLine,
+        singleLine = singleLine && symbols == null,
         visualTransformation = links,
         interactionSource = source,
         cursorBrush = SolidColor(Ditto.colors.primary),
@@ -431,7 +491,8 @@ internal fun TypedText(
         decorationBox = { inner ->
             Box(contentAlignment = Alignment.TopStart) {
                 if (typing.field.text.isEmpty() && placeholder.isNotEmpty()) Text(placeholder, style = style, color = Ditto.colors.onSurfaceVariant)
-                inner()
+                if (symboled == null) inner() else Box(Modifier.drawsSymbols({ symboled }, { layout }, ink)) { inner() }
+                if (suggestAt != null) CaretOffersPopup(offers, layout) { links.filter(AnnotatedString(typing.field.text)).offsetMapping.originalToTransformed(it) }
                 if (parameters != null && typing.focused) GoTo(typing, layout, parameters)
                 // One that rested has its text chosen only once the keyboard is in it.
                 if (typing.focused || !enabled) TextMenuPopup(typing.menu, enabled, draw is PasswordVisualTransformation, { typing.field }, { type(it) }) { menu() + MenuLine + if (enabled) theirs() else emptyList() }
@@ -620,4 +681,90 @@ internal fun rememberSuggestions(typing: Typing, suggest: ((String) -> List<Sugg
     val open = typing.focused && typing.typed && text.isNotEmpty()
     LaunchedEffect(open, text) { if (open && suggest != null) offered.offer(text, suggest(text)) else offered.close() }
     return offered
+}
+
+/** The scrolling of a text in one line that keeps the caret in sight, and lies at its start as the keyboard leaves. */
+@Composable
+private fun rememberCaretScroll(typing: Typing, layout: () -> TextLayoutResult?, drawnAt: (Int) -> Int): ScrollState {
+    val scroll = rememberScrollState()
+    val drawn by rememberUpdatedState(drawnAt)
+    LaunchedEffect(scroll) {
+        snapshotFlow {
+            val laid = layout()
+            val caret = typing.field.selection.end
+            val at = if (!typing.focused || laid == null) 0 else laid.getCursorRect(drawn(caret).coerceIn(0, laid.layoutInput.text.length)).center.x.roundToInt()
+            // How far it can go is known only once it is laid out.
+            Triple(at, scroll.maxValue, scroll.viewportSize)
+        }.collect { (at, most, wide) ->
+            val to = (if (at < scroll.value) at else maxOf(scroll.value, at + 2 - wide)).coerceIn(0, most)
+            if (wide > 0 && to != scroll.value) scroll.scrollTo(to)
+        }
+    }
+    return scroll
+}
+
+/** What is offered for the word at the caret, and where in the text that stands. */
+@Stable
+internal class CaretOffers(private val typing: Typing) {
+    val offered = Suggestions(firstLit = true) { taken -> these.firstOrNull { it.offer === taken }?.let(::take) }
+    private var these: List<CaretOffer> = emptyList()
+    var from by mutableStateOf(0)
+        private set
+
+    /** The text they were closed at by Escape: they stay closed until another letter is typed. */
+    private var closedAt: String? = null
+
+    fun offer(text: String, offers: List<CaretOffer>) {
+        val good = offers.filter { it.replaces.first in 0..text.length && it.replaces.last < text.length }
+        if (good.isEmpty() || closedAt == text) return close()
+        closedAt = null
+        these = good
+        from = good.first().replaces.first
+        offered.offer(text.substring(good.first().replaces), good.map { it.offer })
+        // Those that stay as they were shown are the ones taken.
+        if (offered.shown.isNotEmpty() && offered.shown.first() !== good.first().offer) these = good.mapIndexed { at, it -> CaretOffer(offered.shown[at], it.replaces, it.text) }
+    }
+
+    fun close() = offered.close()
+
+    fun keyed(event: KeyEvent): Boolean {
+        if (offered.shown.isNotEmpty() && event.key == Key.Escape) closedAt = typing.field.text
+        return offered.keyed(event)
+    }
+
+    private fun take(offer: CaretOffer) {
+        val text = typing.field.text
+        if (offer.replaces.last >= text.length) return
+        val end = offer.replaces.last + 1 + if (offer.text.endsWith(' ') && text.getOrNull(offer.replaces.last + 1) == ' ') 1 else 0
+        typing.put(TextFieldValue(text.replaceRange(offer.replaces.first, end, offer.text), TextRange(offer.replaces.first + offer.text.length)))
+    }
+}
+
+/** What [suggest] offers for the word at the caret, once something was typed. */
+@Composable
+internal fun rememberCaretOffers(typing: Typing, suggest: ((String, Int) -> List<CaretOffer>)?): CaretOffers {
+    val offers = remember(typing) { CaretOffers(typing) }
+    if (suggest == null) return offers
+    val text = typing.field.text
+    val caret = typing.field.selection.takeIf { it.collapsed && typing.focused && typing.field.composition == null }?.end
+    // Not as the caret only comes there.
+    val entered = remember(typing.focused) { text }
+    LaunchedEffect(text, caret, typing.focused) { if (caret != null && text != entered) offers.offer(text, suggest(text, caret)) else offers.close() }
+    return offers
+}
+
+/** The [offers] under the word they are for, in the box of its text as [layout] has it. */
+@Composable
+private fun CaretOffersPopup(offers: CaretOffers, layout: TextLayoutResult?, drawnAt: (Int) -> Int) {
+    if (layout == null || offers.offered.shown.isEmpty()) return
+    val at = layout.getCursorRect(drawnAt(offers.from).coerceIn(0, layout.layoutInput.text.length))
+    val gap = with(LocalDensity.current) { 4.dp.roundToPx() }
+    val word = IntRect(at.left.roundToInt(), at.top.roundToInt(), at.left.roundToInt() + 1, at.bottom.roundToInt())
+    SuggestionPopup(offers.offered, place = remember(word, gap) {
+        val under = Beside(Side.Below, Along.Start, gap)
+        object : PopupPositionProvider {
+            override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize) =
+                under.calculatePosition(word.translate(anchorBounds.topLeft), windowSize, layoutDirection, popupContentSize)
+        }
+    })
 }

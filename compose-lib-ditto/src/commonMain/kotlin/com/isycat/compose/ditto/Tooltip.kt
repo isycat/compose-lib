@@ -148,7 +148,8 @@ private var lastClosed: TimeSource.Monotonic.ValueTimeMark? = null
 internal fun Tipped(modifier: Modifier, side: Side, warmed: Boolean, shows: Boolean, wait: Long = DittoMotion.TIP, told: Boolean = false, tip: @Composable () -> Unit, content: @Composable () -> Unit) {
     val open = remember { mutableStateOf(false) }
     Box(modifier.then(Rests(open, shows, warmed, wait, told)), propagateMinConstraints = true) {
-        if (shows) CompositionLocalProvider(LocalCutTexts provides null, content) else content()
+        // One call for both: as another it would make the content anew, and a field in it would lose the keyboard as it takes it.
+        CompositionLocalProvider(LocalCutTexts provides if (shows) null else LocalCutTexts.current, content)
         if (open.value) {
             DisposableEffect(Unit) { onDispose { lastClosed = TimeSource.Monotonic.markNow() } }
             val gap = with(LocalDensity.current) { 8.dp.roundToPx() }

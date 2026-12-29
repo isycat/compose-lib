@@ -71,6 +71,12 @@ public fun Field(
     code: Boolean = false,
     /** What could finish the text as typed, best first: shown under it, and never in the way of typing. */
     suggest: ((String) -> List<Suggestion>)? = null,
+    /** What could finish the word at the caret, told the text and where in it the caret is: shown under that word. */
+    suggestAt: ((String, Int) -> List<CaretOffer>)? = null,
+    /** The parts of a text that show as pictures until the caret is in them. */
+    symbols: ((String) -> List<InlineSymbol>)? = null,
+    /** Puts text in where the caret is, for a button in [trail]. */
+    caret: FieldCaret? = null,
     onDraft: (String?) -> Unit = {},
     live: Boolean = false,
     /** Shown as dots, never in the clear, as a password is. */
@@ -112,16 +118,28 @@ public fun Field(
             Tooltip(if (cut) typing.field.text else "", Modifier.weight(1f).onSizeChanged { width = it.width }) {
                 TypedText(
                     typing, value.orEmpty(), name, onSet, Modifier.fillMaxWidth().then(if (cut) Modifier.alpha(0f) else Modifier), check, onDraft,
-                    if (value == null) Ditto.words.mixed else placeholder, enabled, style, selection = selection, chosenByPress = chosenByPress, live = live, onSpace = onSpace, onEscape = onEscape,
+                    if (value == null) Ditto.words.mixed else placeholder, enabled, style, selection = selection, chosenByPress = chosenByPress, live = live, onSpace = onSpace, onEscape = onEscape, suggestAt = suggestAt, symbols = symbols, caret = caret,
                     draw = if (secret) PasswordVisualTransformation() else draw, keyboard = if (secret) KeyboardOptions(keyboardType = KeyboardType.Password) else KeyboardOptions.Default,
                     source = source, onKey = offered::keyed, leaves = true, onEnter = onEnter, onLayout = { wide = it.size.width },
                 )
-                if (cut) Text(remember(typing.field.text, draw) { draw.filter(AnnotatedString(typing.field.text)).text }, style = style)
+                if (cut && symbols != null) SymbolText(typing.field.text, symbols, draw, style)
+                else if (cut) Text(remember(typing.field.text, draw) { draw.filter(AnnotatedString(typing.field.text)).text }, style = style)
             }
         }
         SuggestionPopup(offered)
     }
 }
+
+@Deprecated("Kept for programs built against 1.0.17", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun Field(
+    value: String?, onSet: (String) -> Unit, name: String, modifier: Modifier = Modifier, placeholder: String = "", icon: ImageVector? = null, check: (String) -> Refusal? = { null }, error: String? = null,
+    room: Boolean = false, enabled: Boolean = true, code: Boolean = false, suggest: ((String) -> List<Suggestion>)? = null, onDraft: (String?) -> Unit = {}, live: Boolean = false, secret: Boolean = false,
+    selection: ((String) -> TextRange)? = null, chosenByPress: Boolean = false, draw: VisualTransformation = VisualTransformation.None, style: TextStyle = if (code) Ditto.type.code else Ditto.fieldText,
+    onSpace: (() -> Unit)? = null, onEnter: () -> Boolean = { false }, onEscape: (() -> Boolean)? = null, lead: @Composable RowScope.() -> Unit = {}, trail: @Composable RowScope.() -> Unit = {},
+): Unit = Field(
+    value, onSet, name, modifier, placeholder, icon, check, error, room, enabled, code, suggest, null, null, null, onDraft, live, secret, selection, chosenByPress, draw, style, onSpace, onEnter, onEscape, lead, trail,
+)
 
 /** A value that is only read: text without a box, its [unit] dimmed behind it. */
 @Composable
@@ -173,6 +191,15 @@ public fun TextArea(
     enabled: Boolean = true,
     code: Boolean = false,
     onDraft: (String?) -> Unit = {},
+    /** What could finish the word at the caret, told the text and where in it the caret is: shown under that word, the first lit. */
+    suggestAt: ((String, Int) -> List<CaretOffer>)? = null,
+    /** The parts of a text that show as pictures until the caret is in them. */
+    symbols: ((String) -> List<InlineSymbol>)? = null,
+    /** Puts text in where the caret is, for a button in [trail]. */
+    caret: FieldCaret? = null,
+    /** Draws what is typed, as code in its colours. */
+    draw: VisualTransformation = VisualTransformation.None,
+    trail: @Composable RowScope.() -> Unit = {},
 ) {
     val typing = rememberTyping()
     val focus = LocalFocusManager.current
@@ -183,13 +210,13 @@ public fun TextArea(
     RowValue(value) { text -> if (enabled) ({ onSet(text) }) else null }
     val scroll: ScrollState = rememberScrollState()
     WithReason(error, room = false, modifier) {
-        FieldFrame(ringOf(error != null, typing.focused, pointed), Modifier.fillMaxWidth().asksMenuAround(typing), enabled, height = line * least + 12.dp, lines = true) {
+        FieldFrame(ringOf(error != null, typing.focused, pointed), Modifier.fillMaxWidth().asksMenuAround(typing), enabled, height = line * least + 12.dp, lines = true, trail = trail) {
             ScrollHints(scroll, Modifier.weight(1f)) {
                 TypedText(
                     typing, value.orEmpty(), name, onSet,
                     Modifier.fillMaxWidth().heightIn(min = line * least + 12.dp, max = line * most + 12.dp).verticalScroll(scroll).padding(vertical = 6.dp),
                     onDraft = onDraft, placeholder = if (value == null) Ditto.words.mixed else placeholder, enabled = enabled, style = style,
-                    chosen = Chosen.None, singleLine = false, source = source,
+                    chosen = Chosen.None, singleLine = false, source = source, suggestAt = suggestAt, symbols = symbols, caret = caret, draw = draw,
                     onKey = { event ->
                         val plain = !event.isShiftPressed && !event.isCtrlPressed && !event.isMetaPressed
                         if (enter == EnterIn.Message && plain && event.key == Key.Enter) {
@@ -206,6 +233,13 @@ public fun TextArea(
         }
     }
 }
+
+@Deprecated("Kept for programs built against 1.0.17", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun TextArea(
+    value: String?, onSet: (String) -> Unit, name: String, modifier: Modifier = Modifier, placeholder: String = "", enter: EnterIn = EnterIn.Text, least: Int = 3, most: Int = 8, error: String? = null,
+    enabled: Boolean = true, code: Boolean = false, onDraft: (String?) -> Unit = {},
+): Unit = TextArea(value, onSet, name, modifier, placeholder, enter, least, most, error, enabled, code, onDraft, null)
 
 /** The ground and ring of a [TextArea] [least] lines tall, round text an app edits in its own way, as one that checks spelling. */
 @Composable

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,6 +32,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -53,14 +55,20 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-/** One of a few to choose from: its [name], and its [icon] beside it, or alone where [iconOnly], the name then its tooltip. */
+/**
+ * One of a few to choose from: its [name], and its [icon] beside it, or alone where [iconOnly], the name then its tooltip. A
+ * [picture] stands in the icon's place and size, in its own colours, for what is told by its looks, as a game's symbols.
+ */
 public class Choice<T>(
     public val value: T,
     public val name: String,
@@ -71,7 +79,20 @@ public class Choice<T>(
     public val enabled: Boolean = true,
     /** What choosing it does, in a tooltip. */
     public val tip: String = "",
-)
+    public val picture: (@Composable () -> Unit)? = null,
+) {
+    @Deprecated("Kept for programs built against 1.0.17", level = DeprecationLevel.HIDDEN)
+    public constructor(value: T, name: String, icon: ImageVector? = null, iconOnly: Boolean = false, color: Color = Color.Unspecified, enabled: Boolean = true, tip: String = "") :
+        this(value, name, icon, iconOnly, color, enabled, tip, null)
+}
+
+/** The picture or icon of [choice], [size] large; it says the name where that is not written beside it. */
+@Composable
+private fun <T> ChoiceMark(choice: Choice<T>, size: Dp, tint: Color) {
+    val said = choice.name.takeIf { choice.iconOnly }
+    if (choice.picture == null) choice.icon?.let { Icon(it, said, size = size, tint = tint) }
+    else Box(Modifier.size(size).alpha(if (choice.enabled) 1f else 0.38f).then(if (said == null) Modifier else Modifier.semantics { contentDescription = said }), Alignment.Center) { choice.picture() }
+}
 
 /**
  * Two to six [choices] side by side with one [chosen], for compact views: the narrow panels of dense rows beside or over
@@ -172,10 +193,10 @@ private fun <T> ChoiceFace(choice: Choice<T>, on: Boolean, modifier: Modifier) {
     val quiet = if (on) Ditto.colors.onSecondaryContainer else Ditto.colors.onSurfaceVariant
     // Beside an icon the colour is the icon's alone, and the word stays plain.
     val colored = choice.color != Color.Unspecified
-    val ink = if (!colored) quiet else if (choice.icon == null) choice.color else if (on) quiet else Ditto.colors.onSurface
+    val ink = if (!colored) quiet else if (choice.icon == null && choice.picture == null) choice.color else if (on) quiet else Ditto.colors.onSurface
     Tooltip(choice.tip.ifEmpty { if (choice.iconOnly) choice.name else "" }) {
         Row(modifier, Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
-            choice.icon?.let { Icon(it, choice.name.takeIf { choice.iconOnly }, size = Ditto.controlIcon, tint = if (colored) choice.color else quiet) }
+            ChoiceMark(choice, Ditto.controlIcon, if (colored) choice.color else quiet)
             if (!choice.iconOnly) Text(choice.name, style = Ditto.controlLabel, color = ink)
         }
     }
@@ -225,7 +246,7 @@ public fun <T> ChoiceTiles(choices: List<Choice<T>>, chosen: T, onChoose: (T) ->
                             Modifier.fillMaxWidth().height(64.dp).focusRequester(stops[row * across + at]).choosable(TILE, on, choice.enabled, ground = if (on) Ditto.colors.primaryContainer else Ditto.colors.well) { onChoose(choice.value) }.padding(top = 8.dp, bottom = 6.dp),
                             Arrangement.SpaceBetween, Alignment.CenterHorizontally,
                         ) {
-                            choice.icon?.let { Icon(it, choice.name.takeIf { choice.iconOnly }, size = 24.dp, tint = if (choice.color != Color.Unspecified) choice.color else ink) }
+                            ChoiceMark(choice, 24.dp, if (choice.color != Color.Unspecified) choice.color else ink)
                             if (!choice.iconOnly) Text(choice.name, style = style, color = ink)
                         }
                     }

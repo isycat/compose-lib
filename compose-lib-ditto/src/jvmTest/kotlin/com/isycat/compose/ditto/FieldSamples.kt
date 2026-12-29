@@ -1,5 +1,7 @@
 package com.isycat.compose.ditto
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -7,7 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -205,6 +206,28 @@ internal val FIELDS: Map<String, Sample> = mapOf(
         }
     },
     "TagField" to Sample(74) { TagField(listOf("panels", "ux"), {}, "Tags", Modifier.width(360.dp)) },
+    "InlineSymbols" to Sample(370) {
+        val find = { text: String -> Regex("\\{(\\w+)\\}").findAll(text).map { InlineSymbol(it.range, SymbolPicture(if (it.value == "{G}") Color(0xFF9BD3AE) else Color(0xFFF2B48A), if (it.value == "{wide}") 2f else 1f), name = it.range.first + 1..it.range.last - 1) }.toList() }
+        Line {
+            Ground(300.dp) {
+                TextArea("{T}: Add {G}{G} or {wide}.\nPay {T}{wide}{G}, then draw a card and put {G} on it.", {}, "Rules", symbols = find, trail = { FieldButton(DittoIcons.Add, "Symbol") {} })
+                TextArea("Add one\nplain line", {}, "Plain")
+                Field("{wide}{G}{G}", {}, "Cost", symbols = find, trail = { FieldButton(DittoIcons.Add, "Symbol") {} })
+                Field("{G} costs far more than fits in it {G}{G}{G} and more", {}, "Long", symbols = find)
+                Field("No symbols", {}, "None", symbols = find)
+                Field("{G}{T}", {}, "Code", symbols = find, code = true)
+            }
+            Ground(300.dp) {
+                val picture: @Composable (Color) -> Unit = { Image(SymbolPicture(it), null, Modifier.fillMaxSize()) }
+                val choices = listOf(Choice(0, "Forest", picture = { picture(Color(0xFF9BD3AE)) }), Choice(1, "Fire", picture = { picture(Color(0xFFF2B48A)) }))
+                SegmentedChoice(choices, 0, {})
+                SegmentedToggles(choices.map { Choice(it.value, it.name, iconOnly = true, picture = it.picture) }, setOf(1), {})
+                ButtonGroup(choices, 1, {})
+                ColourField(Paint.None, {}, "Colour", none = "Not set")
+                SuggestionList(listOf(Suggestion("{G}", "Green", picture = SymbolPicture(Color(0xFF9BD3AE))), Suggestion("{wide}", "Either", picture = SymbolPicture(Color(0xFFF2B48A), 2f)), Suggestion("Icon", "", DittoIcons.Add)), 0, {}, width = 260.dp)
+            }
+        }
+    },
     "TextArea" to Sample(120) { TextArea("Two bolts were too few.\nFour holds the seat flat.", {}, "Note", Modifier.width(360.dp)) },
     "InlineEdit" to Sample(74) {
         Row(Modifier.width(300.dp).height(Ditto.sizes.row).background(Ditto.colors.primaryContainer, RoundedCornerShape(8.dp)).padding(start = 28.dp, end = 6.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {

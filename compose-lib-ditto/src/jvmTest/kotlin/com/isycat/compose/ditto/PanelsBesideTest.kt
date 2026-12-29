@@ -55,6 +55,7 @@ class PanelsBesideTest {
         val places = places()
         shown(places) {
             assertEquals(Rect(0f, 0f, 1000f - 288f - 20f, 700f), at("page"))
+            val go = at("go")
             // Sized by its free edge.
             drag(Offset(1000f - 10f - 288f - 2f, 60f), Offset(-60f, 0f))
             assertEquals(1000f - 348f - 20f, at("page").right, 1.5f)
@@ -63,6 +64,9 @@ class PanelsBesideTest {
             assertEquals(Edge.Left, places.slots.first().side)
             assertEquals(1000f, at("page").right)
             assertTrue(at("page").left > 200f)
+            // The buttons stay where they were, and the page ends above them.
+            assertEquals(go, at("go"))
+            assertEquals(go.top - 8f, at("page").bottom, 0.5f)
             picked = false
             waitForIdle()
             assertEquals(Rect(0f, 0f, 1000f, 700f), at("page"))
