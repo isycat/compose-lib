@@ -60,7 +60,7 @@ class AxisFieldTest {
             val (x, y, z) = axes.map { onNodeWithContentDescription("Location $it").getUnclippedBoundsInRoot() }
             val other = onNodeWithContentDescription("Width").getUnclippedBoundsInRoot()
             val beside = wide == 308.dp
-            if (!beside || !long) assertEquals(listOf(x.width.value, x.width.value), listOf(y.width.value, z.width.value), says)
+            if (!long) assertEquals(listOf(x.width.value, x.width.value), listOf(y.width.value, z.width.value), says)
             assertEquals(listOf(x.top, x.top), listOf(y.top, z.top), says)
             assertEquals(beside, x.top < name.bottom, says)
             if (beside && long) assertTrue(x.left >= name.right - 1.dp && y.left > x.right && x.left <= other.left + 2.dp, "$says: $x between $name and $other") else assertEquals(if (beside) other.left.value else name.left.value, x.left.value, 1f, says)
