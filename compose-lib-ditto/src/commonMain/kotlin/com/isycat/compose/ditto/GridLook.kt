@@ -1,10 +1,8 @@
 package com.isycat.compose.ditto
 
-import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
 /**
@@ -55,7 +53,7 @@ public fun gridOpacitySetting(opacity: Float, onOpacity: (Float) -> Unit, words:
     ) {
         val set = { value: Double -> onOpacity((value / 100).toFloat()) }
         NumberField(
-            percent(opacity).toDouble(), set, words.gridOpacity, Modifier.width(120.dp),
+            percent(opacity).toDouble(), set, words.gridOpacity, Modifier.asSettingWide(),
             unit = Measure.Percent, onLive = set, limits = Limits(0.0, 100.0), decimals = 0,
         )
     }

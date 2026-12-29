@@ -8,11 +8,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -62,5 +64,22 @@ class GridLookTest {
         assertNotNull(setting().default).let { assertEquals("20%", it) }
         setting().onDefault()
         assertEquals(GridLook.OPACITY, opacity)
+    }
+
+    @Test
+    fun itsFieldIsAsWideAsThoseOfOtherSettings() = runComposeUiTest {
+        var room by mutableStateOf(1000.dp)
+        val other = Setting("Save after") { NumberField(15.0, {}, "Save after", Modifier.asSettingWide()) }
+        val pages = listOf(SettingsPage("View", "View", DittoIcons.Tune, listOf(SettingsSection("", listOf(gridOpacitySetting(0.2f, {}), other)))))
+        setContent {
+            DittoTheme { Box(Modifier.requiredSize(room, 700.dp)) { Preferences(pages, "View", {}, listed = false) } }
+        }
+        fun wide(name: String) = onNodeWithContentDescription(name).getUnclippedBoundsInRoot().width
+        assertEquals(wide("Save after"), wide("Grid opacity"))
+        val beside = wide("Grid opacity")
+        room = 500.dp
+        waitForIdle()
+        assertEquals(wide("Save after"), wide("Grid opacity"))
+        assertTrue(wide("Grid opacity") > beside, "all of the width where it stands below its name")
     }
 }
