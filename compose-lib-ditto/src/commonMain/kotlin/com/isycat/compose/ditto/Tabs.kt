@@ -145,6 +145,7 @@ public class TabPlaces {
     internal var bar: LayoutCoordinates? = null
     internal var row: LayoutCoordinates? = null
     internal val tabs = mutableMapOf<Any, LayoutCoordinates>()
+    internal var home: LayoutCoordinates? = null
 
     /** The part of the window where a tab let go joins these: the row, and in a [TitleBar] what they leave of it too. */
     public val area: Rect?
@@ -152,6 +153,12 @@ public class TabPlaces {
 
     /** How many of the tabs lie before [x]: where in the row one let go there goes. */
     public fun indexAt(x: Float): Int = tabs.values.count { it.isAttached && it.localToWindow(Offset(it.size.width / 2f, 0f)).x < x }
+
+    /** The key of the tab at [at], as one that something from outside is held over; null where none is. */
+    public fun tabAt(at: Offset): Any? = tabs.entries.firstOrNull { (_, tab) -> tab.isAttached && at in tab.boundsInWindow() }?.key
+
+    /** Whether the start page's tab is at [at], which a [TitleBar] has before these. */
+    public fun homeAt(at: Offset): Boolean = home?.let { it.isAttached && at in it.boundsInWindow() } == true
 }
 
 /**

@@ -18,6 +18,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.ScrollState
+import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -250,6 +252,7 @@ class FrameTest {
             assertEquals(listOf("Beta to 1"), said)
             assertEquals(listOf(0, 1, 3), listOf(10f, 60f, 400f).map(set.places!!::indexAt))
             assertEquals(Rect(0f, 0f, set.places.area!!.right, 40f), set.places.area)
+            assertEquals(listOf("World", "Alpha", null), listOf(Offset(10f, 20f), Offset(160f, 20f), Offset(10f, 60f)).map(set.places::tabAt))
         }
     }
 
@@ -719,6 +722,28 @@ class FrameTest {
             onNodeWithText("Mailer").assertDoesNotExist()
             onNodeWithTag("page").performKeyInput { pressKey(Key.Enter) }
             assertEquals(listOf("Slotted box"), said)
+        }
+    }
+
+    @Test
+    fun aPresetsModifierIsItsTiles() {
+        shown({ StartPage("ditto", "", rememberVectorPainter(DittoIcons.Home), emptyList(), emptyList(), listOf(PresetGroup("Boxes", listOf(Preset("Mailer", Diagrams.Mailer, modifier = Modifier.testTag("tile")) {})))) }) {
+            onNodeWithTag("tile").assertExists().assertWidthIsEqualTo(128.dp)
+        }
+    }
+
+    @Test
+    fun aPanelScrollsWhileFilesAreHeldNearItsEnd() {
+        var at by mutableStateOf<Offset?>(null)
+        val scroll = ScrollState(0)
+        shown({ ScrollColumn(Modifier.size(200.dp, 300.dp), scroll) { Box(Modifier.scrollsNearEdges { at }.size(200.dp, 900.dp)) } }) {
+            mainClock.autoAdvance = false
+            fun held(where: Offset?) = scroll.value.let { before -> at = where; mainClock.advanceTimeBy(500); scroll.value - before }
+            assertEquals(0, held(Offset(50f, 150f)), "in the middle it rests")
+            assertTrue(held(Offset(50f, 290f)) > 0)
+            assertEquals(0, held(null), "they left")
+            assertEquals(0, held(Offset(500f, 290f)), "beside the panel")
+            assertTrue(held(Offset(50f, 5f)) < 0)
         }
     }
 
