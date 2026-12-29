@@ -92,7 +92,7 @@ public fun KeySequence(steps: List<List<String>>, modifier: Modifier = Modifier)
     Row(modifier, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { steps.forEach { Keycaps(it) } }
 }
 
-/** [keys] held together in one line, as a menu writes them: “Ctrl+Shift+S”, and a Mac's signs with nothing between, “⇧⌘S”. */
+/** [keys] held together in one line, as a menu says them: “Ctrl+Shift+S”, and a Mac's signs with nothing between, “⇧⌘S”. */
 internal fun written(keys: List<String>): String =
     if (keys.size > 1 && keys.dropLast(1).all { it in MAC_MODIFIERS }) keys.joinToString("") else keys.joinToString("+")
 
@@ -116,8 +116,14 @@ internal fun capsOf(text: String): List<List<String>> {
     return steps.map(::step)
 }
 
-/** A shortcut as every menu writes it, however the program did: “Ctrl V” and “Ctrl+V” both read “Ctrl+V”, and the steps of one with several stay apart, “G P”. */
+/** A shortcut as it is read out, and found by its text, however the program wrote it: “Ctrl V” and “Ctrl+V” both say “Ctrl+V”, and the steps of one with several stay apart, “G P”. */
 internal fun keysWritten(text: String): String = capsOf(text).joinToString(" ", transform = ::written)
+
+/**
+ * Whether [steps] are keys, and not other words a program puts where a menu has its keys, as “18 styles” or “1920 × 1080”: only
+ * keys are drawn as such. A key's name is in the reader's language, so it is told by its look: one sign, or a capital first.
+ */
+internal fun areKeys(steps: List<List<String>>): Boolean = steps.isNotEmpty() && steps.all { step -> step.isNotEmpty() && step.all { it.length == 1 || it.firstOrNull()?.let { first -> first.isLetter() && !first.isLowerCase() } == true } }
 
 private val MAC_MODIFIERS = setOf("⌃", "⌥", "⇧", "⌘")
 private val MODIFIERS = setOf("Ctrl", "Shift", "Alt", "Cmd", "Option", "Win")

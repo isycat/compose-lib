@@ -153,6 +153,16 @@ internal val ACTIONS: Map<String, Sample> = mapOf(
             RichTooltipBody("Fillet", "Rounds the picked edges.", listOf("F"), 260.dp, null)
         }
     },
+    "MenuKeys" to Sample(300, 280) {
+        MenuBody(
+            listOf(
+                MenuItem("Finish this track", DittoIcons.Edit, keys = "F"), MenuItem("Width", DittoIcons.Tune, submenu = { emptyList() }), MenuLine,
+                MenuItem("Push tracks aside", DittoIcons.Tune, keys = "P", checked = true), MenuLine,
+                MenuItem("Bus", DittoIcons.Edit, keys = "Shift+W"), MenuItem("Save all", keys = "Ctrl+K Ctrl+S"), MenuItem("Bitter", keys = "18 styles"),
+            ),
+            {},
+        )
+    },
     "MenuChecked" to Sample(250) {
         MenuBody(
             listOf(
