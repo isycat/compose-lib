@@ -42,6 +42,9 @@ import kotlin.math.roundToInt
 
 /** A place that things carried inside the program can be let go in. */
 internal interface CarryPlace {
+    /** Where it is, once it has been placed. */
+    val room: LayoutCoordinates?
+
     fun holds(inWindow: Offset): Boolean
 
     /** Whether [thing] is any of its business; it is then shown where that would go, and [refused] says why it cannot. */
@@ -63,6 +66,14 @@ internal class Carries {
         places += place
     }
 
+    /** What lies over other places, as a panel does over a view: those are not let go in through it, but for what is in it. */
+    val covers = mutableListOf<() -> LayoutCoordinates?>()
+
+    private fun covered(place: CarryPlace, inWindow: Offset): Boolean = covers.any { cover ->
+        val over = cover()?.takeIf { it.isAttached && it.boundsInWindow().contains(inWindow) } ?: return@any false
+        generateSequence(place.room) { it.parentCoordinates }.none { it === over }
+    }
+
     fun remove(place: CarryPlace) {
         places -= place
         if (under == place) under = null
@@ -70,7 +81,7 @@ internal class Carries {
 
     /** Whether a place other than [from] has [thing] over it now. The last placed goes first, as it lies on the others. */
     fun over(thing: Any, inWindow: Offset, from: CarryPlace? = null): Boolean {
-        val next = places.lastOrNull { it !== from && it.holds(inWindow) && it.over(thing, inWindow) }
+        val next = places.lastOrNull { it !== from && it.holds(inWindow) && !covered(it, inWindow) && it.over(thing, inWindow) }
         if (next !== under) under?.leave()
         under = next
         return next != null
@@ -262,15 +273,16 @@ public fun Modifier.takesCarried(onOver: (thing: Any, at: Offset) -> Boolean, on
     val drops by rememberUpdatedState(onDrop)
     val leaves by rememberUpdatedState(onLeave)
     val why by rememberUpdatedState(refuses)
-    val room = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val spot = remember { arrayOfNulls<LayoutCoordinates>(1) }
     DisposableEffect(carries) {
         val place = object : CarryPlace {
             private var last = Offset.Zero
+            override val room get() = spot[0]
             override var refused: String? = null
-            override fun holds(inWindow: Offset) = room[0]?.takeIf { it.isAttached }?.boundsInWindow()?.contains(inWindow) == true
+            override fun holds(inWindow: Offset) = spot[0]?.takeIf { it.isAttached }?.boundsInWindow()?.contains(inWindow) == true
 
             override fun over(thing: Any, inWindow: Offset): Boolean {
-                last = room[0]?.takeIf { it.isAttached }?.windowToLocal(inWindow) ?: return false
+                last = spot[0]?.takeIf { it.isAttached }?.windowToLocal(inWindow) ?: return false
                 return overs(thing, last).also { refused = if (it) why(thing, last) else null }
             }
 
@@ -280,5 +292,17 @@ public fun Modifier.takesCarried(onOver: (thing: Any, at: Offset) -> Boolean, on
         carries.add(place)
         onDispose { carries.remove(place) }
     }
-    onGloballyPositioned { room[0] = it }
+    onGloballyPositioned { spot[0] = it }
+}
+
+/** It lies over a view that [takesCarried], as a panel does: what is carried over it is not over that. */
+internal fun Modifier.coversCarried(): Modifier = composed {
+    val carries = LocalCarries.current
+    val spot = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    DisposableEffect(carries) {
+        val cover = { spot[0] }
+        carries.covers += cover
+        onDispose { carries.covers -= cover }
+    }
+    onGloballyPositioned { spot[0] = it }
 }

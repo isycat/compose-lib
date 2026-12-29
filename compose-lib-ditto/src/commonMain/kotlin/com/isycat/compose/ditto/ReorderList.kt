@@ -165,6 +165,7 @@ internal fun <K : Any> OrderedRows(
         val taking by rememberUpdatedState(takes)
         DisposableEffect(carries) {
             val place = object : CarryPlace {
+                override val room get() = list
                 private var drop: Drop<K>? = null
                 private var at = Offset.Unspecified
                 override var refused: String? = null
