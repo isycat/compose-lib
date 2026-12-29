@@ -114,7 +114,7 @@ public fun <T> SegmentedChoice(choices: List<Choice<T>>, chosen: T, onChoose: (T
     ChoiceTrack(modifier.then(fits.measured).selectableGroup().arrowsMove(choices, chosen, onChoose, stops), fill, sliding.under, fits) {
         choices.forEachIndexed { at, choice ->
             val on = choice.value == chosen
-            Segment(choice, on, fill, sliding.on(at).focusRequester(stops[at]).choosable(TRACK, on, choice.enabled) { onChoose(choice.value) })
+            Segment(choice, on, fill, sliding.on(at), Modifier.focusRequester(stops[at]).choosable(TRACK, on, choice.enabled) { onChoose(choice.value) })
         }
     }
 }
@@ -130,7 +130,7 @@ public fun <T> SegmentedToggles(choices: List<Choice<T>>, on: Set<T>, onChange: 
     ChoiceTrack(modifier.oneStop(arrows = true), fill) {
         choices.forEach { choice ->
             val lit = choice.value in on
-            Segment(choice, lit, fill, Modifier.switchable(TRACK, lit, choice.enabled, ground = segmentGround(lit)) { onChange(if (it) on + choice.value else on - choice.value) })
+            Segment(choice, lit, fill, Modifier, Modifier.switchable(TRACK, lit, choice.enabled, ground = segmentGround(lit)) { onChange(if (it) on + choice.value else on - choice.value) })
         }
     }
 }
@@ -160,6 +160,7 @@ private class SlidingGround(private val color: Color, private val time: Int, pri
         translate(at.left, at.top) { drawOutline(TRACK.createOutline(at.size, layoutDirection, this), color) }
     }
 
+    /** For the part that lies in the track itself, as places are taken within what holds it. */
     fun on(index: Int): Modifier = Modifier.onPlaced {
         placed[index] = Rect(it.positionInParent(), it.size.toSize())
         if (index == to) goes(slides = false)
@@ -191,17 +192,18 @@ private fun rememberSlidingGround(chosen: Int): SlidingGround {
 }
 
 @Composable
-private fun <T> Segment(choice: Choice<T>, on: Boolean, fill: Boolean, pressed: Modifier) =
-    ChoiceFace(choice, on, pressed.height(Ditto.sizes.control).padding(horizontal = if (fill) 6.dp else if (Ditto.touch) 18.dp else 10.dp))
+private fun <T> Segment(choice: Choice<T>, on: Boolean, fill: Boolean, placed: Modifier, pressed: Modifier) =
+    ChoiceFace(choice, on, placed, pressed.height(Ditto.sizes.control).padding(horizontal = if (fill) 6.dp else if (Ditto.touch) 18.dp else 10.dp))
 
+/** [placed] goes on the whole of it, which is what lies in the row: what [pressed] is on lies in its tooltip's box. */
 @Composable
-private fun <T> ChoiceFace(choice: Choice<T>, on: Boolean, modifier: Modifier) {
+private fun <T> ChoiceFace(choice: Choice<T>, on: Boolean, placed: Modifier, pressed: Modifier) {
     val quiet = if (on) Ditto.colors.onSecondaryContainer else Ditto.colors.onSurfaceVariant
     // Beside an icon the colour is the icon's alone, and the word stays plain.
     val colored = choice.color != Color.Unspecified
     val ink = if (!colored) quiet else if (choice.icon == null && choice.picture == null) choice.color else if (on) quiet else Ditto.colors.onSurface
-    Tooltip(choice.tip.ifEmpty { if (choice.iconOnly) choice.name else "" }) {
-        Row(modifier, Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+    Tooltip(choice.tip.ifEmpty { if (choice.iconOnly) choice.name else "" }, placed) {
+        Row(pressed, Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
             ChoiceMark(choice, Ditto.controlIcon, if (colored) choice.color else quiet)
             if (!choice.iconOnly) Text(choice.name, style = Ditto.controlLabel, color = ink)
         }
@@ -226,7 +228,7 @@ public fun <T> ButtonGroup(choices: List<Choice<T>>, chosen: T, onChoose: (T) ->
             val start = if (on || at == 0) round else 4.dp
             val end = if (on || at == choices.lastIndex) round else 4.dp
             ChoiceFace(
-                choice, on,
+                choice, on, Modifier,
                 Modifier.focusRequester(stops[at]).choosable(RoundedCornerShape(start, end, end, start), on, choice.enabled, ground = if (on) Ditto.colors.secondaryContainer else Ditto.unchosen) { onChoose(choice.value) }
                     .height(height).padding(horizontal = if (fill) 6.dp else if (Ditto.touch) 18.dp else 10.dp),
             )
