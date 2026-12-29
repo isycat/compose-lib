@@ -283,6 +283,7 @@ public fun DittoTheme(
         LocalCutTexts provides cuts,
         LocalKeysPlace provides place,
         LocalDialogsOver provides if (around == null) remember { DialogsOver() } else LocalDialogsOver.current,
+        LocalOpeners provides if (around == null) remember { Openers() } else LocalOpeners.current,
         LocalCarries provides if (around == null) remember { Carries() } else LocalCarries.current,
         // Those of the theme round it, so what opens in one of its own finds the lines and shadows it had before.
         LocalLines provides (LocalLines.current ?: rememberLines()),

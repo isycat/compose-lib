@@ -329,7 +329,7 @@ private fun DialogShell(onClose: () -> Unit, modifier: Modifier, bare: Boolean =
             .padding(if (touch) 0.dp else 16.dp),
         if (touch) Alignment.BottomCenter else Alignment.Center,
     ) {
-        CompositionLocalProvider(LocalShade provides Ditto.colors.scrim, LocalDialogStart provides start, LocalDialogEnter provides enter, LocalRings provides null, LocalDialogsOver provides remember { DialogsOver() }) {
+        CompositionLocalProvider(LocalShade provides Ditto.colors.scrim, LocalDialogStart provides start, LocalDialogEnter provides enter, LocalRings provides null, LocalOpeners provides remember { Openers() }, LocalDialogsOver provides remember { DialogsOver() }) {
             Box(
                 Modifier.offset { IntOffset(by.x.roundToInt(), by.y.roundToInt()) }.onSizeChanged { size = it }.onKeyEvent {
                     if (it.type != KeyEventType.KeyDown) return@onKeyEvent false

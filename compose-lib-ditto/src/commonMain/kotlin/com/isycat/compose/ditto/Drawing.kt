@@ -296,7 +296,7 @@ public enum class Floating(internal val radius: Dp, internal val elevation: Elev
 public fun Modifier.floating(kind: Floating, shape: Shape = RoundedCornerShape(kind.radius)): Modifier = floating(kind, shape, bare = false)
 
 /** [bare], what is laid on it brings the grounds: here is only what lies behind, blurred where that is on. */
-internal fun Modifier.floating(kind: Floating, shape: Shape, bare: Boolean): Modifier = composed {
+internal fun Modifier.floating(kind: Floating, shape: Shape, bare: Boolean): Modifier = then(CoverElement).composed {
     val colors = Ditto.colors
     val oneOff = kind == Floating.OneOff
     val kept = LocalShadows.current

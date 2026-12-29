@@ -361,7 +361,7 @@ public fun Menu(
 ): Unit = MenuPopup(place, onClose, entries, least, Int.MAX_VALUE, letters = letters, tag = tag, opened = opened, onDone = onDone)
 
 /** At the pointer, turned away from the window's edges. */
-internal class AtPoint(private val point: IntOffset) : PopupPositionProvider {
+internal class AtPoint(private val point: IntOffset) : PopupPositionProvider, AtPlace {
     override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
         val at = anchorBounds.topLeft + point
         fun turned(from: Int, length: Int, room: Int) = within(if (from + length <= room) from else from - length, length, room)
