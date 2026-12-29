@@ -2,17 +2,20 @@ package com.isycat.compose.ditto
 
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.MouseInjectionScope
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
@@ -259,6 +262,32 @@ class ViewTest {
             view { moveTo(Offset(200f, 348f)); press(); release() }
             assertTrue(turned > 0, "a press still turns the view")
             assertEquals(CubePlace.Bottom, spot.place)
+        }
+    }
+
+    @Test
+    fun aCubesLandingShowsWhereItStandsAtEachPlace() {
+        val turn = Turn.looking(Vec3(-1.0, 1.0, -1.0))
+        val spot = CubeSpot(CubePlace.TopLeft)
+        val asked = mutableSetOf<CubePlace>()
+        shown({
+            Box(Modifier.size(400.dp).testTag("view")) {
+                CubeLanding(spot) { place ->
+                    asked += place
+                    PaddingValues(bottom = if (place == CubePlace.Bottom) 60.dp else 0.dp)
+                }
+                ViewCube({ turn }, {}, spot, Modifier.align(spot.place.alignment))
+            }
+        }) {
+            onNodeWithTag("view").performMouseInput { moveTo(Offset(42f, 42f)); press(); moveTo(Offset(100f, 200f)) }
+            waitForIdle()
+            onNodeWithTag("view").performMouseInput { moveTo(Offset(200f, 340f)) }
+            waitForIdle()
+            val picture = onNodeWithTag("view").captureToImage().toPixelMap()
+            assertTrue(CubePlace.Bottom in asked)
+            assertTrue(picture[200, 340 - 1] != picture[200, 395], "shown clear of the bar")
+            assertEquals(picture[5, 395], picture[200, 395], "nothing on the bar")
+            onNodeWithTag("view").performMouseInput { release() }
         }
     }
 
