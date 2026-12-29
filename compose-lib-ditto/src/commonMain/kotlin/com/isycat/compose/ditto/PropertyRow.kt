@@ -4,6 +4,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -226,19 +228,22 @@ public fun SwitchRow(
     /** A value that can be switched off stands before its switch, in the same row. */
     value: (@Composable RowScope.() -> Unit)? = null,
 ): Unit = DittoSized(DittoSizes.Compact) {
+    val source = remember { MutableInteractionSource() }
+    // With a value before it, only the switch presses.
+    val whole = value == null
+    val dim = if (whole && !enabled) Modifier.alpha(OFF) else Modifier
     Column(modifier.fillMaxWidth()) {
         Row(
-            (if (changed == null) Modifier else Modifier.changedLine()).fillMaxWidth().heightIn(min = Ditto.sizes.control).then(if (value == null) Modifier.switchable(RoundedCornerShape(8.dp), on, enabled, onChange = onChange) else Modifier),
+            (if (changed == null) Modifier else Modifier.changedLine()).fillMaxWidth().heightIn(min = Ditto.sizes.control).then(if (whole) Modifier.pressesSwitch(on, enabled, source, onChange) else Modifier),
             Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
         ) {
-            if (value == null) Box(Modifier.weight(1f)) { RowName(name, changed != null) }
+            if (value == null) Box(Modifier.weight(1f).then(dim)) { RowName(name, changed != null) }
             else Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                 NameCell(name) { RowName(name, changed != null) }
                 Row(Modifier.weight(1f), Arrangement.spacedBy(6.dp), Alignment.CenterVertically, value)
             }
-            if (changed != null) BackButton(changed, back, onBack)
-            // Dimmed once, by the row where the row is what is pressed.
-            Switch(on, onChange, name, enabled = enabled || value == null)
+            if (changed != null) Box(dim) { BackButton(changed, back, onBack) }
+            SwitchOf(on, onChange, name, Modifier, enabled, false, if (whole) source else null)
         }
         if (about.isNotEmpty()) Text(about, Modifier.padding(top = 2.dp, bottom = 2.dp), Ditto.type.caption, Ditto.quietInk, lines = 6)
     }

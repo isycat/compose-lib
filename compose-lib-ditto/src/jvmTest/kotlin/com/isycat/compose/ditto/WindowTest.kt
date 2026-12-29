@@ -18,14 +18,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.getBoundsInRoot
@@ -46,7 +44,6 @@ import androidx.compose.ui.unit.dp
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 /** Where panels and bars go when they are dragged, and what a held tool and a question do. */
@@ -192,20 +189,6 @@ class WindowTest {
     }
 
     @Test
-    fun aHeadingLightsUpUnderThePointer() {
-        shown({ PanelArea(places(), panels) }) {
-            fun ground() = onNodeWithTag("room").captureToImage().toPixelMap()[220, 34]
-            val away = ground()
-            onNodeWithTag("room").performMouseInput { moveTo(Offset(180f, 40f)) }
-            waitForIdle()
-            assertNotEquals(away, ground())
-            onNodeWithTag("room").performMouseInput { moveTo(Offset(600f, 400f)) }
-            waitForIdle()
-            assertEquals(away, ground())
-        }
-    }
-
-    @Test
     fun aTabInFrontFoldsAndAnotherOpens() {
         val places = places()
         shown({ PanelArea(places, panels) }) {
@@ -259,6 +242,23 @@ class WindowTest {
         assertEquals(false, places.slots.single { "c" in it.keys }.folded)
         places.putBack()
         assertEquals(true, places.slots.single { "c" in it.keys }.folded)
+    }
+
+    @Test
+    fun aColumnIsSizedByItsFreeEdgeWhereverThatIsTaken() {
+        // Inside the edge and beside it, beside the heading, and with every panel folded.
+        for ((x, y, folded) in listOf(Triple(-3f, 60f, false), Triple(3f, 60f, false), Triple(3f, 30f, false), Triple(3f, 30f, true))) {
+            val places = PanelPlaces(listOf("a", "b"), listOf("c"), if (folded) setOf("a", "b", "c") else emptySet(), emptyMap())
+            shown({ PanelArea(places, panels) }) {
+                val left = 16f + 288f + x
+                drag(Offset(left, y), Offset(left + 20f, y), Offset(left + 40f, y))
+                assertEquals(328f, places.width(Edge.Left).value, 1f, "left at $x, $y, folded $folded")
+                val right = 1000f - 16f - 288f - x
+                drag(Offset(right, y), Offset(right - 20f, y), Offset(right - 40f, y))
+                assertEquals(328f, places.width(Edge.Right).value, 1f, "right at $x, $y, folded $folded")
+                assertEquals(folded, places.slots.all { it.folded })
+            }
+        }
     }
 
     @Test

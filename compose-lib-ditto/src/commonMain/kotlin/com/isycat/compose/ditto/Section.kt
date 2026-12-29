@@ -126,7 +126,7 @@ private fun Foldable(
     Column(modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().padding(top = if (sub) 0.dp else 8.dp).then(heading).hoverable(over).heightIn(min = if (Ditto.touch) 48.dp else 24.dp)
-                .pressable(RoundedCornerShape(6.dp), source = source) { if (kept != null) onFold(!open) else if (window.keyboardModifiers.isAltPressed) folds.foldAll(open) else folds.fold(name, open) }
+                .wordsPressable(RoundedCornerShape(6.dp), source = source) { if (kept != null) onFold(!open) else if (window.keyboardModifiers.isAltPressed) folds.foldAll(open) else folds.fold(name, open) }
                 .semantics { stateDescription = said },
             Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
         ) {

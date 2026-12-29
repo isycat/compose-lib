@@ -50,6 +50,14 @@ public fun Modifier.pressable(
     onClick: () -> Unit,
 ): Modifier = pressed(shape, enabled, source, ground) { own -> clickable(own, LocalIndication.current, enabled, null, role, onClick) }
 
+/**
+ * [pressable] for words that lie on the surface itself, in no box of their own: a name in a row, a heading. No tone comes
+ * under the pointer, as its edges would touch the words. What the press works on answers in their place, where there is
+ * one: the switch, the box to tick, the arrow. They share [source] with it.
+ */
+internal fun Modifier.wordsPressable(shape: Shape, enabled: Boolean = true, role: Role = Role.Button, source: MutableInteractionSource? = null, onClick: () -> Unit): Modifier =
+    pressed(shape, enabled, source, Color.Transparent) { own -> clickable(own, null, enabled, null, role, onClick) }
+
 /** [pressable] where a long press does something else, which [holds] names. */
 internal fun Modifier.holdable(shape: Shape, enabled: Boolean, ground: Color, holds: String, onHold: () -> Unit, onClick: () -> Unit): Modifier =
     pressed(shape, enabled, null, ground) { own -> combinedClickable(own, LocalIndication.current, enabled, role = Role.Button, onLongClickLabel = holds, onLongClick = onHold, onClick = onClick) }
@@ -59,8 +67,18 @@ internal fun Modifier.choosable(shape: Shape, chosen: Boolean, enabled: Boolean 
     pressed(shape, enabled, null, ground) { own -> selectable(chosen, own, LocalIndication.current, enabled, role, onClick) }
 
 /** [pressable] for what is on or off by itself. Null is some of each: a screen reader is told so, and a press turns it on. */
-internal fun Modifier.switchable(shape: Shape, on: Boolean?, enabled: Boolean = true, role: Role = Role.Checkbox, ground: Color = Color.Transparent, onChange: (Boolean) -> Unit): Modifier =
-    pressed(shape, enabled, null, ground) { own -> triStateToggleable(state(on), own, LocalIndication.current, enabled, role) { onChange(on != true) } }
+internal fun Modifier.switchable(
+    shape: Shape, on: Boolean?, enabled: Boolean = true, role: Role = Role.Checkbox, ground: Color = Color.Transparent, source: MutableInteractionSource? = null, onChange: (Boolean) -> Unit,
+): Modifier = pressed(shape, enabled, source, ground) { own -> triStateToggleable(state(on), own, LocalIndication.current, enabled, role) { onChange(on != true) } }
+
+/** [wordsPressable] for the name beside a box to tick, which shows the tone of both and is given the same [source]. */
+internal fun Modifier.wordsSwitchable(shape: Shape, on: Boolean?, enabled: Boolean, source: MutableInteractionSource, onChange: (Boolean) -> Unit): Modifier =
+    pressed(shape, enabled, source, Color.Transparent) { own -> triStateToggleable(state(on), own, null, enabled, Role.Checkbox) { onChange(on != true) } }
+
+/** The row of a name and its [Switch], pressed anywhere. The keyboard, its ring and the tone are the switch's own, which is given the same [source]. */
+internal fun Modifier.pressesSwitch(on: Boolean?, enabled: Boolean, source: MutableInteractionSource, onChange: (Boolean) -> Unit): Modifier =
+    (if (enabled) pointerHoverIcon(PointerIcon.Hand) else this).focusProperties { canFocus = false }
+        .triStateToggleable(state(on), source, null, enabled, Role.Switch) { onChange(on != true) }
 
 private fun state(on: Boolean?) = if (on == null) ToggleableState.Indeterminate else ToggleableState(on)
 

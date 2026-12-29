@@ -347,12 +347,18 @@ public fun StartPage(
                 below?.invoke(this)
             }
             // One column of both, where there is no room for the works beside the rest.
-            if (single) Column(Modifier.fillMaxSize().middleScroll(works).verticalScroll(works).padding(start = 24.dp, end = 24.dp, top = 32.dp, bottom = 40.dp)) {
-                Column(Modifier.widthIn(max = 456.dp).fillMaxWidth().padding(bottom = 32.dp), Arrangement.spacedBy(4.dp), content = begin)
-                work()
+            if (single) ScrollHints(works) {
+                Column(Modifier.fillMaxSize().middleScroll(works).verticalScroll(works).padding(start = 24.dp, end = 24.dp, top = 32.dp, bottom = 40.dp)) {
+                    Column(Modifier.widthIn(max = 456.dp).fillMaxWidth().padding(bottom = 32.dp), Arrangement.spacedBy(4.dp), content = begin)
+                    work()
+                }
             } else Row(Modifier.fillMaxSize()) {
-                Column(Modifier.fillMaxHeight().middleScroll(beginnings).verticalScroll(beginnings).padding(start = 56.dp, end = 24.dp, top = 56.dp, bottom = 40.dp).width(276.dp), Arrangement.spacedBy(4.dp), content = begin)
-                Column(Modifier.weight(1f).fillMaxHeight().middleScroll(works).verticalScroll(works).padding(start = 24.dp, end = 40.dp, top = 56.dp, bottom = 40.dp), content = work)
+                ScrollHints(beginnings) {
+                    Column(Modifier.fillMaxHeight().middleScroll(beginnings).verticalScroll(beginnings).padding(start = 56.dp, end = 24.dp, top = 56.dp, bottom = 40.dp).width(276.dp), Arrangement.spacedBy(4.dp), content = begin)
+                }
+                ScrollHints(works, Modifier.weight(1f)) {
+                    Column(Modifier.fillMaxSize().middleScroll(works).verticalScroll(works).padding(start = 24.dp, end = 40.dp, top = 56.dp, bottom = 40.dp), content = work)
+                }
             }
         }
     }

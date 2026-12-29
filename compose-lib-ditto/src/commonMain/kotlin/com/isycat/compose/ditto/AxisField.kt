@@ -166,7 +166,7 @@ private fun Folding(name: String, axes: List<Axis>, modifier: Modifier, changed:
         val says = if (open) Ditto.words.fold(name) else Ditto.words.unfold(name)
         Tooltip(tip) {
             Row(
-                (if (changed == null) Modifier else Modifier.changedLine()).then(heading).widthIn(min = column).height(height).pressable(RoundedCornerShape(4.dp)) { open = !open }.semantics { contentDescription = says }.padding(end = 4.dp),
+                (if (changed == null) Modifier else Modifier.changedLine()).then(heading).widthIn(min = column).height(height).wordsPressable(RoundedCornerShape(4.dp)) { open = !open }.semantics { contentDescription = says }.padding(end = 4.dp),
                 Arrangement.spacedBy(1.dp), Alignment.CenterVertically,
             ) {
                 Text(name, style = if (changed != null) Ditto.type.body.changed() else Ditto.type.body, color = if (changed != null) Ditto.ink else Ditto.quietInk)
