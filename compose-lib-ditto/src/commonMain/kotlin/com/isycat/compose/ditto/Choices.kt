@@ -199,9 +199,9 @@ private fun <T> Segment(choice: Choice<T>, on: Boolean, fill: Boolean, placed: M
 @Composable
 private fun <T> ChoiceFace(choice: Choice<T>, on: Boolean, placed: Modifier, pressed: Modifier) {
     val quiet = if (on) Ditto.colors.onSecondaryContainer else Ditto.colors.onSurfaceVariant
-    // Beside an icon the colour is the icon's alone, and the word stays plain.
+    // Beside an icon the colour is the icon's alone, and the word is as any other choice's.
     val colored = choice.color != Color.Unspecified
-    val ink = if (!colored) quiet else if (choice.icon == null && choice.picture == null) choice.color else if (on) quiet else Ditto.colors.onSurface
+    val ink = if (colored && choice.icon == null && choice.picture == null) choice.color else quiet
     Tooltip(choice.tip.ifEmpty { if (choice.iconOnly) choice.name else "" }, placed) {
         Row(pressed, Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
             ChoiceMark(choice, Ditto.controlIcon, if (colored) choice.color else quiet)

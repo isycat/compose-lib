@@ -88,4 +88,29 @@ class ChoiceGroundTest {
 
     @Test
     fun alsoOnAFineScreen() = check(fill = true, density = 1.5f)
+
+    /** Beside an icon with a colour of its own, the word of one not chosen is as quiet as without. */
+    @Test
+    fun theWordBesideAColouredIconIsQuietUntilChosen() {
+        for (group in listOf(false, true)) for (chosen in 0..1) {
+            var quiet = Color.Unspecified
+            var plain = Color.Unspecified
+            val scene = ImageComposeScene(600, 100, Density(2f)) {
+                DittoTheme(Scheme.Dark, touch = false) {
+                    quiet = Ditto.colors.onSurfaceVariant
+                    plain = Ditto.colors.onSurface
+                    val choices = listOf(Choice(0, "Adds", DittoIcons.Add, color = Color.Green), Choice(1, "Takes", DittoIcons.Remove, color = Color.Red))
+                    Box(Modifier.fillMaxSize().background(Color.Black)) { if (group) ButtonGroup(choices, chosen, {}) else SegmentedChoice(choices, chosen, {}) }
+                }
+            }
+            try {
+                val drawn = scene.render().toComposeImageBitmap().toPixelMap()
+                val all = (0..<drawn.width).flatMap { x -> (0..<drawn.height).map { drawn[x, it] } }
+                assertTrue(quiet in all, "the word not chosen is quiet")
+                assertTrue(plain !in all, "and not as plain text")
+            } finally {
+                scene.close()
+            }
+        }
+    }
 }
