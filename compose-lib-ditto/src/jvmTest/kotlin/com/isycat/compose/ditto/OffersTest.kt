@@ -259,26 +259,40 @@ class OffersTest {
         }
     }
 
-    /** The looks of a view are tried one after another, so choosing one leaves the eye's menu open; what the menu itself does still closes it. */
+    /** The looks of a view are tried one after another, so choosing one leaves the eye's menu open; what is done once closes it. */
     @Test
-    fun aChoiceInASubmenuOfTheEyeLeavesItsMenuOpen() {
+    fun aTickOfTheEyeLeavesItsMenuOpen() {
         var shading by mutableStateOf("Studio")
+        var grid by mutableStateOf(false)
         shown({
-            ViewEye { listOf(MenuItem("Shading", submenu = { listOf("Studio", "Clay").map { MenuItem(it, checked = it == shading) { shading = it } } }), MenuItem("Reset view") { said += "reset" }) }
+            // Read outside the list, as a program does that hands its state down.
+            val on = grid
+            ViewEye {
+                listOf(
+                    MenuItem("Shading", submenu = { listOf("Studio", "Clay").map { MenuItem(it, checked = it == shading) { shading = it } } }),
+                    MenuItem("Grid", checked = on) { grid = !grid },
+                    MenuItem("Reset view") { said += "reset" },
+                )
+            }
         }) {
             onNodeWithContentDescription("View").performClick()
             onNodeWithText("Shading").performClick()
-            onNodeWithText("Clay").performClick()
-            waitForIdle()
-            assertEquals("Clay", shading)
-            onNodeWithText("Clay").assertIsDisplayed()
-            onNodeWithText("Studio").performClick()
-            waitForIdle()
-            assertEquals("Studio", shading)
+            for (look in listOf("Clay", "Studio", "Studio")) {
+                onNodeWithText(look).performClick()
+                waitForIdle()
+                assertEquals(look, shading)
+                onNodeWithText(look).assertIsDisplayed()
+            }
+            for (shown in listOf(true, false, true)) {
+                onNodeWithText("Grid").performClick()
+                waitForIdle()
+                assertEquals(shown, grid)
+                onNodeWithText("Grid").assertIsDisplayed()
+            }
             onNodeWithText("Reset view").performClick()
             waitForIdle()
             assertEquals(listOf("reset"), said)
-            onNodeWithText("Shading").assertDoesNotExist()
+            onNodeWithText("Grid").assertDoesNotExist()
         }
     }
 

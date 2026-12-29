@@ -33,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -87,6 +88,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
 import androidx.compose.ui.window.PopupPositionProvider
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** What a menu lists. */
 public sealed interface MenuEntry
@@ -313,9 +315,9 @@ internal class BesideRow(private val lift: Int) : PopupPositionProvider {
 }
 
 @Composable
-internal fun MenuPopup(place: PopupPositionProvider, onClose: () -> Unit, entries: () -> List<MenuEntry>, least: Dp, most: Int, through: Boolean = false, letters: ((List<String>) -> List<Char?>)? = null, tag: String? = null, opened: List<String> = emptyList(), submenusStay: Boolean = false, onDone: () -> Unit) {
+internal fun MenuPopup(place: PopupPositionProvider, onClose: () -> Unit, entries: () -> List<MenuEntry>, least: Dp, most: Int, through: Boolean = false, letters: ((List<String>) -> List<Char?>)? = null, tag: String? = null, opened: List<String> = emptyList(), ticksStay: Boolean = false, onDone: () -> Unit) {
     Layer(place, onClose, focusable = true) {
-        FocusedMenu(entries(), onClose, least, most, through, letters, tag, opened, submenusStay, onDone)
+        FocusedMenu(entries(), onClose, least, most, through, letters, tag, opened, ticksStay, onDone)
     }
 }
 
@@ -327,15 +329,15 @@ internal fun MenuPopup(place: PopupPositionProvider, onClose: () -> Unit, entrie
 public fun MenuContent(
     entries: List<MenuEntry>, onClose: () -> Unit, least: Dp = 200.dp, most: Int = Int.MAX_VALUE, through: Boolean = false,
     letters: ((texts: List<String>) -> List<Char?>)? = null, tag: String? = null, opened: List<String> = emptyList(), onDone: () -> Unit = onClose,
-): Unit = FocusedMenu(entries, onClose, least, most, through, letters, tag, opened, submenusStay = false, onDone)
+): Unit = FocusedMenu(entries, onClose, least, most, through, letters, tag, opened, ticksStay = false, onDone)
 
 @Composable
 private fun FocusedMenu(
-    entries: List<MenuEntry>, onClose: () -> Unit, least: Dp, most: Int, through: Boolean, letters: ((List<String>) -> List<Char?>)?, tag: String?, opened: List<String>, submenusStay: Boolean, onDone: () -> Unit,
+    entries: List<MenuEntry>, onClose: () -> Unit, least: Dp, most: Int, through: Boolean, letters: ((List<String>) -> List<Char?>)?, tag: String?, opened: List<String>, ticksStay: Boolean, onDone: () -> Unit,
 ) {
     val keys = remember { FocusRequester() }
     LaunchedEffect(Unit) { keys.requestFocus() }
-    MenuBody(entries, onDone, Modifier.focusRequester(keys), least, most, through = through, letters = letters, tag = tag, opened = opened, submenusStay = submenusStay, onLeave = onClose)
+    MenuBody(entries, onDone, Modifier.focusRequester(keys), least, most, through = through, letters = letters, tag = tag, opened = opened, ticksStay = ticksStay, onLeave = onClose)
 }
 
 /**
@@ -444,14 +446,15 @@ internal fun MenuBody(
     handed: SubmenuKeys? = null,
     /** What was searched for: another begins again at the [lit] row. */
     asked: Any? = null,
-    /** Whether a choice in a submenu leaves the menu open, so that one after another can be tried. */
-    submenusStay: Boolean = false,
-    /** Whether a choice in this menu does. */
-    stays: Boolean = false,
+    /** Whether a tick set or taken leaves the menu open, in it and in its submenus, so that one after another can be tried. */
+    ticksStay: Boolean = false,
     /** What else a row does than run, as be carried off. */
     onRow: @Composable (MenuItem) -> Modifier = { Modifier },
 ) {
     val entries = remember(given) { given.grouped() }
+    val latest by rememberUpdatedState(entries)
+    val done by rememberUpdatedState(onDone)
+    val scope = rememberCoroutineScope()
     var at by remember(entries.size, asked) { mutableIntStateOf(if (lit >= 0) lit else entries.indexOfFirst { it is MenuItem && it.checked && most != Int.MAX_VALUE }) }
     val openedAt = remember { opened.firstOrNull()?.let { name -> entries.indexOfFirst { it is MenuItem && it.text == name } } ?: -1 }
     var open by remember { mutableIntStateOf(openedAt) }
@@ -482,8 +485,15 @@ internal fun MenuBody(
         if (item.submenu != null) {
             open = index
         } else {
-            if (!stays) onDone()
+            if (!ticksStay) onDone()
             item.onClick()
+            // What is ticked now was a choice, and leaves the menu open. Anything else was done once, and closes it.
+            if (ticksStay && !item.checked) {
+                scope.launch {
+                    repeat(2) { withFrameNanos {} }
+                    if (latest.none { it is MenuItem && it.text == item.text && it.checked }) done()
+                }
+            }
         }
     }
     // Resting on a row opens its submenu, and closes another's. One lit under a search that has just opened was not chosen yet.
@@ -583,7 +593,7 @@ internal fun MenuBody(
                     inner.within = false
                     open = -1
                 },
-                onDone, onRow(entry), told = if (byKeys && head != null) index == at else null, submenusStay = submenusStay,
+                onDone, onRow(entry), told = if (byKeys && head != null) index == at else null, ticksStay = ticksStay,
             ) { run(entry, index) }
             is MenuSetting, is MenuPart -> Box(
                 Modifier.onFocusChanged {
@@ -690,7 +700,7 @@ private fun List<MenuEntry>.grouped(): List<MenuEntry> = filterIndexed { at, ent
 @Composable
 private fun MenuRow(
     item: MenuItem, lit: Boolean, open: Boolean, inner: SubmenuKeys?, tag: String?, letters: ((List<String>) -> List<Char?>)?, opened: List<String>,
-    mouse: PointerMoves, onLight: () -> Unit, onFold: () -> Unit, onDone: () -> Unit, modifier: Modifier, told: Boolean? = null, submenusStay: Boolean = false, onRun: () -> Unit,
+    mouse: PointerMoves, onLight: () -> Unit, onFold: () -> Unit, onDone: () -> Unit, modifier: Modifier, told: Boolean? = null, ticksStay: Boolean = false, onRun: () -> Unit,
 ) {
     val colors = Ditto.colors
     val ink = if (item.deletes) colors.error else if (lit || item.checked) colors.onPrimaryContainer else colors.onSurface
@@ -729,7 +739,7 @@ private fun MenuRow(
                 val lift = with(LocalDensity.current) { PADDING.roundToPx() }
                 DisposableEffect(inner) { onDispose { inner?.typed = false } }
                 Layer(remember(lift) { BesideRow(lift) }, onFold, focusable = inner?.typed == true) {
-                    MenuBody(item.submenu.invoke(), onDone, onLeave = onFold, letters = letters, opened = opened, handed = inner, submenusStay = submenusStay, stays = submenusStay)
+                    MenuBody(item.submenu.invoke(), onDone, onLeave = onFold, letters = letters, opened = opened, handed = inner, ticksStay = ticksStay)
                 }
             }
         }
