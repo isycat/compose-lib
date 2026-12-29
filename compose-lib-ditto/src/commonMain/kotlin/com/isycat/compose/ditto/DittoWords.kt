@@ -39,6 +39,8 @@ public open class DittoWords {
     public open val loadFromFile: String get() = "Load from file…"
     public open val backToDefault: String get() = "Back to the default"
     public open val nothingByThatName: String get() = "Nothing by that name"
+    /** What a list to choose from says while it holds nothing at all. */
+    public open val noOptions: String get() = "No options"
     public open val min: String get() = "min"
     public open val max: String get() = "max"
     public open val copy: String get() = "Copy"
