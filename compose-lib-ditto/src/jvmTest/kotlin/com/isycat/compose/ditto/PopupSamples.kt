@@ -1,5 +1,6 @@
 package com.isycat.compose.ditto
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.dp
 
 internal val POPUPS: Map<String, Sample> = mapOf(
@@ -66,6 +68,62 @@ internal val POPUPS: Map<String, Sample> = mapOf(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             DatePicker(Day(2027, 1, 9), today, {}, {}, optional = true)
             DateRangePicker(Days(Day(2026, 12, 14), Day(2026, 12, 20)), today, {}, {}, shortcuts = listOf("7d", "30d", "This month", "90d", "YTD").map { DaysShortcut(it, Days(today, today)) })
+        }
+    },
+    "AskedParts" to Sample(620, 340) {
+        Rows(14) {
+            NoticeBar(
+                "The fillet is larger than the edge allows", Modifier.width(300.dp), Tone.Failed, "The edge is 8.4 mm long, and the radius is 10 mm.", inPanel = true,
+                actions = listOf(NoticeAction("Use 8.4 mm", ButtonKind.Main) {}, NoticeAction("Remove this edge", ButtonKind.Plain) {}),
+            )
+            ItemList(
+                listOf(
+                    ListItem(0, "Sketch 2", onFollow = {}, trail = { IconButton(DittoIcons.Close, "Unlink", {}, size = IconSize.Small) }),
+                    ListItem(1, "Face 3 of Shell", before = "Frozen from", onFollow = {}),
+                    ListItem(2, "Origin of Lid", before = "Snapped to", wrong = "Not holding: the face it was tied to is gone"),
+                    ListItem(3, "gearbox.cad", value = "Modified", valueColor = Ditto.colors.changed),
+                ),
+                null, {}, Modifier.width(300.dp),
+                adding = {
+                    Field("wall", {}, "Name", Modifier.weight(0.4f))
+                    Field("2 mm", {}, "Value", Modifier.weight(0.6f))
+                },
+            )
+            Box(Modifier.width(300.dp)) { SegmentedChoice(listOf("Tangent to both", "Through a point", "Normal to a curve").map { Choice(it, it) }, "Through a point", {}, fill = true) }
+            DimensionText(24.0, Measure.Millimetres, icon = DittoIcons.Link, tip = "Linked", onOpen = {})
+        }
+    },
+    "Changes" to Sample(420, 340) {
+        val colors = Ditto.colors
+        Rows(14) {
+            ItemList(
+                listOf(
+                    ListItem(
+                        0, "Example 1", about = "Element", value = "Modified", valueColor = colors.changed, open = true,
+                        settings = {
+                            ValueChange("Radius", "4 mm", "6 mm")
+                            ValueChange("Angle", null, "30°")
+                            ValueChange("Note", "example example", null)
+                        },
+                        trail = { IconButton(DittoIcons.Add, "Stage", {}, size = IconSize.Small) },
+                    ),
+                    ListItem(1, "Example 2", about = "Part", value = "Added", valueColor = colors.success, open = false, trail = { IconButton(DittoIcons.Add, "Stage", {}, size = IconSize.Small) }),
+                ),
+                null, {}, Modifier.width(300.dp), onOpen = { _, _ -> },
+            )
+            ItemList(
+                (0..2).map { at ->
+                    ListItem(at, "Example commit ${3 - at}", value = "a1b2c${at}d", about = "Example, ${at + 1} h ago", trail = if (at == 0) { { Badge("main") } } else null, beside = {
+                        val line = colors.primary
+                        Canvas(Modifier.width(28.dp)) {
+                            val middle = Offset(size.width / 2, size.height / 2 - if (at < 2) 1.dp.toPx() else 0f)
+                            drawLine(line, middle.copy(y = if (at == 0) middle.y else 0f), middle.copy(y = if (at == 2) middle.y else size.height), 2.dp.toPx())
+                            drawCircle(line, 4.dp.toPx(), middle)
+                        }
+                    })
+                },
+                1, {}, Modifier.width(300.dp),
+            )
         }
     },
     "NoticeBar" to Sample(400) {
