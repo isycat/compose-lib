@@ -42,6 +42,7 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -236,6 +237,8 @@ public fun <T, K : Any> Table(
 ) {
     val sorted = remember(rows, columns, state.sortedBy, state.descending) { state.sorted(rows, columns) }
     val keys = remember { FocusRequester() }
+    // Whether the keyboard is on the table itself, not on a field in it.
+    val own = remember { booleanArrayOf(false) }
     var row by remember { mutableStateOf<K?>(null) }
     var column by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf<String?>(null) }
@@ -316,8 +319,16 @@ public fun <T, K : Any> Table(
             }
         }
         fun hears(event: KeyEvent): Boolean {
-            if (event.type != KeyEventType.KeyDown || editing != null) return false
+            if (event.type != KeyEventType.KeyDown) return false
             val held = event.isCtrlPressed || event.isMetaPressed
+            val letter = event.utf16CodePoint.takeIf { !held && !event.isAltPressed && it > 32 && it != 127 && it < 0xE000 }?.toChar()
+            editing?.let {
+                // Letters typed before the cell's field has the keyboard wait for it.
+                if (!own[0] || letter == null) return false
+                editing = it + letter
+                UsedLetter.used(letter)
+                return true
+            }
             when {
                 held && event.key == Key.C -> copy()
                 held && event.key == Key.V -> paste()
@@ -331,8 +342,9 @@ public fun <T, K : Any> Table(
                 rowAt() < 0 || held || event.isAltPressed -> return false
                 event.key == Key.Enter || event.key == Key.NumPadEnter || event.key == Key.F2 -> if (laid[columnAt()].first.onEdit != null) edit() else onEnter(sorted[rowAt()])
                 else -> {
-                    val letter = event.utf16CodePoint.takeIf { it > 32 && it != 127 && it < 0xE000 }?.toChar() ?: return false
+                    if (letter == null) return false
                     edit(letter.toString())
+                    if (editing != null) UsedLetter.used(letter)
                 }
             }
             return true
@@ -340,7 +352,7 @@ public fun <T, K : Any> Table(
         LaunchedEffect(row) { list.keepSeen(rowAt()) }
         // The rows go on under the lane of the bar, so that the ground of a chosen one reaches the edge.
         Box(Modifier.hoverable(source)) {
-            Column(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).getsKeysBack().focusRequester(keys).onKeyEvent { hears(it) }.focusable()) {
+            Column(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).getsKeysBack().focusRequester(keys).onFocusChanged { own[0] = it.isFocused }.onKeyEvent { hears(it) }.focusable()) {
                 Heads(state, columns, laid, sorted, before, whole + 12.dp)
                 val now by rememberUpdatedState(sorted)
                 val pressed by rememberUpdatedState { own: K, at: String?, adds: Boolean, runs: Boolean, again: Boolean ->

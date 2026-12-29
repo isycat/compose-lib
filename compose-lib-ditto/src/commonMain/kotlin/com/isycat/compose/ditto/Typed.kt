@@ -45,6 +45,7 @@ import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.utf16CodePoint
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerIcon
@@ -249,6 +250,26 @@ internal class Typing(private val focus: FocusManager, private val back: KeysBac
         field = TextFieldValue(field.text.replaceRange(from, to, text), TextRange(from + text.length))
         typed = true
         heard(field.text)
+    }
+}
+
+/**
+ * The letter whose press did its work already, as beginning a cell or running a menu's row. The system sends each letter as a
+ * press and then as typed: a field that has the keyboard by then would take it once more. Only the interface's thread asks.
+ */
+internal object UsedLetter {
+    private var letter: Char? = null
+
+    fun used(letter: Char) {
+        this.letter = letter
+    }
+
+    /** Whether [event], heard by a field, is that letter's typing. Any other press or letter ends the wait for it. */
+    fun isTypedBy(event: KeyEvent): Boolean {
+        val used = letter ?: return false
+        if (event.type == KeyEventType.KeyUp) return false
+        letter = null
+        return event.type == KeyEventType.Unknown && event.utf16CodePoint == used.code
     }
 }
 
@@ -469,6 +490,7 @@ internal fun TypedText(
                 typing.field = typing.field.copy(selection = TextRange.Zero)
             }
         }.onPreviewKeyEvent { event ->
+            if (UsedLetter.isTypedBy(event)) return@onPreviewKeyEvent true
             if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
             if (typing.field.composition == null && (offers.keyed(event) || onKey(event))) return@onPreviewKeyEvent true
             event.undoes?.let { again ->

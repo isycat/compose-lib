@@ -42,6 +42,7 @@ public class OnModelKeys {
         } else {
             return false
         }
+        UsedLetter.used(sign)
         return true
     }
 }
