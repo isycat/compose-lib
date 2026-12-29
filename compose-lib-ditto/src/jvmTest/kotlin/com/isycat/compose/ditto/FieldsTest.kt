@@ -58,6 +58,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
@@ -230,6 +231,27 @@ class FieldsTest {
             onNode(isFocused()).performKeyInput { pressKey(Key.Enter) }
             waitForIdle()
             assertEquals(3.0, set)
+        }
+    }
+
+    @Test
+    fun aColourThatIsNotSetIsAsQuietAsMixed() {
+        var paint by mutableStateOf<Paint>(Paint.None)
+        var none by mutableStateOf("None")
+        shown({ ColourField(paint, { paint = Paint.Solid(it) }, "Fill", Modifier.width(170.dp), none = none) }) {
+            fun ink(text: String): Color {
+                waitForIdle()
+                val lines = ArrayList<TextLayoutResult>()
+                onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!(lines)
+                return lines.single().layoutInput.style.color
+            }
+            val quiet = ink("None")
+            none = "Not set"
+            assertEquals(quiet, ink("Not set"))
+            paint = Paint.Mixed
+            assertEquals(quiet, ink("Mixed"))
+            paint = Paint.Solid(Color.Red)
+            assertNotEquals(quiet, ink("#FF0000"))
         }
     }
 

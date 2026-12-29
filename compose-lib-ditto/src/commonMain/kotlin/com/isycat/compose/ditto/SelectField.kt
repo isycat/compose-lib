@@ -302,6 +302,8 @@ internal fun PressedField(
     picture: (@Composable () -> Unit)? = null,
     font: FontFamily? = null,
     placeholder: String = "",
+    /** Says that [value] stands for nothing chosen, as a colour's “None”: as quiet as the [placeholder]. */
+    unset: Boolean = false,
     arrow: Boolean = true,
     onKey: (Key, String?) -> Boolean = { _, _ -> false },
     trail: @Composable RowScope.() -> Unit = {},
@@ -347,7 +349,7 @@ internal fun PressedField(
             ) {
                 Text(
                     value.ifEmpty { placeholder.ifEmpty { Ditto.words.mixed } }, Modifier.weight(1f), if (font == null) Ditto.fieldText else Ditto.fieldText.copy(fontFamily = font),
-                    ink ?: if (value.isEmpty()) Ditto.colors.onSurfaceVariant else Ditto.colors.onSurface,
+                    ink ?: if (value.isEmpty() || unset) Ditto.colors.onSurfaceVariant else Ditto.colors.onSurface,
                 )
             }
             if (open) {

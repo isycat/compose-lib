@@ -117,7 +117,7 @@ public fun ColourField(
             if (warning.isNotEmpty()) Tooltip(warning) { Icon(DittoIcons.Warning, warning, size = if (Ditto.touch) 20.dp else 14.dp, tint = if (!filled || color == null) Ditto.colors.warning else if (color.luminance() > 0.35f) Color.Black else Color.White) }
             if (adds != null) Icon(DittoIcons.Add, null, size = if (Ditto.touch) 20.dp else 14.dp)
         },
-        side = Side.Left, gap = 10, arrow = color != null, onPress = adds,
+        unset = paint == Paint.None, side = Side.Left, gap = 10, arrow = color != null, onPress = adds,
     ) { _, _ ->
         val picks = remember { Picks<Color?>(color) { one, other -> one == other || one != null && other != null && near(one, other) } }
         picks.follow(color)
