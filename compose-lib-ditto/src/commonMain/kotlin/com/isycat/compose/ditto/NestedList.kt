@@ -94,7 +94,7 @@ public fun <K : Any> NestedList(
     }
     val byKey = remember(items) { items.withIndex().associateBy { it.value.key } }
     ReorderList(
-        items.map { it.key }, onMove?.let { move -> { moved, to -> move(moved.first(), to) } }, modifier.fillMaxWidth().focusRequester(keys).onKeyEvent(::hears).focusable(), gap = 2.dp,
+        items.map { it.key }, onMove?.let { move -> { moved, to -> move(moved.first(), to) } }, modifier.fillMaxWidth().focusRequester(keys).onKeyEvent { hears(it) }.focusable(), gap = 2.dp,
         indent = { 32.dp * (byKey[it]?.value?.level ?: 0) }, intoRows = true,
         refuses = { moved, to ->
             val inside = to.at == moved.first() || generateSequence(parent(at(to.at))) { parent(it) }.takeWhile { it >= 0 }.any { items[it].key == moved.first() }

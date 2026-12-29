@@ -10,16 +10,24 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusTarget
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -252,6 +260,8 @@ public fun DittoTheme(
     // The outermost theme's: a press beside one of its own is a press elsewhere too.
     val around = LocalPresses.current
     val presses = around ?: remember { Presses() }
+    val cuts = remember { CutTexts() }
+    val place = remember { KeysPlace() }
     val telling = remember(presses) { if (around == null) Modifier.tellsPresses(presses) else Modifier }
     val past = LocalOverscrollFactory.current
     CompositionLocalProvider(
@@ -270,6 +280,8 @@ public fun DittoTheme(
         LocalTextSelectionColors provides TextSelectionColors(colors.primary, colors.primary.copy(alpha = 0.4f)),
         LocalEscapes provides escapes,
         LocalPresses provides presses,
+        LocalCutTexts provides cuts,
+        LocalKeysPlace provides place,
         LocalCarries provides if (around == null) remember { Carries() } else LocalCarries.current,
         // Those of the theme round it, so what opens in one of its own finds the lines and shadows it had before.
         LocalLines provides (LocalLines.current ?: rememberLines()),
@@ -277,9 +289,25 @@ public fun DittoTheme(
         LocalIconPictures provides (LocalIconPictures.current ?: remember { IconPictures() }),
         LocalPictures provides (LocalPictures.current ?: remember { Pictures() }),
     ) {
+        val keys = remember { FocusRequester() }
+        val focus = LocalFocusManager.current
+        // Whether the keyboard is in the theme, and whether it is only here, for the time of a drag.
+        val has = remember { booleanArrayOf(false, false) }
+        SideEffect {
+            escapes.listens = { drags -> if (drags) { if (!has[0]) keys.requestFocus() } else if (has[1]) focus.clearFocus() }
+        }
         Box(
-            telling.onPreviewKeyEvent { it.type == KeyEventType.KeyDown && it.key == Key.Escape && escapes.escape() },
+            telling.onPreviewKeyEvent { it.type == KeyEventType.KeyDown && it.key == Key.Escape && escapes.escape() }
+                .onFocusChanged { has[0] = it.hasFocus; has[1] = it.isFocused }.focusRequester(keys).focusProperties { canFocus = escapes.any || has[1] }.focusTarget(),
             propagateMinConstraints = true,
-        ) { content() }
+        ) {
+            content()
+            CutTextTip(cuts)
+        }
+        val back = place.back
+        if (back != null) LaunchedEffect(back) {
+            if (!has[0]) back.take()
+            place.back = null
+        }
     }
 }

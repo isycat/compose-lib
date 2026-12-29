@@ -268,6 +268,8 @@ internal fun TypedText(
     /** What its menu has of the field's own, all it has where nothing can be typed. */
     menu: () -> List<MenuEntry> = { emptyList() },
 ) {
+    if (enabled) BeginsDialog(typing)
+    val dialog = LocalDialogStart.current
     val draft by rememberUpdatedState(onDraft)
     typing.check = check
     typing.keep = keep
@@ -312,7 +314,7 @@ internal fun TypedText(
         val used = onEnter()
         // A live value is kept as it is typed, but stands in red while it is refused.
         if (leaves && !used && typing.focused && typing.wrong == null) typing.giveBack()
-        return used || had
+        return used || had && dialog?.endsBy(typing.requester) != true
     }
 
     val asking = remember { booleanArrayOf(false) }
@@ -355,7 +357,7 @@ internal fun TypedText(
             handedBack[0] = !changed
             if (!older) type(it)
         },
-        LocalTypedIn.current.then(modifier).focusRequester(typing.requester).semantics { contentDescription = name }.onFocusChanged {
+        LocalTypedIn.current.then(modifier).getsKeysBack(typing.requester).focusRequester(typing.requester).semantics { contentDescription = name }.onFocusChanged {
             if (it.isFocused == typing.focused) return@onFocusChanged
             typing.focused = it.isFocused
             if (it.isFocused) typedIn += typing else typedIn -= typing
@@ -432,7 +434,7 @@ internal fun TypedText(
                 inner()
                 if (parameters != null && typing.focused) GoTo(typing, layout, parameters)
                 // One that rested has its text chosen only once the keyboard is in it.
-                if (typing.focused || !enabled) TextMenuPopup(typing.menu, enabled, draw is PasswordVisualTransformation, { typing.field }, ::type) { menu() + MenuLine + if (enabled) theirs() else emptyList() }
+                if (typing.focused || !enabled) TextMenuPopup(typing.menu, enabled, draw is PasswordVisualTransformation, { typing.field }, { type(it) }) { menu() + MenuLine + if (enabled) theirs() else emptyList() }
             }
         },
     )
@@ -452,11 +454,19 @@ private fun RestingText(typing: Typing, name: String, draw: VisualTransformation
         Spacer(modifier.engages(typing, name, enabled).semantics { this[SemanticsProperties.Text] = listOf(drawn) }.numberDrawn(lines, drawn, unitAt, style.color, style, onCut))
         return
     }
+    var cut by remember { mutableStateOf(false) }
+    val seen = if (text.isEmpty() && placeholder.isNotEmpty()) AnnotatedString(placeholder) else drawn
     BasicText(
-        if (text.isEmpty() && placeholder.isNotEmpty()) AnnotatedString(placeholder) else drawn,
-        modifier.engages(typing, name, enabled),
-        if (text.isEmpty()) style.copy(color = Ditto.colors.onSurfaceVariant) else style, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false,
+        seen, modifier.tellsWhole(seen.text, cut).engages(typing, name, enabled),
+        if (text.isEmpty()) style.copy(color = Ditto.colors.onSurfaceVariant) else style, { cut = it.hasVisualOverflow }, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false,
     )
+}
+
+/** Where the first of a dialog's fields is this one, the dialog opens with the keyboard in it. */
+@Composable
+internal fun BeginsDialog(typing: Typing) {
+    val start = LocalDialogStart.current ?: return
+    remember(start) { start.field(typing.requester) }
 }
 
 /**
@@ -465,7 +475,7 @@ private fun RestingText(typing: Typing, name: String, draw: VisualTransformation
  */
 internal fun Modifier.engages(typing: Typing, name: String, enabled: Boolean): Modifier {
     typing.stands = false
-    return (if (enabled) asksMenu(typing.menu) { typing.engage() } else this).focusRequester(typing.requester).onFocusChanged {
+    return (if (enabled) asksMenu(typing.menu) { typing.engage() } else this).getsKeysBack(typing.requester).focusRequester(typing.requester).onFocusChanged {
         if (it.isFocused) typing.engaged = true else if (!typing.stands) typing.engaged = false
     }.focusable(enabled).semantics { contentDescription = name }
 }

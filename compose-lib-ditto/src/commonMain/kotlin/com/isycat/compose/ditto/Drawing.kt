@@ -13,9 +13,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ProvidableCompositionLocal
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -81,7 +84,17 @@ public fun Text(
 ) {
     // Plain text is laid out for less than text with parts.
     if (LocalSigns.current != null) Text(AnnotatedString(text), modifier, style, color, lines, align, onLayout)
-    else BasicText(text, modifier, style.merge(color = color, textAlign = align), onLayout, TextOverflow.Ellipsis, softWrap = lines > 1, maxLines = lines)
+    else {
+        var cut by remember { mutableStateOf(false) }
+        BasicText(
+            text, modifier.tellsWhole(text, cut), style.merge(color = color, textAlign = align),
+            {
+                cut = it.hasVisualOverflow
+                onLayout?.invoke(it)
+            },
+            TextOverflow.Ellipsis, softWrap = lines > 1, maxLines = lines,
+        )
+    }
 }
 
 /** [Text] with parts of it in styles of their own. */
@@ -97,7 +110,15 @@ public fun Text(
 ) {
     val signs = LocalSigns.current
     val drawn = remember(text, signs) { signs?.drawn(text) ?: text }
-    BasicText(drawn, modifier, style.merge(color = color, textAlign = align), onLayout, TextOverflow.Ellipsis, softWrap = lines > 1, maxLines = lines)
+    var cut by remember { mutableStateOf(false) }
+    BasicText(
+        drawn, modifier.tellsWhole(text.text, cut), style.merge(color = color, textAlign = align),
+        {
+            cut = it.hasVisualOverflow
+            onLayout?.invoke(it)
+        },
+        TextOverflow.Ellipsis, softWrap = lines > 1, maxLines = lines,
+    )
 }
 
 /** [icon] in the text's colour. Its [label] is what a screen reader says, null where words beside it say the same. */

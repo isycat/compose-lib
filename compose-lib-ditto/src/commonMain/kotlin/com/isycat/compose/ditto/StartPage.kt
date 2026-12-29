@@ -315,7 +315,8 @@ public fun StartPage(
         // How far down the form begins, once it is placed.
         var formAt by remember { mutableStateOf(-1) }
         BesidePanel(beside, {
-            if (foot.isNotEmpty()) Text(foot, Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 12.dp), Ditto.type.caption, Ditto.colors.onSurfaceVariant)
+            // Not over a card: only once the page is scrolled to its end, whose space is kept for it.
+            if (foot.isNotEmpty() && !works.canScrollForward) Text(foot, Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 12.dp), Ditto.type.caption, Ditto.colors.onSurfaceVariant)
         }) {
             val single = maxWidth < ONE_COLUMN
             val density = LocalDensity.current
@@ -335,7 +336,7 @@ public fun StartPage(
                 Row(Modifier.fillMaxWidth().padding(bottom = 14.dp).heightIn(min = 32.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                     Text(recentName, Modifier.weight(1f).semantics { heading() }, Ditto.type.headline, Ditto.colors.onSurface)
                     if (search != null || query.isNotEmpty() || typing) {
-                        SearchField(query, { query = it }, search ?: Ditto.words.search, (if (single) Modifier.weight(1f).widthIn(max = 240.dp) else Modifier.width(240.dp)).onFocusChanged { typing = it.hasFocus }, onEnter = ::openFirst)
+                        SearchField(query, { query = it }, search ?: Ditto.words.search, (if (single) Modifier.weight(1f).widthIn(max = 240.dp) else Modifier.width(240.dp)).onFocusChanged { typing = it.hasFocus }, onEnter = { openFirst() })
                     }
                 }
                 val (pictured, plain) = documents.partition { it.picture != null }

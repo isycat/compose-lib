@@ -75,7 +75,7 @@ public fun TagField(tags: List<String>, onTags: (List<String>) -> Unit, name: St
                 }
                 Box(Modifier.widthIn(min = 72.dp).height(height).weight(1f), Alignment.CenterStart) {
                     TypedText(
-                        typing, "", name, ::add, Modifier.fillMaxWidth(), placeholder = placeholder, enabled = enabled, source = source, chosen = Chosen.None,
+                        typing, "", name, { add(it) }, Modifier.fillMaxWidth(), placeholder = placeholder, enabled = enabled, source = source, chosen = Chosen.None,
                         onDraft = { typed ->
                             chosen = -1
                             if (typed != null && (',' in typed || '\n' in typed)) add(typed)

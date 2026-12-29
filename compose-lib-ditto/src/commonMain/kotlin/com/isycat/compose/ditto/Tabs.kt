@@ -58,6 +58,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isPrimaryPressed
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
@@ -198,7 +199,6 @@ public fun Tabs(set: TabSet, modifier: Modifier = Modifier) {
         var from: Any? = null
         carries(escapes, within = true, { by, press ->
             val key = from ?: now.tabs.firstOrNull { !it.fixed && rectOf(it.key)?.contains(press) == true }?.key ?: return@carries
-            if (from == null && key != now.front) now.onFront(key)
             from = key
             val at = press + by
             val off = now.onTear != null && (at.y > size.height + TEAR.toPx() || at.y < -TEAR.toPx())
@@ -325,6 +325,10 @@ private fun Tab(tab: DocumentTab, set: TabSet, modifier: Modifier, keys: List<St
     val hovered by source.collectIsHoveredAsState()
     val seen = remember { BringIntoViewRequester() }
     val keep by rememberUpdatedState { set.onKeep(tab.key) }
+    // Whether the press that is still down brought it to the front: its release is then no second choice of it.
+    val came = remember { booleanArrayOf(false) }
+    val comes by rememberUpdatedState { came[0] = true; set.onFront(tab.key) }
+    val behind by rememberUpdatedState(!front)
     LaunchedEffect(front) { if (front) seen.bringIntoView() }
     val entries = tabEntries(tab, set)
     val filled = front && set.look == TabLook.Filled
@@ -347,7 +351,23 @@ private fun Tab(tab: DocumentTab, set: TabSet, modifier: Modifier, keys: List<St
                             }
                         }
                     })
-                    .choosable(RectangleShape, front, role = Role.Tab, ground = if (filled) ground else Color.Transparent) { set.onFront(tab.key) }
+                    .choosable(RectangleShape, front, role = Role.Tab, ground = if (filled) ground else Color.Transparent) { if (!came[0]) set.onFront(tab.key) }
+                    .pointerInput(Unit) {
+                        // In front as the mouse presses it, so that a tab which is dragged is in front too. A finger chooses as it
+                        // lifts, or scrolling the tabs would choose one. What the cross takes is no press of the tab.
+                        awaitPointerEventScope {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val pressed = event.type == PointerEventType.Press && event.buttons.isPrimaryPressed && behind &&
+                                    event.changes.all { it.type == PointerType.Mouse && !it.isConsumed }
+                                // After the press took the keyboard, so that what comes to the front has it last.
+                                if (event.type != PointerEventType.Press && event.type != PointerEventType.Release) continue
+                                awaitPointerEvent(PointerEventPass.Final)
+                                came[0] = false
+                                if (pressed) comes()
+                            }
+                        }
+                    }
                     .drawBehind { if (filled) drawRect(colors.primary, size = Size(2.dp.toPx(), size.height)) },
             ) {
                 TabFace(tab, tab.placed(set), ink) {

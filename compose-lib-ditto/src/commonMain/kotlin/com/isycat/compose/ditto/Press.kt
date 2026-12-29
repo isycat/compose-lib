@@ -9,13 +9,19 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.triStateToggleable
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.neverEqualPolicy
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -23,12 +29,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.state.ToggleableState
@@ -90,7 +101,7 @@ private fun Modifier.pressed(
     take: @Composable Modifier.(MutableInteractionSource) -> Modifier,
 ): Modifier = composed {
     val source = given ?: remember { MutableInteractionSource() }
-    this.focusRing(shape, source)
+    this.focusRing(shape, source).getsKeysBack()
         .then(if (enabled) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier.alpha(OFF))
         // Filled as a shape, not cut to one: a fill inside a round clip needs a shader of its own, which a start waits for.
         .background(ground, shape)
@@ -116,21 +127,67 @@ internal fun Modifier.leavesKeyboard(): Modifier = composed {
     }
 }
 
+/**
+ * The ring of what has the keyboard in an area that scrolls. Such an area cuts off what is drawn past its top and bottom, so
+ * where all of the part is in view it draws the ring itself, outside that cut.
+ */
+internal class RingHost {
+    /** The part, and its ring drawn from the part's own top left corner. */
+    class Ring(val place: LayoutCoordinates, val draw: DrawScope.() -> Unit)
+
+    var ring: Ring? by mutableStateOf(null, neverEqualPolicy())
+    private var area: LayoutCoordinates? = null
+
+    /** Around the scrolled area, whose [scrolled] place is read so that the ring goes along. */
+    fun drawn(scrolled: () -> Any?): Modifier = Modifier.onPlaced { area = it }.drawWithContent {
+        drawContent()
+        val ring = ring ?: return@drawWithContent
+        scrolled()
+        val whole = whole(ring.place) ?: return@drawWithContent
+        translate(whole.x, whole.y) { ring.draw(this) }
+    }
+
+    /** Where [part] stands in the area, or null where the area cuts some of it off. */
+    fun whole(part: LayoutCoordinates): Offset? {
+        val area = area?.takeIf { it.isAttached && part.isAttached } ?: return null
+        val at = area.localPositionOf(part, Offset.Zero)
+        return at.takeIf { it.y > -0.5f && it.y + part.size.height < area.size.height + 0.5f }
+    }
+}
+
+internal val LocalRings = staticCompositionLocalOf<RingHost?> { null }
+
 /** A 2 px ring, 2 px outside [shape], while the keyboard is on it; never for a press of the pointer. */
 internal fun Modifier.focusRing(shape: Shape, source: MutableInteractionSource): Modifier = composed {
     val focused by source.collectIsFocusedAsState()
     val byKeys = LocalInputModeManager.current.inputMode == InputMode.Keyboard
     val color = Ditto.colors.primary
-    if (!focused || !byKeys) this else drawWithCache {
+    val host = LocalRings.current
+    if (!focused || !byKeys) return@composed this
+    val place = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val drawn = remember { arrayOfNulls<RingHost.Ring>(1) }
+    if (host != null) DisposableEffect(host) { onDispose { if (host.ring === drawn[0]) host.ring = null } }
+    onGloballyPositioned {
+        place[0] = it
+        // Told again as it moves, as while what is before it unfolds.
+        drawn[0]?.let { ring -> if (host?.ring === ring) host.ring = ring }
+    }.drawWithCache {
         // The shape again, 3 px further out each way, so the ring's middle lies there with 2 px clear of the shape.
         val away = 3.dp.toPx()
         val ring = Path().apply {
             addOutline(shape.createOutline(Size(size.width + away * 2, size.height + away * 2), layoutDirection, this@drawWithCache))
             translate(Offset(-away, -away))
         }
+        val stroke = Stroke(2.dp.toPx())
+        val at = place[0]
+        if (host != null && at != null) RingHost.Ring(at) { drawPath(ring, color, style = stroke) }.let {
+            drawn[0] = it
+            host.ring = it
+        }
         onDrawWithContent {
             drawContent()
-            drawPath(ring, color, style = Stroke(2.dp.toPx()))
+            // Its area draws it where all of the part is in view.
+            if (host == null || at == null || host.whole(at) == null) drawPath(ring, color, style = stroke)
         }
     }
 }

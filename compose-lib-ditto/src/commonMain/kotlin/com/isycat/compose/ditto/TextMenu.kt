@@ -112,7 +112,7 @@ internal fun TextMenuPopup(menu: TextMenu, typed: Boolean, secret: Boolean, valu
             },
             MenuItem(words.copy, keys = keys("C"), enabled = why.isEmpty(), why = why) { copy() },
             MenuItem(words.paste, keys = keys("V"), enabled = holds, why = if (holds) "" else words.nothingToPaste) {
-                scope.launch { clipboard.heldText()?.takeIf { it.isNotEmpty() }?.let(::put) }
+                scope.launch { clipboard.heldText()?.takeIf { it.isNotEmpty() }?.let { put(it) } }
             },
             MenuItem(words.selectAll, keys = keys("A"), enabled = !whole, why = if (text.text.isEmpty()) words.nothingToSelect else if (whole) words.allSelected else "") {
                 value().let { set(it.copy(selection = TextRange(0, it.text.length))) }

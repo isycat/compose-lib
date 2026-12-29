@@ -436,7 +436,7 @@ private fun <K : Any> TreeOf(
     // The rows as they are drawn, each the same for as long as it looks the same.
     val faces = remember { HashMap<K, TreeItem<K>>() }
     Box(
-        modifier.focusRequester(keys).onKeyEvent(::hears).focusable().pointerInput(Unit) {
+        modifier.getsKeysBack().focusRequester(keys).onKeyEvent { hears(it) }.focusable().pointerInput(Unit) {
             detectTapGestures {
                 keys.requestFocus()
                 choose(emptySet())
@@ -450,7 +450,7 @@ private fun <K : Any> TreeOf(
     ) {
         val step = Ditto.sizes.indent
         // One for all rows: one for each would be made for every row that scrolls or is found.
-        ContextMenu(::offered, Modifier, { acts.under != null }, { keys.requestFocus() }) {
+        ContextMenu({ offered() }, Modifier, { acts.under != null }, { keys.requestFocus() }) {
             OrderedRows(
                 order, onMove, Modifier.fillMaxWidth(), chosen, gap, indent = { key -> step * (place(key).takeIf { it >= 0 }?.let(rows.from::level) ?: 0) + 20.dp }, intoRows = intoRows,
                 refuses = { moved, drop ->

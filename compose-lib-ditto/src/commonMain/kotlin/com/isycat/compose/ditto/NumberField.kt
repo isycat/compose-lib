@@ -267,7 +267,7 @@ internal fun NumberBox(
     var before by remember { mutableStateOf<Double?>(null) }
     var draft by remember { mutableStateOf<String?>(null) }
     val shown = dragged ?: value
-    val text = if (sum != null && dragged == null) sum else if (typed != null && typing.focused) typed else shown?.let(::said).orEmpty()
+    val text = if (sum != null && dragged == null) sum else if (typed != null && typing.focused) typed else shown?.let { said(it) }.orEmpty()
 
     // A number said in words says its unit too, or has none: "Never", "5 minutes"; "08:30" has it.
     val behind = unit?.symbol?.takeUnless { written || typed != null && !typing.focused && text.any(Char::isLetter) }.orEmpty()
@@ -353,7 +353,7 @@ internal fun NumberBox(
     val oneStep by rememberUpdatedState(step)
     val canType by rememberUpdatedState(types)
     val sumNow by rememberUpdatedState(sum)
-    val sums by rememberUpdatedState(::summed)
+    val sums by rememberUpdatedState { of: String, by: Double, had: Double, fine: Double -> summed(of, by, had, fine) }
     val dragging = if (!drags) Modifier else Modifier.pointerInput(typing) {
         val edge = FILL_EDGE.toPx()
         fun room() = (size.width - 2 * edge).coerceAtLeast(1f)
@@ -492,7 +492,7 @@ internal fun NumberBox(
                 if (event.type != PointerEventType.Scroll || !typing.focused) continue
                 val by = event.changes.first().scrollDelta.y
                 event.changes.forEach { it.consume() }
-                if (by != 0f) wheelStep(by, event.keyboardModifiers.isShiftPressed, event.keyboardModifiers.isAltPressed, ::nudge)
+                if (by != 0f) wheelStep(by, event.keyboardModifiers.isShiftPressed, event.keyboardModifiers.isAltPressed, { nudge(it) })
             }
         }
     }

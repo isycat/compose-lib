@@ -340,7 +340,7 @@ public fun <T, K : Any> Table(
         LaunchedEffect(row) { list.keepSeen(rowAt()) }
         // The rows go on under the lane of the bar, so that the ground of a chosen one reaches the edge.
         Box(Modifier.hoverable(source)) {
-            Column(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).focusRequester(keys).onKeyEvent(::hears).focusable()) {
+            Column(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).getsKeysBack().focusRequester(keys).onKeyEvent { hears(it) }.focusable()) {
                 Heads(state, columns, laid, sorted, before, whole + 12.dp)
                 val now by rememberUpdatedState(sorted)
                 val pressed by rememberUpdatedState { own: K, at: String?, adds: Boolean, runs: Boolean, again: Boolean ->
@@ -408,7 +408,7 @@ public fun <T, K : Any> Table(
                             // Its menu shut again, the keys are the table's.
                             keys.requestFocus()
                             menu(item)
-                        }, ::ended)
+                        }, { end, down -> ended(end, down) })
                     }
                 }
             }

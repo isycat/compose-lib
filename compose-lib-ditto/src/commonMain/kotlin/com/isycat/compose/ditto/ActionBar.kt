@@ -285,8 +285,8 @@ private fun Bar(groups: List<List<Tool>>, more: List<MenuEntry>, upright: Boolea
     FloatingContent {
         val long = if (Ditto.touch) 58.dp else 46.dp
         val held = if (stock != null && carrying != null) Modifier.onGloballyPositioned { carrying.bar = it.boundsInWindow() } else Modifier
-        if (upright) Column(held.floating(Floating.Bar).width(long).padding(vertical = PADDING), Arrangement.spacedBy(GAP), Alignment.CenterHorizontally) { tools() }
-        else Row(held.floating(Floating.Bar).height(long).padding(horizontal = PADDING), Arrangement.spacedBy(GAP), Alignment.CenterVertically) { tools() }
+        if (upright) Column(held.oneStop(arrows = true).floating(Floating.Bar).width(long).padding(vertical = PADDING), Arrangement.spacedBy(GAP), Alignment.CenterHorizontally) { tools() }
+        else Row(held.oneStop(arrows = true).floating(Floating.Bar).height(long).padding(horizontal = PADDING), Arrangement.spacedBy(GAP), Alignment.CenterVertically) { tools() }
     }
 }
 
@@ -483,7 +483,7 @@ private fun StockedGroup(group: List<Tool>, stock: ToolStock, carrying: ToolCarr
             if (landing == at) line()
             val lifted = carrying.carried?.tool?.name == tool.name
             ContextMenu({ if (tool.menu == null) stock.toolMenu(tool) else emptyList() }) {
-                HeldTool(tool, Modifier.onGloballyPositioned { carrying.slots[tool.name] = it.boundsInWindow() }.alpha(if (lifted) 0.35f else 1f).carriesTool(tool, carrying, ::drop), side, carried = true)
+                HeldTool(tool, Modifier.onGloballyPositioned { carrying.slots[tool.name] = it.boundsInWindow() }.alpha(if (lifted) 0.35f else 1f).carriesTool(tool, carrying, { drop(it) }), side, carried = true)
             }
         }
     }
@@ -500,7 +500,7 @@ private fun StockedGroup(group: List<Tool>, stock: ToolStock, carrying: ToolCarr
                 val rows = stock.rest.associateBy { it.name }
                 MenuBody(
                     stock.rest.flatMap { entriesOf(it) }.ifEmpty { listOf(MenuNote(stock.none)) } + stock.menu().let { if (it.isEmpty()) it else listOf(MenuLine) + it }, { open = false }, Modifier.focusRequester(keys), least = 230.dp,
-                    onRow = { row -> rows[row.text]?.let { Modifier.carriesTool(it, carrying, ::drop) } ?: Modifier },
+                    onRow = { row -> rows[row.text]?.let { Modifier.carriesTool(it, carrying, { drop(it) }) } ?: Modifier },
                 )
             }
         }

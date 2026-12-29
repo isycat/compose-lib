@@ -542,7 +542,7 @@ public fun PanelArea(places: PanelPlaces, panels: List<PanelSpec>, margins: (Edg
                 fun lifted(slot: Slot) = carried?.whole == true && carried?.keys?.first() in slot.keys
                 fun sized(slot: Slot) = bounds.height(slot)?.roundToPx()
                 fun leastOf(slot: Slot) = if (slot.folded) heading else least.coerceAtMost(bounds.asks[slot.keys.first()] ?: least)
-                val sharing = slots.filterNot(::lifted)
+                val sharing = slots.filterNot { lifted(it) }
                 val oneOffRoom = (low - y - sharing.sumOf { leastOf(it) + between }).coerceAtLeast((low - y) / 2).coerceAtLeast(0)
                 val tool = if (side == Edge.Right) byId[ONE_OFF]?.measure(Constraints(minWidth = lane, maxWidth = lane, maxHeight = oneOffRoom)) else null
                 if (tool != null) y += tool.height + between
@@ -566,7 +566,7 @@ public fun PanelArea(places: PanelPlaces, panels: List<PanelSpec>, margins: (Edg
                     val order = sharing.sortedWith(compareBy({ sized(it) == null }, { end(it) ?: Int.MAX_VALUE }))
                     return order.withIndex().associate { (at, slot) ->
                         val share = (rest / (order.size - at)).coerceAtLeast(least)
-                        val most = if (sized(slot) != null) (rest - order.drop(at + 1).sumOf(::leastOf)).coerceAtLeast(least) else share
+                        val most = if (sized(slot) != null) (rest - order.drop(at + 1).sumOf { leastOf(it) }).coerceAtLeast(least) else share
                         val height = (end(slot) ?: Int.MAX_VALUE).coerceAtMost(most)
                         rest -= height
                         slot.keys.first() to height

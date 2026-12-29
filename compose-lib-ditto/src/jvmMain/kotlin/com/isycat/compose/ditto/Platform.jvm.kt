@@ -15,6 +15,8 @@ internal actual val onMac: Boolean = System.getProperty("os.name").orEmpty().sta
 
 internal actual val typesOnScreen: Boolean = false
 
+internal actual val wheelNotch: Float = 1f
+
 @Suppress("DEPRECATION")
 internal actual fun ClipboardManager.mayHoldText(): Boolean = hasText()
 

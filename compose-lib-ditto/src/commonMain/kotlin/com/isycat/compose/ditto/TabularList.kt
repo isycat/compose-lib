@@ -184,7 +184,7 @@ private fun <T, K : Any> Tabular(
         // Given its height, it has room under its rows to begin a drag in.
         val fills = minHeight == maxHeight
         val laid = remember(columns) { TableState() }.laid(columns, maxWidth - ROW_SIDE * 2 + ROW_GAP)
-        Column(Modifier.fillMaxWidth().focusRequester(keys).onKeyEvent(::hears).focusable()) {
+        Column(Modifier.fillMaxWidth().getsKeysBack().focusRequester(keys).onKeyEvent { hears(it) }.focusable()) {
             TabularHead {
                 laid.forEach { (column, width) -> TabularName(column.name, state.sortedBy == column.key, state.descending, Modifier.width(width - ROW_GAP), column.numeric) { state.press(column.key) } }
             }

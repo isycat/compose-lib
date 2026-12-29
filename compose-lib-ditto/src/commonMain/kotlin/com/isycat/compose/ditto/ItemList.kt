@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -26,9 +27,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerKeyboardModifiers
@@ -269,6 +280,7 @@ private fun <K : Any> Pieces(
     naming: K?, onName: (K, String?) -> Unit, oneColumn: Boolean,
 ) {
     val byKey = remember(items) { items.associateBy { it.key } }
+    val steps = remember { PieceSteps() }
     val step = Ditto.sizes.indent
     if (!oneColumn && onMove == null && takes == null && items.size > 1 && items.none { it.settings != null || it.open != null || it.level > 0 }) {
         val large = onRemove != null || items.any { it.about.isNotEmpty() || it.on != null || it.hidden != null || it.trail != null || it.field != null }
@@ -277,7 +289,7 @@ private fun <K : Any> Pieces(
             val key = item.key
             key(key) {
                 val lit = key in chosen
-                Piece(item, pieceShape(first, last, lit), lit, chosen.isNotEmpty(), { onPress(key) }, { onSwitch(key, it) }, { onHide(key, it) }, onRemove?.let { remove -> { remove(key) } }, null, if (key == naming) { { onName(key, it) } } else null) { menu(key) }
+                Piece(item, pieceShape(first, last, lit), lit, chosen.isNotEmpty(), { onPress(key) }, { onSwitch(key, it) }, { onHide(key, it) }, onRemove?.let { remove -> { remove(key) } }, null, if (key == naming) { { onName(key, it) } } else null, steps, at) { menu(key) }
             }
         }
     }
@@ -290,7 +302,7 @@ private fun <K : Any> Pieces(
         val lit = key in chosen
         Piece(
             item, pieceShape(first = at == 0, last = at == items.lastIndex, lit), lit, chosen.isNotEmpty(), { onPress(key) }, { onSwitch(key, it) }, { onHide(key, it) }, onRemove?.let { remove -> { remove(key) } },
-            onOpen?.takeIf { item.open != null }?.let { open -> { open(key, item.open != true) } }, if (key == naming) { { onName(key, it) } } else null,
+            onOpen?.takeIf { item.open != null }?.let { open -> { open(key, item.open != true) } }, if (key == naming) { { onName(key, it) } } else null, steps, at,
         ) { menu(key) }
     }
 }
@@ -359,15 +371,31 @@ internal fun pieceShape(first: Boolean, last: Boolean, lit: Boolean): Shape {
     return RoundedCornerShape(top, top, foot, foot)
 }
 
+/** The pieces of a list that take the keyboard, by where they stand: Up and Down go from one to the next, past what is on them. */
+internal class PieceSteps {
+    val pieces = mutableMapOf<Int, FocusRequester>()
+
+    fun from(at: Int, by: Int) {
+        val to = pieces.keys.filter { if (by > 0) it > at else it < at }
+        (if (by > 0) to.minOrNull() else to.maxOrNull())?.let { pieces[it]?.requestFocus() }
+    }
+}
+
 @Composable
 private fun <K> Piece(
     item: ListItem<K>, shape: Shape, lit: Boolean,
     /** Whether one of the list is picked, which another then takes the place of. */
     turns: Boolean, onPick: () -> Unit, onSwitch: (Boolean) -> Unit, onHide: (Boolean) -> Unit, onRemove: (() -> Unit)?, onOpen: (() -> Unit)?,
     /** Given while its name is being typed. */
-    onName: ((String?) -> Unit)?, menu: () -> List<MenuEntry>,
+    onName: ((String?) -> Unit)?, steps: PieceSteps, at: Int, menu: () -> List<MenuEntry>,
 ) {
     val keys = remember { FocusRequester() }
+    DisposableEffect(steps, at, item.pickable) {
+        if (item.pickable) steps.pieces[at] = keys
+        onDispose { if (steps.pieces[at] === keys) steps.pieces.remove(at) }
+    }
+    // Whether the piece itself has the keyboard, and not something on it.
+    val here = remember { booleanArrayOf(false) }
     var returns by remember { mutableStateOf(false) }
     LaunchedEffect(onName == null) {
         // The piece takes the keyboard once it can be pressed again.
@@ -383,7 +411,17 @@ private fun <K> Piece(
         Column(item.modifier.fillMaxWidth().then(if (lit) Modifier.lookedAt() else Modifier).background(if (lit) colors.secondaryContainer else Ditto.raised, shape)) {
             Tooltip(item.tip) {
                 Row(
-                    Modifier.fillMaxWidth().focusRequester(keys).then(if (item.pickable && onName == null) Modifier.pressable(shape, onClick = onPick) else Modifier)
+                    Modifier.fillMaxWidth().onKeyEvent {
+                        if (!here[0] || it.type != KeyEventType.KeyDown || it.isCtrlPressed || it.isAltPressed || it.isMetaPressed || it.isShiftPressed) return@onKeyEvent false
+                        when (it.key) {
+                            Key.DirectionDown -> steps.from(at, 1)
+                            Key.DirectionUp -> steps.from(at, -1)
+                            Key.DirectionRight -> if (onOpen != null && !open) onOpen() else return@onKeyEvent false
+                            Key.DirectionLeft -> if (onOpen != null && open) onOpen() else return@onKeyEvent false
+                            else -> return@onKeyEvent false
+                        }
+                        true
+                    }.focusRequester(keys).onFocusChanged { here[0] = it.isFocused }.then(if (item.pickable && onName == null) Modifier.pressable(shape, onClick = onPick) else Modifier)
                         .then(if (turns && !lit && item.pickable) Modifier.lookedAt() else Modifier).heightIn(min = Ditto.sizes.item)
                         .padding(start = if (arrow) 6.dp else 12.dp, end = if (item.hidden != null || onRemove != null || item.trail != null) 6.dp else 12.dp),
                     Arrangement.spacedBy(6.dp), Alignment.CenterVertically,

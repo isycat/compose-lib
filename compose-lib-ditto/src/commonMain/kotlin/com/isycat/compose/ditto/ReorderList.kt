@@ -8,9 +8,11 @@ import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -35,7 +37,6 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
@@ -252,6 +253,13 @@ internal fun <K : Any> OrderedRows(
     }
     val line = Ditto.colors.primary
     val density = LocalDensity.current
+    /** The line that says where it goes between two rows. */
+    fun lineOf(drop: Drop<K>): Rect? = rectOf(drop.at)?.let { rect ->
+        with(density) {
+            val y = if (drop.where == Drop.Where.Before) rect.top - gap.toPx() / 2 else rect.bottom + gap.toPx() / 2
+            Rect(rect.left + deep(drop.at).toPx(), y - 1.dp.toPx(), rect.right, y + 1.dp.toPx())
+        }
+    }
     // Not each of its moves, which no row that stays has to know of.
     val away by remember { derivedStateOf { lifted?.keys.orEmpty() } }
     val face: @Composable (Int, K) -> Unit = { at, key ->
@@ -265,13 +273,8 @@ internal fun <K : Any> OrderedRows(
         modifier.onGloballyPositioned { list = it }.then(lifts).drawWithContent {
             drawContent()
             val drop = coming ?: lifted?.let { at -> at.drop?.takeIf { at.refused == null } } ?: return@drawWithContent
-            val rect = rectOf(drop.at) ?: return@drawWithContent
-            val left = rect.left + deep(drop.at).toPx()
-            if (drop.where == Drop.Where.Into) drawRoundRect(line, Offset(rect.left, rect.top), rect.size, CornerRadius(8.dp.toPx()), alpha = 0.16f)
-            else {
-                val y = if (drop.where == Drop.Where.Before) rect.top - gap.toPx() / 2 else rect.bottom + gap.toPx() / 2
-                drawRoundRect(line, Offset(left, y - 1.dp.toPx()), Size(rect.right - left, 2.dp.toPx()), CornerRadius(1.dp.toPx()))
-            }
+            if (drop.where != Drop.Where.Into) lineOf(drop)?.let { drawRoundRect(line, it.topLeft, it.size, CornerRadius(1.dp.toPx())) }
+            else rectOf(drop.at)?.let { drawRoundRect(line, it.topLeft, it.size, CornerRadius(8.dp.toPx()), alpha = 0.16f) }
         },
     ) {
         if (lazy != null) LazyColumn(Modifier.fillMaxWidth(), lazy, verticalArrangement = Arrangement.spacedBy(gap)) { itemsIndexed(rows, { _, key -> key.toString() }) { at, key -> face(at, key) } }
@@ -287,6 +290,14 @@ internal fun <K : Any> OrderedRows(
                     }
                     if (!up.refused.isNullOrEmpty()) Box(Modifier.padding(start = 12.dp)) { TooltipBody(up.refused, emptyList()) }
                 }
+            }
+            // Again over what is carried, which would hide it, where the list itself can be seen.
+            val at = up.drop?.takeIf { up.refused == null && it.where != Drop.Where.Into }?.let { lineOf(it) } ?: return@let
+            val from = list?.takeIf { it.isAttached } ?: return@let
+            val y = from.localToWindow(at.topLeft).y
+            if (y < from.boundsInWindow().top - at.height || y > from.boundsInWindow().bottom + at.height) return@let
+            Popup(Alignment.TopStart, IntOffset(at.left.roundToInt(), at.top.roundToInt()), properties = PopupProperties(focusable = false, clippingEnabled = false)) {
+                Spacer(with(density) { Modifier.size(at.width.toDp(), at.height.toDp()) }.background(line, RoundedCornerShape(1.dp)))
             }
         }
     }

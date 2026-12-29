@@ -115,7 +115,7 @@ public fun Prompt(question: String, answers: List<Answer>, about: AnnotatedStrin
                 else -> return@onKeyEvent false
             }
             true
-        }.focusRequester(keys).focusTarget(),
+        }.getsKeysBack().focusRequester(keys).focusTarget(),
     ) {
         FloatingContent {
             Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally) {
