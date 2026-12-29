@@ -711,8 +711,8 @@ internal data class UnitDrawn(val suffix: String, val quiet: Color, val size: Te
 }
 
 /**
- * Draws [whole] on one line. Without room for it the number is cut and its unit, from [unitAt] on, stays behind it: a
- * number with no unit would read as another one. In next to no room the number has all of it.
+ * Draws [whole] on one line. Without room for it the unit, from [unitAt] on, goes where the number is then whole. Where even
+ * that is not, the number is cut and its unit stays behind it. In next to no room the number has all of it.
  */
 internal fun Modifier.numberDrawn(lines: Lines, whole: AnnotatedString, unitAt: Int?, ink: Color, style: TextStyle, onCut: (Boolean) -> Unit): Modifier = layout { measurable, constraints ->
     val line = lines.of(whole, style, this)
@@ -729,6 +729,9 @@ internal fun Modifier.numberDrawn(lines: Lines, whole: AnnotatedString, unitAt: 
     fun middle(line: TextLayoutResult) = ((size.height - line.size.height) / 2).roundToInt().toFloat()
     fun start(width: Int) = if (layoutDirection == LayoutDirection.Rtl) size.width - width else 0f
     val line = lines.of(whole, style, this)
+    // The last resort of a field that has no more room to get: the number whole, without its unit.
+    val bare = if (unitAt == null || line.size.width <= room) null else lines.of(whole.subSequence(0, unitAt).trimmed(), style, this).takeIf { it.size.width <= room }
+    if (bare != null) return@drawBehind draw(bare, start(bare.size.width), middle(bare))
     val unit = if (unitAt == null || line.size.width <= room) null else lines.of(whole.subSequence(unitAt, whole.length), style, this)
     val gap = 1.dp.roundToPx()
     val left = if (unit == null) room else room - unit.size.width - gap

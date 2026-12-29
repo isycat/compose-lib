@@ -60,6 +60,8 @@ import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import kotlin.math.abs
@@ -191,22 +193,51 @@ class FieldsTest {
         }
     }
 
-    /** A panel 308 wide, with 12 at its sides, and one that is narrower. */
+    /** Rooms in a panel 380, 308, and 220 wide, with 12 at its sides. */
     @Test
-    fun aLinkedPairKeepsItsNumbersWholeOrGoesUnderItsName() {
-        for ((room, beside) in listOf(284.dp to true, 210.dp to false)) shown({
-            Box(Modifier.width(room)) { PairField("Dimensions", "W" to "H", Part(52.92, {}), Part(28.35, {}), unit = Measure.Millimetres, linked = true) }
-        }) {
-            val name = onNodeWithText("Dimensions").getBoundsInRoot()
-            val fields = listOf("W", "H").map { onNodeWithContentDescription("Dimensions $it").getBoundsInRoot() }
-            assertEquals(1, fields.map { it.top }.toSet().size)
-            assertEquals(beside, fields[0].top < name.bottom, "$room: $fields, $name")
-            for (word in listOf("W", "H")) {
-                onNodeWithContentDescription("Dimensions $word").performMouseInput { moveTo(center) }
-                mainClock.advanceTimeBy(2000)
-                // Only a number that is cut has a tooltip with all of it.
-                assertEquals(1, onAllNodesWithText(if (word == "W") "52.92mm" else "28.35mm").fetchSemanticsNodes().size, "$room, $word")
+    fun aPairIsAlikeAndEndsWhereOtherRowsDo() {
+        class Case(val room: Dp, val value: Double, val lines: Int, val beside: Boolean)
+        for (case in listOf(Case(356.dp, 52.92, 1, true), Case(284.dp, 52.92, 1, false), Case(196.dp, 52.92, 1, false), Case(196.dp, 1207.55, 2, false))) for (linked in listOf(true, null)) shown({
+            PropertyRows(Modifier.width(case.room)) {
+                PropertyRow("Other") { NumberField(1.0, {}, "Other value", Modifier.weight(1f)) }
+                PairField("Card size", "W" to "H", Part(case.value, {}), Part(28.35, {}), unit = Measure.Millimetres, linked = linked)
             }
+        }) {
+            val says = "${case.room}, ${case.value}, $linked"
+            val other = onNodeWithContentDescription("Other value").getBoundsInRoot()
+            val name = onNodeWithText("Card size").getBoundsInRoot()
+            // Each field from its letter to its number, and the 8 it keeps free at both sides.
+            val (w, h) = listOf("W", "H").map {
+                val number = onNodeWithContentDescription("Card size $it").getBoundsInRoot()
+                DpRect(onNodeWithText(it, useUnmergedTree = true).getBoundsInRoot().left - 8.dp, number.top, number.right + 8.dp, number.bottom)
+            }
+            assertEquals((w.right - w.left).value, (h.right - h.left).value, 1f, says)
+            assertEquals(case.lines, setOf(w.top, h.top).size, says)
+            // Unlinked, two places fit beside the name at 308 already.
+            val beside = case.beside || linked == null && case.room == 284.dp
+            assertEquals(beside, w.top < name.bottom, says)
+            assertEquals(if (beside) other.left.value else 0f, w.left.value, 1f, says)
+            assertEquals(if (beside && linked != null) other.right.value - 26f else other.right.value, h.right.value, 1f, says)
+        }
+    }
+
+    @Test
+    fun aDraggedPairStaysWhereItIsUntilItIsLetGo() {
+        var width by mutableStateOf(99.0)
+        shown({ Box(Modifier.width(260.dp)) { PairField("Size", "W" to "H", Part(width, { width = it }, { width = it }), Part(20.0, {}), unit = Measure.Millimetres) } }) {
+            fun top() = onNodeWithContentDescription("Size W").getBoundsInRoot().top
+            val before = top()
+            onNodeWithContentDescription("Size W").performMouseInput {
+                moveTo(center)
+                press()
+                repeat(20) { moveBy(Offset(1000f, 0f)) }
+            }
+            waitForIdle()
+            assertTrue(width > 1000, "$width")
+            assertEquals(before, top())
+            onNodeWithContentDescription("Size W").performMouseInput { release() }
+            waitForIdle()
+            assertTrue(top() > before)
         }
     }
 
@@ -258,15 +289,15 @@ class FieldsTest {
     @Test
     fun aNumberCutShortKeepsItsUnit() {
         /** How high the last 5 pixels of what is written are: a letter, or the dots of an ellipsis. */
-        fun ending(unit: Measure?, word: String): Int {
+        fun ending(unit: Measure?, word: String, width: Dp = if (word.isEmpty()) 60.dp else 76.dp): Int {
             val scene = ImageComposeScene(120, 40, Density(1f)) {
-                DittoTheme(Scheme.Dark, touch = false, reduceMotion = true) { NumberField(123456.78, {}, "Width", Modifier.width(76.dp), unit = unit, word = word) }
+                DittoTheme(Scheme.Dark, touch = false, reduceMotion = true) { NumberField(123456.78, {}, "Width", Modifier.width(width), unit = unit, word = word) }
             }
             try {
                 scene.render()
                 val pixels = scene.render(1_000_000_000).toComposeImageBitmap().toPixelMap()
                 fun rows(x: Int) = (4 until 28).filter { y -> pixels[x, y].red > 0.35f }
-                val last = (4 until 72).last { rows(it).isNotEmpty() }
+                val last = (4 until width.value.toInt() - 4).last { rows(it).isNotEmpty() }
                 return (last - 4..last).flatMap(::rows).toSet().size
             } finally {
                 scene.close()
@@ -276,6 +307,8 @@ class FieldsTest {
             assertTrue(ending(Measure.Millimetres, word) > 4, "it ends in its unit, word “$word”")
             assertTrue(ending(null, word) <= 3, "it ends in dots, word “$word”")
         }
+        // Wide enough for the number alone: the same with a unit as without one.
+        assertEquals(ending(null, "", 84.dp), ending(Measure.Millimetres, "", 84.dp))
     }
 
     @Test
