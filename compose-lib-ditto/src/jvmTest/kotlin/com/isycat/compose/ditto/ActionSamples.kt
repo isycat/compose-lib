@@ -138,7 +138,7 @@ internal val ACTIONS: Map<String, Sample> = mapOf(
     },
     "FloatingMenus" to Sample(170) {
         val menus = listOf("Add" to DittoIcons.Add, "Names" to DittoIcons.Edit, "Arrange" to DittoIcons.Tune, "Check" to DittoIcons.Search).map { (name, icon) -> FloatingMenu(name, icon) { emptyList() } }
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { listOf(500.dp, 230.dp, 150.dp).forEach { wide -> Box(Modifier.width(wide)) { FloatingMenus(menus) } } }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { listOf(500.dp, 160.dp, 110.dp).forEach { wide -> Box(Modifier.width(wide)) { FloatingMenus(menus) } } }
     },
     "Tooltip" to Sample(200) {
         Rows {
