@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -47,21 +48,29 @@ public fun MenuButton(text: String, icon: ImageVector, modifier: Modifier = Modi
     MenuButton(text, icon, modifier, on, enabled, tip, words = true, arrow = true, entries)
 }
 
-/** Without [words] its icon stands alone, with its [arrow], and its [text] is what it is called. */
+/**
+ * Without [words] its icon stands alone, with its [arrow] close behind it, and its [text] is what it is called. For a
+ * pointer it is then no wider than the two need, as that is for a bar that has run out of room.
+ */
 @Composable
 internal fun MenuButton(text: String, icon: ImageVector, modifier: Modifier, on: Boolean, enabled: Boolean, tip: String, words: Boolean, arrow: Boolean, entries: () -> List<MenuEntry>) {
     val ink = if (on) Ditto.colors.accentText else Ditto.colors.onSurface
     var opened by remember { mutableStateOf(false) }
     val ground = if (on) Ditto.colors.primaryContainer else if (opened) Ditto.colors.statePressed else Color.Transparent
+    val sides = when {
+        words || Ditto.touch -> PaddingValues(start = 8.dp, end = if (arrow) 6.dp else 8.dp)
+        arrow -> PaddingValues(start = 3.dp, end = 1.dp)
+        else -> PaddingValues(horizontal = 5.dp)
+    }
     MenuDoor(tip, modifier, 200.dp, entries, { opened = it }) { open ->
         Row(
             Modifier.height(if (Ditto.touch) 48.dp else 26.dp).pressable(RoundedCornerShape(5.dp), enabled, ground = ground, onClick = open)
-                .then(if (words) Modifier else Modifier.semantics { contentDescription = text }).padding(start = 8.dp, end = if (arrow) 6.dp else 8.dp),
-            Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
+                .then(if (words) Modifier else Modifier.semantics { contentDescription = text }).padding(sides),
+            Arrangement.spacedBy(if (words || Ditto.touch) 6.dp else 0.dp), Alignment.CenterVertically,
         ) {
             Icon(icon, null, size = Ditto.sizes.smallIcon, tint = ink)
             if (words) Text(text, style = (if (Ditto.touch) Ditto.type.label else Ditto.type.small).copy(fontWeight = FontWeight.Medium), color = ink)
-            if (arrow) Icon(DittoIcons.KeyboardArrowDown, null, size = small(), tint = ink)
+            if (arrow) Icon(DittoIcons.KeyboardArrowDown, null, size = if (Ditto.touch) 16.dp else 14.dp, tint = ink)
         }
     }
 }
