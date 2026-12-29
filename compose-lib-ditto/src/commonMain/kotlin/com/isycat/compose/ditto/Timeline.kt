@@ -260,7 +260,7 @@ public fun Timeline(
         }
     }
     Column(
-        modifier.clipToBounds().focusRequester(focus).then(keys).focusable().then(wheel)
+        modifier.clipToBounds().getsKeysBack().focusRequester(focus).then(keys).focusable().then(wheel)
             .onSizeChanged {
                 look.width = it.width - names
                 if (look.perUnit <= 0.0) look.fit(length)

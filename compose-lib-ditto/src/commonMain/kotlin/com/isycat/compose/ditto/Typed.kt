@@ -310,7 +310,7 @@ internal fun TypedText(
                 }
             }
         },
-        LocalTypedIn.current.then(modifier).focusRequester(typing.requester).semantics { contentDescription = name }.onFocusChanged {
+        LocalTypedIn.current.then(modifier).getsKeysBack(typing.requester).focusRequester(typing.requester).semantics { contentDescription = name }.onFocusChanged {
             if (it.isFocused == typing.focused) return@onFocusChanged
             typing.focused = it.isFocused
             if (it.isFocused) {
@@ -402,10 +402,11 @@ private fun RestingText(typing: Typing, name: String, draw: VisualTransformation
         Spacer(modifier.engages(typing, name, enabled).semantics { this[SemanticsProperties.Text] = listOf(drawn) }.numberDrawn(lines, drawn, unitAt, style.color, style, onCut))
         return
     }
+    var cut by remember { mutableStateOf(false) }
+    val seen = if (text.isEmpty() && placeholder.isNotEmpty()) AnnotatedString(placeholder) else drawn
     BasicText(
-        if (text.isEmpty() && placeholder.isNotEmpty()) AnnotatedString(placeholder) else drawn,
-        modifier.engages(typing, name, enabled),
-        if (text.isEmpty()) style.copy(color = Ditto.colors.onSurfaceVariant) else style, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false,
+        seen, modifier.tellsWhole(seen.text, cut).engages(typing, name, enabled),
+        if (text.isEmpty()) style.copy(color = Ditto.colors.onSurfaceVariant) else style, { cut = it.hasVisualOverflow }, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false,
     )
 }
 
@@ -418,7 +419,7 @@ internal fun BeginsDialog(typing: Typing) {
 
 /** Takes the keyboard for [typing]'s text field, which then stands. */
 internal fun Modifier.engages(typing: Typing, name: String, enabled: Boolean): Modifier =
-    focusRequester(typing.requester).onFocusChanged { if (it.isFocused) typing.engaged = true }.focusable(enabled).semantics { contentDescription = name }
+    getsKeysBack(typing.requester).focusRequester(typing.requester).onFocusChanged { if (it.isFocused) typing.engaged = true }.focusable(enabled).semantics { contentDescription = name }
 
 /** The small pill right above a parameter's name that is chosen: goes to where it is set. */
 @Composable

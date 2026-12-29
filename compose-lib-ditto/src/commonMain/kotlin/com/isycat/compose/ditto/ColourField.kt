@@ -58,6 +58,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** What a [ColourField] holds. */
@@ -111,13 +112,14 @@ public fun ColourField(
         trail = { if (adds != null) Icon(DittoIcons.Add, null, size = if (Ditto.touch) 20.dp else 14.dp) },
         side = Side.Left, gap = 10, arrow = color != null, onPress = adds,
     ) { _, _ ->
-        var last by remember { mutableStateOf<Color?>(null) }
-        DisposableEffect(Unit) { onDispose { last?.let(onSet) } }
+        val picks = remember { Picks<Color?>(color) { one, other -> one == other || one != null && other != null && near(one, other) } }
+        picks.follow(color)
+        DisposableEffect(Unit) { onDispose { picks.last?.let(onSet) } }
         FloatingContent {
             ColourPicker(
-                last ?: color ?: Color.White,
+                picks.last ?: color ?: Color.White,
                 {
-                    last = it
+                    picks.give(it)
                     onLive(it)
                 },
                 Modifier.floating(Floating.Panel).padding(12.dp), swatches, opacity, onPipette, onNone,
@@ -257,20 +259,61 @@ private fun LightSwatch(colour: LightColour, onSet: (LightColour) -> Unit, name:
     }
 }
 
+/**
+ * What was picked since a picker opened, over a program's value that may follow each pick at once, late, rounded, or only
+ * as the picker closes. Where the value becomes anything else, as by an undo, the picks are over and the value counts.
+ */
+private class Picks<T>(private var value: T, private val near: (T, T) -> Boolean) {
+    var last: T? by mutableStateOf(null)
+        private set
+    private var from = value
+    private val given = mutableSetOf<T>()
+
+    fun give(to: T) {
+        last = to
+        given += to
+    }
+
+    /** Hears the program's value, and says whether it ended the picks. */
+    fun follow(now: T): Boolean {
+        if (now == value) return false
+        value = now
+        val picked = last
+        if (picked != null && (near(now, picked) || now != from && given.any { near(now, it) })) return false
+        last = null
+        from = now
+        given.clear()
+        return true
+    }
+}
+
+/** The same but for a program's rounding. */
+private fun near(one: Color, other: Color): Boolean =
+    abs(one.red - other.red) < 0.006f && abs(one.green - other.green) < 0.006f && abs(one.blue - other.blue) < 0.006f && abs(one.alpha - other.alpha) < 0.006f
+
+private fun near(one: LightColour, other: LightColour): Boolean {
+    val most = 0.006f * maxOf(one.peak, other.peak)
+    return abs(one.red - other.red) < most && abs(one.green - other.green) < most && abs(one.blue - other.blue) < most && abs(one.alpha - other.alpha) < 0.006f
+}
+
 /** The [ColourPicker] of a light, with how strong it is. What is set in it is one undo step for each time it is open. */
 @Composable
 internal fun LightPicker(colour: LightColour, onSet: (LightColour) -> Unit, onLive: (LightColour) -> Unit, linear: Boolean, swatches: List<Color>, opacity: Boolean, onPipette: (() -> Unit)?) {
-    var last by remember { mutableStateOf<LightColour?>(null) }
+    val picks = remember { Picks(colour, ::near) }
     // Held apart, so that a darker colour picked leaves the strength where it was set.
     var picked by remember { mutableStateOf<Color?>(null) }
     var strength by remember { mutableStateOf(colour.peak) }
-    DisposableEffect(Unit) { onDispose { last?.let(onSet) } }
+    if (picks.follow(colour)) {
+        picked = null
+        strength = colour.peak
+    }
+    DisposableEffect(Unit) { onDispose { picks.last?.let(onSet) } }
     fun change(to: LightColour, color: Color = to.drawn(linear), times: Float = to.peak) {
         val alpha = if (opacity) to.alpha else colour.alpha
         picked = color.copy(alpha = alpha)
         strength = times
         to.copy(alpha = alpha).let {
-            last = it
+            picks.give(it)
             onLive(it)
         }
     }

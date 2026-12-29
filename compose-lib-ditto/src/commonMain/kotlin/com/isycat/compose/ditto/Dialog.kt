@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -234,6 +235,10 @@ private fun DialogShell(onClose: () -> Unit, modifier: Modifier, bare: Boolean =
     val opened = remember { Animatable(0f) }
     val slow = Ditto.motion.standard
     val start = remember { DialogStart() }
+    val place = LocalKeysPlace.current
+    // Asked before the keyboard comes here.
+    val had = remember { place?.at }
+    DisposableEffect(place) { onDispose { place?.back = had } }
     LaunchedEffect(Unit) {
         keys.requestFocus()
         if (begins) start.begin(touch)

@@ -9,6 +9,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
@@ -258,6 +259,8 @@ public fun DittoTheme(
     // The outermost theme's: a press beside one of its own is a press elsewhere too.
     val around = LocalPresses.current
     val presses = around ?: remember { Presses() }
+    val cuts = remember { CutTexts() }
+    val place = remember { KeysPlace() }
     val telling = remember(presses) { if (around == null) Modifier.tellsPresses(presses) else Modifier }
     CompositionLocalProvider(
         LocalColors provides colors,
@@ -274,6 +277,8 @@ public fun DittoTheme(
         LocalTextSelectionColors provides TextSelectionColors(colors.primary, colors.primary.copy(alpha = 0.4f)),
         LocalEscapes provides escapes,
         LocalPresses provides presses,
+        LocalCutTexts provides cuts,
+        LocalKeysPlace provides place,
         LocalCarries provides if (around == null) remember { Carries() } else LocalCarries.current,
         // Those of the theme round it, so what opens in one of its own finds the lines and shadows it had before.
         LocalLines provides (LocalLines.current ?: rememberLines()),
@@ -292,6 +297,14 @@ public fun DittoTheme(
             telling.onPreviewKeyEvent { it.type == KeyEventType.KeyDown && it.key == Key.Escape && escapes.escape() }
                 .onFocusChanged { has[0] = it.hasFocus; has[1] = it.isFocused }.focusRequester(keys).focusProperties { canFocus = escapes.any || has[1] }.focusTarget(),
             propagateMinConstraints = true,
-        ) { content() }
+        ) {
+            content()
+            CutTextTip(cuts)
+        }
+        val back = place.back
+        if (back != null) LaunchedEffect(back) {
+            if (!has[0]) back.take()
+            place.back = null
+        }
     }
 }

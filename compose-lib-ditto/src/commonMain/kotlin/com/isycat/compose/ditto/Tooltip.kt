@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -144,7 +145,7 @@ private var lastClosed: TimeSource.Monotonic.ValueTimeMark? = null
 internal fun Tipped(modifier: Modifier, side: Side, warmed: Boolean, shows: Boolean, wait: Long = DittoMotion.TIP, told: Boolean = false, tip: @Composable () -> Unit, content: @Composable () -> Unit) {
     val open = remember { mutableStateOf(false) }
     Box(modifier.then(Rests(open, shows, warmed, wait, told)), propagateMinConstraints = true) {
-        content()
+        if (shows) CompositionLocalProvider(LocalCutTexts provides null, content) else content()
         if (open.value) {
             DisposableEffect(Unit) { onDispose { lastClosed = TimeSource.Monotonic.markNow() } }
             val gap = with(LocalDensity.current) { 8.dp.roundToPx() }
@@ -157,7 +158,7 @@ internal fun Tipped(modifier: Modifier, side: Side, warmed: Boolean, shows: Bool
  * Opens a tooltip as the pointer or the keys rest on what it is on. One node of its own hears all it takes, since nearly
  * every control has one and few ever open.
  */
-private data class Rests(val open: MutableState<Boolean>, val shows: Boolean, val warmed: Boolean, val wait: Long, val told: Boolean) : ModifierNodeElement<RestsNode>() {
+internal data class Rests(val open: MutableState<Boolean>, val shows: Boolean, val warmed: Boolean, val wait: Long, val told: Boolean) : ModifierNodeElement<RestsNode>() {
     override fun create() = RestsNode(open, shows, warmed, wait, told)
     override fun update(node: RestsNode) {
         node.shows = shows
@@ -168,7 +169,7 @@ private data class Rests(val open: MutableState<Boolean>, val shows: Boolean, va
     }
 }
 
-private class RestsNode(private val open: MutableState<Boolean>, var shows: Boolean, var warmed: Boolean, var wait: Long, var told: Boolean) : Modifier.Node(),
+internal class RestsNode(private val open: MutableState<Boolean>, var shows: Boolean, var warmed: Boolean, var wait: Long, var told: Boolean) : Modifier.Node(),
     PointerInputModifierNode, FocusEventModifierNode, KeyInputModifierNode, UnplacedAwareModifierNode, CompositionLocalConsumerModifierNode, ObserverModifierNode {
     private var hovered = false
     private var focused = false

@@ -309,7 +309,7 @@ public fun <K : Any> Tree(
     // The rows as they are drawn, each the same for as long as it looks the same.
     val faces = remember { HashMap<K, TreeItem<K>>() }
     Box(
-        modifier.focusRequester(keys).onKeyEvent(::hears).focusable().pointerInput(Unit) {
+        modifier.getsKeysBack().focusRequester(keys).onKeyEvent(::hears).focusable().pointerInput(Unit) {
             detectTapGestures {
                 keys.requestFocus()
                 choose(emptySet())
