@@ -133,7 +133,7 @@ internal val CANVAS: Map<String, Sample> = mapOf(
             { Stand(ScaleHandle(0, Vec3.Zero), at, block = box) },
         )
     },
-    "ViewCube" to Sample(130) {
+    "ViewCube" to Sample(170) {
         Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             for (turn in listOf(turned(135.0, 35.26), turned(160.0, 20.0), turned(-30.0, -30.0), turned(180.0, 0.0))) ViewCube({ turn }, {}, {})
         }

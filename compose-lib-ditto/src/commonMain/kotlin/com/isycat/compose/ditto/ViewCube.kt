@@ -18,6 +18,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Matrix
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -34,6 +35,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import kotlin.math.PI
@@ -56,10 +58,14 @@ public class Upright(public val up: Vec3, public val front: Vec3) {
 }
 
 /**
- * Which way a view looks, as a cube turned with the model, and the way to turn it. Pressing a face, an edge or a corner
- * looks from there, and once more from behind: [onTurn] gets each turn on the way, the short way round over 320 ms.
- * Dragging the cube hands how far it went to [onDrag]. A right press opens [menu]: Home, Set as home, Orthographic, Look
- * at the chosen face. [turn] is read as it is drawn, so that turning the view composes nothing.
+ * Which way a view looks, as a cube turned with the model, and the way to turn it. Each face has its name, all in one
+ * colour, and the model's X, Y and Z axes run from the cube's corner well past it, to their letters. It is [ViewCubeSize]
+ * each way.
+ *
+ * Pressing a face, an edge or a corner looks from there, and once more from behind: [onTurn] gets each turn on the way,
+ * the short way round over 320 ms. Dragging the cube hands how far it went to [onDrag]. A right press opens [menu]: Home,
+ * Set as home, Orthographic, Look at the chosen face. [turn] is read as it is drawn, so that turning the view composes
+ * nothing.
  *
  * It stands at the view's top right, beside the panels there; the eye that opens the view menu is at the bottom right. In
  * every ditto app a drag now moves the cube instead: those take the one with a [CubeSpot].
@@ -109,9 +115,14 @@ private fun Cube(turn: () -> Turn, onTurn: (Turn) -> Unit, onDrag: (Offset) -> U
     // Carried, the cube goes with the pointer, which then stays where it is on it: how far it went shows in the window alone.
     val place = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val measurer = rememberTextMeasurer()
-    val style = Ditto.type.caption.copy(color = colors.onSurfaceVariant)
+    val style = Ditto.type.small.copy(color = colors.onSurfaceVariant, fontWeight = FontWeight.Medium)
     val faces = remember(upright, words) { facesOf(upright, words.cubeFaces) }
     val names = remember(faces, style) { faces.map { measurer.measure(it.name, style) } }
+    // Dark behind the letters, so that they read over any picture.
+    val letters = remember(style, colors) {
+        val halo = Shadow(colors.surface, blurRadius = LETTER_HALO)
+        AXIS_NAMES.mapIndexed { index, letter -> measurer.measure(letter, style.copy(color = HandleAxes[index], shadow = halo)) }
+    }
     var lit by remember { mutableStateOf<Vec3?>(null) }
     var spin by remember { mutableStateOf<Spin?>(null) }
     var over by remember { mutableStateOf(false) }
@@ -175,16 +186,29 @@ private fun Cube(turn: () -> Turn, onTurn: (Turn) -> Unit, onDrag: (Offset) -> U
     }
     val name = words.viewCube
     ContextMenu(menu, modifier) {
-        Canvas(Modifier.size(CUBE).semantics { contentDescription = name }.onPlaced { place[0] = it }.then(input)) {
+        Canvas(Modifier.size(ViewCubeSize).semantics { contentDescription = name }.onPlaced { place[0] = it }.then(input)) {
             val cube = CubeShape(turn(), size)
-            faces.forEachIndexed { index, face -> cube.draw(this, face, names[index], lit, colors.surfaceHighest, colors.surfaceBright, colors.outline, colors.primary, upright) }
-            // Over the cube, fainter where the cube is in front, so that every axis shows from any side.
+            // A letter that the cube stands before goes first, for the cube to cover.
+            fun letters(behind: Boolean) = Vec3.XYZ.forEachIndexed { index, axis ->
+                val end = CORNER + axis * (AXIS + LETTER_GAP)
+                val letter = letters[index]
+                if (cube.hides(end) == behind) drawText(letter, topLeft = cube.at(end) - Offset(letter.size.width / 2f, letter.size.height / 2f))
+            }
+            letters(behind = true)
+            faces.forEachIndexed { index, face -> cube.draw(this, face, names[index], lit, colors.surfaceHighest, colors.outline, colors.primary) }
+            // Over the cube, fainter where the cube is in front, so that every axis shows from any side. Each stretch is one line.
             Vec3.XYZ.forEachIndexed { index, axis ->
-                for (step in 0 until AXIS_STEPS) {
-                    val (from, to) = CORNER + axis * (AXIS * step / AXIS_STEPS) to CORNER + axis * (AXIS * (step + 1) / AXIS_STEPS)
-                    drawLine(HandleAxes[index].copy(alpha = if (cube.hides((from + to) * 0.5)) BEHIND else 1f), cube.at(from), cube.at(to), 2.dp.toPx())
+                fun faint(step: Int) = cube.hides(CORNER + axis * (AXIS * (step + 0.5) / AXIS_STEPS))
+                var from = 0
+                for (step in 1..AXIS_STEPS) {
+                    val behind = faint(from)
+                    if (step < AXIS_STEPS && faint(step) == behind) continue
+                    val (start, end) = CORNER + axis * (AXIS * from / AXIS_STEPS) to CORNER + axis * (AXIS * step / AXIS_STEPS)
+                    drawLine(HandleAxes[index].copy(alpha = if (behind) BEHIND else 1f), cube.at(start), cube.at(end), 2.dp.toPx())
+                    from = step
                 }
             }
+            letters(behind = false)
             if (spins && over) Spin.entries.forEach { draw(it, if (it == spin) colors.primary else colors.onSurfaceVariant.copy(alpha = SPIN_REST)) }
         }
     }
@@ -241,11 +265,11 @@ private class CubeShape(private val turn: Turn, size: Size) {
         if (u in 0f..1f && v in 0f..1f) viewOf(face, BANDS.indexOfFirst { u in it }, BANDS.indexOfFirst { v in it }) else null
     }
 
-    fun draw(scope: DrawScope, face: Face, name: TextLayoutResult, lit: Vec3?, ground: Color, top: Color, edge: Color, light: Color, upright: Upright) = with(scope) {
+    fun draw(scope: DrawScope, face: Face, name: TextLayoutResult, lit: Vec3?, ground: Color, edge: Color, light: Color) = with(scope) {
         val towards = face.out dot eye
         if (towards <= FLAT) return@with
         val outline = pathOf(quad(face, 0f..1f, 0f..1f))
-        drawPath(outline, if (face.out == upright.up) top else ground)
+        drawPath(outline, ground)
         for (column in 0..2) for (row in 0..2) if (lit != null && (viewOf(face, column, row) - lit).length < 1e-6) drawPath(pathOf(quad(face, BANDS[column], BANDS[row])), light.copy(alpha = LIGHT))
         drawPath(outline, edge, style = Stroke(1.dp.toPx()))
         // Printed on the face: turned and squeezed as it is, and fading as it turns away.
@@ -328,10 +352,13 @@ private const val NAME_WIDTH = 0.62f
 private const val NAME_HEIGHT = 0.3f
 private const val LEGIBLE = 1.6
 
-/** The axes run along the cube's own edges, from the corner nearest nought. */
+/** The axes run along the cube's own edges, from the corner nearest nought, and on past it to their letters. */
 private val CORNER = Vec3(-1.0, -1.0, -1.0)
-private const val AXIS = 2.0
-private const val AXIS_STEPS = 20
+private const val AXIS = 2.7
+private const val AXIS_STEPS = 27
+private const val LETTER_GAP = 0.35
+private const val LETTER_HALO = 4f
+private val AXIS_NAMES = listOf("X", "Y", "Z")
 private const val BEHIND = 0.3f
 private const val SPIN_RADIUS = 0.78f
 private const val SPIN_REACH = 0.1f

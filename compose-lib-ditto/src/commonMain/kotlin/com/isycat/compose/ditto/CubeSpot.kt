@@ -19,6 +19,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** Where a [ViewCube] stands over its view: a corner, or the middle of the top or bottom edge. */
@@ -90,8 +91,9 @@ public fun CubeLanding(spot: CubeSpot, modifier: Modifier = Modifier, margins: P
 @Composable
 public fun CubeLanding(spot: CubeSpot, modifier: Modifier = Modifier, margins: (CubePlace) -> PaddingValues) {
     Box(modifier.fillMaxSize().onPlaced { spot.view = it }) {
-        spot.landing()?.let { Box(Modifier.align(it.alignment).padding(margins(it)).size(CUBE).landing(RoundedCornerShape(12.dp))) }
+        spot.landing()?.let { Box(Modifier.align(it.alignment).padding(margins(it)).size(ViewCubeSize).landing(RoundedCornerShape(12.dp))) }
     }
 }
 
-internal val CUBE = 84.dp
+/** How wide and high a [ViewCube] is, its axes and their letters included: for a program that stands other things clear of it. */
+public val ViewCubeSize: Dp = 120.dp

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
@@ -25,6 +26,9 @@ import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -215,12 +219,12 @@ class ViewTest {
         var dragged = Offset.Zero
         shown({ ViewCube({ turn }, { turn = it }, { dragged += it }) }) {
             // The front face is the left of the two sides seen.
-            mouse { moveTo(Offset(30f, 48f)); press(); release() }
+            mouse { moveTo(Offset(43f, 69f)); press(); release() }
             near(1.0, turn.facing dot Vec3.Y)
             near(1.0, turn.up dot Vec3.Z)
-            mouse { moveTo(Offset(42f, 42f)); press(); release() }
+            mouse { moveTo(Offset(60f, 60f)); press(); release() }
             near(1.0, turn.facing dot -Vec3.Y)
-            mouse { drag(Offset(42f, 42f), Offset(62f, 52f)) }
+            mouse { drag(Offset(60f, 60f), Offset(80f, 70f)) }
             assertEquals(Offset(20f, 10f), dragged)
         }
     }
@@ -253,16 +257,33 @@ class ViewTest {
                 assertEquals(Offset.Zero, spot.shift)
             }
             assertEquals(CubePlace.TopRight, spot.place, "until someone moves it")
-            carry(Offset(348f, 52f), Offset(60f, 70f), 0)
-            carry(Offset(52f, 52f), Offset(190f, 60f), 1)
-            carry(Offset(200f, 52f), Offset(210f, 380f), 2)
+            carry(Offset(330f, 70f), Offset(60f, 80f), 0)
+            carry(Offset(70f, 70f), Offset(190f, 60f), 1)
+            carry(Offset(200f, 70f), Offset(210f, 380f), 2)
             // Let go near where it stood, it stays, and nothing is said.
-            carry(Offset(200f, 348f), Offset(220f, 330f), 3)
+            carry(Offset(200f, 330f), Offset(220f, 312f), 3)
             assertEquals(listOf(CubePlace.TopLeft, CubePlace.Top, CubePlace.Bottom), kept)
             assertEquals(0, turned, "a drag turns nothing")
-            view { moveTo(Offset(200f, 348f)); press(); release() }
+            view { moveTo(Offset(200f, 330f)); press(); release() }
             assertTrue(turned > 0, "a press still turns the view")
             assertEquals(CubePlace.Bottom, spot.place)
+        }
+    }
+
+    /** As dittoCAD's and ditto3D's own cubes were: every face one colour, and each axis well past the cube, to its letter. */
+    @Test
+    fun theAxesRunPastTheCubeToTheirLetters() {
+        shown({ Box(Modifier.testTag("cube")) { ViewCube({ Turn.looking(Vec3(-1.0, -1.0, -1.0), Vec3.Y) }, {}, {}, upright = Upright.YUp) } }) {
+            val seen = onNodeWithTag("cube").captureToImage().toPixelMap()
+            assertEquals(120, seen.width)
+            fun at(radius: Double, degrees: Double) = seen[(60 + radius * cos(Math.toRadians(degrees))).roundToInt(), (60 - radius * sin(Math.toRadians(degrees))).roundToInt()]
+            // From a corner every axis starts in the middle, and the cube ends 39.6 from there: X right, Y up, Z left.
+            for ((index, degrees) in listOf(-30.0, 90.0, 210.0).withIndex()) {
+                val (seen, wanted) = at(46.0, degrees) to HandleAxes[index]
+                assertTrue(abs(seen.red - wanted.red) + abs(seen.green - wanted.green) + abs(seen.blue - wanted.blue) < 0.1f, "axis $index")
+            }
+            // On the top, the front and the right, near the corner of each, clear of its name.
+            assertEquals(listOf(0xFF2B2A3A.toInt()), listOf(83.0, 203.0, -37.0).map { at(33.0, it).toArgb() }.distinct())
         }
     }
 
@@ -286,11 +307,11 @@ class ViewTest {
             }
             fun outlined(x: Int, y: Int) = onNodeWithTag("view").captureToImage().toPixelMap().let { it[x, y] != it[390, 200] }
             assertTrue(!outlined(200, 300), "nothing before it is carried")
-            view { moveTo(Offset(42f, 92f)); press() }
-            for (step in 1..10) view { moveTo(Offset(42f, 92f) + Offset(15f, 14f) * step.toFloat()) }
+            view { moveTo(Offset(60f, 110f)); press() }
+            for (step in 1..10) view { moveTo(Offset(60f, 110f) + Offset(15f, 14f) * step.toFloat()) }
             assertEquals(CubePlace.Bottom, asked.last())
             assertTrue(outlined(200, 290) && outlined(200, 335))
-            assertTrue(!outlined(200, 345) && !outlined(250, 290))
+            assertTrue(!outlined(200, 345) && !outlined(280, 330))
             view { release() }
             assertEquals(CubePlace.Bottom, spot.place)
         }
