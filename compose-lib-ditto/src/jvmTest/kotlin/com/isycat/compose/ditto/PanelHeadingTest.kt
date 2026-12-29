@@ -23,7 +23,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
-import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -100,14 +100,14 @@ class PanelHeadingTest {
                 PanelSpec("b", "Next", actions = { Plus("full", IconSize.Normal) }) { Text("In that") },
             ))
         }) {
-            onAllNodesWithContentDescription(DittoWords().open).assertCountEquals(1)
-            onAllNodesWithContentDescription(DittoWords().fold).assertCountEquals(0)
+            onAllNodes(hasStateDescription(DittoWords().open)).assertCountEquals(1)
+            onAllNodes(hasStateDescription(DittoWords().fold)).assertCountEquals(0)
             assertEquals(at("full").left, at("empty").left)
             onNodeWithText("First").performClick()
             items = listOf(ListItem(1, "Bevel"))
             waitForIdle()
             onNodeWithText("Bevel").assertIsDisplayed()
-            onAllNodesWithContentDescription(DittoWords().fold).assertCountEquals(1)
+            onAllNodes(hasStateDescription(DittoWords().fold)).assertCountEquals(1)
         }
     }
 
