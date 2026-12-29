@@ -60,7 +60,7 @@ public class NestedItem<K>(
  * A short nested list of parts inside a panel, as a plant's: each row itself moves in 32 a level, and each unbroken run at
  * one level is a segmented list of its own. Not the tree of a model, a scene or files, which is a [Tree].
  *
- * Up and Down pick the next, Left and Right fold and open, and [onEnter] and [onRename] hear Enter and F2. Rows are dragged
+ * Up and Down pick the next, Left and Right fold and open, and [onEnter] and [onRename] hear Enter and F2 ([LocalRenameKey]). Rows are dragged
  * to another place ([onMove]), and into other lists of the window that take them ([Takes]).
  */
 @Composable
@@ -74,6 +74,7 @@ public fun <K : Any> NestedList(
     naming: K? = null, onName: (K, String?) -> Unit = { _, _ -> },
 ) {
     val keys = remember { FocusRequester() }
+    val renameKey = LocalRenameKey.current
     fun at(key: K?) = items.indexOfFirst { it.key == key }
     fun parent(of: Int): Int = (of - 1 downTo 0).firstOrNull { items[it].level < items[of].level } ?: -1
     fun hears(event: KeyEvent): Boolean {
@@ -81,13 +82,13 @@ public fun <K : Any> NestedList(
         val on = at(picked)
         val item = items.getOrNull(on)
         when {
+            onRename != null && item != null && renameKey.pressed(event) -> onRename(item.key)
             event.key == Key.DirectionDown -> onPick(items[(on + 1).coerceAtMost(items.lastIndex)].key)
             event.key == Key.DirectionUp -> onPick(items[(on - 1).coerceAtLeast(0)].key)
             item == null -> return false
             event.key == Key.DirectionLeft -> if (item.open == true) onOpen(item.key, false) else parent(on).let { if (it >= 0) onPick(items[it].key) }
             event.key == Key.DirectionRight -> if (item.open == false) onOpen(item.key, true) else if (item.open == true && on < items.lastIndex) onPick(items[on + 1].key)
             onEnter != null && (event.key == Key.Enter || event.key == Key.NumPadEnter) -> onEnter(item.key)
-            onRename != null && event.key == Key.F2 -> onRename(item.key)
             else -> return false
         }
         return true

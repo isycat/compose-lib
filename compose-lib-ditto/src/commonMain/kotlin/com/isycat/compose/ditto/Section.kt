@@ -25,15 +25,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.isAltPressed
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
 /**
@@ -81,7 +78,7 @@ public fun Section(name: String, modifier: Modifier = Modifier, actions: @Compos
  * A [Section] whose program keeps whether it is [open], as where each thing chosen has folds of its own. [lead] stands
  * before its name: the switch that turns on what it holds. [heading] goes on its heading, for a program that hears a right press on it itself.
  *
- * With [onRename], F2 on the heading types its name anew where it stands, and so does Rename in the menu a right press on it opens, before
+ * With [onRename], F2 ([LocalRenameKey]) on the heading types its name anew where it stands, and so does Rename in the menu a right press on it opens, before
  * the program's own [menu]; a press still folds it. [check] says what is wrong with a name typed.
  */
 @Composable
@@ -185,6 +182,7 @@ private fun Foldable(
     val window = LocalWindowInfo.current
     val said = if (open) Ditto.words.fold(name) else Ditto.words.unfold(name)
     val words = Ditto.words
+    val renames = LocalRenameKey.current
     val tall = if (Ditto.touch) 48.dp else 24.dp
     var naming by remember { mutableStateOf(false) }
     val typed = naming && onRename != null
@@ -195,12 +193,13 @@ private fun Foldable(
         if (!typed && returns) keys.requestFocus()
         returns = false
     }
+    val face = if (sub) Ditto.type.caption.copy(fontWeight = FontWeight.SemiBold) else Ditto.type.heading
     @Composable
     fun Heading() {
         Row(
             Modifier.fillMaxWidth().padding(top = if (sub) 0.dp else 8.dp).then(heading).heightIn(min = tall)
                 .then(
-                    if (onRename == null || typed) Modifier else Modifier.onKeyEvent { event -> (event.key == Key.F2 && event.type == KeyEventType.KeyDown).also { if (it) naming = true } },
+                    if (onRename == null || typed) Modifier else Modifier.onKeyEvent { event -> renames.pressed(event).also { if (it) naming = true } },
                 ).focusRequester(keys)
                 // While its name is typed, a press or a key there is the field's.
                 .then(
@@ -217,9 +216,9 @@ private fun Foldable(
                 name, { to ->
                     naming = false
                     if (to != null) onRename(to)
-                }, { returns = true }, Modifier.weight(1f), if (sub) Ditto.type.caption else Ditto.type.heading, check, height = tall - 4.dp, reach = if (sub) 4.dp else 8.dp,
+                }, { returns = true }, Modifier.weight(1f), face, check, height = tall - 4.dp, reach = if (sub) 4.dp else 8.dp,
             ) else Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                Text(name, Modifier.weight(1f, fill = false), if (sub) Ditto.type.caption else Ditto.type.heading, if (sub) Ditto.colors.onSurfaceVariant else Ditto.colors.onSurface)
+                Text(name, Modifier.weight(1f, fill = false), face, if (sub) Ditto.colors.onSurfaceVariant else Ditto.colors.onSurface)
                 if (count != null) Text("$count", Modifier.padding(start = 14.dp), Ditto.type.caption.copy(fontFeatureSettings = "tnum"), Ditto.colors.onSurfaceVariant)
             }
             if ((sub || !open) && !typed && summary.isNotEmpty()) Tooltip(summaryTip) { Text(summary, style = Ditto.type.caption, color = Ditto.colors.onSurfaceVariant) }
@@ -230,7 +229,7 @@ private fun Foldable(
     Column(modifier.fillMaxWidth()) {
         if (onRename == null && menu == null) Heading() else ContextMenu({
             val own = menu?.invoke().orEmpty()
-            if (onRename != null) withRename(own, words) { naming = true } else own
+            if (onRename != null) withRename(own, words, renames) { naming = true } else own
         }) { Heading() }
         Unfolding(open) { Column(Modifier.fillMaxWidth().padding(top = Ditto.sizes.gap), Arrangement.spacedBy(Ditto.sizes.gap), content = content) }
     }

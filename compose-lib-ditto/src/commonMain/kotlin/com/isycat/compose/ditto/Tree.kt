@@ -209,7 +209,7 @@ private fun TreeMark.looksLike(other: TreeMark) = this === other || icon === oth
 
 /**
  * The tree of a model, a scene or files, or a plain list of such things. A press chooses, Ctrl adds and Shift takes the run between;
- * a press on empty space clears. The arrows move, fold and open, letters jump, Enter edits, F2 or a slow second press renames, Space previews.
+ * a press on empty space clears. The arrows move, fold and open, letters jump, Enter edits, F2 ([LocalRenameKey]) or a slow second press renames, Space previews.
  * [onPress] hears a press without Ctrl or Shift besides, as in a tree of files, where one opens what it falls on.
  * Rows are dragged to another place ([onMove]), and dragging down the eyes changes many. What a row can do beyond that is its [menu].
  * A row let go over a view that [takesCarried] is that view's: it comes as the `List` of the keys dragged.
@@ -368,6 +368,7 @@ private fun <K : Any> TreeOf(
         if (cursor !in chosen) cursor = chosen.lastOrNull { it in places }
         if (from !in chosen) from = cursor
     }
+    val renameKey = LocalRenameKey.current
     fun hears(event: KeyEvent): Boolean {
         if (event.type != KeyEventType.KeyDown || renamed != null || order.isEmpty()) return false
         slowly[0]?.cancel()
@@ -375,6 +376,7 @@ private fun <K : Any> TreeOf(
         val at = place(key)
         val item = item(key)
         when {
+            item != null && onRename != null && onNaming == null && renameKey.pressed(event) -> name(item.key)
             event.key == Key.DirectionDown -> step(at + 1, event.isShiftPressed)
             event.key == Key.DirectionUp -> step(if (at < 0) 0 else at - 1, event.isShiftPressed)
             event.key == Key.MoveHome -> step(0, event.isShiftPressed)
@@ -384,7 +386,6 @@ private fun <K : Any> TreeOf(
             event.key == Key.DirectionLeft -> if (item.open == true) onOpen(item.key, false) else parent(at).let { if (it >= 0) step(it, false) }
             event.key == Key.DirectionRight -> if (item.open == false) onOpen(item.key, true) else if (item.open == true) step(at + 1, false)
             event.key == Key.Enter || event.key == Key.NumPadEnter -> onEnter(item.key)
-            event.key == Key.F2 && onRename != null && onNaming == null -> name(item.key)
             event.key == Key.Spacebar && onPreview != null && jump.idle() -> onPreview(item.key)
             !letters || event.isCtrlPressed || event.isMetaPressed || event.isAltPressed -> return false
             else -> {

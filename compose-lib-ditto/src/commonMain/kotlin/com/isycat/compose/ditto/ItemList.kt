@@ -562,19 +562,20 @@ private fun <K> Piece(
     val word = Ditto.words.rename
     // What its menu has for that.
     fun renames() = menu().firstNotNullOfOrNull { entry -> (entry as? MenuItem)?.takeIf { row -> row.enabled && row.text.trimEnd('…', '.') == word } }
+    val renameKey = LocalRenameKey.current
     val twice = remember { PressedTwice() }
     ContextMenu(menu, Modifier.padding(start = Ditto.sizes.indent * item.level)) {
         Column(item.modifier.fillMaxWidth().then(if (lit) Modifier.lookedAt() else Modifier).background(if (lit) colors.secondaryContainer else Ditto.raised, shape)) {
             Tooltip(item.tip) {
                 Row(
                     Modifier.fillMaxWidth().onKeyEvent {
+                        if (here[0] && renameKey.pressed(it)) return@onKeyEvent renames()?.onClick?.invoke() != null
                         if (!here[0] || it.type != KeyEventType.KeyDown || it.isCtrlPressed || it.isAltPressed || it.isMetaPressed || it.isShiftPressed) return@onKeyEvent false
                         when (it.key) {
                             Key.DirectionDown -> steps.from(at, 1)?.let(onStep)
                             Key.DirectionUp -> steps.from(at, -1)?.let(onStep)
                             Key.DirectionRight -> if (onOpen != null && !open) onOpen() else return@onKeyEvent false
                             Key.DirectionLeft -> if (onOpen != null && open) onOpen() else return@onKeyEvent false
-                            Key.F2 -> renames()?.onClick?.invoke() ?: return@onKeyEvent false
                             else -> return@onKeyEvent false
                         }
                         true

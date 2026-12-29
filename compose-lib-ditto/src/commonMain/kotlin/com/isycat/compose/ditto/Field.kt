@@ -113,9 +113,10 @@ public fun Field(
     val pointed by source.collectIsHoveredAsState()
     var choosing by remember { mutableStateOf(false) }
     var across by remember { mutableIntStateOf(0) }
+    val around = remember { PanelAround() }
     WithReason(typing.wrong ?: error, room, modifier) {
         FieldFrame(
-            ringOf(typing.wrong != null || error != null, typing.focused || choosing, pointed), Modifier.fillMaxWidth().onSizeChanged { across = it.width }.asksMenuAround(typing), enabled,
+            ringOf(typing.wrong != null || error != null, typing.focused || choosing, pointed), Modifier.fillMaxWidth().onSizeChanged { across = it.width }.then(if (names == null) Modifier else Modifier.tellsWhere(around)).asksMenuAround(typing), enabled,
             lead = {
                 if (icon != null) Icon(icon, null, size = Ditto.controlIcon, tint = Ditto.colors.onSurfaceVariant)
                 lead()
@@ -142,9 +143,8 @@ public fun Field(
         }
         SuggestionPopup(offered)
         if (choosing && names != null) {
-            val away = with(LocalDensity.current) { 4.dp.roundToPx() }
             val close = { choosing = false }
-            Layer(remember(away) { Beside(Side.Below, Along.Start, away) }, close, focusable = true) {
+            FieldList(around, close) {
                 Choices(
                     names.options, value, { if (it != value) onSet(it) }, close, with(LocalDensity.current) { across.toDp() }, names.options.size > MOST_UNSEARCHED, null, names.search ?: Ditto.words.search, emptyList(), null,
                     { true }, names.empty ?: Ditto.words.noOptions,
@@ -156,7 +156,7 @@ public fun Field(
 
 /**
  * The names a [Field] can take, as a skeleton's bones, by [options]: one whose value is empty stands for no name, and
- * [Option.within] is searched too. Any other text can still be typed, and stays, since what it names may be elsewhere; [unknown]
+ * [Option.within] is searched too, and [Option.beside] shown after it. Any other text can still be typed, and stays, since what it names may be elsewhere; [unknown]
  * then says so in the tooltip of a warning sign. Where a new name is as good as one of them, [fresh], there is no sign. [search] is what the search over them says while it is empty, and
  * [empty] why there are none. Null is the parts' own words.
  */
@@ -172,7 +172,7 @@ public class FieldNames(
     internal fun lacks(name: String?) = !fresh && !name.isNullOrEmpty() && options.any { it.value.isNotEmpty() } && options.none { it.value == name }
 
     internal fun offers(typed: String): List<Suggestion> =
-        options.filter { it.value.isNotEmpty() }.mapNotNull { option -> matchScore(option.name, typed)?.let { option to it } }.sortedByDescending { it.second }.map { (option) -> Suggestion(option.value, option.detail, option.icon, option.iconColor) }
+        options.filter { it.value.isNotEmpty() }.mapNotNull { option -> matchScore(option.name, typed)?.let { option to it } }.sortedByDescending { it.second }.map { (option) -> Suggestion(option.value, option.beside.ifEmpty { option.detail }, option.icon, option.iconColor) }
 }
 
 /** The end of a field that knows its [names]: a sign while what it holds is none of them, but never while it is typed, and the arrow that opens them. */

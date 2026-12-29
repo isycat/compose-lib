@@ -1,6 +1,8 @@
 package com.isycat.compose.ditto
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -199,5 +201,33 @@ class ApprovedPartsTest {
         waitForIdle()
         onNodeWithText("bone12").assertExists()
         onNodeWithText("All of it").assertDoesNotExist()
+    }
+
+    /** The list a field opens stands under it or over it and never on it, and one wider than the field ends where that ends if it must. */
+    @Test
+    fun theListNeverLiesOnItsField() {
+        val names = List(20) { Option("bone$it", "bone$it").apply { beside = "in root, pelvis, spine and neck" } }
+        for ((top, left) in listOf(40 to 0, 700 to 0, 380 to 0, 380 to 824)) for (typed in listOf(true, false)) runComposeUiTest {
+            setContent {
+                DittoTheme(reduceMotion = true) {
+                    Box(Modifier.size(1024.dp, 768.dp)) {
+                        Box(Modifier.offset(left.dp, top.dp).width(200.dp).testTag("field")) {
+                            if (typed) Field("bone3", {}, "Bone", names = FieldNames(names)) else SelectField(names, "bone3", {}, "Bone")
+                        }
+                    }
+                }
+            }
+            if (typed) arrow().performClick() else onNodeWithTag("field").performClick()
+            waitForIdle()
+            val field = onNodeWithTag("field").getUnclippedBoundsInRoot()
+            val search = onAllNodes(hasSetTextAction() and isFocused()).let { it[it.fetchSemanticsNodes().size - 1] }.getUnclippedBoundsInRoot()
+            val rows = onAllNodes(hasText("bone", substring = true)).fetchSemanticsNodes()
+            val said = "field at $left, $top, typed $typed: search $search, field $field"
+            val under = search.top >= field.bottom
+            assertTrue(under || search.bottom <= field.top, said)
+            if (left > 0) assertTrue(search.right <= field.right && search.left < field.left, said)
+            else assertEquals(field.left.value + 34, search.left.value, 2f, said)
+            assertTrue(rows.isNotEmpty(), said)
+        }
     }
 }

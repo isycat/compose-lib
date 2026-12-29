@@ -1,14 +1,21 @@
 package com.isycat.compose.ditto
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
 import androidx.compose.ui.window.PopupPositionProvider
 
@@ -71,9 +78,12 @@ internal val LocalPanelAround = staticCompositionLocalOf<PanelAround?> { null }
 internal fun Modifier.tellsWhere(around: PanelAround): Modifier = onGloballyPositioned { around.at = IntRect(it.positionInWindow().round(), it.size) }
 
 /** Opens at [side] of its owner, or, with [clear], of the whole panel that its owner is in, so that the panel's other values stay in sight. */
-internal class Beside(private val side: Side, private val along: Along, private val gap: Int, private val margin: Int = 0, private val clear: PanelAround? = null) : PopupPositionProvider {
-    override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset =
-        placeBeside(clear?.at?.let { IntRect(it.left, anchorBounds.top, it.right, anchorBounds.bottom) } ?: anchorBounds, popupContentSize, windowSize, side, along, gap, margin)
+internal class Beside(private val side: Side, private val along: Along, private val gap: Int, private val margin: Int = 0, private val clear: PanelAround? = null, /** One too wide to stand from its owner's start ends where its owner does. */ private val turns: Boolean = false) : PopupPositionProvider {
+    override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
+        val end = turns && along == Along.Start && anchorBounds.left + popupContentSize.width > windowSize.width - margin && anchorBounds.right - popupContentSize.width >= margin
+        val owner = clear?.at?.let { IntRect(it.left, anchorBounds.top, it.right, anchorBounds.bottom) } ?: anchorBounds
+        return placeBeside(owner, popupContentSize, windowSize, side, if (end) Along.End else along, gap, margin)
+    }
 }
 
 /**
@@ -96,3 +106,21 @@ internal class KeepsTop(private val first: PopupPositionProvider) : PopupPositio
         return IntOffset(at.x, within(top, popupContentSize.height, windowSize.height))
     }
 }
+
+/** How tall the list may be that a field opens, so that it never lies over that field; unspecified where nothing asks for that. */
+internal val LocalListRoom = compositionLocalOf { Dp.Unspecified }
+
+/** The list a field that stands at [around] opens under it, or over it where only there is room: as tall as the roomier of the two has place for. */
+@Composable
+internal fun FieldList(around: PanelAround, onClose: () -> Unit, content: @Composable () -> Unit) {
+    val density = LocalDensity.current
+    val away = with(density) { 4.dp.roundToPx() }
+    val window = LocalWindowInfo.current.containerSize.height
+    val room = around.at?.takeIf { window > 0 }?.let { with(density) { (maxOf(window - it.bottom, it.top) - away).toDp() } }
+    Layer(remember(away) { Beside(Side.Below, Along.Start, away, turns = true) }, onClose, focusable = true) {
+        CompositionLocalProvider(LocalListRoom provides (room?.coerceAtLeast(LEAST_ROOM) ?: Dp.Unspecified), content = content)
+    }
+}
+
+/** A search and three rows. In a window with less than that the list lies over its field after all. */
+private val LEAST_ROOM = 144.dp

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -87,6 +88,9 @@ public class Option<T>(
     /** What the search finds it by besides its name, after those found by theirs: what it lies within, as the bones a bone hangs from. */
     public var within: String = ""
 
+    /** Quieter words straight after its name in the list, as “in Arm” for a bone. What is to stand in line at the rows' ends, as a size, is [detail]. */
+    public var beside: String = ""
+
     @Deprecated("Kept for programs built against 1.0.16", level = DeprecationLevel.HIDDEN)
     public constructor(
         value: T, name: String, icon: ImageVector? = null, detail: String = "", group: String = "", picture: (@Composable () -> Unit)? = null, font: FontFamily? = null, enabled: Boolean = true, line: Boolean = false,
@@ -155,7 +159,7 @@ public fun <T> SelectField(
     PressedField(
         name, now?.name.orEmpty(), modifier, enabled, error, if (warns) DittoIcons.Warning else icon ?: now?.icon,
         iconInk = if (warns) Ditto.colors.onWarningContainer else if (now == null) Ditto.colors.onSurfaceVariant else if (icon == null && now.iconColor != Color.Unspecified) now.iconColor else Ditto.colors.onSurface,
-        picture = now?.picture, font = now?.font, placeholder = placeholder,
+        picture = now?.picture, font = now?.font, placeholder = placeholder, list = true,
         ground = if (warns) Ditto.colors.warningContainer else null, groundInk = Ditto.colors.onWarningContainer,
         onKey = { key, letter ->
             val at = options.indexOf(now)
@@ -239,7 +243,7 @@ internal fun <T> Choices(
             }
             add(
                 MenuItem(
-                    option.name, option.icon, option.detail, checked = option.value == chosen, enabled = option.enabled, why = option.why, picture = option.picture, font = option.font, iconColor = option.iconColor, detail = option.count?.toString().orEmpty(), about = option.tip,
+                    option.name, option.icon, option.detail, checked = option.value == chosen, enabled = option.enabled, why = option.why, picture = option.picture, font = option.font, iconColor = option.iconColor, detail = listOfNotNull(option.count?.toString(), option.beside.ifEmpty { null }).joinToString("  "), about = option.tip,
                     onLit = onPreview?.let { show -> { show(option.value) } }, onClick = { onChoose(option.value) },
                 ).apply {
                     end = option.end?.let { it to option.endTip }
@@ -261,7 +265,7 @@ internal fun <T> Choices(
     val least = maxOf(width, if (all.size > ALL_DRAWN) widestOf(all) else 0.dp, if (filters != null) FILTERED else 0.dp)
     if (!searched) LaunchedEffect(Unit) { keys.requestFocus() }
     MenuBody(
-        entries, close, Modifier.focusRequester(keys), least = least, most = 12, lit = if (query.isBlank()) at else 0, asked = query, foot = foot?.let { drawn -> { Column(Modifier.fillMaxWidth().leavesKeysTo(finder), content = drawn) } },
+        entries, close, Modifier.heightIn(max = LocalListRoom.current).focusRequester(keys), least = least, most = 12, lit = if (query.isBlank()) at else 0, asked = query, foot = foot?.let { drawn -> { Column(Modifier.fillMaxWidth().leavesKeysTo(finder), content = drawn) } },
         onLeave = {
             onPreview?.invoke(null)
             close()
@@ -341,12 +345,15 @@ internal fun PressedField(
     groundInk: Color? = null,
     side: Side = Side.Below,
     gap: Int = 4,
+    /** What it opens is a list of options under it. */
+    list: Boolean = false,
     /** Hears a press in place of opening something. */
     onPress: (() -> Unit)? = null,
     opened: @Composable (width: Dp, close: () -> Unit) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
     var width by remember { mutableIntStateOf(0) }
+    val around = remember { PanelAround() }
     val source = remember { MutableInteractionSource() }
     val pointed by source.collectIsHoveredAsState()
     val focused by source.collectIsFocusedAsState()
@@ -357,7 +364,7 @@ internal fun PressedField(
         Box {
             FieldFrame(
                 ringOf(error != null, open || focused && byKeys, pointed),
-                Modifier.fillMaxWidth().onSizeChanged { width = it.width }.opensMenu().semantics {
+                Modifier.fillMaxWidth().onSizeChanged { width = it.width }.then(if (list) Modifier.tellsWhere(around) else Modifier).opensMenu().semantics {
                     contentDescription = name
                     stateDescription = value
                 }.onKeyEvent {
@@ -383,7 +390,8 @@ internal fun PressedField(
             if (open) {
                 val away = with(density) { gap.dp.roundToPx() }
                 val panel = LocalPanelAround.current.takeIf { side == Side.Left }
-                Layer(remember(side, away, panel) { Beside(side, Along.Start, away, clear = panel) }, { open = false }, focusable = true) {
+                if (list) FieldList(around, { open = false }) { opened(with(density) { width.toDp() }) { open = false } }
+                else Layer(remember(side, away, panel) { Beside(side, Along.Start, away, clear = panel) }, { open = false }, focusable = true) {
                     opened(with(density) { width.toDp() }) { open = false }
                 }
             }
