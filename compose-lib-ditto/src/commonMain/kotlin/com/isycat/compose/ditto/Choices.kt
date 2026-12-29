@@ -49,8 +49,10 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -77,14 +79,18 @@ public class Choice<T>(
  * Two to six [choices] side by side with one [chosen], for compact views: the narrow panels of dense rows beside or over
  * the work. One track with a line round it. [fill] shares out the width it is given by the length of the names.
  *
+ * Where the names don't fit side by side it is a [SelectField] instead, for as long as that is so: a name is never cut.
+ *
  * Settings pages and dialogs take a [ButtonGroup] instead, and how a document is shown a [ViewSwitch].
  */
 @Composable
 public fun <T> SegmentedChoice(choices: List<Choice<T>>, chosen: T, onChoose: (T) -> Unit, modifier: Modifier = Modifier, fill: Boolean = false) {
+    val fits = rememberFits(choices)
+    if (!fits.now) return ChoiceField(choices, chosen, onChoose, modifier.then(fits.measured))
     RowChoice(choices.filter { it.enabled }.map { it.name to it.value }, choices.firstOrNull { it.value == chosen }?.name, true, onChoose)
     val stops = rememberStops(choices.size)
     val sliding = rememberSlidingGround(choices.indexOfFirst { it.value == chosen })
-    ChoiceTrack(modifier.selectableGroup().arrowsMove(choices, chosen, onChoose, stops), fill, sliding.under) {
+    ChoiceTrack(modifier.then(fits.measured).selectableGroup().arrowsMove(choices, chosen, onChoose, stops), fill, sliding.under, fits) {
         choices.forEachIndexed { at, choice ->
             val on = choice.value == chosen
             Segment(choice, on, fill, sliding.on(at).focusRequester(stops[at]).choosable(TRACK, on, choice.enabled) { onChoose(choice.value) })
@@ -114,10 +120,10 @@ private val TRACK = RoundedCornerShape(8.dp)
 private fun segmentGround(on: Boolean) = if (on) Ditto.colors.secondaryContainer else Color.Transparent
 
 @Composable
-private fun ChoiceTrack(modifier: Modifier, fill: Boolean, under: Modifier = Modifier, content: @Composable () -> Unit) {
+private fun ChoiceTrack(modifier: Modifier, fill: Boolean, under: Modifier = Modifier, fits: Fits? = null, content: @Composable () -> Unit) {
     // Inside, as a panel's body cuts off what a first row draws above itself.
     val drawn = modifier.background(Ditto.colors.surfaceContainer, TRACK).drawInsideLine(TRACK, 1.dp, Ditto.colors.outlineVariant).then(under)
-    Shared(drawn, fill, 0, content)
+    Shared(drawn, fill, 0, fits, content)
 }
 
 /** The ground of the one chosen, which slides from the last to the next. It stands at once where it first shows, and where the row itself changes. */
@@ -183,15 +189,17 @@ private fun <T> ChoiceFace(choice: Choice<T>, on: Boolean, modifier: Modifier) {
 
 /**
  * Two to six [choices] as buttons side by side with one [chosen]: Material 3's connected button group, for settings
- * pages and dialogs, and wherever such buttons stand already. Compact views take a [SegmentedChoice].
+ * pages and dialogs, and wherever such buttons stand already. Compact views take a [SegmentedChoice]. Names that don't fit side by side make it a [SelectField].
  */
 @Composable
 public fun <T> ButtonGroup(choices: List<Choice<T>>, chosen: T, onChoose: (T) -> Unit, modifier: Modifier = Modifier, fill: Boolean = false) {
+    val fits = rememberFits(choices)
+    if (!fits.now) return ChoiceField(choices, chosen, onChoose, modifier.then(fits.measured))
     RowChoice(choices.filter { it.enabled }.map { it.name to it.value }, choices.firstOrNull { it.value == chosen }?.name, true, onChoose)
     val height = Ditto.sizes.control
     val round = 16.dp.coerceAtMost(height / 2)
     val stops = rememberStops(choices.size)
-    Shared(modifier.selectableGroup().arrowsMove(choices, chosen, onChoose, stops), fill, 2) {
+    Shared(modifier.then(fits.measured).selectableGroup().arrowsMove(choices, chosen, onChoose, stops), fill, 2, fits) {
         choices.forEachIndexed { at, choice ->
             val on = choice.value == chosen
             val start = if (on || at == 0) round else 4.dp
@@ -267,15 +275,47 @@ private fun <T> Modifier.arrowsMove(choices: List<Choice<T>>, chosen: T, onChoos
     true
 }
 
+/** Whether choices fit side by side where they stand: known once they were laid out, from what they [asks] for and the room there is. */
+private class Fits {
+    private var needs by mutableIntStateOf(0)
+    private var room by mutableIntStateOf(Constraints.Infinity)
+
+    val now: Boolean get() = needs <= room
+
+    fun asks(width: Int, within: Constraints) {
+        needs = width
+        if (within.hasBoundedWidth) room = within.maxWidth
+    }
+
+    /** Goes on hearing of the room while a list stands in their place. */
+    val measured: Modifier = Modifier.layout { measurable, constraints ->
+        if (constraints.hasBoundedWidth) room = constraints.maxWidth
+        val placed = measurable.measure(constraints)
+        layout(placed.width, placed.height) { placed.place(0, 0) }
+    }
+}
+
+/** [Fits] for [choices], worked out anew where what they show or its size changes. */
+@Composable
+private fun rememberFits(choices: List<Choice<*>>): Fits = remember(choices.map { Triple(it.name, it.icon, it.iconOnly) }, Ditto.sizes, Ditto.controlLabel, LocalDensity.current) { Fits() }
+
+/** [choices] as a list, where they don't fit side by side. */
+@Composable
+private fun <T> ChoiceField(choices: List<Choice<T>>, chosen: T, onChoose: (T) -> Unit, modifier: Modifier) = SelectField(
+    choices.map { choice -> Option(choice.value, choice.name, choice.icon, enabled = choice.enabled, iconColor = choice.color).also { it.tip = choice.tip } },
+    chosen, onChoose, "", modifier.fillMaxWidth(),
+)
+
 /** Lays parts out in a row [gap] dp apart: each as wide as it asks, or, where they [fill] a width, sharing what is left alike. */
 @Composable
-private fun Shared(modifier: Modifier, fill: Boolean, gap: Int, content: @Composable () -> Unit) {
+private fun Shared(modifier: Modifier, fill: Boolean, gap: Int, fits: Fits? = null, content: @Composable () -> Unit) {
     Layout(content, modifier) { parts, constraints ->
         val between = gap.dp.roundToPx()
         val asked = parts.map { it.maxIntrinsicWidth(Constraints.Infinity) }
         val gaps = between * (parts.size - 1).coerceAtLeast(0)
         val room = constraints.maxWidth - gaps
         val total = asked.sum()
+        fits?.asks(total + gaps, constraints)
         val widths = when {
             !constraints.hasBoundedWidth || parts.isEmpty() || !fill && total <= room -> asked
             // Too narrow for the names: each gives way by its own share.
@@ -284,6 +324,8 @@ private fun Shared(modifier: Modifier, fill: Boolean, gap: Int, content: @Compos
         }
         val placed = parts.mapIndexed { at, part -> part.measure(Constraints.fixedWidth(widths[at].coerceAtLeast(0))) }
         layout((widths.sum() + gaps).coerceAtLeast(constraints.minWidth), placed.maxOfOrNull { it.height } ?: 0) {
+            // Never drawn cut, not even until the list takes its place.
+            if (fits?.now == false) return@layout
             var x = 0
             placed.forEach { it.place(x, 0); x += it.width + between }
         }

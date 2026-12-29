@@ -66,6 +66,7 @@ import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -73,6 +74,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
@@ -392,6 +394,38 @@ internal fun Unfolding(open: Boolean, unfolds: Unfolds = remember { Unfolds() },
 @Composable
 public fun Popover(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Box(modifier.floating(Floating.Panel)) { FloatingContent { Column(Modifier.padding(Ditto.sizes.padding), Arrangement.spacedBy(Ditto.sizes.gap), content = content) } }
+}
+
+/**
+ * A [Popover] that what it stands in opens, at its [side], as a list of problems under the button that counts them: put it in
+ * there while it is open. It has the keyboard, scrolls where the window is too low for it, and Escape or a press beside it closes it.
+ *
+ * With [clearOfPanel] it opens beside the whole panel its opener is in, so that the panel's other values stay in sight.
+ */
+@Composable
+public fun Popover(
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+    side: Side = Side.Below,
+    along: Along = Along.Start,
+    gap: Dp = 4.dp,
+    clearOfPanel: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val away = with(LocalDensity.current) { gap.roundToPx() }
+    val around = LocalPanelAround.current.takeIf { clearOfPanel }
+    val keys = remember { FocusRequester() }
+    Layer(remember(side, along, away, around) { Beside(side, along, away, clear = around) }, onClose, focusable = true) {
+        LaunchedEffect(Unit) { keys.requestFocus() }
+        // What is in it hears Escape first: a field in it takes back what was typed.
+        Box(
+            modifier.onKeyEvent {
+                if (it.key != Key.Escape || it.type != KeyEventType.KeyDown) return@onKeyEvent false
+                onClose()
+                true
+            }.focusRequester(keys).focusTarget().floating(Floating.Panel),
+        ) { FloatingContent { ScrollColumn { Column(Modifier.padding(Ditto.sizes.padding), Arrangement.spacedBy(Ditto.sizes.gap), content = content) } } }
+    }
 }
 
 /**

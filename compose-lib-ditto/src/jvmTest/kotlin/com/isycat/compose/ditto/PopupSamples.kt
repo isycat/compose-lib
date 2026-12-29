@@ -68,6 +68,29 @@ internal val POPUPS: Map<String, Sample> = mapOf(
             DateRangePicker(Days(Day(2026, 12, 14), Day(2026, 12, 20)), today, {}, {}, shortcuts = listOf("7d", "30d", "This month", "90d", "YTD").map { DaysShortcut(it, Days(today, today)) })
         }
     },
+    "AskedParts" to Sample(620, 340) {
+        Rows(14) {
+            NoticeBar(
+                "The fillet is larger than the edge allows", Modifier.width(300.dp), Tone.Failed, "The edge is 8.4 mm long, and the radius is 10 mm.", inPanel = true,
+                actions = listOf(NoticeAction("Use 8.4 mm", ButtonKind.Main) {}, NoticeAction("Remove this edge", ButtonKind.Plain) {}),
+            )
+            ItemList(
+                listOf(
+                    ListItem(0, "Sketch 2", onFollow = {}, trail = { IconButton(DittoIcons.Close, "Unlink", {}, size = IconSize.Small) }),
+                    ListItem(1, "Face 3 of Shell", before = "Frozen from", onFollow = {}),
+                    ListItem(2, "Origin of Lid", before = "Snapped to", wrong = "Not holding: the face it was tied to is gone"),
+                    ListItem(3, "gearbox.cad", value = "Modified", valueColor = Ditto.colors.changed),
+                ),
+                null, {}, Modifier.width(300.dp),
+                adding = {
+                    Field("wall", {}, "Name", Modifier.weight(0.4f))
+                    Field("2 mm", {}, "Value", Modifier.weight(0.6f))
+                },
+            )
+            Box(Modifier.width(300.dp)) { SegmentedChoice(listOf("Tangent to both", "Through a point", "Normal to a curve").map { Choice(it, it) }, "Through a point", {}, fill = true) }
+            DimensionText(24.0, Measure.Millimetres, icon = DittoIcons.Link, tip = "Linked", onOpen = {})
+        }
+    },
     "NoticeBar" to Sample(400) {
         Rows {
             NoticeBar("bearing-block.step is already here. Exporting replaces it.", Modifier.width(520.dp), Tone.Warning, actions = listOf(NoticeAction("Keep both") {}), onClose = {})

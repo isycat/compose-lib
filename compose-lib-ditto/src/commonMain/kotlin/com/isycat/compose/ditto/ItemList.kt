@@ -111,7 +111,24 @@ public class ListItem<K>(
     public val modifier: Modifier = Modifier,
     /** A small button of its own, before the eye and the cross. */
     public val trail: (@Composable () -> Unit)? = null,
+    /** A quiet word before its name, which it is said with: “Rotation of”, “Frozen from”. */
+    public val before: String = "",
+    /** What is wrong with it, in words under its name: a link that doesn't hold, a constraint that repeats another. */
+    public val wrong: String = "",
+    /** Goes to the thing its name stands for, as a sketch or a face: the name is then a [TextLink]. */
+    public val onFollow: (() -> Unit)? = null,
+    /** Hears the pointer come over a name that is a link, and leave it, to light what it goes to. */
+    public val onPoint: (Boolean) -> Unit = {},
+    /** What the colour of its [value] says, as a changed file's; no theme changes that. */
+    public val valueColor: Color = Color.Unspecified,
 ) {
+    @Deprecated("Kept for programs built against 1.0.18", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        key: K, name: String, value: String = "", icon: ImageVector? = null, picture: (@Composable () -> Unit)? = null, on: Boolean? = null, hidden: Boolean? = null, about: String = "",
+        field: (@Composable RowScope.() -> Unit)? = null, settings: (@Composable ColumnScope.() -> Unit)? = null, tip: String = "", pickable: Boolean = true, open: Boolean? = null, level: Int = 0,
+        color: Color = Color.Unspecified, keys: List<String> = emptyList(), look: NameLook = NameLook.Plain, mono: Boolean = false, modifier: Modifier = Modifier, trail: (@Composable () -> Unit)? = null,
+    ) : this(key, name, value, icon, picture, on, hidden, about, field, settings, tip, pickable, open, level, color, keys, look, mono, modifier, trail, "")
+
     @Deprecated("Kept for programs built against 1.0.9", level = DeprecationLevel.HIDDEN)
     public constructor(
         key: K, name: String, value: String = "", icon: ImageVector? = null, picture: (@Composable () -> Unit)? = null, on: Boolean? = null, hidden: Boolean? = null, about: String = "",
@@ -168,10 +185,30 @@ public fun <K : Any> ItemList(
     onName: (K, String?) -> Unit = { _, _ -> },
     /** Whether it stays in one column however wide it is, as where each piece says several things in line with the others'. */
     oneColumn: Boolean = false,
+    /** Why the name being typed can't be kept, as one that is taken; the typing then goes on. */
+    check: (K, String) -> Refusal? = { _, _ -> null },
+    /** A last piece for an item that is still being filled in: its name, its value. Null while none is. */
+    adding: (@Composable RowScope.() -> Unit)? = null,
 ): Unit = Pieces(
     items, setOfNotNull(picked), { key -> onPick(if (key == picked) null else key) }, modifier, onSwitch, onHide, onRemove, onMove?.let { move -> { moved, to -> move(moved.first(), to) } },
-    { moved, to -> refuses(moved.first(), to) }, menu, onOpen, intoRows, takes, naming, onName, oneColumn,
+    { moved, to -> refuses(moved.first(), to) }, menu, onOpen, intoRows, takes, naming, onName, oneColumn, check, adding,
 )
+
+@Deprecated("Kept for programs built against 1.0.18", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun <K : Any> ItemList(
+    items: List<ListItem<K>>, picked: K?, onPick: (K?) -> Unit, modifier: Modifier = Modifier, onSwitch: (K, Boolean) -> Unit = { _, _ -> }, onHide: (K, hidden: Boolean) -> Unit = { _, _ -> },
+    onRemove: ((K) -> Unit)? = null, onMove: ((K, Drop<K>) -> Unit)? = null, refuses: (K, Drop<K>) -> String? = { _, _ -> null }, menu: (K) -> List<MenuEntry> = { emptyList() },
+    onOpen: ((K, Boolean) -> Unit)? = null, intoRows: Boolean = false, takes: Takes<K>? = null, naming: K? = null, onName: (K, String?) -> Unit = { _, _ -> }, oneColumn: Boolean = false,
+): Unit = ItemList(items, picked, onPick, modifier, onSwitch, onHide, onRemove, onMove, refuses, menu, onOpen, intoRows, takes, naming, onName, oneColumn, { _, _ -> null }, null)
+
+@Deprecated("Kept for programs built against 1.0.18", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun <K : Any> ItemList(
+    items: List<ListItem<K>>, chosen: Set<K>, onChoose: (Set<K>) -> Unit, modifier: Modifier = Modifier, onSwitch: (K, Boolean) -> Unit = { _, _ -> }, onHide: (K, hidden: Boolean) -> Unit = { _, _ -> },
+    onRemove: ((K) -> Unit)? = null, onMove: ((List<K>, Drop<K>) -> Unit)? = null, refuses: (List<K>, Drop<K>) -> String? = { _, _ -> null }, menu: (K) -> List<MenuEntry> = { emptyList() },
+    onOpen: ((K, Boolean) -> Unit)? = null, intoRows: Boolean = false, takes: Takes<K>? = null, naming: K? = null, onName: (K, String?) -> Unit = { _, _ -> }, oneColumn: Boolean = false,
+): Unit = ItemList(items, chosen, onChoose, modifier, onSwitch, onHide, onRemove, onMove, refuses, menu, onOpen, intoRows, takes, naming, onName, oneColumn, { _, _ -> null }, null)
 
 @Deprecated("Kept for programs built against 1.0.10", level = DeprecationLevel.HIDDEN)
 @Composable
@@ -219,6 +256,10 @@ public fun <K : Any> ItemList(
     onName: (K, String?) -> Unit = { _, _ -> },
     /** Whether it stays in one column however wide it is, as where each piece says several things in line with the others'. */
     oneColumn: Boolean = false,
+    /** Why the name being typed can't be kept, as one that is taken; the typing then goes on. */
+    check: (K, String) -> Refusal? = { _, _ -> null },
+    /** A last piece for an item that is still being filled in: its name, its value. Null while none is. */
+    adding: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val window = LocalWindowInfo.current
     // The keys held as the pointer went down: the window itself only knows those it was told of while it had the keyboard.
@@ -253,7 +294,7 @@ public fun <K : Any> ItemList(
             // The menu speaks of what is chosen, so a right press outside it chooses first.
             if (key !in chosen) onChoose(setOf(key))
             menu(key)
-        }, onOpen, intoRows, takes, naming, onName, oneColumn,
+        }, onOpen, intoRows, takes, naming, onName, oneColumn, check, adding,
     )
 }
 
@@ -277,19 +318,31 @@ public fun <K : Any> ItemList(
 private fun <K : Any> Pieces(
     items: List<ListItem<K>>, chosen: Set<K>, onPress: (K) -> Unit, modifier: Modifier, onSwitch: (K, Boolean) -> Unit, onHide: (K, Boolean) -> Unit, onRemove: ((K) -> Unit)?,
     onMove: ((List<K>, Drop<K>) -> Unit)?, refuses: (List<K>, Drop<K>) -> String?, menu: (K) -> List<MenuEntry>, onOpen: ((K, Boolean) -> Unit)?, intoRows: Boolean, takes: Takes<K>?,
-    naming: K?, onName: (K, String?) -> Unit, oneColumn: Boolean,
+    naming: K?, onName: (K, String?) -> Unit, oneColumn: Boolean, check: (K, String) -> Refusal?, adding: (@Composable RowScope.() -> Unit)?,
+    /** Whether another piece follows the last. */
+    goesOn: Boolean = false,
 ) {
+    if (adding != null) {
+        Column(modifier, Arrangement.spacedBy(BETWEEN)) {
+            if (items.isNotEmpty()) Pieces(items, chosen, onPress, Modifier, onSwitch, onHide, onRemove, onMove, refuses, menu, onOpen, intoRows, takes, naming, onName, true, check, null, goesOn = true)
+            Row(
+                Modifier.fillMaxWidth().background(Ditto.raised, pieceShape(items.isEmpty(), last = true, lit = false)).heightIn(min = Ditto.sizes.item).padding(horizontal = 12.dp),
+                Arrangement.spacedBy(6.dp), Alignment.CenterVertically, adding,
+            )
+        }
+        return
+    }
     val byKey = remember(items) { items.associateBy { it.key } }
     val steps = remember { PieceSteps() }
     val step = Ditto.sizes.indent
     if (!oneColumn && onMove == null && takes == null && items.size > 1 && items.none { it.settings != null || it.open != null || it.level > 0 }) {
-        val large = onRemove != null || items.any { it.about.isNotEmpty() || it.on != null || it.hidden != null || it.trail != null || it.field != null }
+        val large = onRemove != null || items.any { it.about.isNotEmpty() || it.on != null || it.hidden != null || it.trail != null || it.field != null || it.wrong.isNotEmpty() }
         return Columns(items.size, if (large) 320.dp else 200.dp, modifier) { at, first, last ->
             val item = items[at]
             val key = item.key
             key(key) {
                 val lit = key in chosen
-                Piece(item, pieceShape(first, last, lit), lit, chosen.isNotEmpty(), { onPress(key) }, { onSwitch(key, it) }, { onHide(key, it) }, onRemove?.let { remove -> { remove(key) } }, null, if (key == naming) { { onName(key, it) } } else null, steps, at) { menu(key) }
+                Piece(item, pieceShape(first, last, lit), lit, chosen.isNotEmpty(), { onPress(key) }, { onSwitch(key, it) }, { onHide(key, it) }, onRemove?.let { remove -> { remove(key) } }, null, if (key == naming) { { onName(key, it) } } else null, { check(key, it) }, steps, at) { menu(key) }
             }
         }
     }
@@ -301,8 +354,8 @@ private fun <K : Any> Pieces(
         val at = items.indexOf(item)
         val lit = key in chosen
         Piece(
-            item, pieceShape(first = at == 0, last = at == items.lastIndex, lit), lit, chosen.isNotEmpty(), { onPress(key) }, { onSwitch(key, it) }, { onHide(key, it) }, onRemove?.let { remove -> { remove(key) } },
-            onOpen?.takeIf { item.open != null }?.let { open -> { open(key, item.open != true) } }, if (key == naming) { { onName(key, it) } } else null, steps, at,
+            item, pieceShape(first = at == 0, last = at == items.lastIndex && !goesOn, lit), lit, chosen.isNotEmpty(), { onPress(key) }, { onSwitch(key, it) }, { onHide(key, it) }, onRemove?.let { remove -> { remove(key) } },
+            onOpen?.takeIf { item.open != null }?.let { open -> { open(key, item.open != true) } }, if (key == naming) { { onName(key, it) } } else null, { check(key, it) }, steps, at,
         ) { menu(key) }
     }
 }
@@ -387,7 +440,7 @@ private fun <K> Piece(
     /** Whether one of the list is picked, which another then takes the place of. */
     turns: Boolean, onPick: () -> Unit, onSwitch: (Boolean) -> Unit, onHide: (Boolean) -> Unit, onRemove: (() -> Unit)?, onOpen: (() -> Unit)?,
     /** Given while its name is being typed. */
-    onName: ((String?) -> Unit)?, steps: PieceSteps, at: Int, menu: () -> List<MenuEntry>,
+    onName: ((String?) -> Unit)?, check: (String) -> Refusal?, steps: PieceSteps, at: Int, menu: () -> List<MenuEntry>,
 ) {
     val keys = remember { FocusRequester() }
     DisposableEffect(steps, at, item.pickable) {
@@ -435,14 +488,15 @@ private fun <K> Piece(
                     }
                     item.picture?.invoke()
                     if (item.icon != null && item.picture == null) Icon(item.icon, null, size = Ditto.sizes.smallIcon, tint = if (item.color != Color.Unspecified) item.color else quiet)
-                    if (item.field == null && item.about.isEmpty()) Row(Modifier.weight(1f), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+                    if (item.field == null && item.about.isEmpty() && item.wrong.isEmpty()) Row(Modifier.weight(1f), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                         // The name takes what it needs, and a long value gives way.
-                        if (onName != null) NameTyping(item.name, onName, { returns = true }, Modifier.weight(1f), nameStyle(item)) else PieceName(item, lit)
+                        if (onName != null) NameTyping(item.name, onName, { returns = true }, Modifier.weight(1f), nameStyle(item), check) else PieceName(item, lit)
                         if (item.value.isNotEmpty() && onName == null) Box(Modifier.weight(1f), Alignment.CenterEnd) { PieceValue(item) }
                     } else {
                         Column(if (item.field == null) Modifier.weight(1f) else Modifier.weight(0.4f)) {
-                            if (onName != null) NameTyping(item.name, onName, { returns = true }, style = nameStyle(item)) else PieceName(item, lit)
+                            if (onName != null) NameTyping(item.name, onName, { returns = true }, style = nameStyle(item), check = check) else PieceName(item, lit)
                             if (item.about.isNotEmpty()) Text(item.about, Modifier.padding(bottom = 6.dp), Ditto.type.caption, quiet, lines = 2)
+                            if (item.wrong.isNotEmpty()) Text(item.wrong, Modifier.padding(bottom = 6.dp), Ditto.type.caption, colors.error, lines = 4)
                         }
                         if (item.field != null) Row(Modifier.weight(0.6f).then(own), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { OnPiece(lit) { item.field.invoke(this) } }
                         if (item.value.isNotEmpty()) PieceValue(item)
@@ -467,7 +521,14 @@ private fun <K> PieceName(item: ListItem<K>, lit: Boolean) {
     if (item.keys.isNotEmpty()) return Keycaps(item.keys, Modifier.semantics(mergeDescendants = true) { contentDescription = item.name })
     val colors = Ditto.colors
     val off = item.on == false || item.hidden == true || item.isSlanted()
-    Text(item.name, style = nameStyle(item), color = if (off) colors.onSurfaceVariant else if (lit) colors.onSecondaryContainer else colors.onSurface)
+    val color = if (off) colors.onSurfaceVariant else if (lit) colors.onSecondaryContainer else colors.onSurface
+    val name: @Composable () -> Unit = {
+        if (item.onFollow != null) TextLink(item.name, item.onFollow, style = nameStyle(item), onPoint = item.onPoint) else Text(item.name, style = nameStyle(item), color = color)
+    }
+    if (item.before.isEmpty()) name() else Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(item.before, style = Ditto.type.caption, color = if (lit) colors.onSecondaryContainer else colors.onSurfaceVariant)
+        name()
+    }
 }
 
 private fun ListItem<*>.isSlanted() = !pickable || look == NameLook.Inherited || look == NameLook.Removed
@@ -487,7 +548,7 @@ private fun nameStyle(item: ListItem<*>): TextStyle =
 
 @Composable
 private fun <K> PieceValue(item: ListItem<K>) =
-    Text(item.value, style = if (item.isSlanted()) Ditto.type.caption.copy(fontStyle = FontStyle.Italic) else Ditto.type.caption, color = Ditto.colors.onSurfaceVariant)
+    Text(item.value, style = if (item.isSlanted()) Ditto.type.caption.copy(fontStyle = FontStyle.Italic) else Ditto.type.caption, color = if (item.valueColor != Color.Unspecified) item.valueColor else Ditto.colors.onSurfaceVariant)
 
 /** What a program puts on a piece: its text and icons take the lit piece's colour, the quiet ones too. */
 @Composable
