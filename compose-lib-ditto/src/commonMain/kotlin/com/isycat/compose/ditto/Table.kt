@@ -70,7 +70,6 @@ import androidx.compose.ui.input.pointer.isMetaPressed
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.selected
@@ -463,19 +462,11 @@ private fun <T> Heads(state: TableState, columns: List<TableColumn<T>>, laid: Li
                         Text(column.name, Modifier.weight(1f, fill = false), headStyle, Ditto.colors.onSurface)
                         if (state.sortedBy == column.key) Icon(DittoIcons.ArrowUpward, null, Modifier.rotate(if (state.descending) 180f else 0f), 14.dp)
                     }
+                    var from by remember { mutableStateOf(0.dp) }
                     Box(
-                        Modifier.align(Alignment.CenterEnd).width(6.dp).fillMaxHeight().acrossPointer().pointerInput(column.key) {
-                            detectTapGestures(onDoubleTap = { fit(column) })
-                        }.pointerInput(column.key) {
-                            awaitEachGesture {
-                                val down = awaitFirstDown(requireUnconsumed = false)
-                                var wide = now.firstOrNull { it.first.key == column.key }?.second ?: return@awaitEachGesture
-                                drag(down.id) {
-                                    wide += it.positionChange().x.toDp()
-                                    it.consume()
-                                    state.widths += column.key to wide.coerceAtLeast(TableState.LEAST)
-                                }
-                            }
+                        Modifier.align(Alignment.CenterEnd).width(6.dp).fillMaxHeight().resizes(Resizes.Across, onReset = { fit(column) }) { first, by ->
+                            if (first) from = now.firstOrNull { it.first.key == column.key }?.second ?: return@resizes
+                            state.widths += column.key to (from + by.x).coerceAtLeast(TableState.LEAST)
                         },
                     )
                 }

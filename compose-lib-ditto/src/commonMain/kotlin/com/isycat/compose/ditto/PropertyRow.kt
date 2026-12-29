@@ -1,8 +1,5 @@
 package com.isycat.compose.ditto
 
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -19,7 +16,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -41,8 +37,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
@@ -332,20 +326,14 @@ internal fun NameCell(name: String, content: @Composable () -> Unit) {
     Box(Modifier.width(column.width), Alignment.CenterStart) {
         Box(Modifier.padding(end = 6.dp)) { content() }
         if (column.range.start < column.range.endInclusive) Box(Modifier.matchParentSize(), Alignment.CenterEnd) {
+            var from by remember { mutableStateOf(0.dp) }
             Spacer(
-                Modifier.width(6.dp).fillMaxHeight().acrossPointer().pointerInput(column) {
-                    detectTapGestures(onDoubleTap = {
-                        val widest = column.names.values.maxOfOrNull { measurer.measure(it, style, maxLines = 1).size.width } ?: 0
-                        column.drag(with(density) { widest.toDp() } + 12.dp)
-                    })
-                }.pointerInput(column) {
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        drag(down.id) {
-                            column.drag(column.width + it.positionChange().x.toDp())
-                            it.consume()
-                        }
-                    }
+                Modifier.width(6.dp).fillMaxHeight().resizes(Resizes.Across, onReset = {
+                    val widest = column.names.values.maxOfOrNull { measurer.measure(it, style, maxLines = 1).size.width } ?: 0
+                    column.drag(with(density) { widest.toDp() } + 12.dp)
+                }) { first, by ->
+                    if (first) from = column.width
+                    column.drag(from + by.x)
                 },
             )
         }

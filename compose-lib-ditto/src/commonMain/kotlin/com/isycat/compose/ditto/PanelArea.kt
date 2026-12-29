@@ -1,12 +1,10 @@
 package com.isycat.compose.ditto
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.ScrollableState
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.gestures.scrollable
@@ -60,9 +58,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.boundsInWindow
@@ -524,7 +520,7 @@ public fun PanelArea(places: PanelPlaces, panels: List<PanelSpec>, margins: (Edg
                 Box(Modifier.layoutId(UP + side)) { HintArrow(DittoIcons.KeyboardArrowUp, fade.up, scrolls.getValue(side).state, -step) }
                 Box(Modifier.layoutId(DOWN + side)) { HintArrow(DittoIcons.KeyboardArrowDown, fade.down, scrolls.getValue(side).state, step) }
             }
-            if (gap != null) Box(Modifier.layoutId(GAP).background(Ditto.colors.primary.copy(alpha = 0.14f), RoundedCornerShape(12.dp)))
+            if (gap != null) Box(Modifier.layoutId(GAP).landing(RoundedCornerShape(12.dp)))
             carried?.takeIf { !it.whole }?.let { tab -> Box(Modifier.layoutId(TAB)) { Popover { PanelTitle(byKey[tab.keys.single()]?.title.orEmpty()) } } }
         },
         modifier.onFocusChanged { known.hasFocus = it.hasFocus }.onPlaced { known.room = it },
@@ -788,45 +784,27 @@ private fun BoxScope.Sizers(slot: Slot, places: PanelPlaces, bounds: Bounds) {
     val key = slot.keys.first()
     val inner = if (slot.side == Edge.Right && slot.at == null) Alignment.CenterStart else Alignment.CenterEnd
     val sign = if (inner == Alignment.CenterStart) -1 else 1
-    val sizes = Modifier.acrossPointer().pointerInput(slot.side, sign) {
-        detectTapGestures(onDoubleTap = { places.widths -= slot.side })
-    }.pointerInput(slot.side, sign) {
-        var from = 0.dp
-        dragged { first, by ->
-            if (first) from = places.width(slot.side)
-            places.widths += slot.side to (from + by.x.toDp() * sign).coerceIn(PanelPlaces.LEAST, PanelPlaces.MOST)
-        }
+    var from by remember { mutableStateOf(0.dp) }
+    val side = remember { EdgeLight() }
+    val foot = remember { EdgeLight() }
+    @Composable
+    fun Modifier.sizes() = resizes(Resizes.Across, side, onReset = { places.widths -= slot.side }) { first, by ->
+        if (first) from = places.width(slot.side)
+        places.widths += slot.side to (from + by.x * sign).coerceIn(PanelPlaces.LEAST, PanelPlaces.MOST)
     }
+    val density = LocalDensity.current
     Box(Modifier.matchParentSize()) {
         // Beside the panel from top to bottom, folded or not; inside it only below the heading, which is pressed from edge to edge.
-        Box(Modifier.align(inner).offset(x = OUTSIDE * sign).width(OUTSIDE).fillMaxHeight().then(sizes))
-        if (slot.folded) return@Box
-        Box(Modifier.align(inner).padding(top = if (Ditto.touch) 48.dp else HEADING).width(INSIDE).fillMaxHeight().then(sizes))
-        if (key !in bounds.empty) Box(
-            Modifier.align(Alignment.BottomCenter).offset(y = OUTSIDE).height(INSIDE + OUTSIDE).fillMaxWidth().upDownPointer().pointerInput(key) {
-                detectTapGestures(onDoubleTap = { places.change(key) { it.copy(height = null) } })
-            }.pointerInput(key) {
-                var from = 0.dp
-                dragged { first, by ->
-                    if (first) from = (bounds.slots[key]?.height ?: 0f).toDp()
-                    places.change(key) { it.copy(height = (from + by.y.toDp()).coerceAtLeast(HEADING * 2)) }
-                }
+        Box(Modifier.align(inner).offset(x = OUTSIDE * sign).width(OUTSIDE).fillMaxHeight().sizes())
+        if (!slot.folded) Box(Modifier.align(inner).padding(top = if (Ditto.touch) 48.dp else HEADING).width(INSIDE).fillMaxHeight().sizes())
+        if (!slot.folded && key !in bounds.empty) Box(
+            Modifier.align(Alignment.BottomCenter).offset(y = OUTSIDE).height(INSIDE + OUTSIDE).fillMaxWidth().resizes(Resizes.UpDown, foot, onReset = { places.change(key) { it.copy(height = null) } }) { first, by ->
+                if (first) from = with(density) { (bounds.slots[key]?.height ?: 0f).toDp() }
+                places.change(key) { it.copy(height = (from + by.y).coerceAtLeast(HEADING * 2)) }
             },
         )
-    }
-}
-
-/** Hears how far a drag has gone since the press, once that is [STILL]: less is a hand that shakes, so that a double press stays one. */
-internal suspend fun PointerInputScope.dragged(onDrag: PointerInputScope.(first: Boolean, by: Offset) -> Unit) = awaitEachGesture {
-    val down = awaitFirstDown(requireUnconsumed = false)
-    var by = Offset.Zero
-    var begun = false
-    drag(down.id) {
-        by += it.positionChange()
-        if (!begun && by.getDistance() < STILL.toPx()) return@drag
-        it.consume()
-        this@dragged.onDrag(!begun, by)
-        begun = true
+        EdgeLine(side, Modifier.align(inner).padding(vertical = LINE_ENDS).width(2.dp).fillMaxHeight())
+        EdgeLine(foot, Modifier.align(Alignment.BottomCenter).padding(horizontal = LINE_ENDS).height(2.dp).fillMaxWidth())
     }
 }
 
@@ -855,21 +833,25 @@ internal fun landingOf(keys: List<String>, whole: Boolean, panel: Rect, pointer:
 /** How near a side a heading dragged there docks. */
 internal val NEAR = 48.dp
 
-private val EDGE = 16.dp
-private val BETWEEN = 8.dp
+private val EDGE = 10.dp
+private val BETWEEN = 10.dp
 private val HEADING = 36.dp
 
 /** How far beside a panel its free edge can still be taken hold of, and how far under it its bottom: short of the next panel. */
 internal val OUTSIDE = 6.dp
 
+/** How far from its ends the line of an edge that can be dragged stays, clear of the round corners. */
+internal val LINE_ENDS = 10.dp
+
 /** And how far within it, where the bar of a list has its lane. */
 private val INSIDE = 4.dp
 
-/** How far a press on an edge moves before it sizes anything. */
-private val STILL = 3.dp
-
 /** After so many passes the panels show, whether or not their heights hold still. */
 private const val MOST_UNSEEN = 4
+
+/** The place where what is dragged would come to lie. */
+@Composable
+internal fun Modifier.landing(shape: Shape): Modifier = background(Ditto.colors.primary.copy(alpha = 0.14f), shape).border(1.5.dp, Ditto.colors.primary.copy(alpha = 0.72f), shape)
 
 /** A heading and three rows. */
 private val LEAST_HEIGHT = 132.dp

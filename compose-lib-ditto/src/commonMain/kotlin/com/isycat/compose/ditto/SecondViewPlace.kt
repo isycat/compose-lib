@@ -1,6 +1,5 @@
 package com.isycat.compose.ditto
 
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -10,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -23,9 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.PointerInputScope
-import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.Constraints
@@ -184,13 +182,13 @@ public class SecondViewPlace(private val key: String, private val least: DpSize 
 internal const val SECOND_VIEW = "view|"
 
 /** The least it keeps from the window's edges, as panels do. */
-private val EDGE = 16.dp
+private val EDGE = 10.dp
 
 /** An edge or a corner that sizes it: -1 is the left or the top, 1 the right or the bottom. */
 internal enum class Grip(val x: Int, val y: Int) {
     Left(-1, 0), Right(1, 0), Top(0, -1), Bottom(0, 1), TopLeft(-1, -1), TopRight(1, -1), BottomLeft(-1, 1), BottomRight(1, 1);
 
-    val pointer: PointerIcon get() = if (y == 0) across else if (x == 0) upDown else if (x == y) falling else rising
+    val way: Resizes get() = if (y == 0) Resizes.Across else if (x == 0) Resizes.UpDown else if (x == y) Resizes.Falling else Resizes.Rising
     val place: Alignment
         get() = when (this) {
             Left -> Alignment.CenterStart
@@ -261,9 +259,9 @@ private class Drags(private val place: SecondViewPlace) {
         place.move(from, DpOffset(by.x.toDp(), by.y.toDp()))
     }
 
-    suspend fun size(scope: PointerInputScope, grip: Grip) = scope.dragged { first, by ->
+    fun size(grip: Grip, first: Boolean, by: DpOffset) {
         if (first) from = place.stands()
-        place.size(from, grip, DpOffset(by.x.toDp(), by.y.toDp()))
+        place.size(from, grip, by)
     }
 
     fun unsize() = place.unsize()
@@ -279,11 +277,11 @@ private fun BoxScope.SizingEdge(grip: Grip, drags: Drags) {
         grip == Grip.BottomRight -> Modifier.offset(OUTSIDE, OUTSIDE).size(OUTSIDE + 14.dp)
         else -> Modifier.offset(OUTSIDE * grip.x, OUTSIDE * grip.y).size(OUTSIDE + 8.dp)
     }
-    Box(
-        Modifier.align(grip.place).then(area).pointerHoverIcon(grip.pointer)
-            .pointerInput(drags, grip) { detectTapGestures(onDoubleTap = { drags.unsize() }) }
-            .pointerInput(drags, grip) { drags.size(this, grip) },
-    )
+    val light = remember { EdgeLight() }
+    Box(Modifier.align(grip.place).then(area).resizes(grip.way, light, onReset = drags::unsize) { first, by -> drags.size(grip, first, by) })
+    // Beside the round corners. A corner shows none, as the grip at the bottom right is drawn already.
+    if (grip.y == 0) EdgeLine(light, Modifier.align(grip.place).padding(vertical = LINE_ENDS).width(2.dp).fillMaxHeight())
+    if (grip.x == 0) EdgeLine(light, Modifier.align(grip.place).padding(horizontal = LINE_ENDS).height(2.dp).fillMaxWidth())
 }
 
 /** How far within its line an edge sizes it. */
