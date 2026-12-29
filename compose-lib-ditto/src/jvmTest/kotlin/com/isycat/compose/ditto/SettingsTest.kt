@@ -83,6 +83,20 @@ class SettingsTest {
         }
     }
 
+    @Test
+    fun theSearchFindsASectionByItsNameBeforeScatteredLetters() {
+        fun set(name: String) = Setting(name) { Switch(false, {}, name) }
+        val keys = SettingsPage("Keys", "Keys", DittoIcons.Tune, listOf(SettingsSection("Files", listOf(set("New"), set("Save as"))), SettingsSection("Window", listOf(set("Interface at its usual size")))))
+        shown({ Preferences(listOf(keys), "Keys", {}) }) {
+            onNodeWithContentDescription("Search settings").performTextInput("file")
+            waitForIdle()
+            onNodeWithText("New").assertIsDisplayed()
+            onNodeWithText("Save as").assertIsDisplayed()
+            fun top(name: String) = onNodeWithText(name).getUnclippedBoundsInRoot().top
+            assertTrue(top("Save as") < top("Interface at its usual size"))
+        }
+    }
+
     /** Presses the middle button at [from], in [on], moves [by] down with it held and lets go: how far [what] moved. */
     private fun ComposeUiTest.pulled(what: String, on: String, from: Offset, by: Float = 120f): Dp {
         val before = onNodeWithText(what).getUnclippedBoundsInRoot().top
