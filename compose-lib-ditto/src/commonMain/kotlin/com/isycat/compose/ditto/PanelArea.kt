@@ -146,6 +146,19 @@ internal sealed interface Landing {
     data class Free(val at: DpOffset) : Landing
 }
 
+/** How the panels stand, which areas that are there at the same time have in common. */
+private class PanelLayout(slots: List<Slot>) {
+    var slots: List<Slot> by mutableStateOf(slots)
+    var widths: Map<Edge, Dp> by mutableStateOf(emptyMap())
+    var hidden: Boolean by mutableStateOf(false)
+
+    /** Whether what was kept is taken up, or not for these. */
+    var settled = false
+
+    /** What the program did to them before they were first drawn, which holds whatever was kept. */
+    val asked = mutableListOf<() -> Unit>()
+}
+
 /**
  * Where a program's panels stand: [left] and [right] at first, from the top. What the person changes is kept from run to
  * run by what holds the window ([LocalPanelsKept]), with nothing for a program to do. [saved] is how they stand at first:
@@ -159,11 +172,26 @@ public class PanelPlaces(private val left: List<String>, private val right: List
 
     private fun first() = left.map { Slot(listOf(it), Edge.Left, folded = it in folded) } + right.map { Slot(listOf(it), Edge.Right, folded = it in folded) }
 
-    internal var slots: List<Slot> by mutableStateOf(first())
-    internal var widths: Map<Edge, Dp> by mutableStateOf(emptyMap())
+    private var layout = PanelLayout(first())
+
+    internal var slots: List<Slot>
+        get() = layout.slots
+        set(value) {
+            layout.slots = value
+        }
+
+    internal var widths: Map<Edge, Dp>
+        get() = layout.widths
+        set(value) {
+            layout.widths = value
+        }
 
     /** Hides them all while the view needs the room. Tab does that by itself while the view has the keyboard ([ViewPanels]). */
-    public var hidden: Boolean by mutableStateOf(false)
+    public var hidden: Boolean
+        get() = layout.hidden
+        set(value) {
+            layout.hidden = value
+        }
 
     /**
      * How much of the room under the right-hand column is there for the view's eye alone. The column takes it when its
@@ -180,13 +208,25 @@ public class PanelPlaces(private val left: List<String>, private val right: List
     }
 
     /** Tells the [saved] they began with from another, in what is kept of them. */
-    private val began: String = "$BEGAN|${saved?.let { "${it.length}.${it.hashCode()}" }.orEmpty()}|"
+    private var began: String = "$BEGAN|${saved?.let { "${it.length}.${it.hashCode()}" }.orEmpty()}|"
 
-    /** Whether what was kept is taken up, or not for these. */
-    private var settled = false
+    private var settled: Boolean
+        get() = layout.settled
+        set(value) {
+            layout.settled = value
+        }
 
-    /** What the program did to them before they were first drawn, which holds whatever was kept. */
-    private val asked = mutableListOf<() -> Unit>()
+    private val asked: MutableList<() -> Unit> get() = layout.asked
+
+    /**
+     * The same places for another [PanelArea] that is there at the same time, as each document kept open has one: what is
+     * moved, sized, folded or hidden in one is so in all. Where they are drawn ([bounds], [covered]) and the view's eye are each
+     * area's own. Make one for each area and keep it as long as the area.
+     */
+    public fun another(): PanelPlaces = PanelPlaces(left, right, folded, wide).also {
+        it.layout = layout
+        it.began = began
+    }
 
     /**
      * Takes up what was [kept] in a run before, once. Not where the program hands back another text than it did then: it

@@ -3,13 +3,19 @@ package com.isycat.compose.ditto
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -62,6 +68,49 @@ class PanelStandsTest {
             assertEquals(emptyList(), places.covered)
             places.fold("a", true)
             assertTrue(places.hidden, "folding shows nothing")
+        }
+    }
+
+    @Test
+    fun areasThereAtOnceHaveOneLayoutAndEachItsOwnBounds() {
+        val places = PanelPlaces(listOf("a", "b"), listOf("c"))
+        val other = places.another()
+        val panels = listOf(panel("a"), panel("b"), panel("c", 40))
+        var second by mutableStateOf(true)
+        var writes = 0
+        var text: String? = null
+        val kept = object : PanelsKept {
+            override fun read() = text
+            override fun write(places: String) {
+                writes++
+                text = places
+            }
+        }
+        shown({
+            CompositionLocalProvider(LocalPanelsKept provides kept) {
+                Row {
+                    Box(Modifier.width(700.dp).fillMaxHeight()) { PanelArea(places, panels) }
+                    if (second) Box(Modifier.width(260.dp).height(300.dp)) { PanelArea(other, panels) }
+                }
+            }
+        }) {
+            assertEquals(50f, assertNotNull(places.bounds("a")).left)
+            assertEquals(750f, assertNotNull(other.bounds("a")).left)
+            other.eyeRoom = 40.dp
+            waitForIdle()
+            assertTrue(other.eyeBeside)
+            assertFalse(places.eyeBeside, "the eye is each one's own")
+            other.fold("a", true)
+            waitForIdle()
+            assertTrue(places.folded("a"))
+            assertEquals(36f, assertNotNull(places.bounds("a")).height)
+            mainClock.advanceTimeBy(1000)
+            assertTrue(PanelPlaces(listOf("a", "b"), listOf("c"), text).folded("a"), "it is kept")
+            second = false
+            waitForIdle()
+            assertNull(other.bounds("a"))
+            assertEquals(3, places.covered.size, "one that closes leaves the other's")
+            assertNotNull(places.bounds("b"))
         }
     }
 
