@@ -85,8 +85,10 @@ import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -110,8 +112,8 @@ import kotlinx.coroutines.launch
 public sealed interface MenuEntry
 
 /**
- * One thing to do, by [text]. [keys] are written at the right as the program binds them, or left out; [why] says why it
- * cannot run now. What [deletes] is red and stands last. One with a [submenu] opens it beside its row.
+ * One thing to do, by [text]. [keys] are drawn as keys at the right, as the program binds them, or left out; other words there stay
+ * plain text. [why] says why it cannot run now. What [deletes] is red and stands last. One with a [submenu] opens it beside its row.
  */
 @Stable
 public class MenuItem(
@@ -807,14 +809,20 @@ internal const val ALL_DRAWN = 60
 @Composable
 internal fun widestOf(entries: List<MenuEntry>): Dp {
     val measurer = rememberTextMeasurer()
-    val (body, small) = Ditto.type.body to Ditto.type.small
+    val (body, small, key) = Triple(Ditto.type.body, Ditto.type.small, Ditto.type.key)
     val density = LocalDensity.current
     val icon = Ditto.sizes.smallIcon
     val lane = if (Ditto.touch) 0.dp else 12.dp
-    return remember(entries, body, small, density, icon, lane) {
+    return remember(entries, body, small, key, density, icon, lane) {
         fun wide(text: String, style: TextStyle, beside: Dp) = if (text.isEmpty()) 0.dp else with(density) { measurer.measure(text, style, maxLines = 1).size.width.toDp() } + beside
+        fun keys(text: String): Dp {
+            val steps = capsOf(text)
+            if (!areKeys(steps)) return wide(text, small, 24.dp)
+            // As Keycaps and KeySequence draw them.
+            return steps.map { step -> step.map { maxOf(20.dp, wide(it, key, 10.dp)) }.reduce(Dp::plus) + 3.dp * (step.size - 1) }.reduce(Dp::plus) + 8.dp * (steps.size - 1) + 24.dp
+        }
         entries.filterIsInstance<MenuItem>().sortedByDescending { it.text.length + it.detail.length + it.keys.length }.take(8).maxOfOrNull {
-            wide(it.text, body, if (it.icon != null || it.picture != null) icon + 12.dp else 0.dp) + wide(it.detail, small, DETAIL) + (if (it.checked) icon + 12.dp else 0.dp) + wide(keysWritten(it.keys), small, 24.dp) + (if (it.submenu != null) 30.dp else 0.dp) + if (it.end != null) icon + 12.dp else 0.dp
+            wide(it.text, body, if (it.icon != null || it.picture != null) icon + 12.dp else 0.dp) + wide(it.detail, small, DETAIL) + (if (it.checked) icon + 12.dp else 0.dp) + keys(it.keys) + (if (it.submenu != null) 30.dp else 0.dp) + if (it.end != null) icon + 12.dp else 0.dp
         }?.plus(24.dp + PADDING * 2 + lane + 1.dp) ?: 0.dp
     }
 }
@@ -887,7 +895,11 @@ private fun MenuRow(
                 }
                 // Before the keys, so that those stay in line with the other rows'.
                 if (item.checked) Icon(DittoIcons.Check, null, size = Ditto.sizes.smallIcon, tint = ink)
-                if (item.keys.isNotEmpty()) Text(remember(item.keys) { keysWritten(item.keys) }, Modifier.padding(start = 12.dp), Ditto.type.small, quiet)
+                if (item.keys.isNotEmpty()) {
+                    val steps = remember(item.keys) { capsOf(item.keys) }
+                    if (areKeys(steps)) KeySequence(steps, Modifier.padding(start = 12.dp).clearAndSetSemantics { text = AnnotatedString(keysWritten(item.keys)) })
+                    else Text(item.keys, Modifier.padding(start = 12.dp), Ditto.type.small, quiet)
+                }
                 if (item.submenu != null) Icon(DittoIcons.ArrowRight, null, size = 18.dp, tint = ink)
                 item.end?.let { (mark, says) -> Tooltip(says) { Icon(mark, says, size = Ditto.sizes.smallIcon, tint = quiet) } }
                 if (item.unsaved) Unsaved(ink)

@@ -48,7 +48,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Names [content] while the pointer rests on it or the keys are on it: [text] in at most six words, and its [keys].
- * An empty [text] shows none. Any press or key hides it, and the pointer never lands on it. A long value that a control
+ * Keys written in the text after it, “Reload (Ctrl+R)”, are drawn as keys too. An empty [text] shows none. Any press or key hides it, and the pointer never lands on it. A long value that a control
  * cuts short breaks into lines.
  */
 @Composable
@@ -78,14 +78,15 @@ public fun TooltipSurface(text: String): Unit = TooltipBody(text, emptyList())
 /** What a [Tooltip] draws. */
 @Composable
 internal fun TooltipBody(text: String, keys: List<String>) {
+    val (words, own) = remember(text, keys) { if (keys.isEmpty()) keysAtEnd(text) else text to null }
     Row(
         Modifier.floating(Floating.Tooltip).padding(horizontal = 8.dp, vertical = 5.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         FloatingContent {
-            Text(text, Modifier.widthIn(max = WIDEST), Ditto.type.small, lines = Int.MAX_VALUE)
-            if (keys.isNotEmpty()) Keycaps(keys)
+            Text(words, Modifier.widthIn(max = WIDEST), Ditto.type.small, lines = Int.MAX_VALUE)
+            if (keys.isNotEmpty()) Keycaps(keys) else if (own != null) Keycaps(listOf(own))
         }
     }
 }
