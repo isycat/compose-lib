@@ -1,5 +1,6 @@
 package com.isycat.compose.ditto
 
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -25,10 +26,14 @@ class OnModelKeysTest {
     private val set = mutableListOf<Double>()
     private var axis by mutableStateOf(Color.Red)
     private var word by mutableStateOf("")
+    private var asItComes by mutableStateOf<Char?>(null)
     private var time = 0L
     private val awt = Canvas()
     private val scene = ImageComposeScene(400, 200, Density(1f)) {
         DittoTheme(Scheme.Dark, reduceMotion = true) {
+            // Comes with the text field, and before that one asks for the keyboard.
+            val next = asItComes?.takeIf { keys.typing?.engaged == true }
+            LaunchedEffect(next) { if (next != null) over(next).also { asItComes = null } }
             OnModelField(0.0, { set += it }, "Move", axis = axis, word = word, keys = keys)
         }
     }
@@ -78,6 +83,18 @@ class OnModelKeysTest {
         over('5')
         over('2')
         draw()
+        enter()
+        assertEquals(listOf(52.0), set)
+    }
+
+    @Test
+    fun aDigitThatComesBetweenTheTextFieldAndItsKeyboardGoesBehindTheFirst() {
+        draw()
+        asItComes = '2'
+        draw()
+        over('5')
+        draw()
+        assertEquals(null, asItComes, "It came")
         enter()
         assertEquals(listOf(52.0), set)
     }

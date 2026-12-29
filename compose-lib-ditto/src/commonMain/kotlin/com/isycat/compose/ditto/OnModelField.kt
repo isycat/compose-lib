@@ -32,9 +32,11 @@ public class OnModelKeys {
         if (event.type != KeyEventType.KeyDown || event.isCtrlPressed || event.isAltPressed || event.isMetaPressed || field.focused) return false
         val sign = event.utf16CodePoint.takeIf { it in 32..126 }?.toChar() ?: return false
         if (!sign.isDigit() && sign !in ".,-(") return false
+        // The field may take the keyboard only now, with the digits before this one: this one then goes on after them.
+        val goesOn = field.early.isNotEmpty()
         field.requester.requestFocus()
         if (field.focused) {
-            field.select(Chosen.All)
+            if (!goesOn) field.select(Chosen.All)
             field.type(sign.toString())
         } else if (field.engaged) {
             // At rest its text field comes with the next frame.
