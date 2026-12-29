@@ -359,7 +359,7 @@ public fun <T, K : Any> Table(
                 val widths by rememberUpdatedState(laid)
                 val typedIn by rememberUpdatedState { own: K, at: String? -> editing != null && own == row && at == column }
                 LazyColumn(
-                    Modifier.width(whole + 12.dp).weight(1f, fill = false).middleScroll(list).pointerInput(before) {
+                    Modifier.width(whole + 12.dp).weight(1f, fill = false).pointerInput(before) {
                         /** The column under [x], or null over the rows' numbers. */
                         fun columnAt(x: Float): String? {
                             var left = x - before.toPx()
