@@ -40,7 +40,7 @@ internal class ViewPanelArea(val places: PanelPlaces) {
     val doors = mutableMapOf<String, Door>()
 
     /** The sides whose panels show, with each one's door, from the top. */
-    fun doors(side: Edge): List<Door> = if (places.hidden) emptyList() else places.slots.filter { it.side == side }.mapNotNull { slot -> slot.keys.firstOrNull { it in given }?.let(doors::get) }
+    fun doors(side: Edge): List<Door> = if (places.hidden) emptyList() else places.slots.filter { it.side == side }.sortedBy { it.low }.mapNotNull { slot -> slot.keys.firstOrNull { it in given }?.let(doors::get) }
 
     class Door {
         val requester = FocusRequester()
