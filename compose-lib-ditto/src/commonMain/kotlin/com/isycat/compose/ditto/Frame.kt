@@ -23,17 +23,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** How a field stands: what its ring says of it. */
-internal enum class Ring { Rest, Pointed, Focused, Warned, Wrong }
+internal enum class Ring { Rest, Pointed, Dragged, Focused, Warned, Wrong }
 
-/** The one of [Ring] that says most: wrong first, then focused, then pointed at. */
-internal fun ringOf(wrong: Boolean, focused: Boolean, pointed: Boolean): Ring = when {
+/** The one of [Ring] that says most: wrong first, then dragged, focused and pointed at. */
+internal fun ringOf(wrong: Boolean, focused: Boolean, pointed: Boolean, dragged: Boolean = false): Ring = when {
     wrong -> Ring.Wrong
+    dragged -> Ring.Dragged
     focused -> Ring.Focused
     pointed -> Ring.Pointed
     else -> Ring.Rest
@@ -59,6 +63,8 @@ internal fun FieldFrame(
     end: Dp = side,
     /** Whether the value lies past where [fill] ends, which is allowed: its line is yellow then. */
     past: Boolean = false,
+    /** Marked along its foot, each 0 to 1, where a drag holds. */
+    detents: List<Float> = emptyList(),
     lead: @Composable RowScope.() -> Unit = {},
     trail: @Composable RowScope.() -> Unit = {},
     content: @Composable RowScope.() -> Unit,
@@ -68,6 +74,7 @@ internal fun FieldFrame(
     val (line, width) = when (ring) {
         Ring.Rest -> colors.edge to 1.dp
         Ring.Pointed -> colors.outline to 1.dp
+        Ring.Dragged -> (if (axis == Color.Unspecified) colors.primary else axis) to 1.dp
         Ring.Focused -> colors.primary to 2.dp
         Ring.Warned -> colors.warning to 1.dp
         Ring.Wrong -> colors.error to 2.dp
@@ -78,9 +85,10 @@ internal fun FieldFrame(
         propagateMinConstraints = true,
     ) {
         if (fill != null || measured) Box(Modifier.matchParentSize().padding(2.dp).clip(RoundedCornerShape(Ditto.sizes.fieldRadius - 2.dp))) {
-            if (fill != null && fill > 0f) Box(Modifier.fillMaxHeight().fillMaxWidth(fill.coerceIn(0f, 1f)).background(colors.fieldFill.copy(alpha = FIELD_FILL))) {
-                if (ring != Ring.Focused && ring != Ring.Wrong) Box(Modifier.align(Alignment.BottomStart).padding(start = 4.dp).fillMaxWidth().height(2.dp).background(if (past) colors.warning else colors.fieldLine))
+            if (fill != null && fill > 0f) Box(Modifier.fillMaxHeight().fillMaxWidth(fill.coerceIn(0f, 1f)).background(colors.fieldFill.copy(alpha = if (ring == Ring.Dragged) FIELD_FILL_DRAGGED else FIELD_FILL))) {
+                if (ring != Ring.Focused && ring != Ring.Wrong) Box(Modifier.align(Alignment.BottomStart).padding(start = 4.dp).fillMaxWidth().height(2.dp).background(if (past) colors.warning else if (ring == Ring.Pointed || ring == Ring.Dragged) colors.fieldLineLit else colors.fieldLine))
             }
+            if (detents.isNotEmpty()) Box(Modifier.matchParentSize().drawBehind { drawDetents(detents, colors, 0f) })
             if (measured) Box(Modifier.fillMaxHeight().width(3.dp).background(axis))
         }
         Row(
@@ -99,6 +107,19 @@ internal fun FieldFrame(
 }
 
 internal const val FIELD_FILL = 0.52f
+
+/** And while it is dragged. */
+internal const val FIELD_FILL_DRAGGED = 0.78f
+
+/** The ticks a slider field holds at, a quarter of its height, [inset] from the sides. */
+internal fun DrawScope.drawDetents(detents: List<Float>, colors: DittoColors, inset: Float) {
+    val wide = size.width - 2 * inset
+    for (at in detents) {
+        val x = inset + wide * at
+        // Those at its ends would lie on its edges.
+        if (at > 0f && at < 1f) drawLine(colors.onSurface.copy(alpha = 0.35f), Offset(x, size.height - inset), Offset(x, size.height * 0.75f), 1.dp.toPx())
+    }
+}
 
 /** A control within a field, at its end: 20 square, or 40 by touch. */
 @Composable

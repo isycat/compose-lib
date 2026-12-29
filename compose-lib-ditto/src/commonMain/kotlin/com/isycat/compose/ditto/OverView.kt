@@ -33,6 +33,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -42,6 +43,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -65,9 +67,11 @@ public fun HeadsUp(
     /** How it changes, in a word or two under it: “large steps”. Never what to do. */
     note: String = "",
 ) {
+    // Soft round every letter, so that it reads over any model.
+    val halo = Shadow(Ditto.colors.surface, Offset.Zero, with(LocalDensity.current) { 8.dp.toPx() })
     Column(modifier, Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally) {
-        Hung(icon, 24.dp) { Text(change, style = Ditto.type.headsUp.copy(fontFeatureSettings = "tnum"), color = Ditto.colors.onSurface) }
-        if (note.isNotEmpty()) Text(note, style = Ditto.type.caption, color = Ditto.colors.onSurfaceVariant)
+        Hung(icon, 24.dp) { Text(change, style = Ditto.type.headsUp.copy(fontFeatureSettings = "tnum", shadow = halo), color = Ditto.colors.primary) }
+        if (note.isNotEmpty()) Text(note, style = Ditto.type.caption.copy(shadow = halo), color = Ditto.colors.onSurfaceVariant)
     }
 }
 

@@ -219,7 +219,7 @@ public fun SecondView(
     name: String,
     modifier: Modifier = Modifier,
     size: DpSize = DpSize(360.dp, 280.dp),
-    rests: PaddingValues = PaddingValues(16.dp),
+    rests: PaddingValues = PaddingValues(10.dp),
     remark: String = "",
     swaps: Boolean = true,
     /** Makes it the main view, where there is nothing to exchange. */

@@ -366,7 +366,7 @@ private fun NameFirst(modifier: Modifier, content: @Composable () -> Unit): Unit
     }
 }
 
-private val ROW = 36.dp
+private val ROW = 32.dp
 private val DETAIL = 72.dp
 private val KIND = 72.dp
 private const val ROWS = 14

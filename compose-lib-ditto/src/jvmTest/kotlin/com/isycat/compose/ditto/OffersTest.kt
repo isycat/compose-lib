@@ -251,7 +251,7 @@ class OffersTest {
             val under = onNodeWithTag("under")
             under.performMouseInput { click(Offset(20f, 20f), MouseButton.Secondary) }
             waitForIdle()
-            fun lit(name: String) = onNodeWithText(name).captureToImage().toPixelMap().let { it[6, it.height / 2].red > 0.2f }
+            fun lit(name: String) = onNodeWithText(name).captureToImage().toPixelMap().let { it[6, it.height / 2].blue > 0.16f }
             fun point(name: String) {
                 onNodeWithText(name).performMouseInput {
                     moveTo(center - Offset(4f, 0f))
