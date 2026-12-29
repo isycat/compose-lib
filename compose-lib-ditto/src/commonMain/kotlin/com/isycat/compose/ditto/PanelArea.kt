@@ -128,7 +128,10 @@ public class PanelSpec(
     ) : this(key, title, onRename, icon, actions, menu, named, scrolls, Color.Unspecified, false, content)
 }
 
-/** Panels that share one place, as tabs in one heading: [front] shows. [width] is a floating one's own; a docked one is as wide as its column. */
+/**
+ * Panels that share one place, as tabs in one heading: [front] shows. [width] is a floating one's own; a docked one is as wide
+ * as its column. [low], it stands in the stack at the foot of its side.
+ */
 internal data class Slot(
     val keys: List<String>,
     val side: Edge,
@@ -137,12 +140,13 @@ internal data class Slot(
     val height: Dp? = null,
     val front: String = keys.first(),
     val width: Dp? = null,
+    val low: Boolean = false,
 )
 
 /** Where a panel carried by its heading would come to if it were let go. */
 internal sealed interface Landing {
-    /** In the column at [side], before the slot of [before], or last. */
-    data class Beside(val side: Edge, val before: String?) : Landing
+    /** At [side], in the stack at its top or, [low], at its foot: before the slot of [before], or last. */
+    data class Beside(val side: Edge, val before: String?, val low: Boolean = false) : Landing
     data class Onto(val key: String) : Landing
     data class Free(val at: DpOffset) : Landing
 }
@@ -165,13 +169,16 @@ private class PanelLayout(slots: List<Slot>) {
  * run by what holds the window ([LocalPanelsKept]), with nothing for a program to do. [saved] is how they stand at first:
  * always the same text for a layout of the program's own, over which what was kept holds; or what this gave as [saved] in
  * the run before, from a program that keeps it itself, and then that holds. It changes nothing about panels it doesn't
- * name. Those of [folded] are folded at first, and a column is as wide as [wide] says until it is sized.
+ * name. Those of [folded] are folded at first, and a column is as wide as [wide] says until it is sized. Each side has two
+ * stacks, one from its top down and one that stands on its foot; those of [low] begin in the latter.
  */
 @Stable
-public class PanelPlaces(private val left: List<String>, private val right: List<String>, private val folded: Set<String>, private val wide: Map<Edge, Dp> = emptyMap(), saved: String? = null) {
-    public constructor(left: List<String>, right: List<String>, saved: String? = null) : this(left, right, emptySet(), emptyMap(), saved)
+public class PanelPlaces(private val left: List<String>, private val right: List<String>, private val folded: Set<String>, private val wide: Map<Edge, Dp>, private val low: Set<String>, saved: String? = null) {
+    public constructor(left: List<String>, right: List<String>, folded: Set<String>, wide: Map<Edge, Dp> = emptyMap(), saved: String? = null) : this(left, right, folded, wide, emptySet(), saved)
 
-    private fun first() = left.map { Slot(listOf(it), Edge.Left, folded = it in folded) } + right.map { Slot(listOf(it), Edge.Right, folded = it in folded) }
+    public constructor(left: List<String>, right: List<String>, saved: String? = null) : this(left, right, emptySet(), emptyMap(), emptySet(), saved)
+
+    private fun first() = left.map { Slot(listOf(it), Edge.Left, folded = it in folded, low = it in low) } + right.map { Slot(listOf(it), Edge.Right, folded = it in folded, low = it in low) }
 
     private var layout = PanelLayout(first())
 
@@ -196,7 +203,7 @@ public class PanelPlaces(private val left: List<String>, private val right: List
 
     /**
      * How much of the room under the right-hand column is there for the view's eye alone. The column takes it when its
-     * panels are too tall without it, and [eyeBeside] says that the eye now stands beside the column.
+     * panels are too tall without it or one is docked at its foot, and [eyeBeside] says that the eye now stands beside the column.
      */
     public var eyeRoom: Dp by mutableStateOf(0.dp)
 
@@ -224,7 +231,7 @@ public class PanelPlaces(private val left: List<String>, private val right: List
      * moved, sized, folded or hidden in one is so in all. Where they are drawn ([bounds], [covered]) and the view's eye are each
      * area's own. Make one for each area and keep it as long as the area.
      */
-    public fun another(): PanelPlaces = PanelPlaces(left, right, folded, wide).also {
+    public fun another(): PanelPlaces = PanelPlaces(left, right, folded, wide, low).also {
         it.layout = layout
         it.began = began
     }
@@ -254,7 +261,7 @@ public class PanelPlaces(private val left: List<String>, private val right: List
         val known = (left + right).toSet()
         val others = before.orEmpty().lines().filter { line ->
             val parts = line.split('|')
-            line.startsWith(SECOND_VIEW) || (parts.size == 7 || parts[0] == BEGAN || parts[0] == FLOATING) && parts.last().split(',').none { it in known }
+            line.startsWith(SECOND_VIEW) || (parts.size == 7 || parts[0] == BEGAN || parts[0] == FLOATING || parts[0] == LOW) && parts.last().split(',').none { it in known }
         }
         return (listOf(began + known.joinToString(","), saved) + others).joinToString("\n")
     }
@@ -266,17 +273,22 @@ public class PanelPlaces(private val left: List<String>, private val right: List
         } + slots.mapNotNull { slot ->
             // A line of its own, which versions before it pass over.
             slot.width?.takeIf { slot.at != null }?.let { "$FLOATING|${it.value}|${slot.keys.joinToString(",")}" }
-        }).joinToString("\n")
+        } + slots.filter { it.low }.map { slot -> "$LOW|${slot.keys.joinToString(",")}" }).joinToString("\n")
 
     private fun read(text: String) {
         val known = (left + right).toSet()
         val read = mutableListOf<Slot>()
         val wide = mutableMapOf<Edge, Dp>()
         val own = mutableMapOf<String, Dp>()
+        val low = mutableSetOf<String>()
         for (line in text.lines()) {
             val parts = line.split('|')
             if (parts[0] == FLOATING) {
                 parts.getOrNull(1)?.toFloatOrNull()?.let { width -> parts.last().split(',').forEach { own[it] = width.dp.coerceIn(LEAST, MOST) } }
+                continue
+            }
+            if (parts[0] == LOW) {
+                low += parts.last().split(',')
                 continue
             }
             val side = Edge.entries.firstOrNull { it.name == parts.getOrNull(if (parts[0] == "width") 1 else 0) } ?: continue
@@ -293,7 +305,7 @@ public class PanelPlaces(private val left: List<String>, private val right: List
         }
         widths = wide
         // One kept before floating panels had a width of their own was as wide as the column of its side.
-        slots = read.map { slot -> if (slot.at == null) slot else slot.copy(width = slot.keys.firstNotNullOfOrNull { own[it] } ?: wide[slot.side]) } + first().filter { slot -> read.none { slot.keys.single() in it.keys } }
+        slots = read.map { slot -> slot.copy(low = slot.keys.any { it in low }) }.map { slot -> if (slot.at == null) slot else slot.copy(width = slot.keys.firstNotNullOfOrNull { own[it] } ?: wide[slot.side]) } + first().filter { slot -> read.none { slot.keys.single() in it.keys } }
     }
 
     /** Puts every panel back where it was at first. */
@@ -330,6 +342,10 @@ public class PanelPlaces(private val left: List<String>, private val right: List
     /** The [bounds] of all that are drawn now, the one-off panel's among them: what is written on a model keeps clear of these. */
     public val covered: List<Rect> get() = stands.values.toList()
 
+    /** Where those docked at [side] are drawn in the window, the one-off panel at the right among them. */
+    internal fun dockedAt(side: Edge): List<Rect> =
+        slots.filter { it.side == side && it.at == null }.mapNotNull { slot -> slot.keys.firstNotNullOfOrNull { stands[it] } } + listOfNotNull(stands[ONE_OFF].takeIf { side == Edge.Right })
+
     /** How wide the column at [side] stands. */
     public fun width(side: Edge): Dp = widths[side] ?: wide[side] ?: STANDARD
 
@@ -349,13 +365,14 @@ public class PanelPlaces(private val left: List<String>, private val right: List
         if (landing is Landing.Onto && landing.key in from.keys) return
         val left = slots.mapNotNull { slot -> if (slot !== from) slot else slot.keys.minus(keys.toSet()).takeIf { it.isNotEmpty() }?.let { slot.copy(keys = it, front = if (slot.front in it) slot.front else it.first()) } }
         val front = if (from.front in keys) from.front else keys.first()
-        val moved = Slot(keys, from.side, null, from.folded, from.height, front)
+        val moved = Slot(keys, from.side, null, from.folded, from.height, front, low = from.low)
         slots = when (landing) {
             is Landing.Onto -> left.map { if (landing.key in it.keys) it.copy(keys = it.keys + keys, front = front) else it }
             is Landing.Free -> left + moved.copy(at = landing.at, width = width(from))
             is Landing.Beside -> {
                 val at = left.indexOfFirst { landing.before != null && landing.before in it.keys }
-                if (at < 0) left + moved.copy(side = landing.side) else left.take(at) + moved.copy(side = landing.side) + left.drop(at)
+                val docked = moved.copy(side = landing.side, low = landing.low)
+                if (at < 0) left + docked else left.take(at) + docked + left.drop(at)
             }
         }
     }
@@ -412,6 +429,9 @@ private fun Keeps(places: PanelPlaces) {
 
 /** What the line of a kept text begins with that gives a floating panel's own width. */
 private const val FLOATING = "floating"
+
+/** And with which the one that says what is docked at the foot of its side. */
+private const val LOW = "low"
 
 /** How long the panels rest before their places are kept. */
 internal const val RESTED_MILLIS = 250L
@@ -476,7 +496,8 @@ private class Bounds {
 
 /**
  * The panels over a view, which fills it: in a column at each side, 10 from the window's edge and 10 apart, or floating
- * where they were let go. In a column too tall for the window a panel that needs less than an even share has all it needs,
+ * where they were let go. A side has a stack at its top and one at its foot: let go in the upper or the lower half, a panel
+ * docks in that one. Both share the side's height. In a column too tall for the window a panel that needs less than an even share has all it needs,
  * and the taller ones share the rest evenly and scroll. None is lower than its heading and three rows: where there is no
  * room for that, the column scrolls as a whole. Dragging a heading moves the panel. Its free side edge sizes the column and
  * its bottom edge the panel, higher than what it holds too; a double press there undoes that. What it can do is on a right
@@ -588,7 +609,7 @@ public fun PanelArea(places: PanelPlaces, panels: List<PanelSpec>, margins: (Edg
             fun column(side: Edge) {
                 val top = beside.getValue(side).calculateTopPadding().roundToPx()
                 val foot = height - beside.getValue(side).calculateBottomPadding().roundToPx()
-                val slots = shown.filter { it.side == side && it.at == null }
+                val slots = shown.filter { it.side == side && it.at == null }.sortedBy { it.low }
                 val lane = fits(places.width(side))
                 val x = if (side == Edge.Left) start else end - lane
                 val scroll = scrolls.getValue(side)
@@ -647,8 +668,11 @@ public fun PanelArea(places: PanelPlaces, panels: List<PanelSpec>, margins: (Edg
                 if (side == Edge.Right && settled && carried == null) {
                     fun needs(slot: Slot) = sized(slot) ?: if (slot.folded) drawn.getValue(slot.keys.first()).height else bounds.asks[slot.keys.first()]
                     val tall = (tool != null && bounds.asks[ONE_OFF] == null) || sharing.any { needs(it) == null } ||
-                        y - between + sharing.sumOf { (needs(it) ?: 0) + between } > foot
+                        sharing.any { it.low } || y - between + sharing.sumOf { (needs(it) ?: 0) + between } > foot
                     places.eyeBeside = tall && places.eyeRoom > 0.dp
+                } else if (gap?.side == side && gap.low && side == Edge.Right) {
+                    // It makes way already, so that the outline is where the panel comes to stand.
+                    places.eyeBeside = places.eyeRoom > 0.dp
                 }
 
                 known = known && settled
@@ -658,7 +682,8 @@ public fun PanelArea(places: PanelPlaces, panels: List<PanelSpec>, margins: (Edg
                 }
 
                 if (!seen && !settled) return
-                val over = (y - between + sharing.sumOf { drawn.getValue(it.keys.first()).height + between } + gapHeight - low).coerceAtLeast(0)
+                val free = low - (y - between + sharing.sumOf { drawn.getValue(it.keys.first()).height + between } + gapHeight)
+                val over = (-free).coerceAtLeast(0)
                 scroll.most = over.toFloat()
                 if (scroll.by > over) scroll.by = over.toFloat()
                 y = top - scroll.by.roundToInt()
@@ -695,10 +720,23 @@ public fun PanelArea(places: PanelPlaces, panels: List<PanelSpec>, margins: (Edg
                 fun gapAt() {
                     byId[GAP]?.measure(Constraints.fixed(lane, heading))?.place(x, y)
                     y += heading + between
-                    pushed = heading + between
+                    pushed += heading + between
                 }
+                // The stack at the foot stands on it: what neither needs is between the two.
+                var below = false
+                fun toFoot() {
+                    if (below) return
+                    below = true
+                    y += free.coerceAtLeast(0)
+                    pushed -= (free + gapHeight).coerceAtLeast(0) - free.coerceAtLeast(0)
+                }
+                val last = gap?.side == side && slots.none { gap.before in it.keys }
                 slots.forEach { slot ->
                     val id = slot.keys.first()
+                    if (slot.low) {
+                        if (last && !gap!!.low && !below) gapAt()
+                        toFoot()
+                    }
                     if (gap?.side == side && gap.before in slot.keys) gapAt()
                     if (lifted(slot)) {
                         val from = bounds.slots[id]
@@ -714,7 +752,10 @@ public fun PanelArea(places: PanelPlaces, panels: List<PanelSpec>, margins: (Edg
                     panel.stand(1f)
                     y += panel.height + between
                 }
-                if (gap?.side == side && slots.none { gap.before in it.keys }) gapAt()
+                if (last && (gap!!.low || !below)) {
+                    if (gap.low) toFoot()
+                    gapAt()
+                }
             }
             column(Edge.Left)
             column(Edge.Right)
@@ -785,8 +826,8 @@ private fun BoxScope.PlacedPanel(slot: Slot, specs: List<PanelSpec>, places: Pan
         menu = {
             val every = listOfNotNull(
                 MenuItem(if (now.folded) words.open else words.fold) { places.change(front.key) { it.copy(folded = !it.folded) } }.takeIf { !bare },
-                MenuItem(words.dockLeft) { places.land(listOf(front.key), Landing.Beside(Edge.Left, null)) }.takeIf { now.at != null || now.side != Edge.Left },
-                MenuItem(words.dockRight) { places.land(listOf(front.key), Landing.Beside(Edge.Right, null)) }.takeIf { now.at != null || now.side != Edge.Right },
+                MenuItem(words.dockLeft) { places.land(listOf(front.key), Landing.Beside(Edge.Left, null, now.low)) }.takeIf { now.at != null || now.side != Edge.Left },
+                MenuItem(words.dockRight) { places.land(listOf(front.key), Landing.Beside(Edge.Right, null, now.low)) }.takeIf { now.at != null || now.side != Edge.Right },
                 MenuItem(words.float) {
                     val from = bounds.slots[id] ?: Rect.Zero
                     val away = if (now.side == Edge.Left) 24.dp else (-24).dp
@@ -823,12 +864,13 @@ private fun BoxScope.PlacedPanel(slot: Slot, specs: List<PanelSpec>, places: Pan
     Sizers(slot, places, bounds)
 }
 
-/** The free edge, which makes its column wider, or a floating panel alone, and the bottom, which gives the panel a height of its own until a double press. */
+/** The free edge, which makes its column wider, or a floating panel alone, and the bottom, or the top of one docked at the foot, which gives the panel a height of its own until a double press. */
 @Composable
 private fun BoxScope.Sizers(slot: Slot, places: PanelPlaces, bounds: Bounds) {
     val key = slot.keys.first()
     val inner = if (slot.side == Edge.Right && slot.at == null) Alignment.CenterStart else Alignment.CenterEnd
     val sign = if (inner == Alignment.CenterStart) -1 else 1
+    val rises = slot.low && slot.at == null
     var from by remember { mutableStateOf(0.dp) }
     val side = remember { EdgeLight() }
     val foot = remember { EdgeLight() }
@@ -844,19 +886,21 @@ private fun BoxScope.Sizers(slot: Slot, places: PanelPlaces, bounds: Bounds) {
         Box(Modifier.align(inner).offset(x = OUTSIDE * sign).width(OUTSIDE).fillMaxHeight().sizes())
         if (!slot.folded) Box(Modifier.align(inner).padding(top = if (Ditto.touch) 48.dp else HEADING).width(INSIDE).fillMaxHeight().sizes())
         if (!slot.folded && key !in bounds.empty) Box(
-            Modifier.align(Alignment.BottomCenter).offset(y = OUTSIDE).height(INSIDE + OUTSIDE).fillMaxWidth().resizes(Resizes.UpDown, foot, onReset = { places.change(key) { it.copy(height = null) } }) { first, by ->
+            // One that stands on the foot of its side grows upwards. Its heading is pressed from edge to edge there too.
+            (if (rises) Modifier.align(Alignment.TopCenter).offset(y = -OUTSIDE).height(OUTSIDE) else Modifier.align(Alignment.BottomCenter).offset(y = OUTSIDE).height(INSIDE + OUTSIDE)).fillMaxWidth().resizes(Resizes.UpDown, foot, onReset = { places.change(key) { it.copy(height = null) } }) { first, by ->
                 if (first) from = with(density) { (bounds.slots[key]?.height ?: 0f).toDp() }
-                places.change(key) { it.copy(height = (from + by.y).coerceAtLeast(HEADING * 2)) }
+                places.change(key) { it.copy(height = (from + if (rises) -by.y else by.y).coerceAtLeast(HEADING * 2)) }
             },
         )
         EdgeLine(side, Modifier.align(inner).padding(vertical = LINE_ENDS).width(2.dp).fillMaxHeight())
-        EdgeLine(foot, Modifier.align(Alignment.BottomCenter).padding(horizontal = LINE_ENDS).height(2.dp).fillMaxWidth())
+        EdgeLine(foot, Modifier.align(if (rises) Alignment.TopCenter else Alignment.BottomCenter).padding(horizontal = LINE_ENDS).height(2.dp).fillMaxWidth())
     }
 }
 
 /**
  * Where what is carried would come to: a tab of the panel whose heading [pointer] is over; a place in the column whose
- * edge of the [room] the [panel] is within 48 of, or whose panels the pointer is among; or right there, floating.
+ * edge of the [room] the [panel] is within 48 of, or whose panels the pointer is among; or right there, floating. In the
+ * lower half of the room that is the stack at the foot, save over a panel of the other stack that still stands there.
  */
 internal fun landingOf(keys: List<String>, whole: Boolean, panel: Rect, pointer: Offset, slots: List<Slot>, drawn: Map<String, Rect>, room: Rect, density: Density): Landing {
     val near = with(density) { NEAR.toPx() }
@@ -872,8 +916,10 @@ internal fun landingOf(keys: List<String>, whole: Boolean, panel: Rect, pointer:
         among(Edge.Right) -> Edge.Right
         else -> return Landing.Free((if (whole) panel.topLeft else pointer).let { with(density) { DpOffset(it.x.toDp(), it.y.toDp()) } })
     }
-    val before = others.filter { it.first.side == side && it.first.at == null }.firstOrNull { it.second.center.y > pointer.y }
-    return Landing.Beside(side, before?.first?.keys?.first())
+    val (foot, top) = others.filter { it.first.side == side && it.first.at == null }.partition { it.first.low }
+    fun next(stack: List<Pair<Slot, Rect>>) = stack.firstOrNull { it.second.center.y > pointer.y }?.first?.keys?.first()
+    val low = if (pointer.y > room.center.y) next(top) == null else foot.any { it.second.center.y <= pointer.y }
+    return Landing.Beside(side, next(if (low) foot else top), low)
 }
 
 /** How near a side a heading dragged there docks. */
