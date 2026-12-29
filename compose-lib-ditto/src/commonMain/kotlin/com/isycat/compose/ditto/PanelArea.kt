@@ -533,8 +533,9 @@ public fun PanelArea(places: PanelPlaces, panels: List<PanelSpec>, margins: (Edg
         val between = BETWEEN.roundToPx()
         bounds.room = Rect(0f, 0f, width.toFloat(), height.toFloat())
         fun wide(side: Edge) = places.width(side).roundToPx().coerceAtMost((width - start - (width - end)).coerceAtLeast(0))
+        // Read here and not as it places: with a floating panel among them, a pass asked for was not placed anew.
+        bounds.pass
         layout(width, height) {
-            bounds.pass
             // Whether each panel had the room it ends with. As they appear that takes a second pass, and they are seen after it.
             var known = true
             val seen = bounds.unseen < 0
