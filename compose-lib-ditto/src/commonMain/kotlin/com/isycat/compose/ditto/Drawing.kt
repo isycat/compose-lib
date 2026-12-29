@@ -325,5 +325,15 @@ internal fun Modifier.drawOutsideLine(shape: Shape, width: Dp, color: Color): Mo
     onDrawBehind { clipPath(inner, ClipOp.Difference) { drawPath(inner, color, style = stroke) } }
 }
 
+/** A line just inside [shape] and over what is in it, as fine as [drawOutsideLine] draws it: nothing around can cut it off. */
+internal fun Modifier.drawInsideLine(shape: Shape, width: Dp, color: Color): Modifier = drawWithCache {
+    val outer = Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache)) }
+    val stroke = Stroke(width.toPx() * 2)
+    onDrawWithContent {
+        drawContent()
+        clipPath(outer) { drawPath(outer, color, style = stroke) }
+    }
+}
+
 /** A line just inside [shape], so nothing moves as it comes and goes. */
 internal fun Modifier.insideLine(width: Dp, color: Color, shape: Shape): Modifier = if (color.alpha == 0f) this else border(width, color, shape)
