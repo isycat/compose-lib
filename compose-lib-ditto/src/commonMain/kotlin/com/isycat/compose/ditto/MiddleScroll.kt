@@ -51,8 +51,8 @@ public fun Modifier.middleScroll(
 ): Modifier {
     val scope = rememberCoroutineScope()
     var pointer by remember { mutableStateOf<PointerIcon?>(null) }
-    val upDown = upDown
-    val across = across
+    val upDown = Resizes.UpDown.pointer
+    val across = Resizes.Across.pointer
     return this
         .then(pointer?.let { Modifier.pointerHoverIcon(it, overrideDescendants = true) } ?: Modifier)
         .pointerInput(key) {

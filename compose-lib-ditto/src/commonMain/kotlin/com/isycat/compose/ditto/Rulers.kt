@@ -160,24 +160,28 @@ private fun GuideGrip(guide: Guide, scale: Scale, onCarry: (CarriedGuide?) -> Un
     val now by rememberUpdatedState(guide to scale)
     val drop by rememberUpdatedState(onDrop)
     val half = with(LocalDensity.current) { 3.5.dp.toPx() }
+    var held by remember { mutableStateOf(false) }
     val at = (scale.pixel(guide.upright, guide.at) - half).roundToInt()
     val start = scale.start(guide.upright).roundToInt()
     val place = Modifier.offset { if (guide.upright) IntOffset(at, start) else IntOffset(start, at) }
     Box(
-        place.then(if (guide.upright) Modifier.width(7.dp).fillMaxHeight().acrossPointer() else Modifier.height(7.dp).fillMaxWidth().upDownPointer())
+        place.then(if (guide.upright) Modifier.width(7.dp).fillMaxHeight() else Modifier.height(7.dp).fillMaxWidth())
             .pointerInput(Unit) { detectTapGestures(onDoubleTap = { onOpen() }) }
             .pointerInput(Unit) {
                 var end = Offset.Zero
                 carries(escapes, within = true, { by, _ ->
-                    val (held, seen) = now
-                    val from = seen.pixel(held.upright, held.at)
-                    end = if (held.upright) Offset(from + by.x, 0f) else Offset(0f, from + by.y)
-                    onCarry(CarriedGuide(held.upright, end, held))
+                    held = true
+                    val (taken, seen) = now
+                    val from = seen.pixel(taken.upright, taken.at)
+                    end = if (taken.upright) Offset(from + by.x, 0f) else Offset(0f, from + by.y)
+                    onCarry(CarriedGuide(taken.upright, end, taken))
                 }) { kept ->
+                    held = false
                     if (kept) drop(end)
                     onCarry(null)
                 }
-            },
+            }
+            .resizeArrows(if (guide.upright) Resizes.Across else Resizes.UpDown, held),
     )
 }
 
