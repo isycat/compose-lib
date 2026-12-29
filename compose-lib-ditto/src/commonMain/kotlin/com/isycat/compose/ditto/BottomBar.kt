@@ -55,7 +55,7 @@ public fun BottomBar(history: History?, modifier: Modifier = Modifier, actions: 
 private fun HeldSteps(icon: ImageVector, name: String, says: String, list: String, steps: List<String>, tag: String?, onSteps: (Int) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(8.dp)
-    Box {
+    Box(Modifier.leavesKeyboard()) {
         IconButtonFace(
             icon, if (steps.isEmpty()) name else says.ifEmpty { "$name ${steps.first()}" }, IconSize.Tool, open, false, Color.Unspecified, null,
             (if (tag == null) Modifier else Modifier.testTag(tag)).holdable(shape, steps.isNotEmpty(), if (open) Ditto.colors.primaryContainer else Color.Transparent, list, { open = true }) { onSteps(1) },

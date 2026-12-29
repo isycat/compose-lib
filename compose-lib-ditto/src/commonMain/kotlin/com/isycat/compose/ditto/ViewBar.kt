@@ -35,7 +35,7 @@ public fun ViewBar(groups: List<ViewBarGroup>, modifier: Modifier = Modifier, en
     Layout(
         {
             groups.forEachIndexed { at, group -> Row(if (at < shown) Modifier else GONE, horizontalArrangement = Arrangement.spacedBy(GAP), verticalAlignment = Alignment.CenterVertically, content = group.content) }
-            Box(if (shown < groups.size) Modifier else GONE) {
+            Box((if (shown < groups.size) Modifier else GONE).leavesKeyboard()) {
                 var open by remember { mutableStateOf(false) }
                 IconButton(DittoIcons.MoreHoriz, Ditto.words.more, { open = !open }, on = open, opensMenu = true)
                 if (open) Menu({ open = false }) { groups.drop(shown).flatMap { listOf(MenuLine) + it.entries() } }

@@ -168,7 +168,7 @@ private fun shadow(share: Float, down: Dp, blur: Dp): Shadow = with(LocalDensity
 @Composable
 private fun MenuDoor(tip: String, modifier: Modifier, least: Dp, entries: () -> List<MenuEntry>, button: @Composable (open: () -> Unit) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    Box(modifier) {
+    Box(modifier.leavesKeyboard()) {
         Tooltip(tip) { button { open = !open } }
         if (open) Menu({ open = false }, least = least, entries = entries)
     }

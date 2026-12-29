@@ -2,6 +2,7 @@ package com.isycat.compose.ditto
 
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -26,6 +27,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.Density
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /** The keyboard and the tools of a view: a tool the mouse took leaves Enter to the view, and the keys still reach it. */
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
@@ -33,13 +35,20 @@ class ToolKeysTest {
     private var picked = 0
     private val heard = ArrayList<Key>()
     private var at = Offset.Zero
+    private var door = Offset.Zero
+    private var eye = Offset.Zero
+    private var opened = 0
     private var time = 0L
     private val scene = ImageComposeScene(400, 200, Density(1f)) {
         DittoTheme(Scheme.Dark, reduceMotion = true) {
             val view = remember { FocusRequester() }
             Box(Modifier.fillMaxSize().onKeyEvent { event -> if (event.type == KeyEventType.KeyDown) heard += event.key; false }) {
                 Box(Modifier.fillMaxSize().focusRequester(view).focusable())
-                ToolButton(Tool("Wire", DittoIcons.Search) { picked++ }, Modifier.onGloballyPositioned { at = it.boundsInWindow().center })
+                Row {
+                    ToolButton(Tool("Wire", DittoIcons.Search) { picked++ }, Modifier.onGloballyPositioned { at = it.boundsInWindow().center })
+                    MenuButton("Check", DittoIcons.Search, Modifier.onGloballyPositioned { door = it.boundsInWindow().center }) { opened++; listOf(MenuItem("Rules") {}) }
+                    ViewEye(Modifier.onGloballyPositioned { eye = it.boundsInWindow().center }) { opened++; listOf(MenuItem("Grid") {}) }
+                }
             }
             LaunchedEffect(Unit) { view.requestFocus() }
         }
@@ -65,6 +74,41 @@ class ToolKeysTest {
         assertEquals(1, picked, "Enter does not take the tool again")
         assertEquals(listOf(Key.Enter), heard)
         scene.close()
+    }
+
+    private fun click(place: Offset) {
+        scene.sendPointerEvent(PointerEventType.Move, place)
+        scene.sendPointerEvent(PointerEventType.Press, place, button = PointerButton.Primary, buttons = PointerButtons(isPrimaryPressed = true))
+        settle()
+        scene.sendPointerEvent(PointerEventType.Release, place, button = PointerButton.Primary, buttons = PointerButtons())
+        settle()
+    }
+
+    private fun aMenuClosedByEscapeLeavesEnterToTheView(from: Offset) {
+        click(from)
+        assertTrue(opened > 0, "the menu opened")
+        key(Key.Escape)
+        opened = 0
+        heard.clear()
+        click(at)
+        assertEquals(1, picked)
+        key(Key.Enter)
+        assertEquals(0, opened, "Enter does not open the menu again")
+        assertEquals(1, picked)
+        assertEquals(listOf(Key.Enter), heard)
+        scene.close()
+    }
+
+    @Test
+    fun aMenuButtonsMenuClosedByEscapeLeavesEnterToTheView() {
+        settle()
+        aMenuClosedByEscapeLeavesEnterToTheView(door)
+    }
+
+    @Test
+    fun theEyesMenuClosedByEscapeLeavesEnterToTheView() {
+        settle()
+        aMenuClosedByEscapeLeavesEnterToTheView(eye)
     }
 
     @Test
