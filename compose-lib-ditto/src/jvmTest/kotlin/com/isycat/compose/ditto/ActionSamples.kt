@@ -61,6 +61,13 @@ internal val ACTIONS: Map<String, Sample> = mapOf(
             ButtonGroup(shapes, 0, {})
         }
     },
+    "ChoiceTones" to Sample(250) {
+        val levels = listOf(Choice(0, "Error", DittoIcons.Error, tone = Tone.Failed), Choice(1, "Warning", DittoIcons.Warning, tone = Tone.Warning), Choice(2, "Off", tone = Tone.Quiet))
+        Line {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { for (chosen in 0..2) ButtonGroup(levels, chosen, {}) }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { for (chosen in 0..2) SegmentedChoice(levels, chosen, {}) }
+        }
+    },
     "ViewSwitch" to Sample(74) { ViewSwitch(listOf(Choice(0, "Live"), Choice(1, "Source"), Choice(2, "Split")), 0, {}) },
     "Chip" to Sample(330) {
         Rows {

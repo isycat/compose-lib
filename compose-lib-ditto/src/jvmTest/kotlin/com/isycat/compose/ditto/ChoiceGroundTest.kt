@@ -113,4 +113,41 @@ class ChoiceGroundTest {
             }
         }
     }
+
+    /** One that says what it means has its own ground and ink while chosen, and takes them along as the choice moves; the rest are as ever. */
+    @Test
+    fun theOneChosenIsInTheColoursOfItsTone() {
+        for (scheme in listOf(Scheme.Dark, Scheme.Light, Scheme.Contrast)) for (group in listOf(false, true)) {
+            var chosen by mutableStateOf(0)
+            lateinit var colors: DittoColors
+            val scene = ImageComposeScene(800, 100, Density(2f)) {
+                DittoTheme(scheme, touch = false) {
+                    colors = Ditto.colors
+                    val choices = listOf(
+                        Choice(0, "Error", DittoIcons.Add, tone = Tone.Failed), Choice(1, "Warning", DittoIcons.Add, tone = Tone.Warning),
+                        Choice(2, "Off", tone = Tone.Quiet), Choice(3, "Plain"),
+                    )
+                    Box(Modifier.fillMaxSize().background(Color.Black)) { if (group) ButtonGroup(choices, chosen, {}) else SegmentedChoice(choices, chosen, {}) }
+                }
+            }
+            try {
+                var time = 0L
+                val grounds = listOf(colors.errorContainer, colors.warningContainer, colors.quietChosen, colors.secondaryContainer)
+                val inks = listOf(colors.error, colors.warning, colors.onSurface, colors.onSecondaryContainer)
+                for (at in listOf(0, 2, 1, 3, 0)) {
+                    chosen = at
+                    repeat(4) { scene.render(time); time += 1_000_000_000 }
+                    val drawn = scene.render(time).toComposeImageBitmap().toPixelMap()
+                    val all = (0..<drawn.width).flatMap { x -> (0..<drawn.height).map { drawn[x, it] } }.toSet()
+                    val said = "$scheme, group $group, chosen $at"
+                    assertTrue(grounds[at] in all, "its ground: $said")
+                    assertTrue(inks[at] in all, "its ink: $said")
+                    // The line round the track has the grey of light mode's quiet ground.
+                    grounds.filter { it != grounds[at] && it != colors.outlineVariant }.forEach { assertTrue(it !in all, "no other's ground: $said") }
+                }
+            } finally {
+                scene.close()
+            }
+        }
+    }
 }
