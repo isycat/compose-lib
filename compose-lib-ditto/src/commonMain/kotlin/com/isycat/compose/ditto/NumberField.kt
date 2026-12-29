@@ -603,9 +603,9 @@ private fun Modifier.fieldDrawn(look: Resting, colors: DittoColors, radius: Dp):
         clipPath(inside) {
             if (look.fill != null && look.fill > 0f) {
                 val across = (size.width - 2 * in2) * look.fill.coerceIn(0f, 1f)
-                drawRect(colors.track.copy(alpha = FIELD_FILL), Offset(in2, in2), Size(across, size.height - 2 * in2))
+                drawRect(colors.fieldFill.copy(alpha = FIELD_FILL), Offset(in2, in2), Size(across, size.height - 2 * in2))
                 val start = 4.dp.toPx()
-                if (across > start) drawRect(if (look.past) colors.warning else colors.primary, Offset(in2 + start, size.height - 2 * in2), Size(across - start, in2))
+                if (across > start) drawRect(if (look.past) colors.warning else colors.fieldLine, Offset(in2 + start, size.height - 2 * in2), Size(across - start, in2))
             }
             if (measured) drawRect(look.axis, Offset(in2, in2), Size(3.dp.toPx(), size.height - 2 * in2))
         }
