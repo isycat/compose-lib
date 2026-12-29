@@ -4,6 +4,7 @@ package com.isycat.compose.ditto
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 
 /** Every colour the parts are drawn in. A program that has not moved to a [Scheme] yet gives its own, as a copy of one with what differs. */
 @Immutable
@@ -149,8 +150,18 @@ public data class DittoColors(
 /** What is selected, in the dark scheme. */
 private val Selected = Color(0xFF4A3A6E)
 
-/** The standard's `track`: fills of what is not selected, such as a switch that is off or the track of a slider. Greyer than [Selected] in the dark scheme, elsewhere the same as [DittoColors.primaryContainer]. */
-internal val DittoColors.track: Color get() = if (primaryContainer == Selected) Color(0xFF37364B) else primaryContainer
+/** What is selected, in the light scheme. */
+private val SelectedLight = Color(0xFFE4DEF6)
+
+/** The standard's `track`: fills of what is not selected, such as a switch that is off or the track of a slider. Greyer than [Selected] in the dark scheme, darker than [SelectedLight] in the light one, elsewhere the same as [DittoColors.primaryContainer]. */
+internal val DittoColors.track: Color get() = when (primaryContainer) {
+    Selected -> Color(0xFF37364B)
+    SelectedLight -> Color(0xFFC9C0E2)
+    else -> primaryContainer
+}
+
+/** The knob of a switch that is off, on [track]. On a light ground it is the accent, as [onSurface] would be a black spot there. */
+internal val DittoColors.knob: Color get() = if (surface.luminance() > 0.5f) primary else onSurface
 
 /** How far along a number stands in its field, laid on at [FIELD_FILL]: in the dark scheme between [track] and [Selected] and a little lighter, so that a full field reads as filled. */
 internal val DittoColors.fieldFill: Color get() = if (primaryContainer == Selected) Color(0xFF4D456B) else primaryContainer
@@ -235,9 +246,9 @@ public val DarkColors: DittoColors = DittoColors(
 public val LightColors: DittoColors = DittoColors(
     primary = Color(0xFF5D50A8),
     onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFE4DEF6),
+    primaryContainer = SelectedLight,
     onPrimaryContainer = Color(0xFF1D1A33),
-    secondaryContainer = Color(0xFFE4DEF6),
+    secondaryContainer = SelectedLight,
     onSecondaryContainer = Color(0xFF1D1A33),
     tertiary = Color(0xFF2E6574),
     tertiaryContainer = Color(0xFFC7ECF9),

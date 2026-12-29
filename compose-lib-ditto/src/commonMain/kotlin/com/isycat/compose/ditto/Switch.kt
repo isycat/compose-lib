@@ -55,7 +55,7 @@ internal fun SwitchOf(on: Boolean?, onChange: (Boolean) -> Unit, name: String, m
     val row = LocalPageRow.current
     if (row != null) row.Told()
     val track by animateColorAsState(if (on == true) colors.primary else colors.track, tween(Ditto.motion.fast))
-    val knob by animateColorAsState(if (on == null) colors.outline else if (on) colors.surfaceHigh else colors.onSurface, tween(Ditto.motion.fast))
+    val knob by animateColorAsState(if (on == null) colors.outline else if (on) colors.surfaceHigh else colors.knob, tween(Ditto.motion.fast))
     val at by animateDpAsState(if (on == true) 22.dp else if (on == null) 12.dp else 2.dp, settle())
     Box(
         modifier.then(if (row != null) row.placed else Modifier).size(if (touch) 52.dp else 44.dp, if (touch) 32.dp else 24.dp)
