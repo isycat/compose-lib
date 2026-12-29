@@ -165,6 +165,7 @@ internal fun <K : Any> OrderedRows(
         val taking by rememberUpdatedState(takes)
         DisposableEffect(carries) {
             val place = object : CarryPlace {
+                override val room get() = list
                 private var drop: Drop<K>? = null
                 private var at = Offset.Unspecified
                 override var refused: String? = null
@@ -246,7 +247,7 @@ internal fun <K : Any> OrderedRows(
             val at = held
             val from = list?.takeIf { it.isAttached }
             // The part of the list that can be seen, in the window, where the pointer is.
-            if (at == null || from == null) null else (from.parentLayoutCoordinates?.boundsInWindow() ?: from.boundsInWindow()) to from.localToWindow(at.pointer).y
+            if (at == null || at.away || from == null) null else (from.parentLayoutCoordinates?.boundsInWindow() ?: from.boundsInWindow()) to from.localToWindow(at.pointer).y
         }
     }
     val line = Ditto.colors.primary
