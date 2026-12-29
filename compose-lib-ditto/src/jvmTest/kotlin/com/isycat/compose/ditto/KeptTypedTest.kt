@@ -11,6 +11,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ComposeUiTest
@@ -68,6 +70,30 @@ class KeptTypedTest {
             onNodeWithContentDescription("Value").assertIsFocused()
             runOnIdle { keepTyped() }
             assertEquals(listOf("27"), said, "$kind, kept once")
+        }
+    }
+
+    @Test
+    fun aFieldLeftBeforeItsTextFieldCameLeavesTheKeyboardWhereItWent() {
+        val field = FocusRequester()
+        val view = FocusRequester()
+        for (mixed in listOf(false, true)) shown({
+            Box(Modifier.size(20.dp).testTag("next").focusRequester(view).focusable())
+            NumberField(if (mixed) null else 1.0, { said += "$it" }, "Value", Modifier.focusRequester(field))
+        }) {
+            repeat(2) {
+                runOnUiThread {
+                    field.requestFocus()
+                    view.requestFocus()
+                }
+                waitForIdle()
+                onNodeWithTag("next").assertIsFocused()
+                // Entered at leisure it still takes the keyboard, and lets it go again.
+                runOnUiThread { field.requestFocus() }
+                onNodeWithContentDescription("Value").assertIsFocused()
+                runOnUiThread { view.requestFocus() }
+                onNodeWithTag("next").assertIsFocused()
+            }
         }
     }
 

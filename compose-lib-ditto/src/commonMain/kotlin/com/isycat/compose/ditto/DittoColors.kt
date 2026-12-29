@@ -149,8 +149,14 @@ public data class DittoColors(
 /** What is selected, in the dark scheme. */
 private val Selected = Color(0xFF4A3A6E)
 
-/** The standard's `track`: fills of what is not selected, such as a switch that is off or how far along a field is. Greyer than [Selected] in the dark scheme, elsewhere the same as [DittoColors.primaryContainer]. */
+/** The standard's `track`: fills of what is not selected, such as a switch that is off or the track of a slider. Greyer than [Selected] in the dark scheme, elsewhere the same as [DittoColors.primaryContainer]. */
 internal val DittoColors.track: Color get() = if (primaryContainer == Selected) Color(0xFF37364B) else primaryContainer
+
+/** How far along a number stands in its field, laid on at [FIELD_FILL]: in the dark scheme between [track] and [Selected] and a little lighter, so that a full field reads as filled. */
+internal val DittoColors.fieldFill: Color get() = if (primaryContainer == Selected) Color(0xFF4D456B) else primaryContainer
+
+/** The line at the foot of [fieldFill], quieter than the number in the dark scheme. */
+internal val DittoColors.fieldLine: Color get() = if (primaryContainer == Selected) primary.copy(alpha = 0.63f) else primary
 
 public val DarkColors: DittoColors = DittoColors(
     primary = Color(0xFFBCB1F1),

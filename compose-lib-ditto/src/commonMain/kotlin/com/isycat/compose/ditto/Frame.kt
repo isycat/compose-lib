@@ -74,8 +74,8 @@ internal fun FieldFrame(
         propagateMinConstraints = true,
     ) {
         if (fill != null || measured) Box(Modifier.matchParentSize().padding(2.dp).clip(RoundedCornerShape(Ditto.sizes.fieldRadius - 2.dp))) {
-            if (fill != null && fill > 0f) Box(Modifier.fillMaxHeight().fillMaxWidth(fill.coerceIn(0f, 1f)).background(colors.track.copy(alpha = FIELD_FILL))) {
-                if (ring != Ring.Focused && ring != Ring.Wrong) Box(Modifier.align(Alignment.BottomStart).padding(start = 4.dp).fillMaxWidth().height(2.dp).background(if (past) colors.warning else colors.primary))
+            if (fill != null && fill > 0f) Box(Modifier.fillMaxHeight().fillMaxWidth(fill.coerceIn(0f, 1f)).background(colors.fieldFill.copy(alpha = FIELD_FILL))) {
+                if (ring != Ring.Focused && ring != Ring.Wrong) Box(Modifier.align(Alignment.BottomStart).padding(start = 4.dp).fillMaxWidth().height(2.dp).background(if (past) colors.warning else colors.fieldLine))
             }
             if (measured) Box(Modifier.fillMaxHeight().width(3.dp).background(axis))
         }
