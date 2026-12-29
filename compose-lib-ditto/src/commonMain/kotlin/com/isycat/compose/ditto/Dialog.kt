@@ -260,6 +260,7 @@ private fun DialogShell(onClose: () -> Unit, modifier: Modifier, bare: Boolean =
     val opened = remember { Animatable(0f) }
     val slow = Ditto.motion.standard
     val start = remember { DialogStart(begins) }
+    LocalDialogsOver.current.Counts()
     val place = LocalKeysPlace.current
     val focus = LocalFocusManager.current
     val scope = rememberCoroutineScope()
@@ -293,7 +294,7 @@ private fun DialogShell(onClose: () -> Unit, modifier: Modifier, bare: Boolean =
             .padding(if (touch) 0.dp else 16.dp),
         if (touch) Alignment.BottomCenter else Alignment.Center,
     ) {
-        CompositionLocalProvider(LocalShade provides Ditto.colors.scrim, LocalDialogStart provides start, LocalRings provides null) {
+        CompositionLocalProvider(LocalShade provides Ditto.colors.scrim, LocalDialogStart provides start, LocalRings provides null, LocalDialogsOver provides remember { DialogsOver() }) {
             Box(
                 Modifier.offset { IntOffset(by.x.roundToInt(), by.y.roundToInt()) }.onSizeChanged { size = it }.graphicsLayer {
                     val scale = 0.96f + 0.04f * opened.value

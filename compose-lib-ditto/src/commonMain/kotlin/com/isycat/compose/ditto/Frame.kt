@@ -61,7 +61,7 @@ internal fun FieldFrame(
 ) {
     val colors = Ditto.colors
     val shape = RoundedCornerShape(Ditto.sizes.fieldRadius)
-    val (line, width) = when (ring) {
+    val (line, width) = when (if (ring == Ring.Focused && LocalDialogsOver.current.open) Ring.Rest else ring) {
         Ring.Rest -> colors.edge to 1.dp
         Ring.Pointed -> colors.outline to 1.dp
         Ring.Focused -> colors.primary to 2.dp
