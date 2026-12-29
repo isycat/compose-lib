@@ -38,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -109,6 +110,7 @@ import kotlin.math.roundToInt
  * come and go. An [iconOnly] tab shows just its icon, as narrow as that, with its [title] kept for its tooltip and as
  * what it is named to accessibility; it has no end for a dot or a close button.
  */
+@Stable
 class TitleBarTab(
     val title: String,
     val icon: (@Composable () -> Unit)? = null,

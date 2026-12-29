@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ProvidableCompositionLocal
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -81,6 +82,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sign
 
 /** Where a number stands between a least and a most: the field then fills from the left like a slider. Past a [soft] most, its line is yellow. */
+@Stable
 public class Limits(
     public val min: Double,
     public val max: Double,

@@ -104,6 +104,7 @@ public sealed interface MenuEntry
  * One thing to do, by [text]. [keys] are written at the right as the program binds them, or left out; [why] says why it
  * cannot run now. What [deletes] is red and stands last. One with a [submenu] opens it beside its row.
  */
+@Stable
 public class MenuItem(
     public val text: String,
     public val icon: ImageVector? = null,

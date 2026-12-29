@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 
 /** Rows of a [TabularList] under a [name] of their own, which folds them away. */
+@Stable
 public class TabularGroup<T>(public val name: String, public val rows: List<T>)
 
 /** How a [TabularList] is sorted, and which of its groups are folded away, by name. */

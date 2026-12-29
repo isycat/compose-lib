@@ -39,6 +39,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -95,6 +96,7 @@ import kotlinx.coroutines.flow.first
  * A small drawing in the theme's own colours, on a field of 96 by 72: lines, accented where they matter, and that part
  * filled. Cuts are solid and folds dashed. Each path is written as an SVG's is.
  */
+@Stable
 public class Diagram(draw: Pen.() -> Unit) {
     private enum class Ink { Line, Accent, Part }
 
@@ -184,6 +186,7 @@ private fun Tile(name: String, onClick: () -> Unit, modifier: Modifier, chosen: 
 }
 
 /** One of the up to three things a program begins with. The first is its main one. */
+@Stable
 public class StartAction(public val name: String, public val about: String, public val icon: ImageVector, public val keys: List<String> = emptyList(), public val onClick: () -> Unit)
 
 /**
@@ -213,6 +216,7 @@ public class RecentDocument(
 }
 
 /** Something to start from. */
+@Stable
 public class Preset internal constructor(
     public val name: String,
     /** Empty where it has a [picture]. */
@@ -248,6 +252,7 @@ public class Preset internal constructor(
 }
 
 /** [presets] under a [name] of their own: samples, kinds of box. */
+@Stable
 public class PresetGroup(public val name: String, public val presets: List<Preset>)
 
 /**

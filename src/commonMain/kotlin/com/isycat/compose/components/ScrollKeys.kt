@@ -5,6 +5,7 @@ import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -30,6 +31,7 @@ import kotlinx.coroutines.launch
  * field keeps Home and End for its cursor. An app whose keys can be rebound calls [scroll] from its own shortcuts
  * instead.
  */
+@Stable
 class ScrollKeys {
     private var hovered: Hovered? = null
 

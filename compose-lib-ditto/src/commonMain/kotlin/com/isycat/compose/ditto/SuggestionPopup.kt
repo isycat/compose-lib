@@ -96,6 +96,7 @@ import kotlinx.coroutines.launch
  * in place of an icon, a letter on a tile of the icon's colour. A [picture] stands in the icon's place and size, in its own
  * colours, for what is told by its looks: a list draws its rows and composes none, so it is a painter.
  */
+@Stable
 public class Suggestion(
     public val text: String,
     public val detail: String = "",

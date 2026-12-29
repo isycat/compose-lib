@@ -70,6 +70,7 @@ public interface Disk {
  * A project can be saved [intoEmpty] directories that are there already, as one just cloned: those that hold nothing, or only
  * git's own files, a readme and a licence. The program leaves those as they are. Any other directory opens instead.
  */
+@Stable
 public class FileKind(public val name: String, public val endings: List<String>, public val about: String, public val intoEmpty: Boolean) {
     public constructor(name: String, endings: List<String>, about: String) : this(name, endings, about, false)
 

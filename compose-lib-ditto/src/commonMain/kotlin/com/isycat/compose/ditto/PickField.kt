@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -55,6 +56,7 @@ public class Pick<T>(public val value: T, public val name: String, public val ab
 }
 
 /** Things to pick that belong together, under their [name]. */
+@Stable
 public class PickGroup<T>(public val name: String, public val picks: List<Pick<T>>)
 
 /**

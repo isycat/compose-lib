@@ -29,6 +29,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -71,6 +72,7 @@ import com.isycat.compose.ditto.rememberPointerMoves
  * are other names it is found by, as other apps call it ("push pull" for a face move): a query typed whole within one
  * finds it, ranked below items whose own title matches as well.
  */
+@Stable
 class PaletteItem(
     val title: String,
     val detail: String = "",

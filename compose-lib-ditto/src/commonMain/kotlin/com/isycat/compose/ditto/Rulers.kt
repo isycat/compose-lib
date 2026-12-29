@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -49,6 +50,7 @@ import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
 /** A line across the page at a place of a ruler, by its [key]: [upright] ones are measured along the top. */
+@Stable
 public class Guide(public val key: Any, public val upright: Boolean, public val at: Double)
 
 /** What becomes of guides, each one undo step. */
