@@ -319,6 +319,7 @@ internal fun TypedText(
 ) {
     if (enabled) BeginsDialog(typing)
     val dialog = LocalDialogStart.current
+    val dialogEnter = LocalDialogEnter.current
     val draft by rememberUpdatedState(onDraft)
     typing.check = check
     typing.keep = keep
@@ -477,7 +478,8 @@ internal fun TypedText(
                         }
                     }
                     if (typing.field.composition != null || !singleLine && !(event.isCtrlPressed || event.isMetaPressed)) return@onPreviewKeyEvent false
-                    entered()
+                    // With symbols the text field would take the key for a line's end, so what it is for is done here.
+                    entered() || symbols != null && singleLine && true.also { dialogEnter?.invoke() }
                 }
                 Key.Escape -> {
                     if (typing.typed && singleLine) typing.revert() else if (onEscape != null) return@onPreviewKeyEvent onEscape()

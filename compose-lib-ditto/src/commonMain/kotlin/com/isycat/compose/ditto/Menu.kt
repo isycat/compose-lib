@@ -69,7 +69,14 @@ import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasurePolicy
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
@@ -86,6 +93,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
@@ -169,10 +177,13 @@ public class MenuSetting(public val text: String, public val width: Dp = 110.dp,
 
 /**
  * A program's own [content] among the choices, as wide as the menu, where a [MenuSetting] does not do: settings that are
- * each turned on by a box, a button that clears them. Using it leaves the menu open.
+ * each turned on by a box, a button that clears them. Using it leaves the menu open. Content that scrolls by itself, as a
+ * [PickerGrid], can't say how wide it is: it is given a [width], and the menu is at least that wide.
  */
 @Stable
-public class MenuPart(public val content: @Composable () -> Unit) : MenuEntry {
+public class MenuPart(public val width: Dp?, public val content: @Composable () -> Unit) : MenuEntry {
+    public constructor(content: @Composable () -> Unit) : this(null, content)
+
     internal var tall: Int = 0
 }
 
@@ -452,6 +463,24 @@ private suspend fun ScrollState.reveal(from: Int, to: Int, fade: Int) {
     if (from - fade < value) scrollTo((from - fade).coerceAtLeast(0)) else if (to + fade > value + viewportSize) scrollTo(to + fade - viewportSize)
 }
 
+/** [content] that is never asked how wide it is, and says [width]; it is drawn as wide as it is given. */
+@Composable
+private fun Asked(width: Dp, content: @Composable () -> Unit) = Layout(
+    content,
+    measurePolicy = object : MeasurePolicy {
+        override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
+            val wide = if (constraints.hasBoundedWidth) constraints.maxWidth else maxOf(constraints.minWidth, width.roundToPx())
+            val placed = measurables.map { it.measure(constraints.copy(minWidth = wide, maxWidth = wide)) }
+            return layout(wide, placed.maxOfOrNull { it.height } ?: 0) { for (each in placed) each.place(0, 0) }
+        }
+
+        override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int) = width.roundToPx()
+        override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int) = width.roundToPx()
+        override fun IntrinsicMeasureScope.minIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int) = 0
+        override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int) = 0
+    },
+)
+
 /** What a menu lists that is no choice: a line, a heading, a note, a setting, whose name stands in a column [names] wide. */
 @Composable
 private fun MenuAside(entry: MenuEntry, names: Dp) {
@@ -460,7 +489,7 @@ private fun MenuAside(entry: MenuEntry, names: Dp) {
             Text(entry.text, Modifier.width(names).padding(end = 8.dp), color = Ditto.colors.onSurfaceVariant)
             Box(Modifier.weight(1f).widthIn(min = entry.width), propagateMinConstraints = true) { entry.value() }
         }
-        is MenuPart -> Box(Modifier.onSizeChanged { entry.tall = it.height }.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) { entry.content() }
+        is MenuPart -> Box(Modifier.onSizeChanged { entry.tall = it.height }.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) { if (entry.width == null) entry.content() else Asked(entry.width, entry.content) }
         is MenuHeading -> Row(Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 4.dp), Arrangement.spacedBy(16.dp)) {
             Text(entry.text, style = Ditto.type.caption.copy(fontWeight = FontWeight.SemiBold), color = Ditto.colors.onSurfaceVariant)
             if (entry.about.isNotEmpty()) Text(entry.about, style = Ditto.type.caption, color = Ditto.colors.onSurfaceVariant)

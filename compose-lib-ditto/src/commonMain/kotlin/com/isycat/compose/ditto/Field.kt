@@ -209,6 +209,8 @@ public fun TextArea(
     caret: FieldCaret? = null,
     /** Draws what is typed, as code in its colours. */
     draw: VisualTransformation = VisualTransformation.None,
+    /** [onSet] hears each letter, and a value set from outside while it is typed in shows at once, as one undone. Not for a message, which is a draft. */
+    live: Boolean = false,
     trail: @Composable RowScope.() -> Unit = {},
 ) {
     val typing = rememberTyping()
@@ -226,7 +228,7 @@ public fun TextArea(
                     typing, value.orEmpty(), name, onSet,
                     Modifier.fillMaxWidth().heightIn(min = line * least + 12.dp, max = line * most + 12.dp).verticalScroll(scroll).padding(vertical = 6.dp),
                     onDraft = onDraft, placeholder = if (value == null) Ditto.words.mixed else placeholder, enabled = enabled, style = style,
-                    chosen = Chosen.None, singleLine = false, source = source, suggestAt = suggestAt, symbols = symbols, caret = caret, draw = draw,
+                    chosen = Chosen.None, singleLine = false, live = live && enter == EnterIn.Text, source = source, suggestAt = suggestAt, symbols = symbols, caret = caret, draw = draw,
                     onKey = { event ->
                         val plain = !event.isShiftPressed && !event.isCtrlPressed && !event.isMetaPressed
                         if (enter == EnterIn.Message && plain && event.key == Key.Enter) {
@@ -243,6 +245,14 @@ public fun TextArea(
         }
     }
 }
+
+@Deprecated("Kept for programs built against 1.0.23", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun TextArea(
+    value: String?, onSet: (String) -> Unit, name: String, modifier: Modifier = Modifier, placeholder: String = "", enter: EnterIn = EnterIn.Text, least: Int = 3, most: Int = 8, error: String? = null,
+    enabled: Boolean = true, code: Boolean = false, onDraft: (String?) -> Unit = {}, suggestAt: ((String, Int) -> List<CaretOffer>)? = null, symbols: ((String) -> List<InlineSymbol>)? = null,
+    caret: FieldCaret? = null, draw: VisualTransformation = VisualTransformation.None, trail: @Composable RowScope.() -> Unit = {},
+): Unit = TextArea(value, onSet, name, modifier, placeholder, enter, least, most, error, enabled, code, onDraft, suggestAt, symbols, caret, draw, false, trail)
 
 @Deprecated("Kept for programs built against 1.0.17", level = DeprecationLevel.HIDDEN)
 @Composable

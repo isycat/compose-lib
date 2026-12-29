@@ -17,6 +17,7 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
@@ -192,6 +193,36 @@ class InlineSymbolsTest {
             waitForIdle()
             assertEquals("F", value)
             onNodeWithText("Fighting").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun enterLeavesALiveFieldWithSymbolsAndItsTextAsItWas() {
+        var value by mutableStateOf("[P] draw")
+        shown({ Field(value, { value = it }, "Text", live = true, symbols = find) }) {
+            caretAt(0)
+            text().performKeyInput { pressKey(Key.Enter) }
+            waitForIdle()
+            assertEquals("[P] draw", value)
+            text().assertIsNotFocused()
+        }
+    }
+
+    @Test
+    fun aLiveAreaIsKeptAtEachLetterAndShowsWhatIsSetFromOutside() {
+        var value by mutableStateOf("one")
+        shown({ TextArea(value, { value = it }, "Text", live = true) }) {
+            caretAt(3)
+            text().performTextInput("s")
+            waitForIdle()
+            assertEquals("ones", value)
+            value = "one"
+            waitForIdle()
+            assertEquals("one", typed())
+            onNodeWithContentDescription("Text").assertIsFocused()
+            runOnIdle { keepTyped() }
+            waitForIdle()
+            assertEquals("one", value)
         }
     }
 
