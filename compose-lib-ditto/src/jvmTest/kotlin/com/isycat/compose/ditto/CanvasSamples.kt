@@ -156,7 +156,7 @@ internal val CANVAS: Map<String, Sample> = mapOf(
                 }),
                 Modifier.padding(start = 40.dp, top = 54.dp), chosen = true, wired = { if (it is NodeRow.Input) "Example" else null },
             )
-            val rows = listOf("Example of a depth (cm)", "Example of quite another length").map { NodeRow.Input(it, it, Value) { NumberField(0.5, {}, it) } }
+            val rows = listOf("Example of a depth (cm)", "Example of quite another length").map { NodeRow.Input(it, it, Value) { NumberField(0.5, {}, it) } } + NodeRow.Input("tint", "Example of a colour", Value) { ColourSwatch(LightColour(4f, 2f, 0f), {}, "Example of a colour") }
             NodeCard(GraphNode("b", "Long names", Offset.Zero, NodeWork.Makes, rows, DittoIcons.Tune, width = 240.dp, names = 140.dp), Modifier.padding(start = 360.dp, top = 54.dp))
             SocketKey(listOf(Sound, Value), Modifier.align(Alignment.BottomStart).padding(12.dp))
         }

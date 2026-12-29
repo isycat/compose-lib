@@ -223,6 +223,18 @@ public fun LightColourField(
     enabled: Boolean = true, decimals: Int = 2, onPipette: (() -> Unit)? = null,
 ): Unit = LightColourField(colour, onSet, name, modifier, onLive, linear, swatches, enabled, decimals, onPipette, false)
 
+/**
+ * A colour as its swatch alone, for where a whole field has no room, as a row of a [NodeCard]. A press opens the picker a
+ * [ColourField] of a [LightColour] opens, with its intensity; its value shows as the pointer rests on it. What changes
+ * there shows at once ([onLive]) and is one undo step for each time it is open ([onSet]). [linear] says that its numbers
+ * are amounts of light.
+ */
+@Composable
+public fun ColourSwatch(
+    colour: LightColour, onSet: (LightColour) -> Unit, name: String, modifier: Modifier = Modifier, onLive: (LightColour) -> Unit = {}, linear: Boolean = false, swatches: List<Color> = emptyList(),
+    opacity: Boolean = false, enabled: Boolean = true, onPipette: (() -> Unit)? = null,
+): Unit = Tooltip(colour.written(linear, opacity), modifier) { LightSwatch(colour, onSet, name, onLive, linear, swatches, enabled, opacity, onPipette) }
+
 @Composable
 private fun LightSwatch(colour: LightColour, onSet: (LightColour) -> Unit, name: String, onLive: (LightColour) -> Unit, linear: Boolean, swatches: List<Color>, enabled: Boolean, opacity: Boolean, onPipette: (() -> Unit)?) {
     var open by remember { mutableStateOf(false) }

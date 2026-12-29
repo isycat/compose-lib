@@ -34,6 +34,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextEquals
@@ -120,6 +121,31 @@ class FieldsTest {
             waitForIdle()
             assertEquals(listOf(colour), set)
             onNodeWithText("#0000FF ×2.5").assertExists()
+        }
+    }
+
+    @Test
+    fun aSwatchAloneOpensThePickerAndIsOneStep() {
+        var colour by mutableStateOf(LightColour(4f, 0f, 0f, 0.5f))
+        var enabled by mutableStateOf(false)
+        val set = mutableListOf<LightColour>()
+        shown({ Box(Modifier.padding(start = 300.dp)) { ColourSwatch(colour, { set += it }, "Glow", onLive = { colour = it }, linear = true, enabled = enabled) } }) {
+            onNodeWithContentDescription("Glow").assertWidthIsEqualTo(16.dp)
+            onNodeWithContentDescription("Glow").performClick()
+            onNodeWithContentDescription("Hex").assertDoesNotExist()
+            enabled = true
+            waitForIdle()
+            onNodeWithContentDescription("Glow").performClick()
+            for (code in listOf("#0000FF", "#00FF00")) {
+                onNodeWithContentDescription("Hex").performTextReplacement(code)
+                onNodeWithContentDescription("Hex").performKeyInput { pressKey(Key.Enter) }
+                waitForIdle()
+            }
+            assertEquals(LightColour(0f, 4f, 0f, 0.5f), colour, "as strong and as clear as it was")
+            assertEquals(emptyList(), set)
+            onNodeWithContentDescription("Glow").performClick()
+            waitForIdle()
+            assertEquals(listOf(colour), set)
         }
     }
 
