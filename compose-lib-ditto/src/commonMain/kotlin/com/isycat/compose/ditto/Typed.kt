@@ -16,6 +16,7 @@ import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateSetOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -205,7 +206,10 @@ internal class Typing(private val focus: FocusManager, private val back: KeysBac
 }
 
 /** The fields that have the keyboard, one in each window at most. Only the interface's thread asks. */
-private val typedIn = LinkedHashSet<Typing>()
+private val typedIn = mutableStateSetOf<Typing>()
+
+/** Whether any field is typed in. */
+internal val anyTypedIn: Boolean get() = typedIn.isNotEmpty()
 
 /**
  * Keeps what is typed in the field that has the keyboard, in any window of the program, as leaving it would, and leaves the

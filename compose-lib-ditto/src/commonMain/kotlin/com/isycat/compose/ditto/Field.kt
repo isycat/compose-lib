@@ -1,6 +1,7 @@
 package com.isycat.compose.ditto
 
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Box
@@ -17,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -24,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
@@ -132,13 +135,19 @@ public fun ReadValue(value: String, modifier: Modifier = Modifier, unit: String 
     }
 }
 
-/** [content], a field, with [reason] under it while it is wrong: in a line of its own with [room], else over what is there. */
+/**
+ * [content], a field, with [reason] under it while it is wrong: in a line of its own with [room], else over what is there. That
+ * gives way while another field is typed in, which may be the one it lies on; the red ring stays, and pointing at the field says why again.
+ */
 @Composable
 internal fun WithReason(reason: String?, room: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    Column(modifier) {
+    var here by remember { mutableStateOf(false) }
+    val source = remember { MutableInteractionSource() }
+    val pointed by source.collectIsHoveredAsState()
+    Column(modifier.onFocusChanged { here = it.hasFocus }.then(if (reason != null && !room) Modifier.hoverable(source) else Modifier)) {
         content()
         if (room) Box(Modifier.height(18.dp).padding(top = 4.dp)) { if (reason != null) Text(reason, style = Ditto.type.caption, color = Ditto.colors.error) }
-        else if (reason != null) Box {
+        else if (reason != null && (here || pointed || !anyTypedIn)) Box {
             val gap = with(LocalDensity.current) { 4.dp.roundToPx() }
             Layer(remember(gap) { Beside(Side.Below, Along.Start, gap) }) {
                 FloatingContent { Text(reason, Modifier.floating(Floating.Tooltip).padding(horizontal = 8.dp, vertical = 5.dp), Ditto.type.small, Ditto.colors.error, lines = 3) }
