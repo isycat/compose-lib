@@ -131,9 +131,10 @@ internal fun <K : Any> OrderedRows(
     between: Boolean = true,
     takes: Takes<K>? = null,
     onOver: (List<K>, Drop<K>?) -> Unit = { _, _ -> },
+    /** Where its rows are, kept here; a list that scrolls itself keeps none. The same one for as long as it stands. */
+    placed: MutableMap<K, LayoutCoordinates> = remember { mutableMapOf() },
     row: @Composable (Int, K) -> Unit,
 ) {
-    val placed = remember { mutableMapOf<K, LayoutCoordinates>() }
     var list by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var lifted by remember { mutableStateOf<Lifted<K>?>(null) }
     // Read by the drag, which may be let go before its last move was drawn.

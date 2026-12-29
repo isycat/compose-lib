@@ -339,6 +339,9 @@ private fun <K : Any> TreeOf(
     val slowly = remember { arrayOfNulls<Job>(1) }
     val scope = rememberCoroutineScope()
     val twice = LocalViewConfiguration.current.doubleTapTimeoutMillis
+    // A tree that scrolls itself brings its rows into view itself.
+    val seen = remember { SeenRow<K>() }
+    seen.on = { if (lazy != null) null else cursor?.takeIf { it in places } ?: chosen.firstOrNull { it in places } ?: order.firstOrNull() }
 
     fun place(key: K?) = if (key == null) -1 else places[key] ?: -1
     fun item(key: K?) = place(key).takeIf { it >= 0 }?.let(rows.from::at)
@@ -357,6 +360,7 @@ private fun <K : Any> TreeOf(
         val key = order.getOrNull(to.coerceIn(0, order.lastIndex.coerceAtLeast(0))) ?: return
         pointed = false
         press(key, adds = false, runs = extends)
+        if (lazy == null) scope.launch { seen.show(key) }
     }
     fun parent(at: Int): Int {
         if (at < 0) return -1
@@ -449,7 +453,7 @@ private fun <K : Any> TreeOf(
     // The rows as they are drawn, each the same for as long as it looks the same.
     val faces = remember { HashMap<K, TreeItem<K>>() }
     Box(
-        room.getsKeysBack().focusRequester(keys).onKeyEvent { hears(it) }.focusable().pointerInput(Unit) {
+        room.getsKeysBack().focusRequester(keys).onKeyEvent { hears(it) }.staysWherePressed(seen).focusable().pointerInput(Unit) {
             detectTapGestures {
                 keys.requestFocus()
                 choose(emptySet())
@@ -470,7 +474,7 @@ private fun <K : Any> TreeOf(
                     val inside = moved.any { key -> key == drop.at || generateSequence(parent(place(drop.at))) { parent(it) }.takeWhile { it >= 0 }.any { order[it] == key } }
                     if (inside) "" else refuses(moved, drop)
                 },
-                onRest = { if (item(it)?.open == false) onOpen(it, true) }, lazy = lazy, between = ordered, takes = takes, onOver = onOver,
+                onRest = { if (item(it)?.open == false) onOpen(it, true) }, lazy = lazy, between = ordered, takes = takes, onOver = onOver, placed = seen.placed,
             ) { at, key ->
                 val given = if (at in order.indices) rows.from.at(at) else return@OrderedRows
                 val item = faces[key]?.takeIf { it.looksLike(given) } ?: given.also {

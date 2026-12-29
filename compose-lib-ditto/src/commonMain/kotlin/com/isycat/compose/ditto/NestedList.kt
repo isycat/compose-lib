@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -29,6 +30,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 
 /** A row of a [NestedList], at its [level]. */
 public class NestedItem<K>(
@@ -75,6 +77,13 @@ public fun <K : Any> NestedList(
 ) {
     val keys = remember { FocusRequester() }
     val renameKey = LocalRenameKey.current
+    val scope = rememberCoroutineScope()
+    val seen = remember { SeenRow<K>() }
+    seen.on = { (items.firstOrNull { it.key == picked } ?: items.firstOrNull())?.key }
+    fun go(to: K) {
+        onPick(to)
+        scope.launch { seen.show(to) }
+    }
     fun at(key: K?) = items.indexOfFirst { it.key == key }
     fun parent(of: Int): Int = (of - 1 downTo 0).firstOrNull { items[it].level < items[of].level } ?: -1
     fun hears(event: KeyEvent): Boolean {
@@ -83,27 +92,27 @@ public fun <K : Any> NestedList(
         val item = items.getOrNull(on)
         when {
             onRename != null && item != null && renameKey.pressed(event) -> onRename(item.key)
-            event.key == Key.DirectionDown -> onPick(items[(on + 1).coerceAtMost(items.lastIndex)].key)
-            event.key == Key.DirectionUp -> onPick(items[(on - 1).coerceAtLeast(0)].key)
+            event.key == Key.DirectionDown -> go(items[(on + 1).coerceAtMost(items.lastIndex)].key)
+            event.key == Key.DirectionUp -> go(items[(on - 1).coerceAtLeast(0)].key)
             item == null -> return false
-            event.key == Key.DirectionLeft -> if (item.open == true) onOpen(item.key, false) else parent(on).let { if (it >= 0) onPick(items[it].key) }
-            event.key == Key.DirectionRight -> if (item.open == false) onOpen(item.key, true) else if (item.open == true && on < items.lastIndex) onPick(items[on + 1].key)
+            event.key == Key.DirectionLeft -> if (item.open == true) onOpen(item.key, false) else parent(on).let { if (it >= 0) go(items[it].key) }
+            event.key == Key.DirectionRight -> if (item.open == false) onOpen(item.key, true) else if (item.open == true && on < items.lastIndex) go(items[on + 1].key)
             onEnter != null && (event.key == Key.Enter || event.key == Key.NumPadEnter) -> onEnter(item.key)
             else -> return false
         }
         return true
     }
     val byKey = remember(items) { items.withIndex().associateBy { it.value.key } }
-    ReorderList(
-        items.map { it.key }, onMove?.let { move -> { moved, to -> move(moved.first(), to) } }, modifier.fillMaxWidth().focusRequester(keys).onKeyEvent { hears(it) }.focusable(), gap = 2.dp,
+    OrderedRows(
+        items.map { it.key }, onMove?.let { move -> { moved, to -> move(moved.first(), to) } }, modifier.fillMaxWidth().focusRequester(keys).onKeyEvent { hears(it) }.staysWherePressed(seen).focusable(), chosen = emptySet(), gap = 2.dp,
         indent = { 32.dp * (byKey[it]?.value?.level ?: 0) }, intoRows = true,
         refuses = { moved, to ->
             val inside = to.at == moved.first() || generateSequence(parent(at(to.at))) { parent(it) }.takeWhile { it >= 0 }.any { items[it].key == moved.first() }
             if (inside) "" else refuses(moved.first(), to)
         },
-        onRest = { if (byKey[it]?.value?.open == false) onOpen(it, true) }, takes = takes,
-    ) { key ->
-        val (index, item) = byKey[key] ?: return@ReorderList
+        onRest = { if (byKey[it]?.value?.open == false) onOpen(it, true) }, lazy = null, takes = takes, placed = seen.placed,
+    ) { _, key ->
+        val (index, item) = byKey[key] ?: return@OrderedRows
         val on = key == picked || key in lit
         NestedRow(item, on, pieceShape(items.getOrNull(index - 1)?.level != item.level, items.getOrNull(index + 1)?.level != item.level, on), { onOpen(key, it) }, if (key != naming) null else { { onName(key, it) } }, keys::requestFocus, {
             // Its menu shut again, the keys are the list's.
