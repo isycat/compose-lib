@@ -707,7 +707,9 @@ private fun Sign(sign: TreeMark, onPress: () -> Unit) = Tooltip(sign.tip) {
 /** A small button of a row: while the pointer is elsewhere it only looks and works as one, as a whole button in every row of a long tree is felt. */
 @Composable
 private fun RowButton(icon: ImageVector, name: String, live: Boolean, tint: Color, onClick: () -> Unit) {
-    if (live) return IconButton(icon, name, onClick, size = IconSize.Small, tint = tint)
+    // One pressed as the pointer comes stays as it is until it is let go, or the press would be lost with it.
+    var held by remember { mutableStateOf(false) }
+    if (live && !held) return IconButton(icon, name, onClick, size = IconSize.Small, tint = tint)
     val press by rememberUpdatedState(onClick)
     Box(
         Modifier.size(IconSize.Small.box()).semantics(mergeDescendants = true) {
@@ -716,9 +718,14 @@ private fun RowButton(icon: ImageVector, name: String, live: Boolean, tint: Colo
         }.pointerInput(Unit) {
             awaitEachGesture {
                 awaitFirstDown().consume()
-                waitForUpOrCancellation()?.let {
-                    it.consume()
-                    press()
+                held = true
+                try {
+                    waitForUpOrCancellation()?.let {
+                        it.consume()
+                        press()
+                    }
+                } finally {
+                    held = false
                 }
             }
         },

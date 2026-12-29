@@ -220,4 +220,22 @@ class TreeRowsTest {
             assertEquals(listOf("hide true"), said)
         }
     }
+
+    @Test
+    fun aButtonPressedAsThePointerComesIsPressed() {
+        val row = TreeItem(1, "Plate", hidden = true)
+        shown({ Tree(listOf(row), chosen, { chosen = it }, onHide = { _, hide -> said += "hide $hide" }) }) {
+            onNodeWithTag("room").performMouseInput { moveTo(Offset(550f, 300f)) }
+            waitForIdle()
+            val eye = onNodeWithContentDescription("Show Plate").fetchSemanticsNode().boundsInRoot.center
+            onNodeWithTag("room").performMouseInput {
+                moveTo(eye)
+                press()
+            }
+            waitForIdle()
+            onNodeWithTag("room").performMouseInput { release() }
+            waitForIdle()
+            assertEquals(listOf("hide false"), said)
+        }
+    }
 }
