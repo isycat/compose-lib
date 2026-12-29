@@ -76,10 +76,10 @@ public fun BackButton(name: String, onBack: () -> Unit, modifier: Modifier = Mod
     }
 }
 
-/** A quiet button with an [icon] and how many of it there are, which opens the menu that sets it: how many play the game. [name] says it whole. */
+/** A quiet button with an [icon] and how many of it there are, which opens the menu that sets it: how many play the game. [name] says it whole, and [why] after it what keeps it from being pressed while it is not [enabled]. */
 @Composable
-public fun CountButton(icon: ImageVector, count: Int, name: String, modifier: Modifier = Modifier, enabled: Boolean = true, entries: () -> List<MenuEntry>) {
-    MenuDoor(name, modifier, 0.dp, entries) { open ->
+public fun CountButton(icon: ImageVector, count: Int, name: String, modifier: Modifier = Modifier, enabled: Boolean = true, why: String = "", entries: () -> List<MenuEntry>) {
+    MenuDoor(namedTip(name, enabled, why), modifier, 0.dp, entries) { open ->
         Row(
             Modifier.height(Ditto.sizes.button).pressable(RoundedCornerShape(8.dp), enabled, onClick = open).semantics { contentDescription = name }.padding(horizontal = 6.dp),
             Arrangement.spacedBy(4.dp), Alignment.CenterVertically,
@@ -90,18 +90,22 @@ public fun CountButton(icon: ImageVector, count: Int, name: String, modifier: Mo
     }
 }
 
+@Deprecated("Kept for programs built against 1.0.16", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun CountButton(icon: ImageVector, count: Int, name: String, modifier: Modifier = Modifier, enabled: Boolean = true, entries: () -> List<MenuEntry>): Unit = CountButton(icon, count, name, modifier, enabled, "", entries)
+
 /**
  * One kind of snapping: the [magnet] turns it [on] for good, and beside it stands its [step], picked from [steps]. [icon]
- * is what it snaps, [tip] says what the magnet does, and [name] is what the step is called.
+ * is what it snaps, [tip] says what the magnet does, and [name] is what the step is called. While it is not [enabled], [why] says so.
  */
 @Composable
-public fun SnapField(magnet: ImageVector, icon: ImageVector, step: String, on: Boolean, onChange: (Boolean) -> Unit, name: String, tip: String, modifier: Modifier = Modifier, enabled: Boolean = true, steps: () -> List<MenuEntry>) {
+public fun SnapField(magnet: ImageVector, icon: ImageVector, step: String, on: Boolean, onChange: (Boolean) -> Unit, name: String, tip: String, modifier: Modifier = Modifier, enabled: Boolean = true, why: String = "", steps: () -> List<MenuEntry>) {
     val shape = RoundedCornerShape(8.dp)
     val height = if (Ditto.touch) 40.dp else 24.dp
     val ink = if (on) Ditto.colors.onSurface else Ditto.colors.onSurfaceVariant
     Row(modifier.height(height).background(Ditto.colors.well, shape), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(magnet, tip, { onChange(!on) }, size = IconSize.Small, on = on, enabled = enabled)
-        MenuDoor("", Modifier, 0.dp, steps) { open ->
+        IconButton(magnet, tip, { onChange(!on) }, size = IconSize.Small, on = on, enabled = enabled, why = why)
+        MenuDoor(if (enabled) "" else why, Modifier, 0.dp, steps) { open ->
             Row(
                 Modifier.height(height).pressable(shape, enabled, onClick = open).semantics { contentDescription = "$name: $step" }.padding(start = 4.dp, end = 6.dp),
                 Arrangement.spacedBy(4.dp), Alignment.CenterVertically,
@@ -113,6 +117,11 @@ public fun SnapField(magnet: ImageVector, icon: ImageVector, step: String, on: B
         }
     }
 }
+
+@Deprecated("Kept for programs built against 1.0.16", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun SnapField(magnet: ImageVector, icon: ImageVector, step: String, on: Boolean, onChange: (Boolean) -> Unit, name: String, tip: String, modifier: Modifier = Modifier, enabled: Boolean = true, steps: () -> List<MenuEntry>): Unit =
+    SnapField(magnet, icon, step, on, onChange, name, tip, modifier, enabled, "", steps)
 
 /**
  * Figures over a view, as how long its frames take, one of [lines] under another with the first the heaviest. White with a

@@ -91,7 +91,7 @@ public fun DatePicker(picked: Day?, today: Day, onPick: (Day?) -> Unit, onCancel
         if (optional) Button(Ditto.words.clear, { onPick(null) }, kind = ButtonKind.Text)
         Spacer(Modifier.weight(1f))
         Button(Ditto.words.cancel, onCancel, kind = ButtonKind.Text)
-        Button(Ditto.words.ok, { now?.let(onPick) }, kind = ButtonKind.Text, enabled = now != null)
+        Button(Ditto.words.ok, { now?.let(onPick) }, kind = ButtonKind.Text, enabled = now != null, tip = if (now == null) Ditto.words.pickADay else "")
     }
 }
 
@@ -132,7 +132,7 @@ public fun DateRangePicker(picked: Days?, today: Day, onPick: (Days) -> Unit, on
     ) {
         Spacer(Modifier.weight(1f))
         Button(Ditto.words.cancel, onCancel, kind = ButtonKind.Text)
-        Button(Ditto.words.apply, ::keep, kind = ButtonKind.Text, enabled = to != null)
+        Button(Ditto.words.apply, ::keep, kind = ButtonKind.Text, enabled = to != null, tip = if (to == null) Ditto.words.pickBothDays else "")
     }
 }
 

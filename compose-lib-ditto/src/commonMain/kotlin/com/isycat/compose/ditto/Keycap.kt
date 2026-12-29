@@ -116,6 +116,9 @@ internal fun capsOf(text: String): List<List<String>> {
     return steps.map(::step)
 }
 
+/** A shortcut as every menu writes it, however the program did: “Ctrl V” and “Ctrl+V” both read “Ctrl+V”, and the steps of one with several stay apart, “G P”. */
+internal fun keysWritten(text: String): String = capsOf(text).joinToString(" ", transform = ::written)
+
 private val MAC_MODIFIERS = setOf("⌃", "⌥", "⇧", "⌘")
 private val MODIFIERS = setOf("Ctrl", "Shift", "Alt", "Cmd", "Option", "Win")
 

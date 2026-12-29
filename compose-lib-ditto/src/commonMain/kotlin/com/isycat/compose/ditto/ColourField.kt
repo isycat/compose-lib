@@ -36,6 +36,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Shape
@@ -92,6 +93,8 @@ public fun ColourField(
     onNone: (() -> Unit)? = null,
     /** Gives a first colour where there is none: the field then has a plus, and a press on it does that. */
     onAdd: (() -> Unit)? = null,
+    /** What is wrong with the colour though it is kept, as one that can't be printed: a warning sign stands in the field and says it in its tooltip. */
+    warning: String = "",
 ) {
     val adds = onAdd.takeIf { paint == Paint.None }
     val none = Ditto.words.none
@@ -109,7 +112,10 @@ public fun ColourField(
         name, text, modifier, enabled, null,
         picture = if (paint == Paint.Mixed || filled) null else ({ Swatch(color, 16.dp, asked = adds != null) }),
         ground = if (filled) color else null,
-        trail = { if (adds != null) Icon(DittoIcons.Add, null, size = if (Ditto.touch) 20.dp else 14.dp) },
+        trail = {
+            if (warning.isNotEmpty()) Tooltip(warning) { Icon(DittoIcons.Warning, warning, size = if (Ditto.touch) 20.dp else 14.dp, tint = if (!filled || color == null) Ditto.colors.warning else if (color.luminance() > 0.35f) Color.Black else Color.White) }
+            if (adds != null) Icon(DittoIcons.Add, null, size = if (Ditto.touch) 20.dp else 14.dp)
+        },
         side = Side.Left, gap = 10, arrow = color != null, onPress = adds,
     ) { _, _ ->
         val picks = remember { Picks<Color?>(color) { one, other -> one == other || one != null && other != null && near(one, other) } }
@@ -150,6 +156,13 @@ public fun ColourField(
     paint: Paint, onSet: (Color) -> Unit, name: String, modifier: Modifier = Modifier, onLive: (Color) -> Unit = {}, swatches: List<Color> = emptyList(), opacity: Boolean = false,
     filled: Boolean = false, enabled: Boolean = true, onPipette: (() -> Unit)? = null, onNone: (() -> Unit)? = null,
 ): Unit = ColourField(paint, onSet, name, modifier, onLive, swatches, opacity, filled, enabled, onPipette, onNone, null)
+
+@Deprecated("Kept for programs built against 1.0.16", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun ColourField(
+    paint: Paint, onSet: (Color) -> Unit, name: String, modifier: Modifier = Modifier, onLive: (Color) -> Unit = {}, swatches: List<Color> = emptyList(), opacity: Boolean = false,
+    filled: Boolean = false, enabled: Boolean = true, onPipette: (() -> Unit)? = null, onNone: (() -> Unit)? = null, onAdd: (() -> Unit)? = null,
+): Unit = ColourField(paint, onSet, name, modifier, onLive, swatches, opacity, filled, enabled, onPipette, onNone, onAdd, "")
 
 /** The colour of a light: how much of each there is, which is more than 1 where it glows, and how opaque it is. */
 public data class LightColour(val red: Float, val green: Float, val blue: Float, val alpha: Float = 1f) {

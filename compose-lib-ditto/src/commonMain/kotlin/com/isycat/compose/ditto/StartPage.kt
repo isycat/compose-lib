@@ -408,10 +408,10 @@ public fun StartPage(
 /**
  * What a [StartPage] asks before it makes something new: its [name], the [rows], each a [PropertyRow], and at the right
  * Cancel and what makes it, [go]. Enter does that too, once a field has kept its value with the first, and Escape
- * cancels; neither makes anything while it is not [ready].
+ * cancels; neither makes anything while it is not [ready], and [why] says in its tooltip what is missing.
  */
 @Composable
-public fun StartForm(name: String, go: String, onGo: () -> Unit, onCancel: () -> Unit, modifier: Modifier = Modifier, ready: Boolean = true, rows: @Composable ColumnScope.() -> Unit) {
+public fun StartForm(name: String, go: String, onGo: () -> Unit, onCancel: () -> Unit, modifier: Modifier = Modifier, ready: Boolean = true, why: String = "", rows: @Composable ColumnScope.() -> Unit) {
     val keys = remember { FocusRequester() }
     LaunchedEffect(Unit) { keys.requestFocus() }
     Column(
@@ -430,10 +430,15 @@ public fun StartForm(name: String, go: String, onGo: () -> Unit, onCancel: () ->
         CompositionLocalProvider(LocalLabelColumn provides remember { LabelColumn(96.dp) }) { Column(verticalArrangement = Arrangement.spacedBy(8.dp), content = rows) }
         Row(Modifier.fillMaxWidth().padding(top = 18.dp), Arrangement.spacedBy(8.dp, Alignment.End)) {
             Button(Ditto.words.cancel, onCancel)
-            Button(go, onGo, kind = ButtonKind.Main, enabled = ready)
+            Button(go, onGo, kind = ButtonKind.Main, enabled = ready, tip = if (ready) "" else why)
         }
     }
 }
+
+@Deprecated("Kept for programs built against 1.0.16", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun StartForm(name: String, go: String, onGo: () -> Unit, onCancel: () -> Unit, modifier: Modifier = Modifier, ready: Boolean = true, rows: @Composable ColumnScope.() -> Unit): Unit =
+    StartForm(name, go, onGo, onCancel, modifier, ready, "", rows)
 
 @Composable
 private fun Presets(group: PresetGroup) {

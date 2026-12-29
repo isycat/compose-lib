@@ -67,12 +67,13 @@ public val LocalFolds: ProvidableCompositionLocal<Folds?> = staticCompositionLoc
 /**
  * A part of a docked panel, a dialog or a page that folds: no line and no band, only its [name]. Pressing the heading
  * folds it, with Alt all of them. [actions] are up to two small buttons at the right, before its arrow, a plus among them
- * where the program can add to it; [summary] says at the right what it holds while it is folded. Where panels float, each group
+ * where the program can add to it; [summary] says at the right what it holds while it is folded, and [count] how many, straight
+ * after the name, open or folded. Where panels float, each group
  * is a [Panel] of its own instead.
  */
 @Composable
-public fun Section(name: String, modifier: Modifier = Modifier, actions: @Composable RowScope.() -> Unit = {}, summary: String = "", content: @Composable ColumnScope.() -> Unit): Unit =
-    Foldable(name, modifier, actions, summary, null, content = content)
+public fun Section(name: String, modifier: Modifier = Modifier, actions: @Composable RowScope.() -> Unit = {}, summary: String = "", count: Int? = null, content: @Composable ColumnScope.() -> Unit): Unit =
+    Foldable(name, modifier, actions, summary, null, count = count, content = content)
 
 /**
  * A [Section] whose program keeps whether it is [open], as where each thing chosen has folds of its own. [lead] stands
@@ -81,21 +82,46 @@ public fun Section(name: String, modifier: Modifier = Modifier, actions: @Compos
 @Composable
 public fun Section(
     name: String, open: Boolean, onFold: (open: Boolean) -> Unit, modifier: Modifier = Modifier, lead: (@Composable () -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {},
-    summary: String = "", heading: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit,
-): Unit = Foldable(name, modifier, actions, summary, null, open, onFold, lead, heading, content = content)
+    summary: String = "", heading: Modifier = Modifier, count: Int? = null, content: @Composable ColumnScope.() -> Unit,
+): Unit = Foldable(name, modifier, actions, summary, null, open, onFold, lead, heading, count = count, content = content)
 
 /** A [Section] with an [icon] before its name, for the few panels whose parts are told apart by one. */
 @Composable
 public fun Section(
-    name: String, icon: ImageVector, modifier: Modifier = Modifier, actions: @Composable RowScope.() -> Unit = {}, summary: String = "", content: @Composable ColumnScope.() -> Unit,
-): Unit = Foldable(name, modifier, actions, summary, icon, content = content)
+    name: String, icon: ImageVector, modifier: Modifier = Modifier, actions: @Composable RowScope.() -> Unit = {}, summary: String = "", count: Int? = null, content: @Composable ColumnScope.() -> Unit,
+): Unit = Foldable(name, modifier, actions, summary, icon, count = count, content = content)
 
 /** A [Section] with an [icon] before its name, whose program keeps whether it is [open]. */
 @Composable
 public fun Section(
     name: String, icon: ImageVector, open: Boolean, onFold: (open: Boolean) -> Unit, modifier: Modifier = Modifier, lead: (@Composable () -> Unit)? = null,
+    actions: @Composable RowScope.() -> Unit = {}, summary: String = "", heading: Modifier = Modifier, count: Int? = null, content: @Composable ColumnScope.() -> Unit,
+): Unit = Foldable(name, modifier, actions, summary, icon, open, onFold, lead, heading, count = count, content = content)
+
+@Deprecated("Kept for programs built against 1.0.16", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun Section(name: String, modifier: Modifier = Modifier, actions: @Composable RowScope.() -> Unit = {}, summary: String = "", content: @Composable ColumnScope.() -> Unit): Unit =
+    Section(name, modifier, actions, summary, null, content)
+
+@Deprecated("Kept for programs built against 1.0.16", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun Section(
+    name: String, open: Boolean, onFold: (open: Boolean) -> Unit, modifier: Modifier = Modifier, lead: (@Composable () -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {},
+    summary: String = "", heading: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit,
+): Unit = Section(name, open, onFold, modifier, lead, actions, summary, heading, null, content)
+
+@Deprecated("Kept for programs built against 1.0.16", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun Section(
+    name: String, icon: ImageVector, modifier: Modifier = Modifier, actions: @Composable RowScope.() -> Unit = {}, summary: String = "", content: @Composable ColumnScope.() -> Unit,
+): Unit = Section(name, icon, modifier, actions, summary, null, content)
+
+@Deprecated("Kept for programs built against 1.0.16", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun Section(
+    name: String, icon: ImageVector, open: Boolean, onFold: (open: Boolean) -> Unit, modifier: Modifier = Modifier, lead: (@Composable () -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {}, summary: String = "", heading: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit,
-): Unit = Foldable(name, modifier, actions, summary, icon, open, onFold, lead, heading, content = content)
+): Unit = Section(name, icon, open, onFold, modifier, lead, actions, summary, heading, null, content)
 
 /** A folding part within a [Section], smaller than it, with an [icon] of its own: Dynamics in every brush panel. */
 @Composable
@@ -105,7 +131,7 @@ public fun SubSection(name: String, icon: ImageVector, modifier: Modifier = Modi
 @Composable
 private fun Foldable(
     name: String, modifier: Modifier, actions: @Composable RowScope.() -> Unit, summary: String, icon: ImageVector?,
-    kept: Boolean? = null, onFold: (open: Boolean) -> Unit = {}, lead: (@Composable () -> Unit)? = null, heading: Modifier = Modifier, sub: Boolean = false,
+    kept: Boolean? = null, onFold: (open: Boolean) -> Unit = {}, lead: (@Composable () -> Unit)? = null, heading: Modifier = Modifier, sub: Boolean = false, count: Int? = null,
     content: @Composable ColumnScope.() -> Unit,
 ): Unit = DittoSized(DittoSizes.Compact) {
     val given = LocalFolds.current
@@ -133,7 +159,10 @@ private fun Foldable(
             if (sub) FoldArrow(open)
             if (icon != null) Icon(icon, null, Modifier.padding(end = if (sub) 0.dp else 8.dp), if (sub) 14.dp else Ditto.sizes.smallIcon, tint = Ditto.colors.onSurfaceVariant)
             lead?.invoke()
-            Text(name, Modifier.weight(1f), if (sub) Ditto.type.caption else Ditto.type.heading, if (sub) Ditto.colors.onSurfaceVariant else Ditto.colors.onSurface)
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                Text(name, Modifier.weight(1f, fill = false), if (sub) Ditto.type.caption else Ditto.type.heading, if (sub) Ditto.colors.onSurfaceVariant else Ditto.colors.onSurface)
+                if (count != null) Text("$count", Modifier.padding(start = 14.dp), Ditto.type.caption.copy(fontFeatureSettings = "tnum"), Ditto.colors.onSurfaceVariant)
+            }
             if (!open && summary.isNotEmpty()) Text(summary, style = Ditto.type.caption, color = Ditto.colors.onSurfaceVariant)
             actions()
             // Always in its place, seen or not, so that the buttons before it stay where they are.

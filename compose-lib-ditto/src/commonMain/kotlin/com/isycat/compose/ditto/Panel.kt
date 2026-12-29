@@ -377,8 +377,10 @@ public fun OneOffPanel(
     aside: @Composable RowScope.() -> Unit = {},
     /** Whether it has the keyboard as it appears. Without, that stays where it was, as with a view whose letters pick tools, and Enter and Escape are the program's until the panel is pressed. */
     takesKeys: Boolean = true,
+    /** Why [main] can't be pressed, in its tooltip while it is not [enabled]. */
+    why: String = "",
     content: @Composable ColumnScope.() -> Unit,
-): Unit = OneOffPanel(title, onMain, onCancel, Ditto.words.cancel, modifier, main, icon, enabled, busy, aside, takesKeys, content)
+): Unit = OneOffPanel(title, onMain, onCancel, Ditto.words.cancel, modifier, main, icon, enabled, busy, aside, takesKeys, why, content)
 
 /** A [OneOffPanel] whose way out is called [cancel], such as Close where [onMain] mends what the panel found and leaving changes nothing. */
 @Composable
@@ -395,6 +397,8 @@ public fun OneOffPanel(
     aside: @Composable RowScope.() -> Unit = {},
     /** Whether it has the keyboard as it appears. Without, that stays where it was, as with a view whose letters pick tools, and Enter and Escape are the program's until the panel is pressed. */
     takesKeys: Boolean = true,
+    /** Why [main] can't be pressed, in its tooltip while it is not [enabled]. */
+    why: String = "",
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val keys = remember { FocusRequester() }
@@ -419,25 +423,39 @@ public fun OneOffPanel(
                     PanelTitle(title, Modifier.weight(1f))
                 }
                 Column(Modifier.weight(1f, fill = false)) { ScrollColumn(Modifier.fillMaxWidth()) { PropertyRows(Modifier.fillMaxWidth().padding(horizontal = Ditto.sizes.padding), content = content) } }
-                AnswerRow(main, onMain, Modifier.padding(start = Ditto.sizes.padding, top = 16.dp, end = Ditto.sizes.padding, bottom = Ditto.sizes.padding), onCancel, cancel, enabled = enabled, busy = busy, aside = aside)
+                AnswerRow(main, onMain, Modifier.padding(start = Ditto.sizes.padding, top = 16.dp, end = Ditto.sizes.padding, bottom = Ditto.sizes.padding), onCancel, cancel, enabled = enabled, busy = busy, why = why, aside = aside)
             }
         } }
     }
 }
+
+@Deprecated("Kept for programs built against 1.0.16", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun OneOffPanel(
+    title: String, onMain: () -> Unit, onCancel: (() -> Unit)?, modifier: Modifier = Modifier, main: String = Ditto.words.apply, icon: ImageVector? = null, enabled: Boolean = true, busy: Boolean = false,
+    aside: @Composable RowScope.() -> Unit = {}, takesKeys: Boolean = true, content: @Composable ColumnScope.() -> Unit,
+): Unit = OneOffPanel(title, onMain, onCancel, Ditto.words.cancel, modifier, main, icon, enabled, busy, aside, takesKeys, "", content)
+
+@Deprecated("Kept for programs built against 1.0.16", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun OneOffPanel(
+    title: String, onMain: () -> Unit, onCancel: (() -> Unit)?, cancel: String, modifier: Modifier = Modifier, main: String = Ditto.words.apply, icon: ImageVector? = null, enabled: Boolean = true, busy: Boolean = false,
+    aside: @Composable RowScope.() -> Unit = {}, takesKeys: Boolean = true, content: @Composable ColumnScope.() -> Unit,
+): Unit = OneOffPanel(title, onMain, onCancel, cancel, modifier, main, icon, enabled, busy, aside, takesKeys, "", content)
 
 @Deprecated("Kept for programs built against 1.0.15", level = DeprecationLevel.HIDDEN)
 @Composable
 public fun OneOffPanel(
     title: String, onMain: () -> Unit, onCancel: (() -> Unit)?, modifier: Modifier = Modifier, main: String = Ditto.words.apply, icon: ImageVector? = null, enabled: Boolean = true, busy: Boolean = false,
     aside: @Composable RowScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit,
-): Unit = OneOffPanel(title, onMain, onCancel, Ditto.words.cancel, modifier, main, icon, enabled, busy, aside, true, content)
+): Unit = OneOffPanel(title, onMain, onCancel, Ditto.words.cancel, modifier, main, icon, enabled, busy, aside, true, "", content)
 
 @Deprecated("Kept for programs built against 1.0.15", level = DeprecationLevel.HIDDEN)
 @Composable
 public fun OneOffPanel(
     title: String, onMain: () -> Unit, onCancel: (() -> Unit)?, cancel: String, modifier: Modifier = Modifier, main: String = Ditto.words.apply, icon: ImageVector? = null, enabled: Boolean = true, busy: Boolean = false,
     aside: @Composable RowScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit,
-): Unit = OneOffPanel(title, onMain, onCancel, cancel, modifier, main, icon, enabled, busy, aside, true, content)
+): Unit = OneOffPanel(title, onMain, onCancel, cancel, modifier, main, icon, enabled, busy, aside, true, "", content)
 
 /** An arrow that turns over as what it heads folds. */
 @Composable
