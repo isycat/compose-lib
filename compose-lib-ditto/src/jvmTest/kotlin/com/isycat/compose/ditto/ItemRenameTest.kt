@@ -50,6 +50,15 @@ class ItemRenameTest {
     }
 
     @Test
+    fun aDoublePressOnAPickedOneLeavesItPicked() = shown(rename) {
+        picked = "bore"
+        waitForIdle()
+        onNodeWithText("bore").performMouseInput { doubleClick(centerLeft + Offset(20f, 0f)) }
+        waitForIdle()
+        assertEquals("bore" to "bore", naming to picked)
+    }
+
+    @Test
     fun twoSlowPressesOnlyPick() = shown(rename) {
         onNodeWithText("bore").performMouseInput {
             click(centerLeft + Offset(20f, 0f))

@@ -553,7 +553,12 @@ private fun <K> Piece(
                             else -> return@onKeyEvent false
                         }
                         true
-                    }.focusRequester(keys).onFocusChanged { here[0] = it.isFocused }.then(if (item.pickable && onName == null) Modifier.then(twice.hears).pressable(shape) { ((if (twice.click()) renames()?.onClick else null) ?: onPick)() } else Modifier)
+                    }.focusRequester(keys).onFocusChanged { here[0] = it.isFocused }.then(if (item.pickable && onName == null) Modifier.then(twice.hears).pressable(shape) {
+                        val naming = if (twice.click()) renames()?.onClick else null
+                        // The first press of a chosen one let go of it: what is renamed stays chosen.
+                        if (naming == null || !lit) onPick()
+                        naming?.invoke()
+                    } else Modifier)
                         .then(if (turns && !lit && item.pickable) Modifier.lookedAt() else Modifier).heightIn(min = Ditto.sizes.item)
                         .padding(start = if (arrow) 6.dp else 12.dp, end = if (item.hidden != null || onRemove != null || item.trail != null) 6.dp else 12.dp),
                     Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
