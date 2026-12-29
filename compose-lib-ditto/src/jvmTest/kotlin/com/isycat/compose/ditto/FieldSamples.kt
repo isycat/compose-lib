@@ -177,10 +177,8 @@ internal val FIELDS: Map<String, Sample> = mapOf(
         Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
             Column(Modifier.width(170.dp), Arrangement.spacedBy(12.dp)) {
                 ColourField(Paint.Solid(orange), {}, "Colour")
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ColourField(Paint.None, {}, "Colour", Modifier.weight(1f), onAdd = {})
-                    ColourField(Paint.Mixed, {}, "Colour", Modifier.weight(1f))
-                }
+                ColourField(Paint.None, {}, "Colour", onAdd = {})
+                ColourField(Paint.Mixed, {}, "Colour")
                 ColourField(Paint.Solid(orange), {}, "Colour", filled = true)
             }
             FloatingContent {
