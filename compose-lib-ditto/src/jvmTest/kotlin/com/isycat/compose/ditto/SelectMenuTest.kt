@@ -25,6 +25,9 @@ import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -82,5 +85,43 @@ class SelectMenuTest {
         search().performKeyInput { pressKey(Key.Enter) }
         waitForIdle()
         assertEquals(12, chosen)
+    }
+
+    /** A whole sentence shows, however narrow the field is that the list hangs from. */
+    @Test
+    fun anEmptyListSaysWhyInTheProgramsWords() = runComposeUiTest {
+        val why = "The preview model has no bones, so there are none to choose"
+        setContent {
+            DittoTheme(Scheme.Dark, touch = false, reduceMotion = true) {
+                Box(Modifier.size(600.dp, 700.dp)) { SelectMenu<Int>(emptyList(), null, {}, {}, AtPoint(IntOffset(20, 20)), empty = why) }
+            }
+        }
+        waitForIdle()
+        val said = mutableListOf<TextLayoutResult>()
+        onNodeWithText(why).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(said) }
+        assertFalse(said.single().hasVisualOverflow)
+        assertFalse(said.single().isLineEllipsized(said.single().lineCount - 1))
+    }
+
+    /** A bone is found by those it hangs from too, and after the ones whose own name it is. */
+    @Test
+    fun theSearchFindsWhatLiesWithin() = runComposeUiTest {
+        var taken: String? = null
+        val bones = listOf("Finger" to "Arm / Hand", "Hand" to "Arm", "Foot" to "Leg").map { (name, within) -> Option(name, name, detail = within).apply { this.within = within } }
+        setContent {
+            DittoTheme(Scheme.Dark, touch = false, reduceMotion = true) {
+                Box(Modifier.size(600.dp, 700.dp)) { SelectMenu(bones, null, { taken = it }, {}, AtPoint(IntOffset(20, 20))) }
+            }
+        }
+        waitForIdle()
+        search().performTextInput("hand")
+        waitForIdle()
+        val hand = onNodeWithText("Hand").fetchSemanticsNode().boundsInRoot
+        val finger = onNodeWithText("Finger").fetchSemanticsNode().boundsInRoot
+        assertTrue(hand.top < finger.top)
+        onNodeWithText("Foot").assertDoesNotExist()
+        search().performKeyInput { pressKey(Key.DirectionDown); pressKey(Key.Enter) }
+        waitForIdle()
+        assertEquals("Finger", taken)
     }
 }
