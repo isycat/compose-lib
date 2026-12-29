@@ -259,6 +259,10 @@ internal fun NumberBox(
             onBack()
         } else if (number != latest || of != sum || from != null) onSet(number)
     }
+    // Kept as a number of the field's own unit, whatever [say] makes of it.
+    RowValue(if (sum != null) sum else value?.let { writtenNumber(it, 9) + (unit?.let { of -> (if (of.symbol.first().isLetter()) " " else "") + of.symbol }.orEmpty()) }) { typed ->
+        (maths.work(typed, unit) as? Worked.Value)?.takeIf { enabled }?.let { { set(held(it.value), if (it.plain || onSum == null) null else typed.trim()) } }
+    }
     AfterRest(draft) { typed -> (maths.work(typed, unit) as? Worked.Value)?.let { live(held(it.value)) } }
 
     /**

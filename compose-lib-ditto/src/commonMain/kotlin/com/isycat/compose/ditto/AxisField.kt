@@ -114,13 +114,13 @@ public fun PairField(
     if (Ditto.touch) PropertyRow(name, modifier) {
         repeat(2) { field(it, Modifier.weight(1f)) }
         link()
-    } else DittoSized(DittoSizes.Compact) {
+    } else DittoSized(DittoSizes.Compact) { WithRowValues { values ->
         Row(modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
-            val label: @Composable () -> Unit = { Box(Modifier.height(Ditto.sizes.control).padding(end = 6.dp), Alignment.CenterStart) { RowName(name) } }
+            val label: @Composable () -> Unit = { Box(Modifier.height(Ditto.sizes.control).padding(end = 6.dp), Alignment.CenterStart) { RowMenu(values, Modifier, null, "", {}, null) { RowName(name, modifier = it) } } }
             InOneRow(label, LocalLabelColumn.current?.width ?: Ditto.sizes.label, 4.dp, 2, Modifier.weight(1f)) { field(it, Modifier) }
             if (linked != null) Box(Modifier.height(Ditto.sizes.control), Alignment.Center) { link() }
         }
-    }
+    } }
 }
 
 /**
@@ -132,9 +132,9 @@ public fun PairField(
 public fun TripleField(
     name: String, words: Triple<String, String, String>, first: Part, second: Part, third: Part, modifier: Modifier = Modifier, unit: Measure? = null, step: Double = 1.0, decimals: Int = 2, written: Boolean = false,
     enabled: Boolean = true,
-): Unit = DittoSized(DittoSizes.Compact) {
+): Unit = DittoSized(DittoSizes.Compact) { WithRowValues { values ->
     val label: @Composable () -> Unit = {
-        Box(Modifier.height(Ditto.sizes.control).padding(end = 4.dp), Alignment.CenterStart) { RowName(name) }
+        Box(Modifier.height(Ditto.sizes.control).padding(end = 4.dp), Alignment.CenterStart) { RowMenu(values, Modifier, null, "", {}, null) { RowName(name, modifier = it) } }
     }
     InOneRow(label, LocalLabelColumn.current?.width ?: Ditto.sizes.label, 4.dp, 3, modifier) { at ->
         val part = listOf(first, second, third)[at]
@@ -144,7 +144,7 @@ public fun TripleField(
             placeholder = "", steppers = false, enabled = enabled, error = part.error, gap = 4.dp, side = 6.dp,
         )
     }
-}
+} }
 
 /** A least and a most in one row, named Range: either may be null, and then reads “min” or “max”. A blank takes it away. */
 @Composable
@@ -158,21 +158,21 @@ public fun RangeField(
 }
 
 @Composable
-private fun Folding(name: String, axes: List<Axis>, modifier: Modifier, changed: String?, onBack: () -> Unit, heading: Modifier, tip: String, field: @Composable (Axis, Modifier) -> Unit) = DittoSized(DittoSizes.Compact) {
+private fun Folding(name: String, axes: List<Axis>, modifier: Modifier, changed: String?, onBack: () -> Unit, heading: Modifier, tip: String, field: @Composable (Axis, Modifier) -> Unit) = DittoSized(DittoSizes.Compact) { WithRowValues { values ->
     var open by rememberSaveable(name) { mutableStateOf(false) }
     val column = LocalLabelColumn.current?.width ?: Ditto.sizes.label
     val height = Ditto.sizes.control
     val label: @Composable () -> Unit = {
         val says = if (open) Ditto.words.fold(name) else Ditto.words.unfold(name)
-        Tooltip(tip) {
+        RowMenu(values, Modifier, changed, "", onBack, null, heading) { pressed -> Tooltip(tip) {
             Row(
-                (if (changed == null) Modifier else Modifier.changedLine()).then(heading).widthIn(min = column).height(height).wordsPressable(RoundedCornerShape(4.dp)) { open = !open }.semantics { contentDescription = says }.padding(end = 4.dp),
+                (if (changed == null) Modifier else Modifier.changedLine()).then(pressed).widthIn(min = column).height(height).wordsPressable(RoundedCornerShape(4.dp)) { open = !open }.semantics { contentDescription = says }.padding(end = 4.dp),
                 Arrangement.spacedBy(1.dp), Alignment.CenterVertically,
             ) {
                 Text(name, style = if (changed != null) Ditto.type.body.changed() else Ditto.type.body, color = if (changed != null) Ditto.ink else Ditto.quietInk)
                 Icon(if (open) DittoIcons.KeyboardArrowDown else DittoIcons.KeyboardArrowRight, null, size = 14.dp)
             }
-        }
+        } }
     }
     val back: @Composable () -> Unit = {
         if (changed != null) Box(Modifier.height(height), Alignment.Center) { FieldButton(DittoIcons.Undo, "${Ditto.words.backToDefault}: $changed", tint = Ditto.quietInk, onClick = onBack) }
@@ -187,7 +187,7 @@ private fun Folding(name: String, axes: List<Axis>, modifier: Modifier, changed:
         InOneRow(label, column, 4.dp, axes.size, Modifier.weight(1f)) { at -> field(axes[at], Modifier) }
         back()
     }
-}
+} }
 
 /**
  * As dittoCAD's FoldedXyz: [count] fields [apart] beside the [label] where all fit, else on the line under it, else a line

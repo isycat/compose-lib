@@ -130,6 +130,7 @@ public fun <T> SelectField(
     warns: Boolean = false,
 ) {
     val now = options.firstOrNull { it.value == chosen }
+    RowChoice(options.filter { it.enabled }.map { it.name to it.value }, now?.name, enabled, onChoose)
     PressedField(
         name, now?.name.orEmpty(), modifier, enabled, error, if (warns) DittoIcons.Warning else icon ?: now?.icon,
         iconInk = if (warns) Ditto.colors.onWarningContainer else if (now == null) Ditto.colors.onSurfaceVariant else if (icon == null && now.iconColor != Color.Unspecified) now.iconColor else Ditto.colors.onSurface,

@@ -93,11 +93,16 @@ public fun ColourField(
     onAdd: (() -> Unit)? = null,
 ) {
     val adds = onAdd.takeIf { paint == Paint.None }
+    val none = Ditto.words.none
     val color = (paint as? Paint.Solid)?.color
     val text = when (paint) {
         is Paint.Solid -> hexOf(paint.color, opacity && paint.color.alpha < 1f)
         Paint.None -> Ditto.words.none
         Paint.Mixed -> ""
+    }
+    RowValue(text.takeIf { paint != Paint.Mixed }) { typed ->
+        val read = colourOf(typed)?.let { if (opacity) it else it.copy(alpha = 1f) }
+        if (!enabled) null else if (read != null) ({ onSet(read) }) else onNone?.takeIf { typed.trim() == none }
     }
     PressedField(
         name, text, modifier, enabled, null,
@@ -130,9 +135,12 @@ public fun ColourField(
 public fun ColourField(
     colour: LightColour?, onSet: (LightColour) -> Unit, name: String, modifier: Modifier = Modifier, onLive: (LightColour) -> Unit = {}, linear: Boolean = false, swatches: List<Color> = emptyList(),
     opacity: Boolean = false, enabled: Boolean = true, onPipette: (() -> Unit)? = null,
-): Unit = PressedField(
-    name, colour?.written(linear, opacity).orEmpty(), modifier, enabled, null, picture = colour?.let { { Swatch(it.drawn(linear), 16.dp) } }, side = Side.Left, gap = 10, arrow = colour != null,
-) { _, _ -> LightPicker(colour ?: LightColour(1f, 1f, 1f), onSet, onLive, linear, swatches, opacity, onPipette) }
+) {
+    RowValue(colour?.written(linear, opacity)) { typed -> LightColour.read(typed, linear)?.takeIf { enabled }?.let { { onSet(if (opacity) it else it.copy(alpha = colour?.alpha ?: 1f)) } } }
+    PressedField(
+        name, colour?.written(linear, opacity).orEmpty(), modifier, enabled, null, picture = colour?.let { { Swatch(it.drawn(linear), 16.dp) } }, side = Side.Left, gap = 10, arrow = colour != null,
+    ) { _, _ -> LightPicker(colour ?: LightColour(1f, 1f, 1f), onSet, onLive, linear, swatches, opacity, onPipette) }
+}
 
 @Deprecated("Kept for programs built against 1.0.9", level = DeprecationLevel.HIDDEN)
 @Composable

@@ -91,6 +91,7 @@ private fun PointingField(
     value: String?, onOpen: () -> Unit, name: String, modifier: Modifier, placeholder: String, open: Boolean, warns: Boolean, enabled: Boolean,
     onGo: (() -> Unit)?, goes: String, onClear: (() -> Unit)?, goIcon: ImageVector?, lead: @Composable () -> Unit,
 ) {
+    RowValue(value)
     val source = remember { MutableInteractionSource() }
     val pointed by source.collectIsHoveredAsState()
     val focused by source.collectIsFocusedAsState()
