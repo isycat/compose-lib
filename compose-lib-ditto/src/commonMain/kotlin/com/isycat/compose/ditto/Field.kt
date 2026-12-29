@@ -46,6 +46,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -102,7 +103,7 @@ public fun Field(
     trail: @Composable RowScope.() -> Unit = {},
 ) {
     val typing = rememberTyping()
-    val offered = rememberSuggestions(typing, suggest) { taken -> typing.replace(taken.text) }
+    val offered = rememberSuggestions(typing, suggest) { taken -> if (live) typing.put(TextFieldValue(taken.text, TextRange(taken.text.length))) else typing.replace(taken.text) }
     // Never a password. More lines than one are none for a field of one.
     if (!secret) RowValue(value) { text -> if (enabled && '\n' !in text && check(text) == null) ({ onSet(text) }) else null }
     val source = remember { MutableInteractionSource() }
