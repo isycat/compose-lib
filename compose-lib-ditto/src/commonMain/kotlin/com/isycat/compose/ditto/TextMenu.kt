@@ -20,9 +20,11 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
@@ -144,13 +146,35 @@ internal fun TextLayoutResult.letterAt(at: Offset?, field: LayoutCoordinates?): 
  */
 internal fun Modifier.asksMenu(menu: TextMenu, on: (Offset?) -> Boolean): Modifier = then(menu.placed).opensAt(menu, PointerEventPass.Initial, on = on)
 
-/** [asksMenu] of [typing]'s text on what lies round it, as its frame: what lies in it hears a press first. */
+/**
+ * [asksMenu] of [typing]'s text on what lies round it, as its frame: what lies in it hears a press first. The mouse's own press there
+ * [enters] the text, with the caret at the letter nearest to it: the text is lower than its frame, whose edges else would do nothing.
+ */
 @Composable
-internal fun Modifier.asksMenuAround(typing: Typing): Modifier {
-    return then(remember(typing) {
+internal fun Modifier.asksMenuAround(typing: Typing, enters: Boolean = true): Modifier {
+    return then(remember(typing, enters) {
         val place = arrayOfNulls<LayoutCoordinates>(1)
-        Modifier.onPlaced { place[0] = it }.opensAt(typing.menu, PointerEventPass.Main, { place[0] }) { typing.asked(it) }
+        val asks = Modifier.onPlaced { place[0] = it }.opensAt(typing.menu, PointerEventPass.Main, { place[0] }) { typing.asked(it) }
+        if (enters) asks.entersFrom(typing) { place[0] } else asks
     })
+}
+
+private fun Modifier.entersFrom(typing: Typing, place: () -> LayoutCoordinates?): Modifier = pointerInput(typing) {
+    awaitPointerEventScope {
+        while (true) {
+            val event = awaitPointerEvent()
+            val press = event.changes.first()
+            if (event.type != PointerEventType.Press || press.type != PointerType.Mouse || !event.buttons.isPrimaryPressed || press.isConsumed) continue
+            val at = place()?.takeIf { it.isAttached }?.localToWindow(press.position) ?: continue
+            val text = typing.menu.place?.takeIf { it.isAttached } ?: continue
+            // On the text itself it is the text's.
+            if (text.boundsInWindow().contains(at)) continue
+            // What was chosen is not kept, as it is under a press for the menu.
+            if (typing.focused) typing.field = typing.field.copy(selection = TextRange(typing.field.selection.end))
+            typing.asked(text.windowToLocal(at))
+            if (typing.focused) press.consume()
+        }
+    }
 }
 
 private fun Modifier.opensAt(menu: TextMenu, pass: PointerEventPass, place: () -> LayoutCoordinates? = { menu.place }, on: (Offset?) -> Boolean): Modifier = pointerInput(menu, pass) {

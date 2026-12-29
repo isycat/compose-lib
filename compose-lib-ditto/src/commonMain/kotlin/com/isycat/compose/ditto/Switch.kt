@@ -58,7 +58,7 @@ internal fun SwitchOf(on: Boolean?, onChange: (Boolean) -> Unit, name: String, m
     val knob by animateColorAsState(if (on == null) colors.outline else if (on) colors.surfaceHigh else colors.knob, tween(Ditto.motion.fast))
     val at by animateDpAsState(if (on == true) 22.dp else if (on == null) 12.dp else 2.dp, settle())
     Box(
-        modifier.then(if (row != null) row.placed else Modifier).size(if (touch) 52.dp else 44.dp, if (touch) 32.dp else 24.dp)
+        modifier.then(if (row != null) row.placed else Modifier).size(if (touch) 52.dp else 44.dp, if (touch) 32.dp else 24.dp).keepsPress()
             .semantics { contentDescription = name }
             .switchable(CircleShape, on, enabled, Role.Switch, track, source, onChange)
             .onKeyEvent {

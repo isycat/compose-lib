@@ -59,7 +59,7 @@ public fun AnchorPicker(
     val places = Ditto.words.anchors
     Row(modifier, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Column(
-            Modifier.focusRing(shape, source).semantics {
+            Modifier.keepsPress().focusRing(shape, source).semantics {
                 contentDescription = name
                 stateDescription = said
             }.onKeyEvent {

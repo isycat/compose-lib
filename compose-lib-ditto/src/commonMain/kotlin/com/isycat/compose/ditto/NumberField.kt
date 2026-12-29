@@ -526,7 +526,7 @@ internal fun NumberBox(
     val field: @Composable () -> Unit = {
         FieldFrame(
             ringOf(typing.wrong != null || error != null, typing.focused, pointed, dragged != null),
-            Modifier.fillMaxWidth().onSizeChanged { width = it.width.coerceAtLeast(1) }.then(if (types) Modifier.asksMenuAround(typing) else Modifier.onKeyEvent { event ->
+            Modifier.fillMaxWidth().onSizeChanged { width = it.width.coerceAtLeast(1) }.then(if (types) Modifier.asksMenuAround(typing, enters = false) else Modifier.onKeyEvent { event ->
                 val at: () -> Unit = when (event.key) {
                     Key.DirectionUp, Key.DirectionRight -> ({ nudge(if (event.isShiftPressed) 10.0 else 1.0) })
                     Key.DirectionDown, Key.DirectionLeft -> ({ nudge(if (event.isShiftPressed) -10.0 else -1.0) })
@@ -631,7 +631,7 @@ private fun RestingNumber(text: String, quietly: Boolean, unit: String, units: B
     val side = look.side
     val field: @Composable (Modifier) -> Unit = { place ->
         Spacer(
-            place.fillMaxWidth().then(pressed).then(if (look.source == null) Modifier else Modifier.hoverable(look.source)).engages(look.typing, look.name, look.enabled)
+            place.fillMaxWidth().keepsPress().then(pressed).then(if (look.source == null) Modifier else Modifier.hoverable(look.source)).engages(look.typing, look.name, look.enabled)
                 .semantics { this[SemanticsProperties.Text] = listOf(AnnotatedString(said)) }
                 .alpha(if (look.enabled) 1f else OFF).height(Ditto.sizes.control).fieldDrawn(look, Ditto.colors, Ditto.sizes.fieldRadius)
                 .padding(start = if (measured) side + 3.dp else side, end = side)

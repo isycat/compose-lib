@@ -521,7 +521,7 @@ private fun Pad(name: String, modifier: Modifier, shape: Shape, start: () -> () 
     val done by rememberUpdatedState(end)
     val source = remember { MutableInteractionSource() }
     Canvas(
-        modifier.focusRing(shape, source).semantics { contentDescription = name }.onKeyEvent {
+        modifier.keepsPress().focusRing(shape, source).semantics { contentDescription = name }.onKeyEvent {
             val by = when (it.key) {
                 Key.DirectionLeft -> Offset(-1f, 0f)
                 Key.DirectionRight -> Offset(1f, 0f)

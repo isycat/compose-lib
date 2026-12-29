@@ -71,7 +71,7 @@ public fun Dial(
     var lastPress by remember { mutableStateOf(Long.MIN_VALUE / 2) }
     val shown = dragged ?: degrees
     Canvas(
-        modifier.size(size).alpha(if (enabled) 1f else OFF).focusRing(CircleShape, source).semantics {
+        modifier.size(size).keepsPress().alpha(if (enabled) 1f else OFF).focusRing(CircleShape, source).semantics {
             contentDescription = name
             stateDescription = "${writtenNumber(shown, 1)}°"
         }.onKeyEvent {

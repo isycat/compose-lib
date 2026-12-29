@@ -84,7 +84,7 @@ public fun Slider(
     val escapes = LocalEscapes.current
     val handle = HANDLE
     fun stepped(by: Double) = set(writtenNumber((value + by * step).coerceIn(limits.min, limits.max), 9).toDouble())
-    Row(modifier.alpha(if (enabled) 1f else OFF), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+    Row(modifier.keepsPress().alpha(if (enabled) 1f else OFF), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         Canvas(
             Modifier.weight(1f).height(if (small) Ditto.sizes.control else 44.dp).focusRing(RoundedCornerShape(8.dp), source)
                 .semantics {
