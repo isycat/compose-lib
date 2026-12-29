@@ -283,8 +283,11 @@ private class Marks(private val across: Boolean, private val scale: Scale, unit:
     }
 }
 
-/** The finest of 1, 2 and 5 times a power of ten that stands [least] pixels apart. */
-internal fun numberStep(perUnit: Float, least: Float): Double {
+/**
+ * The finest of 1, 2 and 5 times a power of ten that stands at least [least] pixels apart where one unit is [perUnit] pixels
+ * long: the step of [Rulers]' numbers, for the lines of a grid too. Both are above 0.
+ */
+public fun numberStep(perUnit: Float, least: Float): Double {
     val apart = least / perUnit.toDouble()
     val ten = floor(log10(apart)).toInt()
     return listOf(1, 2, 5, 10).first { it * 10.0.pow(ten) >= apart * (1 - 1e-6) } * 10.0.pow(ten)
