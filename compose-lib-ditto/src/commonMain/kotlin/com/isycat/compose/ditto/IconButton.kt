@@ -128,4 +128,4 @@ internal fun IconSize.icon(): Dp = when (this) {
     IconSize.Tool -> if (Ditto.touch) 24.dp else 20.dp
 }
 
-private fun IconSize.shape() = RoundedCornerShape(if (this == IconSize.Small) 6.dp else 8.dp)
+internal fun IconSize.shape() = RoundedCornerShape(if (this == IconSize.Small) 6.dp else 8.dp)

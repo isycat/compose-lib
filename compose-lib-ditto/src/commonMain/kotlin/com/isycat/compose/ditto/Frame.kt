@@ -53,6 +53,8 @@ internal fun FieldFrame(
     ground: Color = Ditto.colors.well,
     side: Dp = Ditto.sizes.fieldPadding,
     end: Dp = side,
+    /** Whether the value lies past where [fill] ends, which is allowed: its line is yellow then. */
+    past: Boolean = false,
     lead: @Composable RowScope.() -> Unit = {},
     trail: @Composable RowScope.() -> Unit = {},
     content: @Composable RowScope.() -> Unit,
@@ -73,7 +75,7 @@ internal fun FieldFrame(
     ) {
         if (fill != null || measured) Box(Modifier.matchParentSize().padding(2.dp).clip(RoundedCornerShape(Ditto.sizes.fieldRadius - 2.dp))) {
             if (fill != null && fill > 0f) Box(Modifier.fillMaxHeight().fillMaxWidth(fill.coerceIn(0f, 1f)).background(colors.track.copy(alpha = FIELD_FILL))) {
-                if (ring != Ring.Focused && ring != Ring.Wrong) Box(Modifier.align(Alignment.BottomStart).padding(start = 4.dp).fillMaxWidth().height(2.dp).background(colors.primary))
+                if (ring != Ring.Focused && ring != Ring.Wrong) Box(Modifier.align(Alignment.BottomStart).padding(start = 4.dp).fillMaxWidth().height(2.dp).background(if (past) colors.warning else colors.primary))
             }
             if (measured) Box(Modifier.fillMaxHeight().width(3.dp).background(axis))
         }
@@ -96,11 +98,16 @@ internal const val FIELD_FILL = 0.52f
 
 /** A control within a field, at its end: 20 square, or 40 by touch. */
 @Composable
-public fun FieldButton(icon: ImageVector, name: String, modifier: Modifier = Modifier, tint: Color = Ditto.colors.onSurfaceVariant, size: Dp = 14.dp, onClick: () -> Unit) {
+public fun FieldButton(icon: ImageVector, name: String, modifier: Modifier = Modifier, tint: Color = Ditto.colors.onSurfaceVariant, size: Dp = 14.dp, enabled: Boolean = true, onClick: () -> Unit) {
     val box = if (Ditto.touch) 40.dp else 20.dp
     Tooltip(name) {
-        Box(modifier.size(box).pressable(RoundedCornerShape(6.dp), onClick = onClick), Alignment.Center) {
+        Box(modifier.size(box).pressable(RoundedCornerShape(6.dp), enabled, onClick = onClick), Alignment.Center) {
             Icon(icon, name, size = if (Ditto.touch) 20.dp else size, tint = tint)
         }
     }
 }
+
+@Deprecated("Kept for programs built against 1.0.15", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun FieldButton(icon: ImageVector, name: String, modifier: Modifier = Modifier, tint: Color = Ditto.colors.onSurfaceVariant, size: Dp = 14.dp, onClick: () -> Unit): Unit =
+    FieldButton(icon, name, modifier, tint, size, true, onClick)

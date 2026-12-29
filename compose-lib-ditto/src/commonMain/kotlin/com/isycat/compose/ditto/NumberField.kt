@@ -3,6 +3,7 @@ package com.isycat.compose.ditto
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -79,7 +80,7 @@ import kotlin.math.round
 import kotlin.math.roundToInt
 import kotlin.math.sign
 
-/** Where a number stands between a least and a most: the field then fills from the left like a slider. */
+/** Where a number stands between a least and a most: the field then fills from the left like a slider. Past a [soft] most, its line is yellow. */
 public class Limits(
     public val min: Double,
     public val max: Double,
@@ -120,6 +121,9 @@ public class Limits(
         val fine = 10.0.pow(maxOf(floor(log10(next)).toInt() - 2, -decimals))
         return round(next / fine) * fine
     }
+
+    /** Whether [value] is past where the fill ends, as a [soft] one may be. */
+    internal fun past(value: Double?): Boolean = fills && soft && value != null && value > max
 
     internal fun hold(value: Double) = if (soft) value else value.coerceIn(min, max)
 }
@@ -257,12 +261,39 @@ internal fun NumberBox(
     }
     AfterRest(draft) { typed -> (maths.work(typed, unit) as? Worked.Value)?.let { live(held(it.value)) } }
 
+    /**
+     * The sum [of] with [by] added to its last number, and what it then comes to: in `2 × 3` a step on the 3 is two. Where that leaves the
+     * limits it goes from [had], which was within them, as far as they let it, in steps of [fine]. Null where it can't change so.
+     */
+    fun summed(of: String, by: Double, had: Double, fine: Double): Summed? {
+        fun at(by: Double): Summed? {
+            val text = lastNumberChanged(of, by)
+            val worked = (maths.work(text, unit) as? Worked.Value)?.value ?: return null
+            val number = writtenNumber(if (decimals == 0) round(worked) else worked, 9).toDouble()
+            return Summed(number, text, by).takeIf { limits == null || limits.hold(number) == number }
+        }
+        at(by)?.let { return it }
+        if (limits == null || fine <= 0) return null
+        var near = 0
+        var far = round(abs(by - had) / fine).coerceAtMost(1e6).toInt()
+        while (far - near > 1) {
+            val middle = (near + far) / 2
+            if (at(had + sign(by - had) * middle * fine) != null) near = middle else far = middle
+        }
+        return if (near == 0) null else at(had + sign(by - had) * near * fine)
+    }
+
     fun nudge(by: Double) {
         if (!typing.commit()) return
         val from = latest ?: return
         val whole = by * step
+        val of = sum
+        if (of != null) {
+            summed(of, whole, 0.0, abs(whole) / 10)?.let { set(it.value, it.text) }
+            return
+        }
         val next = held((from + whole).let { writtenNumber(it, 9).toDouble() })
-        set(next, (sum?.let { lastNumberChanged(it, whole) }))
+        set(next, null)
     }
 
     // Dragging: across its own width where it has limits, unless they are stepped, else 4 dp a step.
@@ -276,6 +307,7 @@ internal fun NumberBox(
     val drags = enabled && value != null && (sum == null || LAST_NUMBER.containsMatchIn(sum))
     val canType by rememberUpdatedState(types)
     val sumNow by rememberUpdatedState(sum)
+    val sums by rememberUpdatedState(::summed)
     val dragging = if (!drags) Modifier else Modifier.pointerInput(typing) {
         awaitEachGesture {
             // One that what is around has taken already is not the field's: a node picked up, a canvas zoomed with two fingers.
@@ -287,6 +319,11 @@ internal fun NumberBox(
             val from = latest ?: return@awaitEachGesture
             var gone = 0f
             var now = from
+            // A kept sum changes in its last number, and the field shows what it then comes to.
+            val of = sumNow
+            val last = of?.let(::lastNumber)
+            var kept = of
+            var added = 0.0
             var on = false
             var escaped = false
             val escape = { escaped = true }
@@ -319,7 +356,7 @@ internal fun NumberBox(
                     if (!pointer.pressed) {
                         if (on) {
                             dragged = null
-                            set(now, sumNow?.let { lastNumberChanged(it, now - from) })
+                            set(now, kept)
                         } else if (!canType) {
                             limits?.let { set(held(it.at((pointer.position.x / size.width).coerceIn(0f, 1f).toDouble())), null) }
                         } else {
@@ -339,7 +376,14 @@ internal fun NumberBox(
                     if (on) {
                         // Rounded to the step, so a drag comes to round numbers; what is typed is never rounded.
                         val fine = if (event.keyboardModifiers.isShiftPressed) step / 10 else step
-                        val next = held(curve(from, gone) ?: (round((from + gone * rate) / fine) * fine)).let { writtenNumber(it, 9).toDouble() }
+                        val next = if (of != null && last != null) {
+                            val by = curve(from, gone)?.let { it - from } ?: (round((last + gone * rate) / fine) * fine - last)
+                            sums(of, by, added, fine)?.let {
+                                kept = it.text
+                                added = it.by
+                                it.value
+                            } ?: now
+                        } else held(curve(from, gone) ?: (round((from + gone * rate) / fine) * fine)).let { writtenNumber(it, 9).toDouble() }
                         if (next != now) {
                             now = next
                             dragged = next
@@ -358,12 +402,20 @@ internal fun NumberBox(
     val small = style.fontSize * 0.9f
     if (!typing.engaged && types && sum == null && trail == null && !steppers && word.isEmpty() && error == null) {
         val look = Resting(
-            typing, name, enabled, ground, axis, fill ?: limits?.takeIf { it.fills }?.filled(shown), side,
+            typing, name, enabled, ground, axis, fill ?: limits?.takeIf { it.fills }?.filled(shown), limits?.past(shown) == true, side,
             (if (enabled) source else null), { pointed || dragged != null },
         )
+        // With no number to drag, as where the things chosen disagree, a press only goes in to type one.
+        val pressing = if (drags || !enabled) Modifier else Modifier.pointerInput(typing) {
+            detectTapGestures {
+                typing.requester.requestFocus()
+                typing.select(Chosen.All)
+            }
+        }
         RestingNumber(
             text.ifEmpty { if (value == null) placeholder.ifEmpty { Ditto.words.mixed } else placeholder }, text.isEmpty(), behind, units, style, look,
-            modifier, Modifier.onSizeChanged { width = it.width.coerceAtLeast(1) }.then(dragging).then(if (drags) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier).then(ranged(limits, shown)),
+            modifier, Modifier.onSizeChanged { width = it.width.coerceAtLeast(1) }.then(dragging).then(pressing).then(if (drags) Modifier.pointerHoverIcon(PointerIcon.Hand) else if (enabled) Modifier.pointerHoverIcon(PointerIcon.Text) else Modifier)
+                .then(ranged(limits, shown)),
         )
         return
     }
@@ -407,7 +459,7 @@ internal fun NumberBox(
                 .then(ranged(limits, shown)),
             enabled, axis,
             fill = fill ?: limits?.takeIf { it.fills }?.filled(shown),
-            gap = gap, side = side, ground = ground,
+            gap = gap, side = side, ground = ground, past = limits?.past(shown) == true,
             lead = {
                 if (word.isNotEmpty()) Text(word, style = Ditto.type.caption, color = quiet)
                 if (short) Text("=", style = style.copy(fontWeight = FontWeight.SemiBold), color = Ditto.colors.accentText)
@@ -473,7 +525,7 @@ private fun ranged(limits: Limits?, shown: Double?): Modifier =
     if (limits?.fills == true && shown != null) Modifier.semantics { progressBarRangeInfo = ProgressBarRangeInfo(shown.toFloat(), limits.min.toFloat()..limits.max.toFloat()) } else Modifier
 
 private class Resting(
-    val typing: Typing, val name: String, val enabled: Boolean, val ground: Color, val axis: Color, val fill: Float?, val side: Dp, val source: MutableInteractionSource?, val pointed: () -> Boolean,
+    val typing: Typing, val name: String, val enabled: Boolean, val ground: Color, val axis: Color, val fill: Float?, val past: Boolean, val side: Dp, val source: MutableInteractionSource?, val pointed: () -> Boolean,
 )
 
 /**
@@ -516,7 +568,7 @@ private fun Modifier.fieldDrawn(look: Resting, colors: DittoColors, radius: Dp):
                 val across = (size.width - 2 * in2) * look.fill.coerceIn(0f, 1f)
                 drawRect(colors.track.copy(alpha = FIELD_FILL), Offset(in2, in2), Size(across, size.height - 2 * in2))
                 val start = 4.dp.toPx()
-                if (across > start) drawRect(colors.primary, Offset(in2 + start, size.height - 2 * in2), Size(across - start, in2))
+                if (across > start) drawRect(if (look.past) colors.warning else colors.primary, Offset(in2 + start, size.height - 2 * in2), Size(across - start, in2))
             }
             if (measured) drawRect(look.axis, Offset(in2, in2), Size(3.dp.toPx(), size.height - 2 * in2))
         }
@@ -541,8 +593,13 @@ internal fun drawnValue(text: String): AnnotatedString =
 
 private fun wheelStep(by: Float, more: Boolean, fine: Boolean, nudge: (Double) -> Unit) = nudge((if (by < 0) 1.0 else -1.0) * if (more) 10.0 else if (fine) 0.1 else 1.0)
 
-/** A sum's last number, which dragging changes: with none at the end, it does not drag. */
-private val LAST_NUMBER = Regex("(\\d+[.,]?\\d*|[.,]\\d+)(?=\\s*[\\p{L}°%×]*\\s*\\)*\\s*$)")
+/** A sum as a drag has it: what it comes to, how it is written, and how much its last number has been changed [by]. */
+private class Summed(val value: Double, val text: String, val by: Double)
+
+/** A sum's last number, which dragging changes: with none at the end, it does not drag. The digits of a name are none. */
+private val LAST_NUMBER = Regex("(?<![\\p{L}\\d_])(\\d+[.,]?\\d*|[.,]\\d+)(?=\\s*[\\p{L}°%×]*\\s*\\)*\\s*$)")
+
+private fun lastNumber(sum: String): Double? = LAST_NUMBER.find(sum)?.value?.replace(',', '.')?.toDoubleOrNull()
 
 private fun lastNumberChanged(sum: String, by: Double): String {
     val found = LAST_NUMBER.find(sum) ?: return sum

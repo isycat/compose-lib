@@ -317,25 +317,52 @@ private fun DrawScope.checker(cell: Float) {
 
 /**
  * The square of strength and light, the bar of hues, and the value to type: the one colour picker, laid open only in
- * what a [ColourField] opens or a panel of its own. [onLive] hears every change.
+ * what a [ColourField] opens or a panel of its own. [onLive] hears every change. [onStart] comes before the first of a
+ * change made in one go, as a drag over the square or a colour typed, and [onEnd] after its last, so that a program can make each one step.
  */
 @Composable
 public fun ColourPicker(
     color: Color, onLive: (Color) -> Unit, modifier: Modifier = Modifier, swatches: List<Color> = emptyList(), opacity: Boolean = false, onPipette: (() -> Unit)? = null, onNone: (() -> Unit)? = null,
-): Unit = Picker(color, onLive, modifier, swatches, opacity, onPipette, onNone, null) {}
+    onStart: () -> Unit = {}, onEnd: () -> Unit = {},
+): Unit = Picker(color, onLive, modifier, swatches, opacity, onPipette, onNone, null, onStart, onEnd) {}
+
+@Deprecated("Kept for programs built against 1.0.15", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun ColourPicker(
+    color: Color, onLive: (Color) -> Unit, modifier: Modifier = Modifier, swatches: List<Color> = emptyList(), opacity: Boolean = false, onPipette: (() -> Unit)? = null, onNone: (() -> Unit)? = null,
+): Unit = ColourPicker(color, onLive, modifier, swatches, opacity, onPipette, onNone, {}, {})
 
 /** [ColourPicker], with what a program's field [reads] besides of what is typed for a colour, as what then sets it, and [more] under the value. */
 @Composable
 private fun Picker(
     color: Color, onLive: (Color) -> Unit, modifier: Modifier, swatches: List<Color>, opacity: Boolean, onPipette: (() -> Unit)?, onNone: (() -> Unit)?, reads: ((String) -> (() -> Unit)?)?,
-    more: @Composable ColumnScope.() -> Unit,
+    onStart: () -> Unit = {}, onEnd: () -> Unit = {}, more: @Composable ColumnScope.() -> Unit,
 ) {
     // Held as hue, strength and light, so a grey keeps the hue it was made from.
     var held by remember { mutableStateOf(Hsv.of(color)) }
     if (held.color(color.alpha).toArgb() != color.toArgb()) held = Hsv.of(color, held)
+    val started by rememberUpdatedState(onStart)
+    val ended by rememberUpdatedState(onEnd)
+    val changing = remember { booleanArrayOf(false) }
+    fun begin() {
+        if (changing[0]) return
+        changing[0] = true
+        started()
+    }
+    fun end() {
+        if (!changing[0]) return
+        changing[0] = false
+        ended()
+    }
+    DisposableEffect(Unit) { onDispose { end() } }
     fun change(to: Hsv, alpha: Float = color.alpha) {
+        begin()
         held = to
         onLive(to.color(alpha))
+    }
+    fun once(to: Hsv, alpha: Float = color.alpha) {
+        change(to, alpha)
+        end()
     }
     val start = {
         val (was, alpha) = held to color.alpha
@@ -343,8 +370,8 @@ private fun Picker(
     }
     var way by remember { mutableStateOf(0) }
     Column(modifier.width(216.dp), Arrangement.spacedBy(6.dp)) {
-        Pad(Ditto.words.brightness, Modifier.fillMaxWidth().height(96.dp), RoundedCornerShape(4.dp), start, { x, y -> change(held.copy(strength = x, light = 1 - y)) }, {
-            change(held.copy(strength = (held.strength + it.x * 0.01f).coerceIn(0f, 1f), light = (held.light - it.y * 0.01f).coerceIn(0f, 1f)))
+        Pad(Ditto.words.brightness, Modifier.fillMaxWidth().height(96.dp), RoundedCornerShape(4.dp), start, ::end, { x, y -> change(held.copy(strength = x, light = 1 - y)) }, {
+            once(held.copy(strength = (held.strength + it.x * 0.01f).coerceIn(0f, 1f), light = (held.light - it.y * 0.01f).coerceIn(0f, 1f)))
         }) {
             drawRect(Brush.horizontalGradient(listOf(Color.White, Color.hsv(held.hue, 1f, 1f))))
             drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black)))
@@ -353,11 +380,11 @@ private fun Picker(
             drawCircle(held.color(1f), 7.dp.toPx(), at)
             drawCircle(Color.White, 7.dp.toPx(), at, style = Stroke(2.dp.toPx()))
         }
-        Pad(Ditto.words.hue, Modifier.fillMaxWidth().height(12.dp), CircleShape, start, { x, _ -> change(held.copy(hue = x * 360)) }, { change(held.copy(hue = (held.hue + it.x * 3.6f).coerceIn(0f, 360f))) }) {
+        Pad(Ditto.words.hue, Modifier.fillMaxWidth().height(12.dp), CircleShape, start, ::end, { x, _ -> change(held.copy(hue = x * 360)) }, { once(held.copy(hue = (held.hue + it.x * 3.6f).coerceIn(0f, 360f))) }) {
             drawRect(Brush.horizontalGradient((0..6).map { Color.hsv(it * 60f % 360, 1f, 1f) }))
             mark(held.hue / 360)
         }
-        if (opacity) Pad(Ditto.words.opacity, Modifier.fillMaxWidth().height(12.dp), CircleShape, start, { x, _ -> change(held, x) }, { change(held, (color.alpha + it.x * 0.01f).coerceIn(0f, 1f)) }) {
+        if (opacity) Pad(Ditto.words.opacity, Modifier.fillMaxWidth().height(12.dp), CircleShape, start, ::end, { x, _ -> change(held, x) }, { once(held, (color.alpha + it.x * 0.01f).coerceIn(0f, 1f)) }) {
             checker(4.dp.toPx())
             drawRect(Brush.horizontalGradient(listOf(held.color(0f), held.color(1f))))
             mark(color.alpha)
@@ -367,7 +394,7 @@ private fun Picker(
             if (way == 0) {
                 val no = if (reads == null) Ditto.words.notAColour else Ditto.words.notALight
                 // A change to hear, or null where it is no colour.
-                fun read(typed: String): (() -> Unit)? = if (reads != null) reads(typed) else colourOf(typed)?.let { to -> { change(Hsv.of(to, held), to.alpha) } }
+                fun read(typed: String): (() -> Unit)? = if (reads != null) reads(typed) else colourOf(typed)?.let { to -> { once(Hsv.of(to, held), to.alpha) } }
                 Field(hexOf(color, opacity), { read(it)?.invoke() }, "Hex", Modifier.weight(1f), check = { if (read(it) == null) Refusal(no, reads != null || it.length < 7) else null })
             } else {
                 val argb = color.toArgb()
@@ -379,7 +406,11 @@ private fun Picker(
                         val now = parts.map { it.second }.toMutableList().also { it[at] = to.roundToInt() }
                         if (way == 1) change(Hsv.of(Color(now[0], now[1], now[2]), held)) else change(Hsv(now[0].toFloat(), now[1] / 100f, now[2] / 100f))
                     }
-                    NumberField(value.toDouble(), set, letter, Modifier.weight(1f), onLive = set, limits = Limits(0.0, most), decimals = 0)
+                    val keep = { to: Double ->
+                        set(to)
+                        end()
+                    }
+                    NumberField(value.toDouble(), keep, letter, Modifier.weight(1f), onLive = set, limits = Limits(0.0, most), decimals = 0, onBack = ::end)
                 }
             }
             if (onPipette != null) IconButton(DittoIcons.Colorize, Ditto.words.pickFromScreen, onPipette)
@@ -387,7 +418,7 @@ private fun Picker(
         more()
         if (swatches.isNotEmpty() || onNone != null) FlowRow(Modifier.padding(top = 2.dp), Arrangement.spacedBy(6.dp), Arrangement.spacedBy(6.dp)) {
             if (onNone != null) Tooltip(Ditto.words.none) { Swatch(null, 20.dp, Modifier.pressable(RoundedCornerShape(4.dp), onClick = onNone)) }
-            swatches.forEach { swatch -> Tooltip(hexOf(swatch, swatch.alpha < 1f)) { Swatch(swatch, 20.dp, Modifier.pressable(RoundedCornerShape(4.dp)) { change(Hsv.of(swatch, held), swatch.alpha) }) } }
+            swatches.forEach { swatch -> Tooltip(hexOf(swatch, swatch.alpha < 1f)) { Swatch(swatch, 20.dp, Modifier.pressable(RoundedCornerShape(4.dp)) { once(Hsv.of(swatch, held), swatch.alpha) }) } }
         }
     }
 }
@@ -398,11 +429,12 @@ private fun DrawScope.mark(share: Float) {
 }
 
 /** Something dragged about in: [onMove] hears where the pointer is, 0 to 1 each way, and [onStep] the arrows, ten at a time with Shift. [start]
- * comes first, and gives what puts all back where the drag turns out to be for what is around. */
+ * comes first, and gives what puts all back where the drag turns out to be for what is around. [end] comes last. */
 @Composable
-private fun Pad(name: String, modifier: Modifier, shape: Shape, start: () -> () -> Unit, onMove: (Float, Float) -> Unit, onStep: (Offset) -> Unit, draw: DrawScope.() -> Unit) {
+private fun Pad(name: String, modifier: Modifier, shape: Shape, start: () -> () -> Unit, end: () -> Unit, onMove: (Float, Float) -> Unit, onStep: (Offset) -> Unit, draw: DrawScope.() -> Unit) {
     val move by rememberUpdatedState(onMove)
     val begin by rememberUpdatedState(start)
+    val done by rememberUpdatedState(end)
     val source = remember { MutableInteractionSource() }
     Canvas(
         modifier.focusRing(shape, source).semantics { contentDescription = name }.onKeyEvent {
@@ -427,6 +459,7 @@ private fun Pad(name: String, modifier: Modifier, shape: Shape, start: () -> () 
                     at(it.position)
                 }
                 if (!whole) back()
+                done()
             }
         },
     ) {

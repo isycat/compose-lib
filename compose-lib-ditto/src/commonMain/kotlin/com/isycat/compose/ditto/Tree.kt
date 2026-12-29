@@ -101,7 +101,20 @@ public class TreeItem<K>(
     public val modifier: Modifier = Modifier,
     /** A small button or mark of the program's own at its row's end, before the lock. */
     public val trail: (@Composable () -> Unit)? = null,
+    /** Opens it to be edited, by the pencil its row then has, as a part of an assembly has one. */
+    public val onEdit: (() -> Unit)? = null,
+    /** What its name leaves out, quietly on a second line, as what it is linked to. What is [wrong] stands there instead. */
+    public val note: String = "",
 ) {
+    @Deprecated("Kept for programs built against 1.0.15", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        key: K, name: String, level: Int = 0, icon: ImageVector? = null, color: Color = Color.Unspecified, detail: String = "", open: Boolean? = null, hidden: Boolean? = null,
+        suppressed: Boolean = false, wrong: String = "", troubled: Boolean = false, marks: List<ImageVector> = emptyList(), asks: String = "", onRemove: (() -> Unit)? = null, locked: Boolean? = null,
+        onLock: (Boolean) -> Unit = {}, hits: List<Int> = emptyList(), inactive: Boolean = false, modifier: Modifier = Modifier, trail: (@Composable () -> Unit)? = null,
+    ) : this(
+        key, name, level, icon, color, detail, open, hidden, suppressed, wrong, troubled, marks, asks, onRemove, locked, onLock, hits, inactive, modifier, trail, null, "",
+    )
+
     @Deprecated("Kept for programs built against 1.0.9", level = DeprecationLevel.HIDDEN)
     public constructor(
         key: K, name: String, onRemove: (() -> Unit)?, locked: Boolean?, onLock: (Boolean) -> Unit, level: Int = 0, icon: ImageVector? = null, color: Color = Color.Unspecified, detail: String = "",
@@ -124,7 +137,7 @@ public class TreeItem<K>(
 /** Whether [other] has the same row, whatever it does: many programs make their items anew each time, and only a row that looks different is drawn again. */
 private fun <K> TreeItem<K>.looksLike(other: TreeItem<K>): Boolean = this === other || key == other.key && name == other.name && level == other.level && icon === other.icon && color == other.color &&
     detail == other.detail && open == other.open && hidden == other.hidden && suppressed == other.suppressed && wrong == other.wrong && troubled == other.troubled && marks == other.marks && asks == other.asks &&
-    (onRemove == null) == (other.onRemove == null) && locked == other.locked && hits == other.hits && inactive == other.inactive && modifier == other.modifier && trail === other.trail
+    (onRemove == null) == (other.onRemove == null) && locked == other.locked && hits == other.hits && inactive == other.inactive && modifier == other.modifier && trail === other.trail && (onEdit == null) == (other.onEdit == null) && note == other.note
 
 /**
  * The tree of a model, a scene or files, or a plain list of such things. A press chooses, Ctrl adds and Shift takes the run between;
@@ -285,6 +298,7 @@ public fun <K : Any> Tree(
     acts.onTwice = onEnter
     acts.onLock = { key, to -> item(key)?.onLock?.invoke(to) }
     acts.onRemove = { key -> item(key)?.onRemove?.invoke() }
+    acts.onEdit = { key -> item(key)?.onEdit?.invoke() }
     acts.onMiddle = onMiddle
     fun offered(): List<MenuEntry> {
         val key = acts.under ?: return emptyList()
@@ -386,6 +400,7 @@ private class TreeActs<K> {
     var onMiddle: ((K) -> Unit)? = null
     lateinit var onLock: (K, Boolean) -> Unit
     lateinit var onRemove: (K) -> Unit
+    lateinit var onEdit: (K) -> Unit
 
     /** The row that was pressed last, whose menu a right press opens; null where that was beside them all. */
     var under: K? = null
@@ -471,6 +486,7 @@ private fun <K> TreeRow(item: TreeItem<K>, chosen: Boolean, above: Boolean, belo
             }
             if (item.wrong.isNotEmpty()) Icon(DittoIcons.Error, null, size = Ditto.sizes.smallIcon, tint = colors.error)
             val live = hovered || chosen || Ditto.touch
+            if (item.onEdit != null) RowButton(DittoIcons.Edit, Ditto.words.edit(item.name), live, Ditto.quietInk) { acts.onEdit(item.key) }
             item.trail?.invoke()
             if (item.locked != null) RowButton(
                 DittoIcons.RowLock, if (item.locked) Ditto.words.unlock(item.name) else Ditto.words.lock(item.name), live,
@@ -489,7 +505,11 @@ private fun <K> TreeRow(item: TreeItem<K>, chosen: Boolean, above: Boolean, belo
                 if (live && !renaming) IconButton(DittoIcons.Close, Ditto.words.remove(item.name), { acts.onRemove(item.key) }, size = IconSize.Small)
             }
         }
-        if (item.wrong.isNotEmpty()) Text(item.wrong, Modifier.padding(start = 48.dp + Ditto.sizes.indent * item.level, end = 8.dp, bottom = 6.dp), Ditto.type.caption, colors.error, lines = 3)
+        val under = item.wrong.ifEmpty { item.note }
+        if (under.isNotEmpty()) Text(
+            under, Modifier.padding(start = 48.dp + Ditto.sizes.indent * item.level, end = 8.dp, bottom = 6.dp), if (item.suppressed) Ditto.type.caption.copy(fontStyle = FontStyle.Italic) else Ditto.type.caption,
+            if (item.wrong.isNotEmpty()) colors.error else if (chosen) ink else colors.onSurfaceVariant, lines = 3,
+        )
     }
 }
 

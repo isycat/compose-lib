@@ -7,7 +7,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.selection.triStateToggleable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -28,6 +28,7 @@ import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 
 /** What cannot be pressed now is drawn at this strength, in its own colours. */
@@ -54,9 +55,11 @@ internal fun Modifier.holdable(shape: Shape, enabled: Boolean, ground: Color, ho
 internal fun Modifier.choosable(shape: Shape, chosen: Boolean, enabled: Boolean = true, role: Role = Role.RadioButton, ground: Color = Color.Transparent, onClick: () -> Unit): Modifier =
     pressed(shape, enabled, null, ground) { own -> selectable(chosen, own, LocalIndication.current, enabled, role, onClick) }
 
-/** [pressable] for what is on or off by itself. */
-internal fun Modifier.switchable(shape: Shape, on: Boolean, enabled: Boolean = true, role: Role = Role.Checkbox, ground: Color = Color.Transparent, onChange: (Boolean) -> Unit): Modifier =
-    pressed(shape, enabled, null, ground) { own -> toggleable(on, own, LocalIndication.current, enabled, role, onChange) }
+/** [pressable] for what is on or off by itself. Null is some of each: a screen reader is told so, and a press turns it on. */
+internal fun Modifier.switchable(shape: Shape, on: Boolean?, enabled: Boolean = true, role: Role = Role.Checkbox, ground: Color = Color.Transparent, onChange: (Boolean) -> Unit): Modifier =
+    pressed(shape, enabled, null, ground) { own -> triStateToggleable(state(on), own, LocalIndication.current, enabled, role) { onChange(on != true) } }
+
+private fun state(on: Boolean?) = if (on == null) ToggleableState.Indeterminate else ToggleableState(on)
 
 private fun Modifier.pressed(
     shape: Shape,
