@@ -593,9 +593,11 @@ private fun <K> TreeRow(item: TreeItem<K>, chosen: Boolean, above: Boolean, belo
     // Whether the press on it now is the second of two.
     val again = remember { booleanArrayOf(false) }
     Column(
-        item.modifier.fillMaxWidth().semantics {
+        // One thing for a screen reader, which reads all that the row says; its small buttons are each their own.
+        item.modifier.fillMaxWidth().semantics(mergeDescendants = true) {
             role = Role.Button
             selected = chosen
+            onClick { true.also { acts.onPress(key, false, false, false) } }
         }.then(if (item.holds && !chosen) Modifier.background(colors.secondaryContainer.copy(alpha = HOLDS), shape) else Modifier).then(if (item.bar == Color.Unspecified) Modifier else Modifier.drawBehind {
             val row = Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawBehind)) }
             clipPath(row) { drawRect(item.bar, size = Size(BAR.toPx(), size.height)) }
@@ -708,7 +710,7 @@ private fun RowButton(icon: ImageVector, name: String, live: Boolean, tint: Colo
     if (live) return IconButton(icon, name, onClick, size = IconSize.Small, tint = tint)
     val press by rememberUpdatedState(onClick)
     Box(
-        Modifier.size(IconSize.Small.box()).semantics {
+        Modifier.size(IconSize.Small.box()).semantics(mergeDescendants = true) {
             role = Role.Button
             onClick { true.also { press() } }
         }.pointerInput(Unit) {

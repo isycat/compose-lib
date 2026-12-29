@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -20,6 +21,7 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.first
 
 /**
  * Scrolls what this lies in while something the program hears of itself, as files from another program, is held near the
@@ -45,15 +47,28 @@ public fun Modifier.scrollsNearEdges(state: ScrollableState? = null, at: () -> O
 internal fun ScrollsNearEdges(scroll: ScrollableState, held: () -> Pair<Rect, Float>?) {
     val near = with(LocalDensity.current) { 28.dp.toPx() }
     val now by rememberUpdatedState(held)
+    // How far past the line from which it scrolls the pointer is, while there is more to scroll to that way.
+    fun past(): Float {
+        val (seen, y) = now() ?: return 0f
+        return when {
+            y < seen.top + near && scroll.canScrollBackward -> y - seen.top - near
+            y > seen.bottom - near && scroll.canScrollForward -> y - seen.bottom + near
+            else -> 0f
+        }
+    }
     LaunchedEffect(scroll) {
-        var last = withFrameNanos { it }
         while (true) {
-            val time = withFrameNanos { it }
-            val seconds = ((time - last) / 1e9f).coerceAtMost(0.05f)
-            last = time
-            val (seen, y) = now() ?: continue
-            val past = if (y < seen.top + near) y - seen.top - near else if (y > seen.bottom - near) y - seen.bottom + near else 0f
-            if (past != 0f) scroll.scrollBy(past * FASTER * seconds)
+            // No frame is asked for until then: something held still draws nothing.
+            snapshotFlow { past() }.first { it != 0f }
+            var last = withFrameNanos { it }
+            while (true) {
+                val time = withFrameNanos { it }
+                val seconds = ((time - last) / 1e9f).coerceAtMost(0.05f)
+                last = time
+                val by = past()
+                if (by == 0f) break
+                scroll.scrollBy(by * FASTER * seconds)
+            }
         }
     }
 }

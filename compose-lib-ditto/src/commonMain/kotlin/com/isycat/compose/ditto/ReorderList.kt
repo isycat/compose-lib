@@ -174,7 +174,8 @@ internal fun <K : Any> OrderedRows(
         if (!between && share !in 0f..1f) return null
         val drop = when {
             !between -> Drop(key, Drop.Where.Into)
-            intoRows && share in 1 / 3f..2 / 3f -> Drop(key, Drop.Where.Into)
+            // One that takes nothing in, refused without a word, has no middle: its halves reach each other.
+            intoRows && share in 1 / 3f..2 / 3f && (moved.isEmpty() || may(moved, Drop(key, Drop.Where.Into)) != "") -> Drop(key, Drop.Where.Into)
             share < 0.5f -> Drop(key, Drop.Where.Before)
             else -> {
                 // After a row with others in it is before the first of those, one level in.
@@ -316,8 +317,9 @@ internal fun <K : Any> OrderedRows(
         // Above everything, so no panel cuts it.
         lifted?.let { up ->
             Popup(Alignment.TopStart, IntOffset(up.at.x.roundToInt(), up.at.y.roundToInt()), properties = PopupProperties(focusable = false, clippingEnabled = false)) {
-                Column(Modifier.clearAndSetSemantics {}, Arrangement.spacedBy(4.dp)) {
-                    Box {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    // The row itself is still in the list, for a screen reader; why it cannot go there is said.
+                    Box(Modifier.clearAndSetSemantics {}) {
                         val shape = RoundedCornerShape(8.dp)
                         Box(Modifier.width(with(density) { up.stood.width.toDp().coerceAtMost(CARRIED) }).outerShadow(Elevation.Popup, shape).clip(shape).background(Ditto.colors.surfaceHighest)) { row(rows.indexOf(up.by), up.by) }
                         if (up.keys.size > 1) CountBadge(up.keys.size, Modifier.align(Alignment.TopEnd).offset(6.dp, (-6).dp), asks = false)
