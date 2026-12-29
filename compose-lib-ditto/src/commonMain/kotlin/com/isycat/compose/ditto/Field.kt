@@ -96,7 +96,7 @@ public fun Field(
     val pointed by source.collectIsHoveredAsState()
     WithReason(typing.wrong ?: error, room, modifier) {
         FieldFrame(
-            ringOf(typing.wrong != null || error != null, typing.focused, pointed), Modifier.fillMaxWidth(), enabled,
+            ringOf(typing.wrong != null || error != null, typing.focused, pointed), Modifier.fillMaxWidth().asksMenuAround(typing), enabled,
             lead = {
                 if (icon != null) Icon(icon, null, size = Ditto.controlIcon, tint = Ditto.colors.onSurfaceVariant)
                 lead()
@@ -176,7 +176,7 @@ public fun TextArea(
     val line: Dp = with(LocalDensity.current) { style.lineHeight.toDp() }
     val scroll: ScrollState = rememberScrollState()
     WithReason(error, room = false, modifier) {
-        FieldFrame(ringOf(error != null, typing.focused, pointed), Modifier.fillMaxWidth(), enabled, height = line * least + 12.dp, lines = true) {
+        FieldFrame(ringOf(error != null, typing.focused, pointed), Modifier.fillMaxWidth().asksMenuAround(typing), enabled, height = line * least + 12.dp, lines = true) {
             ScrollHints(scroll, Modifier.weight(1f)) {
                 TypedText(
                     typing, value.orEmpty(), name, onSet,
@@ -239,7 +239,7 @@ internal fun SearchField(
     val given = rememberUpdatedState(text)
     val heard = rememberUpdatedState(onText)
     FieldFrame(
-        ringOf(false, typing.focused, pointed), modifier, side = Ditto.sizes.fieldPadding + 2.dp, end = 4.dp,
+        ringOf(false, typing.focused, pointed), modifier.asksMenuAround(typing), side = Ditto.sizes.fieldPadding + 2.dp, end = 4.dp,
         lead = { Icon(DittoIcons.Search, null, size = Ditto.fieldIcon, tint = Ditto.colors.onSurfaceVariant) },
         trail = {
             trail()
