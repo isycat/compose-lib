@@ -11,10 +11,11 @@ import androidx.compose.ui.unit.dp
 
 /**
  * Lifts what the pointer took hold of once it has gone 8, or, where [rests], a finger once it has rested 280 ms, and hears how far it has gone from there. [onEnd] says
- * whether it was let go, rather than taken back by Escape.
+ * whether it was let go, rather than taken back by Escape. A press on a control within that [keepsPress] lifts nothing.
  */
 internal suspend fun PointerInputScope.carries(escapes: Escapes, within: Boolean, onMove: (by: Offset, press: Offset) -> Unit, rests: Boolean = false, onEnd: (kept: Boolean) -> Unit) = awaitEachGesture {
     val down = awaitFirstDown(requireUnconsumed = !within)
+    if (keptWithin(down)) return@awaitEachGesture
     var by = Offset.Zero
     var lifted = false
     var over = false

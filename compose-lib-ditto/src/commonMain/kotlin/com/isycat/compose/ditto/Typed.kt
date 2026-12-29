@@ -74,6 +74,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -459,7 +460,7 @@ internal fun TypedText(
     if (caret != null) SideEffect { caret.typing = typing }
     val offers = rememberCaretOffers(typing, suggestAt)
     // The text field's own scrolling can't be asked how far it is, and symbols are drawn where the text is: it lies in one that moves it whole.
-    val scrolls = if (symbols != null && singleLine) Modifier.horizontalScroll(rememberCaretScroll(typing, { layout }) { links.filter(AnnotatedString(typing.field.text)).offsetMapping.originalToTransformed(it) }) else Modifier
+    val scrolls = if (symbols != null && singleLine) Modifier.horizontalScroll(rememberCaretScroll(typing, { layout }) { links.filter(AnnotatedString(typing.field.text)).offsetMapping.originalToTransformed(it) }).then(asWideAsText(links.filter(AnnotatedString(typing.field.text)).text, style)) else Modifier
     BasicTextField(
         composed,
         { edited ->
@@ -470,7 +471,7 @@ internal fun TypedText(
             handedBack[0] = !changed
             if (!older) type(it)
         },
-        LocalTypedIn.current.then(modifier).then(scrolls).getsKeysBack(typing.requester).focusRequester(typing.requester).semantics { contentDescription = name }.onFocusChanged {
+        LocalTypedIn.current.then(modifier).keepsPress().then(scrolls).getsKeysBack(typing.requester).focusRequester(typing.requester).semantics { contentDescription = name }.onFocusChanged {
             if (it.isFocused == typing.focused) return@onFocusChanged
             typing.focused = it.isFocused
             typing.touched = false
@@ -794,6 +795,23 @@ private fun rememberCaretScroll(typing: Typing, layout: () -> TextLayoutResult?,
         }
     }
     return scroll
+}
+
+/**
+ * Within a [horizontalScroll]: as wide as [text] in one line and the caret behind it, or as the room there is. By itself a text
+ * field with no end to its room takes that of ten letters, however short its text, and scrolls that off in a narrow field.
+ */
+@Composable
+private fun asWideAsText(text: AnnotatedString, style: TextStyle): Modifier {
+    val measurer = rememberTextMeasurer(cacheSize = 1)
+    val density = LocalDensity.current
+    val wide = remember(text, style, density, measurer) { if (text.isEmpty()) 0 else measurer.measure(text, style, softWrap = false, maxLines = 1).size.width }
+    return Modifier.layout { measurable, room ->
+        // Where it is too long, there is room for the caret behind its last letter too.
+        val across = if (wide <= room.minWidth) room.minWidth else wide + 3.dp.roundToPx()
+        val placed = measurable.measure(room.copy(minWidth = across, maxWidth = across))
+        layout(placed.width, placed.height) { placed.place(0, 0) }
+    }
 }
 
 /** What is offered for the word at the caret, and where in the text that stands. */
