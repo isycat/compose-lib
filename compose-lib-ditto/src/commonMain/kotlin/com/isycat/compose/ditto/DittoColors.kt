@@ -153,6 +153,13 @@ private val Selected = Color(0xFF4A3A6E)
 /** What is selected, in the light scheme. */
 private val SelectedLight = Color(0xFFE4DEF6)
 
+/** Under a choice that is made and means off or none: as plain to see as what is chosen, without its violet. */
+internal val DittoColors.quietChosen: Color get() = when (primaryContainer) {
+    Selected -> Color(0xFF4B4A63)
+    SelectedLight -> outlineVariant
+    else -> primaryContainer
+}
+
 /** The standard's `track`: fills of what is not selected, such as a switch that is off or the track of a slider. Greyer than [Selected] in the dark scheme, darker than [SelectedLight] in the light one, elsewhere the same as [DittoColors.primaryContainer]. */
 internal val DittoColors.track: Color get() = when (primaryContainer) {
     Selected -> Color(0xFF37364B)

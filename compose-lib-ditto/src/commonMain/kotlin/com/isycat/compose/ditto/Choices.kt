@@ -82,10 +82,19 @@ public class Choice<T>(
     /** What choosing it does, in a tooltip. */
     public val tip: String = "",
     public val picture: (@Composable () -> Unit)? = null,
+    /**
+     * What having chosen it means, for a level such as Error, Warning or Off: while it is chosen its ground, icon and word
+     * are in the colours of this tone, and [Tone.Quiet] is grey. In a [SegmentedChoice] or a [ButtonGroup]; else it is as any other.
+     */
+    public val tone: Tone? = null,
 ) {
+    @Deprecated("Kept for programs built against 1.0.46", level = DeprecationLevel.HIDDEN)
+    public constructor(value: T, name: String, icon: ImageVector? = null, iconOnly: Boolean = false, color: Color = Color.Unspecified, enabled: Boolean = true, tip: String = "", picture: (@Composable () -> Unit)? = null) :
+        this(value, name, icon, iconOnly, color, enabled, tip, picture, null)
+
     @Deprecated("Kept for programs built against 1.0.17", level = DeprecationLevel.HIDDEN)
     public constructor(value: T, name: String, icon: ImageVector? = null, iconOnly: Boolean = false, color: Color = Color.Unspecified, enabled: Boolean = true, tip: String = "") :
-        this(value, name, icon, iconOnly, color, enabled, tip, null)
+        this(value, name, icon, iconOnly, color, enabled, tip, null, null)
 }
 
 /** The picture or icon of [choice], [size] large; it says the name where that is not written beside it. */
@@ -110,7 +119,8 @@ public fun <T> SegmentedChoice(choices: List<Choice<T>>, chosen: T, onChoose: (T
     if (!fits.now) return ChoiceField(choices, chosen, onChoose, modifier.then(fits.measured))
     RowChoice(choices.filter { it.enabled }.map { it.name to it.value }, choices.firstOrNull { it.value == chosen }?.name, true, onChoose)
     val stops = rememberStops(choices.size)
-    val sliding = rememberSlidingGround(choices.indexOfFirst { it.value == chosen })
+    val at = choices.indexOfFirst { it.value == chosen }
+    val sliding = rememberSlidingGround(at, chosenGround(choices.getOrNull(at)?.tone))
     ChoiceTrack(modifier.then(fits.measured).selectableGroup().arrowsMove(choices, chosen, onChoose, stops), fill, sliding.under, fits) {
         choices.forEachIndexed { at, choice ->
             val on = choice.value == chosen
@@ -137,6 +147,27 @@ public fun <T> SegmentedToggles(choices: List<Choice<T>>, on: Set<T>, onChange: 
 
 private val TRACK = RoundedCornerShape(8.dp)
 
+/** The ground of the one chosen, which is the same everywhere but where its [tone] says something. */
+@Composable
+private fun chosenGround(tone: Tone?): Color = Ditto.colors.let {
+    when (tone) {
+        null, Tone.Chosen -> it.secondaryContainer
+        Tone.Quiet -> it.quietChosen
+        Tone.Good -> it.successContainer
+        Tone.Warning -> it.warningContainer
+        Tone.Failed -> it.errorContainer
+        Tone.Outside -> it.tertiaryContainer
+    }
+}
+
+/** The icon and word on [chosenGround]. */
+@Composable
+private fun chosenInk(tone: Tone?): Color = when (tone) {
+    null, Tone.Chosen -> Ditto.colors.onSecondaryContainer
+    Tone.Quiet -> Ditto.colors.onSurface
+    else -> tone.ink()
+}
+
 @Composable
 private fun segmentGround(on: Boolean) = if (on) Ditto.colors.secondaryContainer else Color.Transparent
 
@@ -148,10 +179,11 @@ private fun ChoiceTrack(modifier: Modifier, fill: Boolean, under: Modifier = Mod
 }
 
 /** The ground of the one chosen, which slides from the last to the next. It stands at once where it first shows, and where the row itself changes. */
-private class SlidingGround(private val color: Color, private val time: Int, private val scope: CoroutineScope) {
+private class SlidingGround(first: Color, private val time: Int, private val scope: CoroutineScope) {
     private val placed = mutableMapOf<Int, Rect>()
     private val stands = Animatable(Rect.Zero, Rect.VectorConverter)
     private var shown = -1
+    var color by mutableStateOf(first)
     private var to by mutableIntStateOf(-1)
 
     val under: Modifier = Modifier.drawBehind {
@@ -182,12 +214,14 @@ private class SlidingGround(private val color: Color, private val time: Int, pri
 }
 
 @Composable
-private fun rememberSlidingGround(chosen: Int): SlidingGround {
-    val color = Ditto.colors.secondaryContainer
+private fun rememberSlidingGround(chosen: Int, color: Color): SlidingGround {
     val time = Ditto.motion.fast
     val scope = rememberCoroutineScope()
-    val ground = remember(color, time) { SlidingGround(color, time, scope) }
-    SideEffect { ground.choose(chosen) }
+    val ground = remember(time) { SlidingGround(color, time, scope) }
+    SideEffect {
+        ground.color = color
+        ground.choose(chosen)
+    }
     return ground
 }
 
@@ -198,9 +232,9 @@ private fun <T> Segment(choice: Choice<T>, on: Boolean, fill: Boolean, placed: M
 /** [placed] goes on the whole of it, which is what lies in the row: what [pressed] is on lies in its tooltip's box. */
 @Composable
 private fun <T> ChoiceFace(choice: Choice<T>, on: Boolean, placed: Modifier, pressed: Modifier) {
-    val quiet = if (on) Ditto.colors.onSecondaryContainer else Ditto.colors.onSurfaceVariant
+    val quiet = if (on) chosenInk(choice.tone) else Ditto.colors.onSurfaceVariant
     // Beside an icon the colour is the icon's alone, and the word is as any other choice's.
-    val colored = choice.color != Color.Unspecified
+    val colored = choice.color != Color.Unspecified && !(on && choice.tone != null)
     val ink = if (colored && choice.icon == null && choice.picture == null) choice.color else quiet
     Tooltip(choice.tip.ifEmpty { if (choice.iconOnly) choice.name else "" }, placed) {
         Row(pressed, Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
@@ -229,7 +263,7 @@ public fun <T> ButtonGroup(choices: List<Choice<T>>, chosen: T, onChoose: (T) ->
             val end = if (on || at == choices.lastIndex) round else 4.dp
             ChoiceFace(
                 choice, on, Modifier,
-                Modifier.focusRequester(stops[at]).choosable(RoundedCornerShape(start, end, end, start), on, choice.enabled, ground = if (on) Ditto.colors.secondaryContainer else Ditto.unchosen) { onChoose(choice.value) }
+                Modifier.focusRequester(stops[at]).choosable(RoundedCornerShape(start, end, end, start), on, choice.enabled, ground = if (on) chosenGround(choice.tone) else Ditto.unchosen) { onChoose(choice.value) }
                     .height(height).padding(horizontal = if (fill) 6.dp else if (Ditto.touch) 18.dp else 10.dp),
             )
         }
