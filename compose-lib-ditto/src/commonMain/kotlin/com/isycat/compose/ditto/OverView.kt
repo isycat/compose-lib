@@ -264,12 +264,19 @@ private fun Modifier.carried(onDrag: (DpOffset) -> Unit): Modifier {
     }
 }
 
-/** The bare floating eye at a view's bottom right, which opens its view menu: shading, overlays, the channel shown. No box and no ground, only the icon's own shadow. */
+/**
+ * The bare floating eye at a view's bottom right, which opens its view menu: shading, overlays, the channel shown. No box and no ground, only the
+ * icon's own shadow. A choice, and a tick set or taken, shows at once and leaves the menu open, so that one after another can be looked at. What is
+ * done once, as resetting the view, closes it.
+ */
 @Composable
 public fun ViewEye(modifier: Modifier = Modifier, small: Boolean = false, entries: () -> List<MenuEntry>) {
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
         IconButton(DittoIcons.Visibility, Ditto.words.view, { open = !open }, size = if (small) IconSize.Small else IconSize.Tool, tipSide = Side.Left, bare = true)
-        if (open) Menu({ open = false }, Side.Above, Along.End, entries = entries)
+        if (open) {
+            val away = with(LocalDensity.current) { 4.dp.roundToPx() }
+            MenuPopup(remember(away) { Beside(Side.Above, Along.End, away) }, { open = false }, entries, 200.dp, Int.MAX_VALUE, ticksStay = true) { open = false }
+        }
     }
 }
