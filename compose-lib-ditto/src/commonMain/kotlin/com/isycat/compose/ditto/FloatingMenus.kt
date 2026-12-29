@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -16,6 +17,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 
 /** One of the [FloatingMenus], by its [name] and [icon]. While it is not [enabled], [why] says so. */
+@Stable
 public class FloatingMenu(public val name: String, public val icon: ImageVector, public val enabled: Boolean = true, public val why: String = "", public val entries: () -> List<MenuEntry>)
 
 /**
