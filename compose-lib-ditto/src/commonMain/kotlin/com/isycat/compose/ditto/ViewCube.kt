@@ -351,7 +351,7 @@ private const val INSIDE = 1 - 1e-6
 private const val LIGHT = 0.55f
 private const val NAME_WIDTH = 0.62f
 private const val NAME_HEIGHT = 0.3f
-private const val LEGIBLE = 1.6
+private const val LEGIBLE = 1.85
 
 /** The axes run along the cube's own edges, from the corner nearest nought, and on past it to their letters. */
 private val CORNER = Vec3(-1.0, -1.0, -1.0)
