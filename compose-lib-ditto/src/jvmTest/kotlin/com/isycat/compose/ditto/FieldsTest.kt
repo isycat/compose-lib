@@ -46,6 +46,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
@@ -585,6 +586,9 @@ class FieldsTest {
             waitForIdle()
             assertEquals(1, chosen)
             onNodeWithText("Sharp").assertDoesNotExist()
+            // The press left the keyboard with the view: Tab brings it to the field.
+            onRoot().performKeyInput { pressKey(Key.Tab) }
+            waitForIdle()
             onNodeWithContentDescription("Falloff").performKeyInput { pressKey(Key.DirectionDown) }
             waitForIdle()
             assertEquals(2, chosen)

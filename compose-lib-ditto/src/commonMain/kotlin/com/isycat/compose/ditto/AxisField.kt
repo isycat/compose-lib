@@ -36,7 +36,14 @@ public class Part(
     public val onSum: ((String?) -> Unit)? = null,
     public val limits: Limits? = null,
     public val error: String? = null,
-)
+    /** Hears that a change shown live was thought better of, once the first value is back. */
+    public val onBack: () -> Unit = {},
+) {
+    @Deprecated("Kept for programs built against 1.0.30", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        value: Double?, onSet: (Double) -> Unit, onLive: (Double) -> Unit = {}, sum: String? = null, onSum: ((String?) -> Unit)? = null, limits: Limits? = null, error: String? = null,
+    ) : this(value, onSet, onLive, sum, onSum, limits, error, {})
+}
 
 /**
  * A point, a turn, a size or a direction: [x], [y] and [z] in one row behind the [name], each known by the colour of its
@@ -54,7 +61,7 @@ public fun AxisField(
             Axis.Y -> y
             Axis.Z -> z
         }
-        NumberField(part.value, part.onSet, "$name ${axis.name}", place, unit, part.onLive, part.limits, step, decimals, part.sum, part.onSum, written, axis = axis.color(), enabled = enabled, error = part.error)
+        NumberField(part.value, part.onSet, "$name ${axis.name}", place, unit, part.onLive, part.limits, step, decimals, part.sum, part.onSum, written, axis = axis.color(), enabled = enabled, error = part.error, onBack = part.onBack)
     }
 }
 
@@ -87,7 +94,7 @@ public fun AxisField(
 ) {
     AxisField(name, listOf(Axis.X, Axis.Y), modifier, changed, onBack) { axis, place ->
         val part = if (axis == Axis.X) x else y
-        NumberField(part.value, part.onSet, "$name ${axis.name}", place, unit, part.onLive, part.limits, step, decimals, part.sum, part.onSum, written, axis = axis.color(), enabled = enabled, error = part.error)
+        NumberField(part.value, part.onSet, "$name ${axis.name}", place, unit, part.onLive, part.limits, step, decimals, part.sum, part.onSum, written, axis = axis.color(), enabled = enabled, error = part.error, onBack = part.onBack)
     }
 }
 
@@ -104,7 +111,7 @@ public fun PairField(
     val field: @Composable (Int, Modifier) -> Unit = { at, place ->
         val part = if (at == 0) first else second
         val word = if (at == 0) words.first else words.second
-        NumberField(part.value, part.onSet, "$name $word", place, unit, part.onLive, part.limits, step, decimals, part.sum, part.onSum, written, word = word, enabled = enabled, error = part.error)
+        NumberField(part.value, part.onSet, "$name $word", place, unit, part.onLive, part.limits, step, decimals, part.sum, part.onSum, written, word = word, enabled = enabled, error = part.error, onBack = part.onBack)
     }
     val link: @Composable () -> Unit = {
         if (linked != null) IconButton(
@@ -142,7 +149,7 @@ public fun TripleField(
         val word = words.toList()[at]
         NumberBox(
             rememberTyping(), part.value, part.onSet, "$name $word", Modifier, unit, part.onLive, part.limits, step, decimals, part.sum, part.onSum, written, LocalMaths.current, Color.Unspecified, word,
-            placeholder = "", steppers = false, enabled = enabled, error = part.error, gap = 4.dp, side = 6.dp,
+            placeholder = "", steppers = false, enabled = enabled, error = part.error, gap = 4.dp, side = 6.dp, onBack = part.onBack,
         )
     }
 } }

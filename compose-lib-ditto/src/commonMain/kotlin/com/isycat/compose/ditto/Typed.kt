@@ -157,6 +157,9 @@ internal class Typing(private val focus: FocusManager, private val back: KeysBac
 
     internal val undo = TextUndo()
 
+    /** What a live field said as the keyboard came, or Enter last kept it, which Escape puts back. */
+    internal var began = ""
+
     /** Whether a live field has kept a letter whose value has not come back yet: another text that then does is still the person's own. */
     internal var echoes = false
 
@@ -292,7 +295,7 @@ internal fun TypedText(
     /** Everything is chosen by a press too, as a number's is; a second press puts the caret down. */
     chosenByPress: Boolean = false,
     singleLine: Boolean = true,
-    /** Kept at each letter: there is then nothing to put back, and a value set from outside takes the place of what is typed. */
+    /** Kept at each letter; Escape in one line puts back what stood there as the keyboard came. A value set from outside takes the place of what is typed. */
     live: Boolean = false,
     /** Drawn as its text until the keyboard comes, for one a press does not enter by itself: so a panel of many costs little. */
     rests: Boolean = false,
@@ -332,7 +335,10 @@ internal fun TypedText(
         if (typing.field.text != value) {
             typing.field = TextFieldValue(value, if (!typing.focused) TextRange.Zero else selection?.invoke(value) ?: TextRange(value.length))
             // It may be another thing's by now, which the text of the one before must never be written to.
-            if (!typing.echoes) typing.undo.begin(typing.field)
+            if (!typing.echoes) {
+                typing.undo.begin(typing.field)
+                typing.began = value
+            }
         }
     }
     val parameters = LocalParameters.current
@@ -370,6 +376,7 @@ internal fun TypedText(
         val had = typing.typed
         if (!typing.commit()) return true
         typing.touched = false
+        typing.began = typing.field.text
         val used = onEnter()
         // A live value is kept as it is typed, but stands in red while it is refused.
         if (leaves && !used && typing.focused && typing.wrong == null) typing.giveBack()
@@ -446,6 +453,7 @@ internal fun TypedText(
                 if (rests) typing.engaged = true
                 // Its undo is of what is typed now: another thing may have come here since with the very same value, which nothing here can tell.
                 typing.undo.begin(typing.field)
+                typing.began = typing.field.text
                 if (typing.asking) typing.asking = false else if (!pressing[0] || byKeys.inputMode == InputMode.Keyboard) enter() else entering = chosenByPress
                 if (typing.early.isNotEmpty()) typing.type(typing.early)
                 typing.early = ""
@@ -481,7 +489,11 @@ internal fun TypedText(
                     entered() || symbols != null && singleLine && true.also { dialogEnter?.invoke() }
                 }
                 Key.Escape -> {
-                    if (typing.typed && singleLine) typing.revert() else if (onEscape != null) return@onPreviewKeyEvent onEscape()
+                    if (typing.typed && singleLine) typing.revert()
+                    else if (live && singleLine && typing.touched && typing.field.text != typing.began) {
+                        type(TextFieldValue(typing.began, TextRange(typing.began.length)))
+                        typing.touched = false
+                    } else if (onEscape != null) return@onPreviewKeyEvent onEscape()
                     else if (dialog?.opensIn(typing.requester) == true) return@onPreviewKeyEvent false else typing.giveBack()
                     true
                 }

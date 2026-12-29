@@ -581,7 +581,10 @@ internal fun NumberBox(
             }
         }
     }
-    WithReason(typing.wrong ?: error, room = false, modifier) { if (short || cut) Tooltip(if (short) text else text + behind) { field() } else field() }
+    WithReason(typing.wrong ?: error, room = false, modifier) {
+        // Always in one: the field would lose the keyboard, or the drag, with a tooltip that came or went round it.
+        Tooltip(if (short) text else if (cut) text + behind else "") { field() }
+    }
 }
 
 private fun ranged(limits: Limits?, shown: Double?): Modifier =
