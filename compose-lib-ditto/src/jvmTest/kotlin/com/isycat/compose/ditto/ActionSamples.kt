@@ -161,6 +161,14 @@ internal val ACTIONS: Map<String, Sample> = mapOf(
             TooltipBody("Mirror horizontal (U)", emptyList())
         }
     },
+    "KeysInWords" to Sample(330, 420) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            PropertyRow("Format on save", about = "Each save lays the file out with its formatter, as Reformat Code (Ctrl+Alt+L) does. With Alt or Shift it keeps its column actions either way.") { Switch(true, {}, "Format on save") }
+            KeyedText("Tab goes to the next, Shift+Tab back; Enter past the last or Esc keeps them, and Ctrl+Up goes up", keys = listOf("Tab"), color = Ditto.colors.onSurface)
+            TooltipBody("Never formatted (Format on save is for Ctrl+S), and Undo still undoes what was saved, wherever the caret is", emptyList())
+            KeyedText("One line that is cut before its Ctrl+Shift+S comes at the end of it all, as here", style = Ditto.type.small, lines = 1)
+        }
+    },
     "MenuKeys" to Sample(300, 280) {
         MenuBody(
             listOf(

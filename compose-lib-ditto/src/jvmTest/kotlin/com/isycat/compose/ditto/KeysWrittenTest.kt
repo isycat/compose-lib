@@ -32,6 +32,19 @@ class KeysWrittenTest {
     }
 
     @Test
+    fun shortcutsAreFoundInASentence() {
+        fun marked(text: String, vararg keys: String) = keyedParts(text, keys.toList()).joinToString("") { if (it.keys) "[${it.text}]" else it.text }
+        assertEquals("Reformat Code [Ctrl+Alt+L] does. The first", marked("Reformat Code (Ctrl+Alt+L) does. The first"))
+        assertEquals("is for [Ctrl+S], and [⇧⌘S]", marked("is for Ctrl+S, and ⇧⌘S"))
+        assertEquals("With [Alt] or [Shift] it keeps", marked("With Alt or Shift it keeps"))
+        assertEquals("Shift the rows. Enter a name", marked("Shift the rows. Enter a name"))
+        assertEquals("[Tab] goes on, [Shift+Tab] back; [Esc] ends", marked("Tab goes on, Shift+Tab back; Esc ends", "Tab"))
+        assertEquals("[Ctrl+Alt] drag, [Ctrl++] and [F2]", marked("Ctrl+Alt drag, Ctrl++ and F2"))
+        assertEquals("([Ctrl+Z] once more)", marked("(Ctrl+Z once more)"))
+        for (plain in listOf("Tab", "Ctrl.txt", "Alternate", "Escape rooms", "A+B", "my-Alt-file", "RF2", "F2a", "W + H", "")) assertEquals(plain, marked(plain))
+    }
+
+    @Test
     fun aTooltipsKeysAreFoundAtItsEnd() {
         assertEquals("Reload" to "Ctrl+R", keysAtEnd("Reload (Ctrl+R)"))
         assertEquals("Save" to "⌘S", keysAtEnd("Save (⌘S)"))

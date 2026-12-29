@@ -85,7 +85,7 @@ internal fun TooltipBody(text: String, keys: List<String>) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         FloatingContent {
-            Text(words, Modifier.weight(1f, fill = false).widthIn(max = WIDEST), Ditto.type.small, lines = Int.MAX_VALUE)
+            KeyedText(words, Modifier.weight(1f, fill = false).widthIn(max = WIDEST), Ditto.type.small)
             if (keys.isNotEmpty()) Keycaps(keys) else if (own != null) Keycaps(listOf(own))
         }
     }
@@ -130,7 +130,7 @@ internal fun RichTooltipBody(text: String, about: String, keys: List<String>, wi
                 Text(text, Modifier.weight(1f, fill = false), Ditto.type.heading)
                 if (keys.isNotEmpty()) Keycaps(keys)
             }
-            Text(about, style = Ditto.type.small, color = Ditto.quietInk, lines = 8)
+            KeyedText(about, style = Ditto.type.small, color = Ditto.quietInk, lines = 8)
         }
     }
 }
