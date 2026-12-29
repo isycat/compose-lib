@@ -290,7 +290,7 @@ internal fun QuickSearchBox(
                 else ScrollHints(list, Modifier.weight(1f, fill = false)) {
                     // Names stand in one column: one with no icon keeps the room where others have theirs.
                     val iconed = remember(found) { found.any { it.icon != null || it.mark.isNotEmpty() } }
-                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = ROW * ROWS + 14.dp).middleScroll(list).padding(horizontal = 8.dp), list, PaddingValues(top = 6.dp, bottom = 8.dp)) {
+                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = ROW * ROWS + 14.dp).padding(horizontal = 8.dp), list, PaddingValues(top = 6.dp, bottom = 8.dp)) {
                         itemsIndexed(found) { at, item ->
                             val numbered = query.isBlank() && at < quick.size
                             Column {

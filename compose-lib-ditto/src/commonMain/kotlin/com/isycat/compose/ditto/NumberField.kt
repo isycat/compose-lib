@@ -363,7 +363,15 @@ internal fun NumberBox(
             var added = 0.0
             var on = false
             var escaped = false
-            val escape = { escaped = true }
+            // Put back as Escape is pressed: the pointer may lie still from then on.
+            val escape = {
+                escaped = true
+                if (on) {
+                    on = false
+                    dragged = null
+                    back()
+                }
+            }
             try {
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -382,11 +390,6 @@ internal fun NumberBox(
                     }
                     pointer.consume()
                     if (escaped) {
-                        if (on) {
-                            on = false
-                            dragged = null
-                            back()
-                        }
                         if (!pointer.pressed) break
                         continue
                     }
@@ -409,7 +412,7 @@ internal fun NumberBox(
                     if (!on && abs(across) > slop) {
                         on = true
                         // It counts from where it began to be a drag.
-                        gone = across - sign(across) * slop
+                        gone = (across - sign(across) * slop) / if (slowly) 10 else 1
                         // With Shift it goes on from where it stood; without, the fill's end comes to the pointer.
                         if (slowly) range?.let { apart = edge + room() * it.filled(from) - pointer.position.x }
                         escapes.add(escape)

@@ -184,7 +184,7 @@ public fun TextArea(
             ScrollHints(scroll, Modifier.weight(1f)) {
                 TypedText(
                     typing, value.orEmpty(), name, onSet,
-                    Modifier.fillMaxWidth().heightIn(min = line * least + 12.dp, max = line * most + 12.dp).middleScroll(scroll).verticalScroll(scroll).padding(vertical = 6.dp),
+                    Modifier.fillMaxWidth().heightIn(min = line * least + 12.dp, max = line * most + 12.dp).verticalScroll(scroll).padding(vertical = 6.dp),
                     onDraft = onDraft, placeholder = if (value == null) Ditto.words.mixed else placeholder, enabled = enabled, style = style,
                     chosen = Chosen.None, singleLine = false, source = source,
                     onKey = { event ->

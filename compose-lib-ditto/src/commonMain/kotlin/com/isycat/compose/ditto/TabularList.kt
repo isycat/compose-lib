@@ -191,7 +191,7 @@ private fun <T, K : Any> Tabular(
             Box(Modifier.weight(1f, fill = fills).hoverable(source)) {
                 var before by remember { mutableStateOf(emptySet<K>()) }
                 LazyColumn(
-                    Modifier.fillMaxWidth().then(if (fills) Modifier.fillMaxHeight() else Modifier).middleScroll(list).picksByDrag(
+                    Modifier.fillMaxWidth().then(if (fills) Modifier.fillMaxHeight() else Modifier).picksByDrag(
                         list, isRow = { lines.getOrNull(it)?.let { line -> line.row != null || named } == true },
                         onStart = { adds ->
                             keys.requestFocus()

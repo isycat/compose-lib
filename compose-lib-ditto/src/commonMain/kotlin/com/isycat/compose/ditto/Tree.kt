@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -29,9 +30,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -62,6 +68,43 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.time.TimeSource
+
+/** A small sign after a row's name in a [Tree] that says in words what it means ([tip]), or can be pressed, as one that opens the document a part came from. */
+@Stable
+public class TreeMark(
+    public val icon: ImageVector,
+    /** What it means, or what a press on it does, in a tooltip. */
+    public val tip: String,
+    /** Goes on it, as a tag for tests. */
+    public val modifier: Modifier = Modifier,
+    /** Hears a press on it, which chooses nothing. */
+    public val onPress: (() -> Unit)? = null,
+)
+
+/**
+ * The rows of a [Tree] by their [keys] alone, from the top and without those a folded one hides: an [item] is asked for only
+ * as its row is drawn, or something is done with it. For a tree of thousands, of which a few are seen. State that [item]
+ * reads draws only the rows again that read it; [keys] tell which rows there are, and in what order.
+ */
+@Stable
+public class TreeRows<K : Any> internal constructor(public val keys: List<K>, internal val from: From<K>) {
+    /** [level] and [name] are what the items have. A program that knows them for less than a whole item gives them: dragging and typing a name's first letters ask them of many. */
+    public constructor(keys: List<K>, level: ((K) -> Int)? = null, name: ((K) -> String)? = null, item: (K) -> TreeItem<K>) : this(
+        keys,
+        object : From<K> {
+            override fun at(index: Int) = item(keys[index])
+            override fun level(index: Int) = if (level != null) level(keys[index]) else at(index).level
+            override fun name(index: Int) = if (name != null) name(keys[index]) else at(index).name
+        },
+    )
+
+    /** What there is to know of each row, by its place. */
+    internal interface From<K> {
+        fun at(index: Int): TreeItem<K>
+        fun level(index: Int): Int = at(index).level
+        fun name(index: Int): String = at(index).name
+    }
+}
 
 /** A row of a [Tree], as it stands now: a program gives only the rows that no folded one hides, from the top. */
 public class TreeItem<K>(
@@ -105,7 +148,23 @@ public class TreeItem<K>(
     public val onEdit: (() -> Unit)? = null,
     /** What its name leaves out, quietly on a second line, as what it is linked to. What is [wrong] stands there instead. */
     public val note: String = "",
+    /** More [marks], after those, that have a tooltip or can be pressed. */
+    public val signs: List<TreeMark> = emptyList(),
+    /** Something in it is chosen in the view, as a face of what it made: its row is lit faintly, to say where that lives. */
+    public val holds: Boolean = false,
+    /** A bar at its row's start in this colour, which says how it stands to what is chosen, as that one is built on the other. */
+    public val bar: Color = Color.Unspecified,
 ) {
+    @Deprecated("Kept for programs built against 1.0.16", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        key: K, name: String, level: Int = 0, icon: ImageVector? = null, color: Color = Color.Unspecified, detail: String = "", open: Boolean? = null, hidden: Boolean? = null,
+        suppressed: Boolean = false, wrong: String = "", troubled: Boolean = false, marks: List<ImageVector> = emptyList(), asks: String = "", onRemove: (() -> Unit)? = null, locked: Boolean? = null,
+        onLock: (Boolean) -> Unit = {}, hits: List<Int> = emptyList(), inactive: Boolean = false, modifier: Modifier = Modifier, trail: (@Composable () -> Unit)? = null, onEdit: (() -> Unit)? = null,
+        note: String = "",
+    ) : this(
+        key, name, level, icon, color, detail, open, hidden, suppressed, wrong, troubled, marks, asks, onRemove, locked, onLock, hits, inactive, modifier, trail, onEdit, note, emptyList(),
+    )
+
     @Deprecated("Kept for programs built against 1.0.15", level = DeprecationLevel.HIDDEN)
     public constructor(
         key: K, name: String, level: Int = 0, icon: ImageVector? = null, color: Color = Color.Unspecified, detail: String = "", open: Boolean? = null, hidden: Boolean? = null,
@@ -137,13 +196,17 @@ public class TreeItem<K>(
 /** Whether [other] has the same row, whatever it does: many programs make their items anew each time, and only a row that looks different is drawn again. */
 private fun <K> TreeItem<K>.looksLike(other: TreeItem<K>): Boolean = this === other || key == other.key && name == other.name && level == other.level && icon === other.icon && color == other.color &&
     detail == other.detail && open == other.open && hidden == other.hidden && suppressed == other.suppressed && wrong == other.wrong && troubled == other.troubled && marks == other.marks && asks == other.asks &&
-    (onRemove == null) == (other.onRemove == null) && locked == other.locked && hits == other.hits && inactive == other.inactive && modifier == other.modifier && trail === other.trail && (onEdit == null) == (other.onEdit == null) && note == other.note
+    (onRemove == null) == (other.onRemove == null) && locked == other.locked && hits == other.hits && inactive == other.inactive && modifier == other.modifier && trail === other.trail && (onEdit == null) == (other.onEdit == null) && note == other.note &&
+    holds == other.holds && bar == other.bar && signs.size == other.signs.size && signs.indices.all { signs[it].looksLike(other.signs[it]) }
+
+private fun TreeMark.looksLike(other: TreeMark) = this === other || icon === other.icon && tip == other.tip && modifier == other.modifier && (onPress == null) == (other.onPress == null)
 
 /**
  * The tree of a model, a scene or files, or a plain list of such things. A press chooses, Ctrl adds and Shift takes the run between;
  * a press on empty space clears. The arrows move, fold and open, letters jump, Enter edits, F2 renames, Space previews.
  * [onPress] hears a press without Ctrl or Shift besides, as in a tree of files, where one opens what it falls on.
  * Rows are dragged to another place ([onMove]), and dragging down the eyes changes many. What a row can do beyond that is its [menu].
+ * A row let go over a view that [takesCarried] is that view's: it comes as the `List` of the keys dragged.
  *
  * A short list of parts inside a panel is a [NestedList], which shares nothing with this.
  */
@@ -190,7 +253,54 @@ public fun <K : Any> Tree(
     /** Between two rows. None in moonshine's and dittoCODE's trees, whose rows stand 32 apart. */
     gap: Dp = 1.dp,
 ) {
-    val now by rememberUpdatedState(items)
+    val rows = remember(items) { TreeRows(items.map { it.key }, object : TreeRows.From<K> { override fun at(index: Int) = items[index] }) }
+    TreeOf(
+        rows, chosen, onChoose, modifier, onOpen, onEnter, onRename, onPress, onPreview, onHide, onMove, refuses, intoRows, lit, onLight, menu, files, lazy, onNaming, naming, onMiddle, letters,
+        takesEmpty, ordered, takes, gap,
+    )
+}
+
+/** A long [Tree], which scrolls itself and asks for a row only as that is drawn ([TreeRows]). All else is as in the other. */
+@Composable
+public fun <K : Any> Tree(
+    rows: TreeRows<K>,
+    chosen: Set<K>,
+    onChoose: (Set<K>) -> Unit,
+    lazy: LazyListState,
+    modifier: Modifier = Modifier,
+    onOpen: (K, Boolean) -> Unit = { _, _ -> },
+    onEnter: (K) -> Unit = {},
+    onRename: ((K, String) -> Unit)? = null,
+    onPress: ((K) -> Unit)? = null,
+    onPreview: ((K) -> Unit)? = null,
+    onHide: (Set<K>, hidden: Boolean) -> Unit = { _, _ -> },
+    onMove: ((List<K>, Drop<K>) -> Unit)? = null,
+    refuses: (List<K>, Drop<K>) -> String? = { _, _ -> null },
+    intoRows: Boolean = true,
+    lit: K? = null,
+    onLight: (K?) -> Unit = {},
+    menu: (K) -> List<MenuEntry> = { emptyList() },
+    files: Boolean = false,
+    onNaming: ((K?) -> Unit)? = null,
+    naming: K? = null,
+    onMiddle: ((K) -> Unit)? = null,
+    letters: Boolean = true,
+    takesEmpty: Boolean = false,
+    ordered: Boolean = true,
+    takes: Takes<K>? = null,
+    gap: Dp = 1.dp,
+): Unit = TreeOf(
+    rows, chosen, onChoose, modifier, onOpen, onEnter, onRename, onPress, onPreview, onHide, onMove, refuses, intoRows, lit, onLight, menu, files, lazy, onNaming, naming, onMiddle, letters,
+    takesEmpty, ordered, takes, gap,
+)
+
+@Composable
+private fun <K : Any> TreeOf(
+    rows: TreeRows<K>, chosen: Set<K>, onChoose: (Set<K>) -> Unit, modifier: Modifier, onOpen: (K, Boolean) -> Unit, onEnter: (K) -> Unit, onRename: ((K, String) -> Unit)?, onPress: ((K) -> Unit)?,
+    onPreview: ((K) -> Unit)?, onHide: (Set<K>, Boolean) -> Unit, onMove: ((List<K>, Drop<K>) -> Unit)?, refuses: (List<K>, Drop<K>) -> String?, intoRows: Boolean, lit: K?, onLight: (K?) -> Unit,
+    menu: (K) -> List<MenuEntry>, files: Boolean, lazy: LazyListState?, onNaming: ((K?) -> Unit)?, naming: K?, onMiddle: ((K) -> Unit)?, letters: Boolean, takesEmpty: Boolean, ordered: Boolean,
+    takes: Takes<K>?, gap: Dp,
+) {
     val picked by rememberUpdatedState(chosen)
     // What was chosen here last: anything else was chosen elsewhere, and the keys go on from that.
     val own = remember { arrayOf(chosen) }
@@ -202,9 +312,9 @@ public fun <K : Any> Tree(
     var begun by remember { mutableStateOf<K?>(null) }
     val renamed = if (onNaming != null) naming else begun
     fun name(key: K?) = if (onNaming != null) onNaming(key) else begun = key
-    val order = remember(items) { items.map { it.key } }
+    val order = rows.keys
     // Made only as something is chosen or done: drawing a long list's rows needs none.
-    val places by remember(items) { lazy(LazyThreadSafetyMode.NONE) { HashMap<K, Int>(items.size * 2).also { map -> items.forEachIndexed { at, item -> map[item.key] = at } } } }
+    val places by remember(order) { lazy(LazyThreadSafetyMode.NONE) { HashMap<K, Int>(order.size * 2).also { map -> order.forEachIndexed { at, key -> map[key] = at } } } }
     // Whether the pointer chose last: what it is on moves no further than it must, or a second press falls beside it.
     var pointed by remember { mutableStateOf(false) }
     // Eyes the pointer goes down over with its button held all become as the first did.
@@ -212,7 +322,7 @@ public fun <K : Any> Tree(
     val jump = remember { Jump() }
 
     fun place(key: K?) = if (key == null) -1 else places[key] ?: -1
-    fun item(key: K?) = items.getOrNull(place(key))
+    fun item(key: K?) = place(key).takeIf { it >= 0 }?.let(rows.from::at)
     fun run(to: K): Set<K> {
         val a = place(from ?: to).coerceAtLeast(0)
         val b = place(to)
@@ -229,10 +339,10 @@ public fun <K : Any> Tree(
         pointed = false
         press(key, adds = false, runs = extends)
     }
-    fun parent(key: K): Int {
-        val at = place(key)
-        val level = item(key)?.level ?: return -1
-        return (at - 1 downTo 0).firstOrNull { now[it].level < level } ?: -1
+    fun parent(at: Int): Int {
+        if (at < 0) return -1
+        val level = rows.from.level(at)
+        return if (level <= 0) -1 else (at - 1 downTo 0).firstOrNull { rows.from.level(it) < level } ?: -1
     }
     LaunchedEffect(chosen) {
         if (chosen.isEmpty() || chosen == own[0]) return@LaunchedEffect
@@ -251,7 +361,7 @@ public fun <K : Any> Tree(
             event.key == Key.MoveEnd -> step(order.lastIndex, event.isShiftPressed)
             event.key == Key.A && (event.isCtrlPressed || event.isMetaPressed) -> choose(order.toSet())
             item == null -> return false
-            event.key == Key.DirectionLeft -> if (item.open == true) onOpen(item.key, false) else parent(item.key).let { if (it >= 0) step(it, false) }
+            event.key == Key.DirectionLeft -> if (item.open == true) onOpen(item.key, false) else parent(at).let { if (it >= 0) step(it, false) }
             event.key == Key.DirectionRight -> if (item.open == false) onOpen(item.key, true) else if (item.open == true) step(at + 1, false)
             event.key == Key.Enter || event.key == Key.NumPadEnter -> onEnter(item.key)
             event.key == Key.F2 && onRename != null && onNaming == null -> name(item.key)
@@ -259,7 +369,7 @@ public fun <K : Any> Tree(
             !letters || event.isCtrlPressed || event.isMetaPressed || event.isAltPressed -> return false
             else -> {
                 val letter = event.utf16CodePoint.takeIf { it >= 32 && it != 127 && it < 0xE000 }?.toChar() ?: return false
-                val found = jump.to(letter, items.map { it.name }, at) ?: return true
+                val found = jump.to(letter, order.size, rows.from::name, at) ?: return true
                 step(found, false)
             }
         }
@@ -299,6 +409,7 @@ public fun <K : Any> Tree(
     acts.onLock = { key, to -> item(key)?.onLock?.invoke(to) }
     acts.onRemove = { key -> item(key)?.onRemove?.invoke() }
     acts.onEdit = { key -> item(key)?.onEdit?.invoke() }
+    acts.onSign = { key, at -> item(key)?.signs?.getOrNull(at)?.onPress?.invoke() }
     acts.onMiddle = onMiddle
     fun offered(): List<MenuEntry> {
         val key = acts.under ?: return emptyList()
@@ -322,14 +433,14 @@ public fun <K : Any> Tree(
         // One for all rows: one for each would be made for every row that scrolls or is found.
         ContextMenu(::offered, Modifier, { acts.under != null }, { keys.requestFocus() }) {
             OrderedRows(
-                order, onMove, Modifier.fillMaxWidth(), chosen, gap, indent = { key -> step * (item(key)?.level ?: 0) + 20.dp }, intoRows = intoRows,
+                order, onMove, Modifier.fillMaxWidth(), chosen, gap, indent = { key -> step * (place(key).takeIf { it >= 0 }?.let(rows.from::level) ?: 0) + 20.dp }, intoRows = intoRows,
                 refuses = { moved, drop ->
-                    val inside = moved.any { key -> key == drop.at || generateSequence(parent(drop.at)) { parent(order[it]) }.takeWhile { it >= 0 }.any { order[it] == key } }
+                    val inside = moved.any { key -> key == drop.at || generateSequence(parent(place(drop.at))) { parent(it) }.takeWhile { it >= 0 }.any { order[it] == key } }
                     if (inside) "" else refuses(moved, drop)
                 },
                 onRest = { if (item(it)?.open == false) onOpen(it, true) }, lazy = lazy, between = ordered, takes = takes,
             ) { at, key ->
-                val given = items.getOrNull(at) ?: return@OrderedRows
+                val given = if (at in order.indices) rows.from.at(at) else return@OrderedRows
                 val item = faces[key]?.takeIf { it.looksLike(given) } ?: given.also {
                     // Those of rows long gone are not kept for ever.
                     if (faces.size > MOST_FACES) faces.clear()
@@ -370,17 +481,27 @@ internal class Jump {
 
     fun idle() = typed.isEmpty() || last.elapsedNow().inWholeMilliseconds > 900
 
-    fun to(letter: Char, names: List<String>, from: Int): Int? {
+    fun to(letter: Char, names: List<String>, from: Int): Int? = to(letter, names.size, names::get, from)
+
+    fun to(letter: Char, count: Int, name: (Int) -> String, from: Int): Int? {
         if (idle()) typed = ""
         // The same letter again goes on to the next.
         if (typed != letter.toString()) typed += letter
         last = TimeSource.Monotonic.markNow()
         val start = if (typed.length == 1) from + 1 else from.coerceAtLeast(0)
-        return names.indices.map { (it + start) % names.size }.firstOrNull { names[it].startsWith(typed, ignoreCase = true) }
+        return (0 until count).asSequence().map { (it + start) % count }.firstOrNull { name(it).startsWith(typed, ignoreCase = true) }
     }
 }
 
 private const val MOST_FACES = 2000
+
+private val SIGN = 12.dp
+
+/** How wide the bar is at the start of a row that has one. */
+private val BAR = 3.dp
+
+/** How much a row is lit that something chosen lies in, of what a chosen one is. */
+private const val HOLDS = 0.4f
 
 /** How much is seen of the lock of a row that is not locked: enough to find it, and less than of one that is. */
 private const val UNLOCKED = 0.45f
@@ -401,6 +522,7 @@ private class TreeActs<K> {
     lateinit var onLock: (K, Boolean) -> Unit
     lateinit var onRemove: (K) -> Unit
     lateinit var onEdit: (K) -> Unit
+    lateinit var onSign: (K, at: Int) -> Unit
 
     /** The row that was pressed last, whose menu a right press opens; null where that was beside them all. */
     var under: K? = null
@@ -423,7 +545,10 @@ private fun <K> TreeRow(item: TreeItem<K>, chosen: Boolean, above: Boolean, belo
         item.modifier.fillMaxWidth().semantics {
             role = Role.Button
             selected = chosen
-        }.then(if (chosen || hovered || lit) Modifier.background(if (chosen) colors.secondaryContainer else colors.stateHover, shape) else Modifier).middlePressed(if (middle) ({ acts.onMiddle?.invoke(key) }) else null).pointerInput(carried) {
+        }.then(if (item.holds && !chosen) Modifier.background(colors.secondaryContainer.copy(alpha = HOLDS), shape) else Modifier).then(if (item.bar == Color.Unspecified) Modifier else Modifier.drawBehind {
+            val row = Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawBehind)) }
+            clipPath(row) { drawRect(item.bar, size = Size(BAR.toPx(), size.height)) }
+        }).then(if (chosen || hovered || lit) Modifier.background(if (chosen) colors.secondaryContainer else colors.stateHover, shape) else Modifier).middlePressed(if (middle) ({ acts.onMiddle?.invoke(key) }) else null).pointerInput(carried) {
             awaitEachGesture {
                 val down = awaitFirstDown()
                 val mouse = down.type == PointerType.Mouse
@@ -460,7 +585,9 @@ private fun <K> TreeRow(item: TreeItem<K>, chosen: Boolean, above: Boolean, belo
                     if (event.type != PointerEventType.Press || press.type == PointerType.Mouse && !event.buttons.isPrimaryPressed) continue
                     val time = press.uptimeMillis
                     again[0] = last != 0L && time - last < viewConfiguration.doubleTapTimeoutMillis
-                    if (again[0]) {
+                    // One that an arrow, a mark or a button in the row takes is no press on the row.
+                    if (awaitPointerEvent(PointerEventPass.Main).changes.any { it.id == press.id && it.isConsumed }) last = 0L
+                    else if (again[0]) {
                         last = 0L
                         acts.onTwice(key)
                     } else last = time
@@ -479,7 +606,8 @@ private fun <K> TreeRow(item: TreeItem<K>, chosen: Boolean, above: Boolean, belo
                 else {
                     // The name takes what it needs before the detail gets any.
                     if (item.hits.isEmpty()) Text(item.name, style = style, color = ink) else Text(marked(item.name, item.hits, if (chosen) ink else colors.primary), style = style, color = ink)
-                    item.marks.forEach { Icon(it, null, size = 12.dp) }
+                    item.marks.forEach { Icon(it, null, size = SIGN) }
+                    item.signs.forEachIndexed { at, sign -> Sign(sign) { acts.onSign(item.key, at) } }
                     if (item.troubled) Dot(Tone.Failed)
                     if (item.detail.isNotEmpty()) Box(Modifier.weight(1f), Alignment.CenterEnd) { Text(item.detail, style = if (item.suppressed) Ditto.type.caption.copy(fontStyle = FontStyle.Italic) else Ditto.type.caption, color = if (chosen) ink else colors.onSurfaceVariant) }
                 }
@@ -510,6 +638,15 @@ private fun <K> TreeRow(item: TreeItem<K>, chosen: Boolean, above: Boolean, belo
             under, Modifier.padding(start = 48.dp + Ditto.sizes.indent * item.level, end = 8.dp, bottom = 6.dp), if (item.suppressed) Ditto.type.caption.copy(fontStyle = FontStyle.Italic) else Ditto.type.caption,
             if (item.wrong.isNotEmpty()) colors.error else if (chosen) ink else colors.onSurfaceVariant, lines = 3,
         )
+    }
+}
+
+/** It takes the room of a mark, and what can be pressed hears it a little round that too. */
+@Composable
+private fun Sign(sign: TreeMark, onPress: () -> Unit) = Tooltip(sign.tip) {
+    Box(sign.modifier.size(SIGN), Alignment.Center) {
+        if (sign.onPress == null) Icon(sign.icon, sign.tip, size = SIGN)
+        else Box(Modifier.requiredSize(20.dp).pressable(CircleShape, onClick = onPress), Alignment.Center) { Icon(sign.icon, sign.tip, size = SIGN) }
     }
 }
 
