@@ -86,7 +86,7 @@ private fun LicenceText(licence: Licence) {
             if (event.type == KeyEventType.KeyDown) scope.launch {
                 when (event.key) {
                     Key.MoveHome -> state.scrollToItem(0)
-                    Key.MoveEnd -> state.scrollToItem(pieces.size, Int.MAX_VALUE / 2)
+                    Key.MoveEnd -> state.scrollToItem(pieces.lastIndex, Int.MAX_VALUE / 2)
                     else -> state.scrollBy(by)
                 }
             }

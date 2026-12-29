@@ -7,6 +7,7 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -17,6 +18,7 @@ import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class LicencesTest {
@@ -56,11 +58,18 @@ class LicencesTest {
 
     /** Longer than what one text can be laid out to, and scrolled by the keys once Tab is on it. */
     @Test
-    fun aLongTextIsReadToItsEnd() = shown(listOf(Licence("Long", (1..30_000).joinToString("\n") { if (it == 30_000) "The end" else "Line $it" }))) {
+    fun aLongTextIsReadToItsEnd() = readToItsEnd(30_000)
+
+    @Test
+    fun aShortOneTooThatNeedsScrolling() = readToItsEnd(90)
+
+    private fun readToItsEnd(lines: Int) = shown(listOf(Licence("Long", (1..lines).joinToString("\n") { if (it == lines) "The end" else "Line $it" }))) {
         press(Key.Tab)
         onNodeWithContentDescription("Long").assertIsFocused()
         press(Key.MoveEnd)
-        onNodeWithText("The end", substring = true).assertIsDisplayed()
+        val end = onNodeWithText("The end", substring = true).getUnclippedBoundsInRoot().bottom
+        val foot = onNodeWithContentDescription("Long").getUnclippedBoundsInRoot().bottom
+        assertTrue(end <= foot, "$end over $foot")
         press(Key.MoveHome)
         onNodeWithText("Line 1\n", substring = true).assertIsDisplayed()
     }
