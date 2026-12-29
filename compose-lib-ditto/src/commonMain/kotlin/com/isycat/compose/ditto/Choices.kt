@@ -97,7 +97,8 @@ private fun segmentGround(on: Boolean) = if (on) Ditto.colors.secondaryContainer
 
 @Composable
 private fun ChoiceTrack(modifier: Modifier, fill: Boolean, content: @Composable () -> Unit) {
-    val drawn = modifier.padding(horizontal = 1.dp).drawOutsideLine(TRACK, 1.dp, Ditto.colors.outlineVariant).background(Ditto.colors.surfaceContainer, TRACK)
+    // Inside, as a panel's body cuts off what a first row draws above itself.
+    val drawn = modifier.background(Ditto.colors.surfaceContainer, TRACK).drawInsideLine(TRACK, 1.dp, Ditto.colors.outlineVariant)
     Shared(drawn, fill, 0, content)
 }
 

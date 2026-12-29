@@ -36,6 +36,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withLink
@@ -186,6 +187,20 @@ class GapsTest {
             }
             waitForIdle()
             assertEquals(listOf("fillet"), said)
+        }
+    }
+
+    @Test
+    fun aLinkInAboutGoesToItsPageAndLeavesItOpen() {
+        val said = mutableListOf<String>()
+        shown({ About("Notes", "Keeps notes", "1.2", rememberVectorPainter(DittoIcons.Home), { said += "close" }, links = listOf("Third-party licences" to { said += "licences" })) }) {
+            onNodeWithText("Third-party licences").performMouseInput {
+                moveTo(center)
+                press()
+                release()
+            }
+            waitForIdle()
+            assertEquals(listOf("licences"), said)
         }
     }
 
