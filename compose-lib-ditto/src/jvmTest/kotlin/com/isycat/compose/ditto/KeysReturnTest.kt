@@ -29,6 +29,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.rightClick
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.unit.dp
@@ -209,6 +210,19 @@ class KeysReturnTest {
             press(Key.DirectionRight)
             press(Key.Enter)
             assertEquals(listOf("open 2 true", "pick 2"), said)
+        }
+    }
+
+    @Test
+    fun aRightPressPicksTheItemItsMenuIsOf() {
+        var picked by mutableStateOf<Int?>(1)
+        shown({
+            val now = picked
+            ItemList(listOf(ListItem(1, "One"), ListItem(2, "Two")), now, { picked = it }, menu = { listOf(MenuItem("Of $it") {}) })
+        }) {
+            onNodeWithText("Two").performMouseInput { rightClick() }
+            onNodeWithText("Of 2").assertExists()
+            assertEquals(2, picked)
         }
     }
 
