@@ -222,7 +222,7 @@ private fun Bar(groups: List<List<Tool>>, more: List<MenuEntry>, upright: Boolea
         if (more.isNotEmpty()) {
             var open by remember { mutableStateOf(false) }
             Rule(upright)
-            Box {
+            Box(Modifier.leavesKeyboard()) {
                 IconButton(DittoIcons.MoreHoriz, Ditto.words.more, { open = !open }, size = IconSize.Tool, opensMenu = true, tipSide = side)
                 if (open) Menu({ open = false }, side, Along.Middle, 10.dp) { more }
             }
@@ -362,7 +362,7 @@ private fun HeldTool(tool: Tool, modifier: Modifier, side: Side, carried: Boolea
         if (opens) open = true
         opens
     }
-    Box(modifier.then(holds)) {
+    Box(modifier.leavesKeyboard().then(holds)) {
         IconButton(
             tool.icon, if (tool.enabled || tool.why.isEmpty()) tool.name else "${tool.name}: ${tool.why}", tool.onPick, size = box, keys = tool.keys, on = tool.on || open, enabled = tool.enabled, opensMenu = held, tint = tool.color, tipSide = side,
         )
@@ -434,7 +434,7 @@ private fun StockedGroup(group: List<Tool>, stock: ToolStock, carrying: ToolCarr
     }
     if (landing == group.size) line()
     val drops = landing == UNDER_MORE
-    Box(Modifier.onGloballyPositioned { carrying.more = it.boundsInWindow() }.then(if (drops) Modifier.insideLine(2.dp, Ditto.colors.primary, RoundedCornerShape(8.dp)) else Modifier)) {
+    Box(Modifier.leavesKeyboard().onGloballyPositioned { carrying.more = it.boundsInWindow() }.then(if (drops) Modifier.insideLine(2.dp, Ditto.colors.primary, RoundedCornerShape(8.dp)) else Modifier)) {
         IconButton(DittoIcons.MoreHoriz, stock.name, { open = !open }, size = IconSize.Tool, on = open || drops || stock.rest.any { it.on }, tipSide = side)
         val gap = with(density) { 10.dp.roundToPx() }
         if (drops) Layer(remember(side, gap) { Beside(side, Along.Middle, gap) }) { TooltipSurface(stock.drop) }

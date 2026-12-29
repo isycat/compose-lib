@@ -16,6 +16,7 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -24,8 +25,10 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -72,6 +75,24 @@ private fun Modifier.pressed(
         .background(ground, shape)
         .clip(shape)
         .take(source)
+}
+
+/**
+ * What this holds does not take the keyboard as the pointer presses it, so the view a tool is for still hears its keys
+ * (Enter ends a line, where the tool's button would take Enter as a press of its own). Tab still stops at it.
+ */
+internal fun Modifier.leavesKeyboard(): Modifier = composed {
+    // Asked as the keyboard is asked for, never drawn: no state of the composition's.
+    val pressed = remember { booleanArrayOf(false) }
+    focusProperties { if (pressed[0]) canFocus = false }.pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) {
+                // Before the button hears the press, and until it has heard the last release.
+                if (awaitPointerEvent(PointerEventPass.Initial).changes.any { it.pressed }) pressed[0] = true
+                if (awaitPointerEvent(PointerEventPass.Final).changes.none { it.pressed }) pressed[0] = false
+            }
+        }
+    }
 }
 
 /** A 2 px ring, 2 px outside [shape], while the keyboard is on it; never for a press of the pointer. */

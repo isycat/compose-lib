@@ -1,0 +1,78 @@
+package com.isycat.compose.ditto
+
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.InternalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerButton
+import androidx.compose.ui.input.pointer.PointerButtons
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.unit.Density
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+/** The keyboard and the tools of a view: a tool the mouse took leaves Enter to the view, and the keys still reach it. */
+@OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
+class ToolKeysTest {
+    private var picked = 0
+    private val heard = ArrayList<Key>()
+    private var at = Offset.Zero
+    private var time = 0L
+    private val scene = ImageComposeScene(400, 200, Density(1f)) {
+        DittoTheme(Scheme.Dark, reduceMotion = true) {
+            val view = remember { FocusRequester() }
+            Box(Modifier.fillMaxSize().onKeyEvent { event -> if (event.type == KeyEventType.KeyDown) heard += event.key; false }) {
+                Box(Modifier.fillMaxSize().focusRequester(view).focusable())
+                ToolButton(Tool("Wire", DittoIcons.Search) { picked++ }, Modifier.onGloballyPositioned { at = it.boundsInWindow().center })
+            }
+            LaunchedEffect(Unit) { view.requestFocus() }
+        }
+    }
+
+    private fun settle() = repeat(4) { scene.render(time); time += 100_000_000 }
+
+    private fun key(key: Key) {
+        for (type in listOf(KeyEventType.KeyDown, KeyEventType.KeyUp)) scene.sendKeyEvent(KeyEvent(key, type))
+        settle()
+    }
+
+    @Test
+    fun aToolTakenByTheMouseLeavesEnterToTheView() {
+        settle()
+        scene.sendPointerEvent(PointerEventType.Move, at)
+        scene.sendPointerEvent(PointerEventType.Press, at, button = PointerButton.Primary, buttons = PointerButtons(isPrimaryPressed = true))
+        settle()
+        scene.sendPointerEvent(PointerEventType.Release, at, button = PointerButton.Primary, buttons = PointerButtons())
+        settle()
+        assertEquals(1, picked)
+        key(Key.Enter)
+        assertEquals(1, picked, "Enter does not take the tool again")
+        assertEquals(listOf(Key.Enter), heard)
+        scene.close()
+    }
+
+    @Test
+    fun theKeysStillReachATool() {
+        settle()
+        key(Key.Tab)
+        key(Key.Enter)
+        assertEquals(1, picked)
+        scene.close()
+    }
+}
