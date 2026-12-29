@@ -51,14 +51,14 @@ public class Fact(
 @Composable
 public fun StatusLine(left: List<Fact>, right: List<Fact>, modifier: Modifier = Modifier, onView: Boolean = false, bar: BarPlace? = null, jobs: (@Composable () -> Unit)? = null) {
     if (onView && bar != null) {
-        Clear(bar, modifier.padding(start = 16.dp, bottom = 16.dp)) {
+        Clear(bar, modifier.padding(start = 10.dp, bottom = 10.dp)) {
             left.forEach { Said(it) }
             jobs?.invoke()
             right.forEach { Said(it) }
         }
         return
     }
-    val row = if (onView) modifier.padding(start = 16.dp, bottom = 16.dp) else modifier.fillMaxWidth().heightIn(min = 24.dp).background(Ditto.colors.surfaceContainer).padding(horizontal = 12.dp)
+    val row = if (onView) modifier.padding(start = 10.dp, bottom = 10.dp) else modifier.fillMaxWidth().heightIn(min = 24.dp).background(Ditto.colors.surfaceContainer).padding(horizontal = 12.dp)
     Row(row, Arrangement.spacedBy(APART), Alignment.CenterVertically) {
         left.forEach { Said(it) }
         jobs?.invoke()

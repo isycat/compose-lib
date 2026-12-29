@@ -57,7 +57,7 @@ private fun HeldSteps(icon: ImageVector, name: String, says: String, list: Strin
     val shape = RoundedCornerShape(8.dp)
     Box {
         IconButtonFace(
-            icon, if (steps.isEmpty()) name else says.ifEmpty { "$name ${steps.first()}" }, IconSize.Tool, open, false, Color.Unspecified,
+            icon, if (steps.isEmpty()) name else says.ifEmpty { "$name ${steps.first()}" }, IconSize.Tool, open, false, Color.Unspecified, null,
             (if (tag == null) Modifier else Modifier.testTag(tag)).holdable(shape, steps.isNotEmpty(), if (open) Ditto.colors.primaryContainer else Color.Transparent, list, { open = true }) { onSteps(1) },
         )
         if (open) Menu({ open = false }, Side.Above, most = 12, through = true, tag = tag) { steps.mapIndexed { at, step -> MenuItem(step) { onSteps(at + 1) } } }

@@ -131,7 +131,7 @@ class PanelSizeTest {
             shown({ CompositionLocalProvider(LocalPanelsKept provides memory) { PanelArea(places, keys.map { panel(it, 2) }) } }, test)
         run(PanelPlaces(listOf("a", "b"), listOf("c")), listOf("a", "b", "c")) {
             assertNull(memory.text)
-            drag(Offset(16f + 288f + 3f, 60f), Offset(50f, 0f))
+            drag(Offset(10f + 288f + 3f, 60f), Offset(50f, 0f))
             drag(Offset(850f, foot(850, 60) + 2f), Offset(0f, 100f))
             onNodeWithTag("room").performMouseInput { moveTo(Offset(100f, 34f)); press(); release() }
         }
@@ -162,7 +162,7 @@ class PanelSizeTest {
         }
         run(firstLayout) {
             assertEquals(264.dp, it.width(Edge.Left))
-            drag(Offset(16f + 264f + 3f, 60f), Offset(50f, 0f))
+            drag(Offset(10f + 264f + 3f, 60f), Offset(50f, 0f))
         }
         run(firstLayout) { assertEquals(314.dp, it.width(Edge.Left)) }
         // Another text than then is what the program kept itself.
@@ -178,7 +178,7 @@ class PanelSizeTest {
             var places by mutableStateOf(new())
             val content = @Composable { CompositionLocalProvider(LocalPanelsKept provides memory) { PanelArea(places, listOf(panel("a", 2))) } }
             shown(content) {
-                drag(Offset(16f + wide.value + 3f, 60f), Offset(50f, 0f))
+                drag(Offset(10f + wide.value + 3f, 60f), Offset(50f, 0f))
                 assertEquals(wide + 50.dp, places.width(Edge.Left))
                 places = new()
                 waitForIdle()
@@ -198,7 +198,7 @@ class PanelSizeTest {
             there = true
             waitForIdle()
             assertEquals(400.dp, places.width(Edge.Left))
-            drag(Offset(16f + 400f, 60f), Offset(-100f, 0f))
+            drag(Offset(10f + 400f, 60f), Offset(-100f, 0f))
             // Gone at once: kept all the same.
             there = false
             waitForIdle()

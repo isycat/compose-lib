@@ -69,9 +69,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.ln
 import kotlin.math.log10
@@ -98,10 +98,17 @@ public class Limits(
      * drags by its step, as one without limits does, not across its own width.
      */
     public val stepped: Boolean,
+    /**
+     * Marks round numbers along the field, about ten of them, and a drag holds at them and at both ends where it comes near,
+     * as for a parameter whose range the person chose. With Shift it goes past them. Not for a [bent] or [stepped] one.
+     */
+    public val marked: Boolean,
 ) {
-    public constructor(min: Double, max: Double, soft: Boolean = false, fills: Boolean = true, logarithmic: Boolean) : this(min, max, soft, fills, logarithmic, stepped = false)
+    public constructor(min: Double, max: Double, soft: Boolean = false, fills: Boolean = true, logarithmic: Boolean = false, stepped: Boolean) : this(min, max, soft, fills, logarithmic, stepped, marked = false)
 
-    public constructor(min: Double, max: Double, soft: Boolean = false, fills: Boolean = true) : this(min, max, soft, fills, logarithmic = false, stepped = false)
+    public constructor(min: Double, max: Double, soft: Boolean = false, fills: Boolean = true, logarithmic: Boolean) : this(min, max, soft, fills, logarithmic, stepped = false, marked = false)
+
+    public constructor(min: Double, max: Double, soft: Boolean = false, fills: Boolean = true) : this(min, max, soft, fills, logarithmic = false, stepped = false, marked = false)
 
     internal val bent: Boolean get() = logarithmic && min > 0 && max > min
 
@@ -110,6 +117,19 @@ public class Limits(
         value == null || max <= min -> 0f
         bent -> if (value <= min) 0f else (ln(value / min) / ln(max / min)).toFloat().coerceIn(0f, 1f)
         else -> ((value - min) / (max - min)).toFloat().coerceIn(0f, 1f)
+    }
+
+    /** How far apart its marks are: a tenth of the range, down to 1, 2 or 5 of a power of ten; 0 without marks. */
+    private val mark: Double = if (!marked || !fills || stepped || bent || max <= min) 0.0 else roundBelow((max - min) / 10)
+
+    /** Where its marks stand, 0 to 1. */
+    internal val marks: List<Float> = if (mark == 0.0) emptyList() else (ceil(min / mark - 1e-9).toLong()..floor(max / mark + 1e-9).toLong()).map { filled(it * mark) }
+
+    /** The mark or the end that a drag to [part] of the way holds at; null where it is near none. */
+    internal fun held(part: Double): Double? {
+        if (mark == 0.0) return null
+        val raw = at(part.coerceIn(0.0, 1.0))
+        return listOf(min, max, round(raw / mark) * mark).firstOrNull { abs(raw - it) <= mark * HOLD }?.coerceIn(min, max)
     }
 
     /** What stands at [part] of the way, 0 to 1. */
@@ -137,8 +157,7 @@ public class Limits(
         if (bent) return curved(raw, 0.0, decimals).coerceIn(min, max)
         val most = (max - min) * coarsest / room.coerceAtLeast(1f)
         val fine = if (step <= most) step else {
-            val power = 10.0.pow(floor(log10(most)))
-            maxOf(NICE.first { it * power <= most * (1 + 1e-9) } * power, 10.0.pow(-decimals)).coerceAtMost(step)
+            maxOf(roundBelow(most), 10.0.pow(-decimals)).coerceAtMost(step)
         }
         return (round(raw / fine) * fine).coerceIn(min, max)
     }
@@ -342,7 +361,9 @@ internal fun NumberBox(
         /** The number whose fill ends at [x], ten times finer if [slowly]; null where dragging doesn't move the fill's end. */
         fun under(x: Float, slowly: Boolean): Double? {
             val finer = if (slowly) 10 else 1
-            return range?.takeIf { it.slides }?.slid(((x - edge) / room()).toDouble(), room(), oneStep / finer, decimals, 4.dp.toPx() / finer)
+            val part = ((x - edge) / room()).toDouble()
+            if (!slowly) range?.held(part)?.let { return it }
+            return range?.takeIf { it.slides }?.slid(part, room(), oneStep / finer, decimals, 4.dp.toPx() / finer)
         }
         awaitEachGesture {
             // One that what is around has taken already is not the field's: a node picked up, a canvas zoomed with two fingers.
@@ -454,11 +475,11 @@ internal fun NumberBox(
     if (!typing.engaged && types && sum == null && trail == null && !steppers && word.isEmpty() && error == null) {
         val look = Resting(
             typing, name, enabled, ground, axis, fill ?: limits?.takeIf { it.fills }?.filled(shown), limits?.past(shown) == true, side,
-            (if (enabled) source else null), { pointed || dragged != null },
+            (if (enabled) source else null), { pointed }, { dragged != null }, limits?.marks.orEmpty(),
         )
         RestingNumber(
             text.ifEmpty { if (value == null) placeholder.ifEmpty { Ditto.words.mixed } else placeholder }, text.isEmpty(), behind, units, style, look,
-            modifier, Modifier.onSizeChanged { width = it.width.coerceAtLeast(1) }.then(dragging).then(pressing).then(if (drags) Modifier.pointerHoverIcon(PointerIcon.Hand) else if (enabled) Modifier.pointerHoverIcon(PointerIcon.Text) else Modifier)
+            modifier, Modifier.onSizeChanged { width = it.width.coerceAtLeast(1) }.then(dragging).then(pressing).then(if (drags) Modifier.pointerHoverIcon(Resizes.Across.pointer) else if (enabled) Modifier.pointerHoverIcon(PointerIcon.Text) else Modifier)
                 .then(ranged(limits, shown)),
         )
         return
@@ -487,7 +508,7 @@ internal fun NumberBox(
     var cut by remember { mutableStateOf(false) }
     val field: @Composable () -> Unit = {
         FieldFrame(
-            ringOf(typing.wrong != null || error != null, typing.focused, pointed || dragged != null),
+            ringOf(typing.wrong != null || error != null, typing.focused, pointed, dragged != null),
             Modifier.fillMaxWidth().onSizeChanged { width = it.width.coerceAtLeast(1) }.then(if (types) Modifier.asksMenuAround(typing) else Modifier.onKeyEvent { event ->
                 val at: () -> Unit = when (event.key) {
                     Key.DirectionUp, Key.DirectionRight -> ({ nudge(if (event.isShiftPressed) 10.0 else 1.0) })
@@ -499,11 +520,11 @@ internal fun NumberBox(
                 if (event.type == KeyEventType.KeyDown) at()
                 true
             }).then(dragging).then(pressing).then(wheel)
-                .then(if (typing.focused || !drags && !(enabled && types)) Modifier else Modifier.pointerHoverIcon(if (drags) PointerIcon.Hand else PointerIcon.Text, overrideDescendants = false))
+                .then(if (typing.focused || !drags && !(enabled && types)) Modifier else Modifier.pointerHoverIcon(if (drags) Resizes.Across.pointer else PointerIcon.Text, overrideDescendants = false))
                 .then(ranged(limits, shown)),
             enabled, axis,
             fill = fill ?: limits?.takeIf { it.fills }?.filled(shown),
-            gap = gap, side = side, ground = ground, past = limits?.past(shown) == true,
+            gap = gap, side = side, ground = ground, past = limits?.past(shown) == true, detents = limits?.marks.orEmpty(),
             lead = {
                 if (word.isNotEmpty()) Text(word, style = Ditto.type.caption, color = quiet)
                 if (short) Text("=", style = style.copy(fontWeight = FontWeight.SemiBold), color = Ditto.colors.accentText)
@@ -566,6 +587,7 @@ private fun ranged(limits: Limits?, shown: Double?): Modifier =
 
 private class Resting(
     val typing: Typing, val name: String, val enabled: Boolean, val ground: Color, val axis: Color, val fill: Float?, val past: Boolean, val side: Dp, val source: MutableInteractionSource?, val pointed: () -> Boolean,
+    val dragged: () -> Boolean, val marks: List<Float>,
 )
 
 /**
@@ -602,21 +624,24 @@ private fun Modifier.fieldDrawn(look: Resting, colors: DittoColors, radius: Dp):
     val round = CornerRadius(radius.toPx())
     drawRoundRect(look.ground, cornerRadius = round)
     val measured = look.axis != Color.Unspecified
+    val dragged = look.dragged()
+    val pointed = look.pointed()
     if (look.fill != null && look.fill > 0f || measured) {
         val in2 = 2.dp.toPx()
         val inside = Path().apply { addRoundRect(RoundRect(in2, in2, size.width - in2, size.height - in2, CornerRadius((radius - 2.dp).toPx()))) }
         clipPath(inside) {
             if (look.fill != null && look.fill > 0f) {
                 val across = (size.width - 2 * in2) * look.fill.coerceIn(0f, 1f)
-                drawRect(colors.fieldFill.copy(alpha = FIELD_FILL), Offset(in2, in2), Size(across, size.height - 2 * in2))
+                drawRect(colors.fieldFill.copy(alpha = if (dragged) FIELD_FILL_DRAGGED else FIELD_FILL), Offset(in2, in2), Size(across, size.height - 2 * in2))
                 val start = 4.dp.toPx()
-                if (across > start) drawRect(if (look.past) colors.warning else colors.fieldLine, Offset(in2 + start, size.height - 2 * in2), Size(across - start, in2))
+                if (across > start) drawRect(if (look.past) colors.warning else if (pointed || dragged) colors.fieldLineLit else colors.fieldLine, Offset(in2 + start, size.height - 2 * in2), Size(across - start, in2))
             }
             if (measured) drawRect(look.axis, Offset(in2, in2), Size(3.dp.toPx(), size.height - 2 * in2))
         }
     }
+    if (look.marks.isNotEmpty()) drawDetents(look.marks, colors, 2.dp.toPx())
     val line = 1.dp.toPx()
-    drawRoundRect(if (look.pointed()) colors.outline else colors.edge, Offset(line / 2, line / 2), Size(size.width - line, size.height - line), CornerRadius(radius.toPx() - line / 2), Stroke(line))
+    drawRoundRect(if (dragged) (if (measured) look.axis else colors.primary) else if (pointed) colors.outline else colors.edge, Offset(line / 2, line / 2), Size(size.width - line, size.height - line), CornerRadius(radius.toPx() - line / 2), Stroke(line))
 }
 
 /** How far a press goes and is still one: a pen slides a little as it taps, and a finger rolls. */
@@ -625,6 +650,15 @@ private fun AwaitPointerEventScope.pressSlop(type: PointerType): Float = when (t
     PointerType.Stylus, PointerType.Eraser -> 8.dp.toPx()
     else -> viewConfiguration.touchSlop
 }
+
+/** The largest 1, 2 or 5 of a power of ten that is no more than [size]. */
+private fun roundBelow(size: Double): Double {
+    val power = 10.0.pow(floor(log10(size)))
+    return NICE.first { it * power <= size * (1 + 1e-9) } * power
+}
+
+/** How near a mark a drag holds at it, of the way between two. */
+private const val HOLD = 0.15
 
 /** The round numbers of each power of ten, the largest first. */
 private val NICE = listOf(5.0, 2.0, 1.0)

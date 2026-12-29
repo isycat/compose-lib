@@ -1,6 +1,7 @@
 package com.isycat.compose.ditto
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.ScrollableState
@@ -39,6 +40,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -400,9 +402,6 @@ private class Bounds {
         return known == asks[key]
     }
 
-    /** What [asks] will be once all that folds or unfolds in the panels has done so. */
-    val ends = mutableStateMapOf<String, Int>()
-
     /** Counts the passes, each asked for by [again], as nothing that is written while it is laid out has it laid out anew. */
     var pass by mutableIntStateOf(0)
     val again = Channel<Unit>(Channel.CONFLATED)
@@ -413,16 +412,6 @@ private class Bounds {
     /** Those folded as they were last laid out: one that opens now has not shown yet how high it is. */
     val folded = mutableSetOf<String>()
 
-    /** What still unfolds in each panel, and whether it will end with less room than it needs. */
-    val growths = mutableMapOf<String, Growth>()
-    val short = mutableStateMapOf<String, Boolean>()
-
-    /** As [learn], for a panel that will be [grows] higher than its [height]. */
-    fun learnEnd(key: String, height: Int, grows: Int, room: Int) {
-        val end = height + grows
-        if (height < room && end != room) ends[key] = end else if (end > (ends[key] ?: 0)) ends.remove(key)
-    }
-
     /** Those with nothing in them, which are only their headings whatever height they were given by hand. */
     val empty = mutableStateMapOf<String, Unit>()
 
@@ -430,7 +419,7 @@ private class Bounds {
 }
 
 /**
- * The panels over a view, which fills it: in a column at each side, 16 from the window's edge and 8 apart, or floating
+ * The panels over a view, which fills it: in a column at each side, 10 from the window's edge and 10 apart, or floating
  * where they were let go. In a column too tall for the window a panel that needs less than an even share has all it needs,
  * and the taller ones share the rest evenly and scroll. None is lower than its heading and three rows: where there is no
  * room for that, the column scrolls as a whole. Dragging a heading moves the panel. Its free side edge sizes the column and
@@ -457,7 +446,14 @@ public fun PanelArea(places: PanelPlaces, panels: List<PanelSpec>, margins: (Edg
     Keeps(places)
     val bounds = remember { Bounds() }
     val scrolls = remember { Edge.entries.associateWith { ColumnScroll() } }
-    LaunchedEffect(bounds) { for (more in bounds.again) bounds.pass++ }
+    val unfolded = rememberUnfolded()
+    LaunchedEffect(bounds) {
+        for (more in bounds.again) {
+            // With the next frame: counted while this one is still being laid out, it would have nothing laid out anew.
+            withFrameNanos { }
+            bounds.pass++
+        }
+    }
     val fades = SIDES.associateWith { ColumnFades(rememberFading(it), rememberFading(it)) }
     val step = with(LocalDensity.current) { 240.dp.toPx() }
     val leastHeight = if (Ditto.touch) LEAST_HEIGHT_TOUCH else LEAST_HEIGHT
@@ -503,13 +499,7 @@ public fun PanelArea(places: PanelPlaces, panels: List<PanelSpec>, margins: (Edg
                     // Its least height is the panel's own, which is drawn as high as it was dragged.
                     val id = slot.keys.first()
                     Box(Modifier.layoutId(id).stands(id).then(if (slot.at == null) Modifier.fadesIn(id, scroll, fades.getValue(slot.side)) else Modifier).onFocusChanged { door.hasFocus = it.hasFocus }.focusRequester(door.requester).focusGroup().then(scrolled), propagateMinConstraints = true) {
-                        val growth = remember { Growth() }
-                        DisposableEffect(id, growth) {
-                            bounds.growths[id] = growth
-                            onDispose { if (bounds.growths[id] === growth) bounds.growths -= id }
-                        }
-                        val short = remember(id) { { bounds.short[id] == true } }
-                        CompositionLocalProvider(LocalPanelGrowth provides growth, LocalPanelShort provides short) { PlacedPanel(slot, specs, places, bounds) { carried = it } }
+                        CompositionLocalProvider(LocalPanelsUnfolded provides unfolded) { PlacedPanel(slot, specs, places, bounds) { carried = it } }
                     }
                 }
             }
@@ -519,7 +509,7 @@ public fun PanelArea(places: PanelPlaces, panels: List<PanelSpec>, margins: (Edg
                 Box(Modifier.layoutId(UP + side)) { HintArrow(DittoIcons.KeyboardArrowUp, fade.up, scrolls.getValue(side).state, -step) }
                 Box(Modifier.layoutId(DOWN + side)) { HintArrow(DittoIcons.KeyboardArrowDown, fade.down, scrolls.getValue(side).state, step) }
             }
-            if (gap != null) Box(Modifier.layoutId(GAP).background(Ditto.colors.primary.copy(alpha = 0.14f), RoundedCornerShape(12.dp)))
+            if (gap != null) Box(Modifier.layoutId(GAP).landing(RoundedCornerShape(12.dp)))
             carried?.takeIf { !it.whole }?.let { tab -> Box(Modifier.layoutId(TAB)) { Popover { PanelTitle(byKey[tab.keys.single()]?.title.orEmpty()) } } }
         },
         modifier.onFocusChanged { known.hasFocus = it.hasFocus }.onPlaced { known.room = it },
@@ -565,14 +555,13 @@ public fun PanelArea(places: PanelPlaces, panels: List<PanelSpec>, margins: (Edg
                 val drawn = mutableMapOf<String, Placeable>()
                 // One seen for the first time, or folded until now, is measured before the others too: how much it takes of their room isn't known.
                 fun fresh(slot: Slot) = !slot.folded && slot.keys.first().let { it !in bounds.slots || it in bounds.folded }
-                fun growing(id: String) = bounds.growths[id]?.total() ?: 0
                 val byNeed = sharing.sortedWith(compareBy({ sized(it) == null }, { !fresh(it) }, { slot ->
                     val id = slot.keys.first()
-                    if (slot.folded) bounds.slots[id]?.height?.roundToInt() ?: heading else bounds.asks[id] ?: Int.MAX_VALUE
+                    if (slot.folded) heading else bounds.asks[id] ?: Int.MAX_VALUE
                 }))
                 val room = left
-                // How high each will be once all has unfolded, as they share the room then; one not known yet takes what it can get.
-                fun end(slot: Slot) = sized(slot) ?: if (slot.folded) heading else bounds.ends[slot.keys.first()]
+                // How high each will be as they share the room; one not known yet takes what it can get.
+                fun end(slot: Slot) = sized(slot) ?: if (slot.folded) heading else bounds.asks[slot.keys.first()]
                 fun ends(): Map<String, Int> {
                     var rest = room
                     val order = sharing.sortedWith(compareBy({ sized(it) == null }, { end(it) ?: Int.MAX_VALUE }))
@@ -588,37 +577,29 @@ public fun PanelArea(places: PanelPlaces, panels: List<PanelSpec>, margins: (Edg
                 byNeed.forEachIndexed { at, slot ->
                     val id = slot.keys.first()
                     val even = (left / (byNeed.size - at)).coerceAtLeast(least)
-                    // One that unfolds has the room it ends with from the start; until it is that high the others keep theirs.
-                    val share = if (!slot.folded && (fresh(slot) || growing(id) > 0)) maxOf(even, first.getValue(id)) else even
+                    // One that opens has the room it ends with from the start.
+                    val share = if (fresh(slot)) maxOf(even, first.getValue(id)) else even
                     val asked = sized(slot)?.coerceAtMost((left - byNeed.drop(at + 1).sumOf { leastOf(it) }).coerceAtLeast(least))
-                    // One that is folding goes on from the height it had.
-                    val room = asked ?: if (slot.folded) share.coerceAtLeast(bounds.slots[id]?.height?.roundToInt() ?: 0) else share
+                    val room = asked ?: share
                     val panel = byId.getValue(id).measure(Constraints(minWidth = lane, maxWidth = lane, minHeight = asked ?: 0, maxHeight = room))
                     if (!slot.folded && asked == null) {
-                        val known = bounds.ends[id]
-                        bounds.learn(id, panel.height, room)
-                        bounds.learnEnd(id, panel.height, growing(id), room)
-                        settled = known == bounds.ends[id] && settled
+                        settled = bounds.learn(id, panel.height, room) && settled
                     }
                     left -= panel.height
                     drawn[id] = panel
                 }
                 if (side == Edge.Right && settled && carried == null) {
-                    fun needs(slot: Slot) = sized(slot) ?: if (slot.folded) drawn.getValue(slot.keys.first()).height else bounds.ends[slot.keys.first()]
+                    fun needs(slot: Slot) = sized(slot) ?: if (slot.folded) drawn.getValue(slot.keys.first()).height else bounds.asks[slot.keys.first()]
                     val tall = (tool != null && bounds.asks[ONE_OFF] == null) || sharing.any { needs(it) == null } ||
                         y - between + sharing.sumOf { (needs(it) ?: 0) + between } > foot
                     places.eyeBeside = tall && places.eyeRoom > 0.dp
                 }
 
                 known = known && settled
-                val last = ends()
                 sharing.forEach { slot ->
                     val id = slot.keys.first()
                     if (slot.folded) bounds.folded += id else bounds.folded -= id
-                    val short = !slot.folded && sized(slot) == null && bounds.ends[id].let { it != null && it > last.getValue(id) }
-                    if (bounds.short[id] != short) bounds.short[id] = short
                 }
-                val willBeOver = last.values.sum() > room
 
                 if (!seen && !settled) return
                 val over = (y - between + sharing.sumOf { drawn.getValue(it.keys.first()).height + between } + gapHeight - low).coerceAtLeast(0)
@@ -632,8 +613,8 @@ public fun PanelArea(places: PanelPlaces, panels: List<PanelSpec>, margins: (Edg
                 if (clipAt == null || scroll.by <= 0f) bounds.highs -= ids.toSet() else ids.forEach { bounds.highs[it] = top.toFloat() }
                 val by = scroll.by
                 fades.getValue(side).run {
-                    up.toward(by > 0f, atOnce = true)
-                    down.toward(over > by.roundToInt() || over == 0 && willBeOver, atOnce = true)
+                    up.toward(by > 0f, atOnce = unfolded.now)
+                    down.toward(over > by.roundToInt(), atOnce = unfolded.now)
                 }
                 scroll.top = top
                 scroll.foot = low
@@ -758,7 +739,7 @@ private fun BoxScope.PlacedPanel(slot: Slot, specs: List<PanelSpec>, places: Pan
         empty = front.empty,
         heading = {
             if (lone && front.icon != null) Icon(front.icon, null, Modifier.padding(end = 6.dp), Ditto.sizes.smallIcon, front.iconColor.takeOrElse { Ditto.quietInk })
-            if (lone) PanelName(front.title, front.onRename, Modifier.weight(1f), naming, slow = bare) else Row(Modifier.weight(1f), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            if (lone) PanelName(front.title, front.onRename, Modifier.weight(1f), naming, slow = bare, lines = if (slot.folded) 1 else TITLE_LINES) else Row(Modifier.weight(1f), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 specs.forEach { spec ->
                     key(spec.key) {
                         var x by remember { mutableFloatStateOf(0f) }
@@ -786,8 +767,10 @@ private fun BoxScope.Sizers(slot: Slot, places: PanelPlaces, bounds: Bounds) {
     val inner = if (slot.side == Edge.Right && slot.at == null) Alignment.CenterStart else Alignment.CenterEnd
     val sign = if (inner == Alignment.CenterStart) -1 else 1
     var from by remember { mutableStateOf(0.dp) }
+    val side = remember { EdgeLight() }
+    val foot = remember { EdgeLight() }
     @Composable
-    fun Modifier.sizes() = resizes(Resizes.Across, onReset = { places.widths -= slot.side }) { first, by ->
+    fun Modifier.sizes() = resizes(Resizes.Across, side, onReset = { places.widths -= slot.side }) { first, by ->
         if (first) from = places.width(slot.side)
         places.widths += slot.side to (from + by.x * sign).coerceIn(PanelPlaces.LEAST, PanelPlaces.MOST)
     }
@@ -797,11 +780,13 @@ private fun BoxScope.Sizers(slot: Slot, places: PanelPlaces, bounds: Bounds) {
         Box(Modifier.align(inner).offset(x = OUTSIDE * sign).width(OUTSIDE).fillMaxHeight().sizes())
         if (!slot.folded) Box(Modifier.align(inner).padding(top = if (Ditto.touch) 48.dp else HEADING).width(INSIDE).fillMaxHeight().sizes())
         if (!slot.folded && key !in bounds.empty) Box(
-            Modifier.align(Alignment.BottomCenter).offset(y = OUTSIDE).height(INSIDE + OUTSIDE).fillMaxWidth().resizes(Resizes.UpDown, onReset = { places.change(key) { it.copy(height = null) } }) { first, by ->
+            Modifier.align(Alignment.BottomCenter).offset(y = OUTSIDE).height(INSIDE + OUTSIDE).fillMaxWidth().resizes(Resizes.UpDown, foot, onReset = { places.change(key) { it.copy(height = null) } }) { first, by ->
                 if (first) from = with(density) { (bounds.slots[key]?.height ?: 0f).toDp() }
                 places.change(key) { it.copy(height = (from + by.y).coerceAtLeast(HEADING * 2)) }
             },
         )
+        EdgeLine(side, Modifier.align(inner).padding(vertical = LINE_ENDS).width(2.dp).fillMaxHeight())
+        EdgeLine(foot, Modifier.align(Alignment.BottomCenter).padding(horizontal = LINE_ENDS).height(2.dp).fillMaxWidth())
     }
 }
 
@@ -830,18 +815,25 @@ internal fun landingOf(keys: List<String>, whole: Boolean, panel: Rect, pointer:
 /** How near a side a heading dragged there docks. */
 internal val NEAR = 48.dp
 
-private val EDGE = 16.dp
-private val BETWEEN = 8.dp
+private val EDGE = 10.dp
+private val BETWEEN = 10.dp
 private val HEADING = 36.dp
 
 /** How far beside a panel its free edge can still be taken hold of, and how far under it its bottom: short of the next panel. */
 internal val OUTSIDE = 6.dp
+
+/** How far from its ends the line of an edge that can be dragged stays, clear of the round corners. */
+internal val LINE_ENDS = 10.dp
 
 /** And how far within it, where the bar of a list has its lane. */
 private val INSIDE = 4.dp
 
 /** After so many passes the panels show, whether or not their heights hold still. */
 private const val MOST_UNSEEN = 4
+
+/** The place where what is dragged would come to lie. */
+@Composable
+internal fun Modifier.landing(shape: Shape): Modifier = background(Ditto.colors.primary.copy(alpha = 0.14f), shape).border(1.5.dp, Ditto.colors.primary.copy(alpha = 0.72f), shape)
 
 /** A heading and three rows. */
 private val LEAST_HEIGHT = 132.dp

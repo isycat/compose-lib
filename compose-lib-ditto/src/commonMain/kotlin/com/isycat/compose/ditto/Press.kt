@@ -74,9 +74,9 @@ internal fun Modifier.wordsPressable(shape: Shape, enabled: Boolean = true, role
 internal fun Modifier.holdable(shape: Shape, enabled: Boolean, ground: Color, holds: String, onHold: () -> Unit, onClick: () -> Unit): Modifier =
     pressed(shape, enabled, null, ground) { own -> combinedClickable(own, LocalIndication.current, enabled, role = Role.Button, onLongClickLabel = holds, onLongClick = onHold, onClick = onClick) }
 
-/** [pressable] for one of several, of which one is chosen. */
-internal fun Modifier.choosable(shape: Shape, chosen: Boolean, enabled: Boolean = true, role: Role = Role.RadioButton, ground: Color = Color.Transparent, onClick: () -> Unit): Modifier =
-    pressed(shape, enabled, null, ground) { own -> selectable(chosen, own, LocalIndication.current, enabled, role, onClick) }
+/** [pressable] for one of several, of which one is chosen. One that never changes its fill, as the tab in front, is not [lit] by the pointer. */
+internal fun Modifier.choosable(shape: Shape, chosen: Boolean, enabled: Boolean = true, role: Role = Role.RadioButton, ground: Color = Color.Transparent, lit: Boolean = true, onClick: () -> Unit): Modifier =
+    pressed(shape, enabled, null, ground) { own -> selectable(chosen, own, if (lit) LocalIndication.current else null, enabled, role, onClick) }
 
 /** [pressable] for what is on or off by itself. Null is some of each: a screen reader is told so, and a press turns it on. */
 internal fun Modifier.switchable(

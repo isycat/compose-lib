@@ -1,7 +1,5 @@
 package com.isycat.compose.ditto
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -44,9 +42,9 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isShiftPressed
@@ -63,6 +61,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSize
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
@@ -95,10 +94,12 @@ public fun Dialog(
     aside: @Composable RowScope.() -> Unit = {},
     /** Why the main button can't be pressed, in its tooltip while it is not [enabled]. */
     why: String = "",
+    /** Whether a press beside it cancels: one that only asks does, and where something can be typed or set in it, the program says so while nothing is. */
+    outside: Boolean? = null,
     content: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     DialogFrame(
-        title, onCancel, modifier.width(width), closes = true, onEnter = { if (enabled && !busy) onMain() },
+        title, onCancel, modifier.width(width), closes = true, outside = !busy && (outside ?: (content == null)), onEnter = { if (enabled && !busy) onMain() },
         foot = { AnswerRow(main, onMain, onCancel = onCancel, cancel = cancel, enabled = enabled, busy = busy, gap = 8.dp, deletes = deletes, why = why, aside = aside) },
     ) {
         // Leaves room for the focus ring of what stands at its edge.
@@ -118,7 +119,14 @@ public fun Dialog(
 public fun Dialog(
     title: String, main: String, onMain: () -> Unit, onCancel: () -> Unit, modifier: Modifier = Modifier, about: String = "", width: Dp = DialogWidth.Question, cancel: String = Ditto.words.cancel, deletes: Boolean = false,
     enabled: Boolean = true, busy: Boolean = false, aside: @Composable RowScope.() -> Unit = {}, content: (@Composable ColumnScope.() -> Unit)? = null,
-): Unit = Dialog(title, main, onMain, onCancel, modifier, about, width, cancel, deletes, enabled, busy, aside, "", content)
+): Unit = Dialog(title, main, onMain, onCancel, modifier, about, width, cancel, deletes, enabled, busy, aside, "", null, content)
+
+@Deprecated("Kept for programs built against 1.0.17", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun Dialog(
+    title: String, main: String, onMain: () -> Unit, onCancel: () -> Unit, modifier: Modifier = Modifier, about: String = "", width: Dp = DialogWidth.Question, cancel: String = Ditto.words.cancel, deletes: Boolean = false,
+    enabled: Boolean = true, busy: Boolean = false, aside: @Composable RowScope.() -> Unit = {}, why: String = "", content: (@Composable ColumnScope.() -> Unit)? = null,
+): Unit = Dialog(title, main, onMain, onCancel, modifier, about, width, cancel, deletes, enabled, busy, aside, why, null, content)
 
 /**
  * What every dialog is: its ground, heading and [foot], over a shaded window. It is dragged by its heading, keeps the
@@ -140,9 +148,11 @@ public fun DialogFrame(
     /** Stands before the title, as the mark of what failed. */
     mark: (@Composable () -> Unit)? = null,
     foot: (@Composable () -> Unit)? = null,
+    /** Whether a press beside it closes it too: for one in which nothing can be lost by that. */
+    outside: Boolean,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    DialogShell(onClose, modifier, onEnter = onEnter, begins = true) { head ->
+    DialogShell(onClose, modifier, outside = outside, onEnter = onEnter, begins = true) { head ->
         // With no title, what it holds begins at its top, under the cross.
         if (title.isEmpty()) Box {
             Column(content = content)
@@ -154,6 +164,13 @@ public fun DialogFrame(
         }
     }
 }
+
+/** A [DialogFrame] that a press beside it leaves open. */
+@Composable
+public fun DialogFrame(
+    title: String, onClose: () -> Unit, modifier: Modifier = Modifier, under: String = "", closes: Boolean = false, onEnter: () -> Unit = {}, heading: @Composable RowScope.() -> Unit = {}, mark: (@Composable () -> Unit)? = null,
+    foot: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit,
+): Unit = DialogFrame(title, onClose, modifier, under, closes, onEnter, heading, mark, foot, false, content)
 
 /**
  * A dialog with a [list] at its left, as Open, Save and Export are: places, or what to export. Head and foot, the list and
@@ -188,7 +205,7 @@ internal fun ListDialog(
     val share = if (colors.dialog.alpha == 1f) 1f else REGION
     fun Modifier.ground(color: Color) = background(color.copy(alpha = share))
     val line = colors.outlineVariant.copy(alpha = 0.76f)
-    DialogShell(onClose, modifier, bare = true, onEnter) { head ->
+    DialogShell(onClose, modifier, bare = true, onEnter = onEnter) { head ->
         Column {
             Column(Modifier.ground(colors.surfaceHigh)) {
                 CompositionLocalProvider(LocalLifted provides true) {
@@ -254,11 +271,10 @@ internal val LocalDialogStart = staticCompositionLocalOf<DialogStart?> { null }
 
 /** Where every dialog stands, how it opens, moves and keeps the keys. [content] is given what makes a part of it the one it is dragged by. */
 @Composable
-private fun DialogShell(onClose: () -> Unit, modifier: Modifier, bare: Boolean = false, onEnter: () -> Unit, begins: Boolean = false, content: @Composable (head: Modifier) -> Unit) {
+private fun DialogShell(onClose: () -> Unit, modifier: Modifier, bare: Boolean = false, outside: Boolean = false, onEnter: () -> Unit, begins: Boolean = false, content: @Composable (head: Modifier) -> Unit) {
     val touch = Ditto.touch
     val keys = remember { FocusRequester() }
-    val opened = remember { Animatable(0f) }
-    val slow = Ditto.motion.standard
+    val close by rememberUpdatedState(if (outside) onClose else null)
     val start = remember { DialogStart(begins) }
     val place = LocalKeysPlace.current
     val focus = LocalFocusManager.current
@@ -283,23 +299,23 @@ private fun DialogShell(onClose: () -> Unit, modifier: Modifier, bare: Boolean =
     LaunchedEffect(Unit) {
         keys.requestFocus()
         if (begins) start.begin(touch)
-        opened.animateTo(1f, tween(slow))
     }
     var by by remember { mutableStateOf(Offset.Zero) }
     var size by remember { mutableStateOf(IntSize.Zero) }
     var room by remember { mutableStateOf(IntSize.Zero) }
     Box(
-        Modifier.fillMaxSize().onSizeChanged { room = it }.graphicsLayer { alpha = opened.value }.shade(Ditto.colors.scrim).pointerInput(Unit) { detectTapGestures {} }
+        Modifier.fillMaxSize().onSizeChanged { room = it }.shade(Ditto.colors.scrim).pointerInput(touch) {
+            detectTapGestures { at ->
+                val stands = Offset((room.width - size.width) / 2f, if (touch) (room.height - size.height).toFloat() else (room.height - size.height) / 2f) + by
+                if (!Rect(stands, size.toSize()).contains(at)) close?.invoke()
+            }
+        }
             .padding(if (touch) 0.dp else 16.dp),
         if (touch) Alignment.BottomCenter else Alignment.Center,
     ) {
         CompositionLocalProvider(LocalShade provides Ditto.colors.scrim, LocalDialogStart provides start, LocalRings provides null) {
             Box(
-                Modifier.offset { IntOffset(by.x.roundToInt(), by.y.roundToInt()) }.onSizeChanged { size = it }.graphicsLayer {
-                    val scale = 0.96f + 0.04f * opened.value
-                    scaleX = scale
-                    scaleY = scale
-                }.onKeyEvent {
+                Modifier.offset { IntOffset(by.x.roundToInt(), by.y.roundToInt()) }.onSizeChanged { size = it }.onKeyEvent {
                     if (it.type != KeyEventType.KeyDown) return@onKeyEvent false
                     when (it.key) {
                         // What was typed has to have arrived in the program: it is composed after the first frame begins.

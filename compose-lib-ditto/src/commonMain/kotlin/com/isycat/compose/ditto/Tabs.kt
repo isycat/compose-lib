@@ -1,5 +1,7 @@
 package com.isycat.compose.ditto
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.hoverable
@@ -25,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -32,16 +35,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -74,6 +79,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import androidx.compose.ui.zIndex
 import kotlin.math.roundToInt
 
 /** An open document, or another thing with a tab of its own, by its [key]. */
@@ -198,7 +204,8 @@ public class TabPlaces {
 /**
  * A row of open documents: in the [TitleBar], over a split editor, or over docked panels that share a place. Tabs are 96 to
  * 220 wide, share what room there is, and scroll once they are all as narrow as they get. Choosing one moves nothing.
- * They are put in order by dragging, and pulled 28 off the bar become a window of their own.
+ * Dragged, one slides along the bar under the pointer
+ * and the others make room; pulled 28 off the bar it lifts away, to become a window of its own.
  */
 @Composable
 public fun Tabs(set: TabSet, modifier: Modifier = Modifier) {
@@ -214,6 +221,9 @@ public fun Tabs(set: TabSet, modifier: Modifier = Modifier) {
     var pulled by remember { mutableStateOf<Pulled?>(null) }
     // Read by the drag, which may be let go before its last move was drawn.
     var held by remember { mutableStateOf<Pulled?>(null) }
+    // Where one let go goes, until the program has put it there.
+    var dropped by remember { mutableStateOf<Pair<Any, Int>?>(null) }
+    var widths by remember { mutableStateOf(emptyList<Float>()) }
     val escapes = LocalEscapes.current
     fun rectOf(key: Any): Rect? {
         val from = row?.takeIf { it.isAttached } ?: return null
@@ -230,15 +240,20 @@ public fun Tabs(set: TabSet, modifier: Modifier = Modifier) {
             val over = if (now.onTear == null) null else now.beside?.let { beside -> inWindow(at)?.takeIf { beside.area?.contains(it) == true }?.let { beside.indexAt(it.x) } }
             now.beside?.coming = over
             val off = over != null || now.onTear != null && (at.y > size.height + TEAR.toPx() || at.y < -TEAR.toPx())
+            val index = now.tabs.indexOfFirst { it.key == key }
+            if (index !in widths.indices) return@carries
+            val lefts = widths.runningFold(0f, Float::plus)
+            val stood = held?.stood ?: rectOf(key)?.topLeft ?: return@carries
+            val left = (lefts[index] + by.x).coerceIn(0f, lefts.last() - widths[index])
             val to = if (off || now.onMove == null) null else {
                 val others = now.tabs.filter { it.key != key }
                 val first = others.takeWhile { it.fixed }.size
-                others.count { other -> rectOf(other.key)?.let { it.center.x < at.x } == true }
-                    .coerceIn(first, (others.size - others.drop(first).takeLastWhile { it.fixed }.size)).takeIf { it != now.tabs.indexOfFirst { tab -> tab.key == key } }
+                // It takes another's place once it has gone past half of that.
+                now.tabs.indices.count { at -> at != index && (lefts[at] + lefts[at + 1]) / 2 < if (at < index) left else left + widths[index] }
+                    .coerceIn(first, (others.size - others.drop(first).takeLastWhile { it.fixed }.size)).takeIf { it != index }
             }
-            val stood = held?.stood ?: rectOf(key)?.topLeft ?: return@carries
             val wasOff = held?.off == true
-            held = Pulled(key, stood, at, press, off, to)
+            held = Pulled(key, stood, at, press, off, to, left)
             pulled = held
             if (off || wasOff) now.onCarry?.invoke(key, if (off) inWindow(at) else null)
         }, rests = true) { kept ->
@@ -250,30 +265,54 @@ public fun Tabs(set: TabSet, modifier: Modifier = Modifier) {
             if (end?.off == true) now.onCarry?.invoke(end.key, null)
             if (!kept || end == null) return@carries
             if (end.off) row?.takeIf { it.isAttached }?.let { now.onTear?.invoke(end.key, it.localToWindow(end.at)) }
-            else if (end.to != null) now.onMove?.invoke(end.key, end.to)
+            else if (end.to != null) {
+                dropped = end.key to end.to
+                now.onMove?.invoke(end.key, end.to)
+            }
         }
     }
     val line = Ditto.colors.primary
     BoxWithConstraints(modifier.height(height)) {
         val room = maxWidth - if (set.onAdd != null) ADD else 0.dp
-        val widths = shared(set.tabs.map { it.iconOnly }, natural, room)
+        val wide = shared(set.tabs.map { it.iconOnly }, natural, room)
+        val drawn = with(density) { wide.map { it.roundToPx().toFloat() } }
+        SideEffect { if (widths != drawn) widths = drawn }
+        LaunchedEffect(dropped, set.tabs) {
+            if (dropped == null) return@LaunchedEffect
+            // A program that leaves it where it was has it slide back.
+            repeat(2) { withFrameNanos {} }
+            dropped = null
+        }
+        // The order they are seen in: the one that is dragged, or was just let go, stands where it goes.
+        val goes = pulled?.let { up -> up.to?.let { up.key to it } } ?: dropped.takeIf { pulled == null }
+        val seen = set.tabs.indices.toMutableList().also { order ->
+            val at = goes?.let { set.tabs.indexOfFirst { tab -> tab.key == it.first } } ?: -1
+            if (at >= 0) order.add(goes!!.second.coerceIn(0, order.size - 1), order.removeAt(at))
+        }
+        val order = seen.map { set.tabs[it].key }
+        val lefts = drawn.runningFold(0f, Float::plus)
+        val targets = FloatArray(drawn.size).also { all -> seen.fold(0f) { x, at -> all[at] = x; x + drawn[at] } }
         // As high as the bar whatever stands in it: with no tab open the button alone would set the height.
         Row(Modifier.fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState())) {
                 Row(
                     Modifier.selectableGroup().onGloballyPositioned { row = it; places.row = it }.then(takes).drawWithContent {
                         drawContent()
-                        val at = pulled
-                        val to = at?.to ?: places.coming ?: return@drawWithContent
-                        val others = set.tabs.filter { it.key != at?.key }
-                        val x = others.getOrNull(to)?.let { rectOf(it.key)?.left } ?: others.lastOrNull()?.let { rectOf(it.key)?.right } ?: return@drawWithContent
+                        val to = places.coming ?: return@drawWithContent
+                        val x = set.tabs.getOrNull(to)?.let { rectOf(it.key)?.left } ?: set.tabs.lastOrNull()?.let { rectOf(it.key)?.right } ?: return@drawWithContent
                         drawRect(line, Offset((x - 1.dp.toPx()).coerceAtLeast(0f), 0f), Size(2.dp.toPx(), size.height))
                     },
                 ) {
                     set.tabs.forEachIndexed { index, tab ->
                         key(tab.key) {
                             DisposableEffect(Unit) { onDispose { placed.remove(tab.key) } }
-                            Tab(tab, set, Modifier.width(widths[index]).fillMaxHeight().onGloballyPositioned { placed[tab.key] = it }.alpha(if (pulled?.key == tab.key) 0.38f else 1f))
+                            val up = pulled?.takeIf { it.key == tab.key }
+                            Tab(
+                                tab, set,
+                                Modifier.width(wide[index]).fillMaxHeight().onGloballyPositioned { placed[tab.key] = it }
+                                    .slides(order, lefts[index], targets[index], up?.takeIf { !it.off }?.left).zIndex(if (up != null) 1f else 0f).alpha(if (up?.off == true) 0.35f else 1f)
+                                    .then(if (up == null) Modifier else Modifier.background(if (set.ground == Color.Unspecified) Ditto.colors.surface else set.ground)),
+                            )
                         }
                     }
                 }
@@ -281,12 +320,12 @@ public fun Tabs(set: TabSet, modifier: Modifier = Modifier) {
             if (set.onAdd != null) IconButton(DittoIcons.Add, Ditto.words.newTab, set.onAdd, Modifier.padding(start = 2.dp))
         }
         // Above everything, so that no window part cuts it.
-        pulled?.let { up ->
+        pulled?.takeIf { it.off }?.let { up ->
             val tab = set.tabs.firstOrNull { it.key == up.key } ?: return@let
             val at = Offset(up.stood.x, 0f) + up.at - up.press
             val origin = row?.takeIf { it.isAttached }?.parentLayoutCoordinates?.localPositionOf(row!!, Offset.Zero) ?: Offset.Zero
             Popup(Alignment.TopStart, IntOffset((at.x + origin.x).roundToInt(), at.y.roundToInt()), properties = PopupProperties(focusable = false, clippingEnabled = false)) {
-                Box(Modifier.clearAndSetSemantics {}.width(widths[set.tabs.indexOf(tab)]).height(height).outerShadow(Elevation.Popup, RectangleShape).background(Ditto.colors.surfaceBright)) {
+                Box(Modifier.clearAndSetSemantics {}.width(wide[set.tabs.indexOf(tab)]).height(height).outerShadow(Elevation.Popup, RectangleShape).background(Ditto.colors.surfaceBright)) {
                     TabFace(tab, tab.placed(set), Ditto.colors.onSurface) {}
                 }
             }
@@ -294,8 +333,29 @@ public fun Tabs(set: TabSet, modifier: Modifier = Modifier) {
     }
 }
 
-/** The tab [key] on its way: it [stood] here, was taken hold of at [press] and is now [at], [off] the bar or to be put at [to]. */
-private class Pulled(val key: Any, val stood: Offset, val at: Offset, val press: Offset, val off: Boolean, val to: Int?)
+/** The tab [key] on its way: it [stood] here, was taken hold of at [press] and is now [at], [off] the bar or to be put at [to]; along the bar it is drawn at [left]. */
+private class Pulled(val key: Any, val stood: Offset, val at: Offset, val press: Offset, val off: Boolean, val to: Int?, val left: Float)
+
+/**
+ * A tab laid out at [left] of its row and seen at [target] in [order], which it slides to whenever the order changes; while it
+ * is dragged it is [held] where the pointer has it. A bar made wider or narrower moves its tabs at once.
+ */
+@Composable
+private fun Modifier.slides(order: List<Any>, left: Float, target: Float, held: Float?): Modifier {
+    val at = remember { Animatable(target) }
+    val slow = if (Ditto.motion.reduced) 0 else SLIDE
+    val sliding = remember(order, held == null) { mutableStateOf(true) }
+    LaunchedEffect(held) { if (held != null) at.snapTo(held) }
+    LaunchedEffect(sliding, target) {
+        if (held != null) return@LaunchedEffect
+        if (sliding.value) at.animateTo(target, tween(slow)) else at.snapTo(target)
+        sliding.value = false
+    }
+    return graphicsLayer { translationX = (held ?: if (sliding.value) at.value else target) - left }
+}
+
+/** How long a tab takes to slide to another place, in milliseconds. */
+private const val SLIDE = 140
 
 /** A program's start page as the tab before those of [beside], and marked as they are. It stays where it is, and open. */
 @Composable
@@ -339,7 +399,7 @@ private fun Tab(tab: DocumentTab, set: TabSet, modifier: Modifier, keys: List<St
                             }
                         }
                     })
-                    .choosable(RectangleShape, front, role = Role.Tab, ground = if (filled) ground else Color.Transparent) { if (!came[0]) set.onFront(tab.key) }
+                    .choosable(RectangleShape, front, role = Role.Tab, ground = if (filled) ground else Color.Transparent, lit = !filled) { if (!came[0]) set.onFront(tab.key) }
                     .pointerInput(Unit) {
                         // In front as the mouse presses it, so that a tab which is dragged is in front too. A finger chooses as it
                         // lifts, or scrolling the tabs would choose one. What the cross takes is no press of the tab.

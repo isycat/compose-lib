@@ -1,11 +1,5 @@
 package com.isycat.compose.ditto
 
-import androidx.compose.ui.input.pointer.positionChange
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.foundation.gestures.drag
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -15,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -28,9 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.PointerInputScope
-import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.Constraints
@@ -189,7 +182,7 @@ public class SecondViewPlace(private val key: String, private val least: DpSize 
 internal const val SECOND_VIEW = "view|"
 
 /** The least it keeps from the window's edges, as panels do. */
-private val EDGE = 16.dp
+private val EDGE = 10.dp
 
 /** An edge or a corner that sizes it: -1 is the left or the top, 1 the right or the bottom. */
 internal enum class Grip(val x: Int, val y: Int) {
@@ -226,7 +219,7 @@ public fun SecondView(
     name: String,
     modifier: Modifier = Modifier,
     size: DpSize = DpSize(360.dp, 280.dp),
-    rests: PaddingValues = PaddingValues(16.dp),
+    rests: PaddingValues = PaddingValues(10.dp),
     remark: String = "",
     swaps: Boolean = true,
     /** Makes it the main view, where there is nothing to exchange. */
@@ -274,20 +267,6 @@ private class Drags(private val place: SecondViewPlace) {
     fun unsize() = place.unsize()
 }
 
-/** Hears how far a drag has gone since the press, once that is [STILL]: less is a hand that shakes, so that a double press stays one. */
-private suspend fun PointerInputScope.dragged(onDrag: PointerInputScope.(first: Boolean, by: Offset) -> Unit) = awaitEachGesture {
-    val down = awaitFirstDown(requireUnconsumed = false)
-    var by = Offset.Zero
-    var begun = false
-    drag(down.id) {
-        by += it.positionChange()
-        if (!begun && by.getDistance() < STILL.toPx()) return@drag
-        it.consume()
-        this@dragged.onDrag(!begun, by)
-        begun = true
-    }
-}
-
 /** What sizes the view at [grip], mostly outside its line: inside, the heading and the view take the pointer. The corners lie over the edges. */
 @Composable
 private fun BoxScope.SizingEdge(grip: Grip, drags: Drags) {
@@ -298,7 +277,11 @@ private fun BoxScope.SizingEdge(grip: Grip, drags: Drags) {
         grip == Grip.BottomRight -> Modifier.offset(OUTSIDE, OUTSIDE).size(OUTSIDE + 14.dp)
         else -> Modifier.offset(OUTSIDE * grip.x, OUTSIDE * grip.y).size(OUTSIDE + 8.dp)
     }
-    Box(Modifier.align(grip.place).then(area).resizes(grip.way, onReset = drags::unsize) { first, by -> drags.size(grip, first, by) })
+    val light = remember { EdgeLight() }
+    Box(Modifier.align(grip.place).then(area).resizes(grip.way, light, onReset = drags::unsize) { first, by -> drags.size(grip, first, by) })
+    // Beside the round corners. A corner shows none, as the grip at the bottom right is drawn already.
+    if (grip.y == 0) EdgeLine(light, Modifier.align(grip.place).padding(vertical = LINE_ENDS).width(2.dp).fillMaxHeight())
+    if (grip.x == 0) EdgeLine(light, Modifier.align(grip.place).padding(horizontal = LINE_ENDS).height(2.dp).fillMaxWidth())
 }
 
 /** How far within its line an edge sizes it. */

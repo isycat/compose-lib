@@ -102,7 +102,7 @@ class HintsInTimeTest {
             film.rest()
             open = true
             val opening = film.frames(30).filterNotNull()
-            // Once it reaches the foot, 16 above the window's edge.
+            // Once it reaches the foot, 10 above the window's edge.
             opening.filter { it.bottom > 580 }.forEach { assertTrue(it.last < 0.45f, "$opening") }
             assertTrue(opening.last().last < 0.2f && opening.last().bottom > 550, "$opening")
         }

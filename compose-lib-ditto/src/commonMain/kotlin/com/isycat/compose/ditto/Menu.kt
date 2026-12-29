@@ -95,7 +95,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.window.PopupPositionProvider
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** What a menu lists. */
@@ -479,9 +478,6 @@ private fun settingRow(): Dp = if (Ditto.touch) Ditto.sizes.menuRow else Ditto.s
 
 private val ROW = RoundedCornerShape(12.dp)
 
-/** The rest a pointer takes on a row before its submenu opens, or another's closes, so it can cross rows on its way there. */
-private const val SUBMENU_WAIT = 150L
-
 /**
  * What a menu draws, and its keys: Up, Down, Home, End, Enter, first letters, Right into a submenu, Left or Escape out. No
  * row stays lit once the pointer has left, but the one whose submenu is open, and one the keys lit; under a search one does, for Enter.
@@ -557,10 +553,9 @@ internal fun MenuBody(
             }
         }
     }
-    // Resting on a row opens its submenu, and closes another's. One lit under a search that has just opened was not chosen yet.
+    // A row's submenu opens as soon as the pointer or the keys are on it, and another's closes. One lit under a search that has just opened was not chosen yet.
     LaunchedEffect(at, left) {
         if (left || at < 0 || at == open || head != null && at == lit && !byKeys && !pointed) return@LaunchedEffect
-        delay(SUBMENU_WAIT)
         val item = entries.getOrNull(at) as? MenuItem
         open = if (item?.submenu != null && item.enabled) at else -1
     }
@@ -769,20 +764,22 @@ private fun MenuRow(
     mouse: PointerMoves, onLight: () -> Unit, onFold: () -> Unit, onDone: () -> Unit, modifier: Modifier, told: Boolean? = null, ticksStay: Boolean = false, onRun: () -> Unit,
 ) {
     val colors = Ditto.colors
-    val ink = if (item.deletes) colors.error else if (lit || item.checked) colors.onPrimaryContainer else colors.onSurface
-    val quiet = if (lit) ink else colors.onSurfaceVariant
+    val ink = if (item.deletes) colors.error else if (item.checked) colors.onPrimaryContainer else colors.onSurface
+    val quiet = if (item.checked) ink else colors.onSurfaceVariant
     val about = if (item.enabled || item.why.isEmpty()) item.about else item.why
     item.onShown?.let { shown -> LaunchedEffect(item.text) { shown() } }
     Tipped(Modifier.fillMaxWidth(), Side.Right, warmed = true, shows = about.isNotEmpty() && told != false, told = told == true, tip = { TooltipBody(about, emptyList()) }) {
         Box {
             Row(
                 modifier.then(if (tag != null) Modifier.testTag(tag) else Modifier).fillMaxWidth().height(Ditto.sizes.menuRow).alpha(if (item.enabled) 1f else OFF)
-                    .background(if (lit && item.enabled || item.checked) colors.primaryContainer else Color.Transparent, ROW)
+                    .background(if (item.checked) colors.primaryContainer else Color.Transparent, ROW)
+                    // Far fainter than the chosen one, whether the pointer or the keys light it.
+                    .background(if (lit && item.enabled) colors.stateHover else Color.Transparent, ROW)
                     // As the mouse moves over it, not as it lies under a menu that has just opened, changed or scrolled.
                     .then(mouse.row(onLight)).slidTo(onLight, onRun)
                     .then(if (item.checked) Modifier.semantics { selected = true } else Modifier)
                     .then(if (inner == null) Modifier.focusProperties { canFocus = false } else Modifier)
-                    .then(if (item.enabled) Modifier.pressable(ROW, onClick = onRun) else Modifier)
+                    .then(if (item.enabled) Modifier.wordsPressable(ROW, onClick = onRun) else Modifier)
                     .padding(horizontal = 12.dp),
                 Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
             ) {

@@ -205,7 +205,7 @@ class WindowTest {
             val end = onNodeWithContentDescription("Cube").getBoundsInRoot().right.value
             mainClock.autoAdvance = false
             // Its first and last pixels, the name, the empty middle, the arrow and what is beside that.
-            for (at in listOf(Offset(18f, middle), Offset(200f, 17f), Offset(200f, 51f), Offset(heading.left.value + 5, middle), Offset(end - 20, middle), Offset(end - 2, middle))) {
+            for (at in listOf(Offset(18f, middle), Offset(200f, 11f), Offset(200f, 45f), Offset(heading.left.value + 5, middle), Offset(end - 20, middle), Offset(end - 2, middle))) {
                 val before = folded()
                 onNodeWithTag("room").performMouseInput { click(at) }
                 // No wait for a second press.
@@ -255,8 +255,8 @@ class WindowTest {
         shown({ PanelArea(places, panels) }) {
             drag(Offset(100f, 34f), Offset(300f, 300f), Offset(500f, 400f))
             val at = checkNotNull(places.slots.single { "a" in it.keys }.at)
-            assertEquals(416f, at.x.value, 2f)
-            assertEquals(382f, at.y.value, 2f)
+            assertEquals(410f, at.x.value, 2f)
+            assertEquals(376f, at.y.value, 2f)
         }
     }
 
@@ -288,10 +288,10 @@ class WindowTest {
         for ((x, y, folded) in listOf(Triple(-3f, 60f, false), Triple(3f, 60f, false), Triple(3f, 30f, false), Triple(3f, 30f, true))) {
             val places = PanelPlaces(listOf("a", "b"), listOf("c"), if (folded) setOf("a", "b", "c") else emptySet(), emptyMap())
             shown({ PanelArea(places, panels) }) {
-                val left = 16f + 288f + x
+                val left = 10f + 288f + x
                 drag(Offset(left, y), Offset(left + 20f, y), Offset(left + 40f, y))
                 assertEquals(328f, places.width(Edge.Left).value, 1f, "left at $x, $y, folded $folded")
-                val right = 1000f - 16f - 288f - x
+                val right = 1000f - 10f - 288f - x
                 drag(Offset(right, y), Offset(right - 20f, y), Offset(right - 40f, y))
                 assertEquals(328f, places.width(Edge.Right).value, 1f, "right at $x, $y, folded $folded")
                 assertEquals(folded, places.slots.all { it.folded })
@@ -332,8 +332,8 @@ class WindowTest {
             val short = between("b", "c")
             assertTrue(short in 100.dp..124.dp, "$short")
             assertEquals(between("a", "b").value, between("c", "d").value, 2f)
-            // The folded one ends the column, 16 above the window's edge.
-            assertEquals(700f - 16 - 36, onNodeWithText("Panel d").getBoundsInRoot().top.value - 8, 4f)
+            // The folded one ends the column, 10 above the window's edge.
+            assertEquals(700f - 10 - 36, onNodeWithText("Panel d").getBoundsInRoot().top.value - 8, 4f)
         }
     }
 
@@ -357,11 +357,11 @@ class WindowTest {
         shown({ PanelArea(places, listOf("a", "b", "c").map { high(it) { 900.dp } }) }) {
             places.change("a") { it.copy(height = 300.dp) }
             waitForIdle()
-            assertEquals(308f, between("a", "b").value, 1f)
-            assertEquals(184f, between("b", "c").value, 1f)
+            assertEquals(310f, between("a", "b").value, 1f)
+            assertEquals(190f, between("b", "c").value, 1f)
             places.change("a") { it.copy(height = 2000.dp) }
             waitForIdle()
-            assertEquals(140f, between("b", "c").value, 1f)
+            assertEquals(142f, between("b", "c").value, 1f)
         }
     }
 
@@ -369,15 +369,15 @@ class WindowTest {
     fun aColumnWithNoRoomForThreeRowsOfEachScrollsAsAWhole() {
         val keys = listOf("a", "b", "c", "d", "e", "f")
         shown({ PanelArea(PanelPlaces(keys, emptyList()), keys.map { high(it) { 170.dp } }) }) {
-            assertEquals(140f, between("a", "b").value, 1f)
+            assertEquals(142f, between("a", "b").value, 1f)
             assertTrue(onNodeWithText("Panel f").getBoundsInRoot().top > 700.dp)
             onNodeWithTag("room").performMouseInput {
                 moveTo(Offset(100f, 34f))
                 scroll(100f)
             }
             waitForIdle()
-            assertEquals(140f, between("a", "b").value, 1f)
-            assertEquals(700f - 16 - 132, onNodeWithText("Panel f").getBoundsInRoot().top.value - 8, 4f)
+            assertEquals(142f, between("a", "b").value, 1f)
+            assertEquals(700f - 10 - 132, onNodeWithText("Panel f").getBoundsInRoot().top.value - 8, 4f)
         }
     }
 

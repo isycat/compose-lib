@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -96,7 +97,7 @@ public class Tool(
 /** Where an [ActionBar] stands: docked at an edge of the view, or where it was let go. A program keeps [saved]. */
 @Stable
 public class BarPlace(saved: String? = null) {
-    public enum class At { Bottom, Top, Left, Right, Free }
+    public enum class At { Bottom, Top, Left, Right, Free, TopLeft, TopRight, BottomLeft, BottomRight }
 
     public var at: At by mutableStateOf(At.Bottom)
         internal set
@@ -115,7 +116,43 @@ public class BarPlace(saved: String? = null) {
 
     public val saved: String get() = "$at|${free.x.value}|${free.y.value}"
 
-    internal val upright get() = at == At.Left || at == At.Right
+    internal val upright get() = at.upright
+}
+
+internal val BarPlace.At.upright get() = this == BarPlace.At.Left || this == BarPlace.At.Right
+
+/** Where a bar of this [size] stands at a corner or the middle of an edge of [room]; null for one that floats free. */
+private fun BarPlace.At.stands(room: IntRect, size: IntSize): IntOffset? {
+    val (left, middle, right) = Triple(room.left, (room.left + room.right - size.width) / 2, room.right - size.width)
+    val (top, half, bottom) = Triple(room.top, (room.top + room.bottom - size.height) / 2, room.bottom - size.height)
+    return when (this) {
+        BarPlace.At.Bottom -> IntOffset(middle, bottom)
+        BarPlace.At.Top -> IntOffset(middle, top)
+        BarPlace.At.Left -> IntOffset(left, half)
+        BarPlace.At.Right -> IntOffset(right, half)
+        BarPlace.At.TopLeft -> IntOffset(left, top)
+        BarPlace.At.TopRight -> IntOffset(right, top)
+        BarPlace.At.BottomLeft -> IntOffset(left, bottom)
+        BarPlace.At.BottomRight -> IntOffset(right, bottom)
+        BarPlace.At.Free -> null
+    }
+}
+
+/**
+ * Where a bar of this [size] docks when it is let go [at] a place of [view]: within [near] of the top or the bottom edge at that
+ * edge's middle or its nearer corner, by thirds of the way it can go along it; within that of a side alone, upright at its middle.
+ */
+internal fun barLanding(at: Offset, size: IntSize, view: IntSize, near: Float): BarPlace.At {
+    val far = Offset(view.width - at.x - size.width, view.height - at.y - size.height)
+    val way = (view.width - size.width).coerceAtLeast(1)
+    val along = if (at.x < way / 3f) -1 else if (at.x > way * 2 / 3f) 1 else 0
+    val (down, up) = (far.y <= near) to (at.y <= near)
+    return when {
+        down && (!up || far.y <= at.y) -> if (along < 0) BarPlace.At.BottomLeft else if (along > 0) BarPlace.At.BottomRight else BarPlace.At.Bottom
+        up -> if (along < 0) BarPlace.At.TopLeft else if (along > 0) BarPlace.At.TopRight else BarPlace.At.Top
+        minOf(at.x, far.x) > near -> BarPlace.At.Free
+        else -> if (at.x <= far.x) BarPlace.At.Left else BarPlace.At.Right
+    }
 }
 
 /**
@@ -142,19 +179,19 @@ public class ToolStock(
 
 /**
  * The tools of the current place, floating over the view that it fills: the only home of a tool, and only where a hand
- * switches between several. [groups] are parted by a rule. Its grip docks it at any edge within 48 of it, upright at
- * the sides, or leaves it anywhere. Where it is too long, whole groups go under More, from its end; it never scrolls or
+ * switches between several. [groups] are parted by a rule. Its grip docks it at the middle or a corner of the top
+ * and bottom edges, or upright at the sides, within 48 of them, and leaves it anywhere else; while it is carried an outline shows where it would dock. Where it is too long, whole groups go under More, from its end; it never scrolls or
  * wraps. [end] is what finishes the place, as a main button does a sketch.
  *
  * [margins] keep clear what lies along the view's edges.
  */
 @Composable
-public fun ActionBar(groups: List<List<Tool>>, place: BarPlace, modifier: Modifier = Modifier, margins: PaddingValues = PaddingValues(16.dp), end: (@Composable () -> Unit)? = null): Unit =
+public fun ActionBar(groups: List<List<Tool>>, place: BarPlace, modifier: Modifier = Modifier, margins: PaddingValues = PaddingValues(10.dp), end: (@Composable () -> Unit)? = null): Unit =
     StockedBar(groups, place, null, modifier, margins, end)
 
 /** An [ActionBar] whose first group a person arranges, from and into [stock]. */
 @Composable
-public fun ActionBar(groups: List<List<Tool>>, place: BarPlace, stock: ToolStock, modifier: Modifier = Modifier, margins: PaddingValues = PaddingValues(16.dp), end: (@Composable () -> Unit)? = null): Unit =
+public fun ActionBar(groups: List<List<Tool>>, place: BarPlace, stock: ToolStock, modifier: Modifier = Modifier, margins: PaddingValues = PaddingValues(10.dp), end: (@Composable () -> Unit)? = null): Unit =
     StockedBar(groups, place, stock, modifier, margins, end)
 
 @Composable
@@ -183,24 +220,30 @@ private fun StockedBar(groups: List<List<Tool>>, place: BarPlace, stock: ToolSto
         val extent = constraints.maxWidth to constraints.maxHeight
         Layout({
             Box(Modifier.onGloballyPositioned { place.covers = it.boundsInWindow() }) { Bar(shown.take(count), underMore(shown.drop(count)), upright, end?.let { { Box(Modifier.onSizeChanged { size -> ending = size }) { it() } } }, place, stock, carrying, { stood }, { extent }) { by = it } }
-        }) { (bar), constraints ->
+            if (by != null) Box(Modifier.landing(RoundedCornerShape(12.dp)))
+        }) { parts, constraints ->
             val width = constraints.maxWidth
             val height = constraints.maxHeight
             val left = margins.calculateLeftPadding(LayoutDirection.Ltr).roundToPx()
             val top = margins.calculateTopPadding().roundToPx()
             val right = width - margins.calculateRightPadding(LayoutDirection.Ltr).roundToPx()
             val bottom = height - margins.calculateBottomPadding().roundToPx()
-            val measured = bar.measure(Constraints())
-            val docked = when (place.at) {
-                BarPlace.At.Bottom -> IntOffset((left + right - measured.width) / 2, bottom - measured.height)
-                BarPlace.At.Top -> IntOffset((left + right - measured.width) / 2, top)
-                BarPlace.At.Left -> IntOffset(left, (top + bottom - measured.height) / 2)
-                BarPlace.At.Right -> IntOffset(right - measured.width, (top + bottom - measured.height) / 2)
-                BarPlace.At.Free -> IntOffset(place.free.x.roundToPx().coerceIn(0, (width - measured.width).coerceAtLeast(0)), place.free.y.roundToPx().coerceIn(0, (height - measured.height).coerceAtLeast(0)))
-            }
+            val measured = parts[0].measure(Constraints())
+            val clear = IntRect(left, top, right, bottom)
+            val size = IntSize(measured.width, measured.height)
+            val docked = place.at.stands(clear, size) ?: IntOffset(place.free.x.roundToPx().coerceIn(0, (width - measured.width).coerceAtLeast(0)), place.free.y.roundToPx().coerceIn(0, (height - measured.height).coerceAtLeast(0)))
             stood = Offset(docked.x.toFloat(), docked.y.toFloat())
             val shift = by ?: Offset.Zero
-            layout(width, height) { measured.place(docked.x + shift.x.roundToInt(), docked.y + shift.y.roundToInt()) }
+            val lands = parts.getOrNull(1)?.let { slot ->
+                val at = barLanding(stood + shift, size, IntSize(width, height), NEAR.toPx())
+                // Upright it is as long as it is wide lying down.
+                val then = if (at.upright == upright) size else IntSize(size.height, size.width)
+                at.stands(clear, then)?.let { slot.measure(Constraints.fixed(then.width, then.height)) to it }
+            }
+            layout(width, height) {
+                lands?.let { (slot, to) -> slot.place(to) }
+                measured.place(docked.x + shift.x.roundToInt(), docked.y + shift.y.roundToInt())
+            }
         }
         if (stock != null) CarriedTool(carrying, view)
     }
@@ -215,8 +258,8 @@ private fun entriesOf(tool: Tool): List<MenuEntry> = (tool.family.ifEmpty { list
 private fun Bar(groups: List<List<Tool>>, more: List<MenuEntry>, upright: Boolean, end: (@Composable () -> Unit)?, place: BarPlace?, stock: ToolStock?, carrying: ToolCarrying?, stood: () -> Offset, view: () -> Pair<Int, Int>, moreOn: Boolean = false, onCarry: (Offset?) -> Unit) {
     // A bar's menus open into the view, away from the edge it stands at.
     val side = when (place?.at) {
-        BarPlace.At.Bottom -> Side.Above
-        BarPlace.At.Top, BarPlace.At.Free -> Side.Below
+        BarPlace.At.Bottom, BarPlace.At.BottomLeft, BarPlace.At.BottomRight -> Side.Above
+        BarPlace.At.Top, BarPlace.At.TopLeft, BarPlace.At.TopRight, BarPlace.At.Free -> Side.Below
         BarPlace.At.Left, null -> Side.Right
         BarPlace.At.Right -> Side.Left
     }
@@ -267,11 +310,7 @@ private fun Grip(upright: Boolean, place: BarPlace, stood: () -> Offset, view: (
                         val size = bar?.size
                         val at = stood() + gone
                         val (width, height) = view()
-                        val near = NEAR.toPx()
-                        val away = mapOf(
-                            BarPlace.At.Left to at.x, BarPlace.At.Top to at.y, BarPlace.At.Right to width - at.x - (size?.width ?: 0), BarPlace.At.Bottom to height - at.y - (size?.height ?: 0),
-                        ).minBy { it.value }
-                        place.at = if (away.value <= near) away.key else BarPlace.At.Free
+                        place.at = barLanding(at, size ?: IntSize.Zero, IntSize(width, height), NEAR.toPx())
                         place.free = with(density) { DpOffset(at.x.toDp(), at.y.toDp()) }
                     }
                     carry(null)
@@ -396,7 +435,7 @@ private fun HeldTool(tool: Tool, modifier: Modifier, side: Side, carried: Boolea
 @Composable
 internal fun HoldMenu(tool: Tool, modifier: Modifier = Modifier, under: Int = -1, onClose: () -> Unit) {
     MenuBody(
-        tool.family.map { MenuItem(it.name, it.icon, written(it.keys), enabled = it.enabled, why = it.why, iconColor = it.color, onClick = it.onPick) }, onClose, modifier, least = 230.dp,
+        tool.family.map { MenuItem(it.name, it.icon, written(it.keys), checked = it.icon == tool.icon && it.name == tool.name, enabled = it.enabled, why = it.why, iconColor = it.color, onClick = it.onPick) }, onClose, modifier, least = 230.dp,
         lit = if (under >= 0) under else tool.family.indexOfFirst { it.icon == tool.icon && it.name == tool.name },
     )
 }

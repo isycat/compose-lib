@@ -3,7 +3,6 @@ package com.isycat.compose.ditto
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -147,7 +146,7 @@ class FrameTest {
             drag(Offset(30f, 20f), Offset(60f, 20f))
             drag(Offset(130f, 20f), Offset(130f, 60f))
             drag(Offset(130f, 20f), Offset(130f, 90f))
-            assertEquals(listOf("Alpha to 1", "front Beta", "front Beta", "Beta off"), said)
+            assertEquals(listOf("Alpha to 2", "front Beta", "front Beta", "Beta off"), said)
         }
     }
 

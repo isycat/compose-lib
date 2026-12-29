@@ -93,9 +93,9 @@ class ResizeArrowsTest {
                 for (off in listOf(-3f, 0f, 3f, 5f)) for (down in listOf(2f, 18f, 60f)) {
                     // Inside the line the heading is pressed from edge to edge, and a folded panel is no more than that.
                     if (down < 36f && off < 0f || down > 36f && folded) continue
-                    arrows("left, $off, $down down, folded $folded", Resizes.Across, Offset(304f + off, 16f + down), listOf(Offset(995f - (304f + off), 0f), Offset(5f - (304f + off), 0f)))
+                    arrows("left, $off, $down down, folded $folded", Resizes.Across, Offset(298f + off, 10f + down), listOf(Offset(995f - (298f + off), 0f), Offset(5f - (298f + off), 0f)))
                     arrows("floating, $off, $down down, folded $folded", Resizes.Across, Offset(738f + off, 100f + down), listOf(Offset(995f - (738f + off), 0f), Offset(5f - (738f + off), 0f)))
-                    arrows("right, $off, $down down, folded $folded", Resizes.Across, Offset(695f - off, 16f + down), listOf(Offset(995f - (695f - off), 0f), Offset(5f - (695f - off), 0f)))
+                    arrows("right, $off, $down down, folded $folded", Resizes.Across, Offset(701f - off, 10f + down), listOf(Offset(995f - (701f - off), 0f), Offset(5f - (701f - off), 0f)))
                 }
             }
         }
@@ -106,7 +106,7 @@ class ResizeArrowsTest {
         val places = PanelPlaces(listOf("a"), emptyList())
         places.change("a") { it.copy(height = 200.dp) }
         room({ PanelArea(places, listOf(panel("a"))) }) {
-            for (off in listOf(-3f, 0f, 3f)) arrows("bottom, $off", Resizes.UpDown, Offset(100f, 216f + off), listOf(Offset(0f, 440f), Offset(0f, -210f)))
+            for (off in listOf(-3f, 0f, 3f)) arrows("bottom, $off", Resizes.UpDown, Offset(100f, 210f + off), listOf(Offset(0f, 440f), Offset(0f, -200f)))
         }
     }
 
