@@ -895,6 +895,36 @@ class FrameTest {
         }
     }
 
+    /** Typed for something new, in the page's form, its panel or a card of the program's, letters look for nothing; elsewhere they do. */
+    @Test
+    fun whatIsTypedInAStartPagesFieldsIsNotSearchedFor() {
+        for (place in listOf("form", "beside", "below", "side")) {
+            var name by mutableStateOf("")
+            val recent = listOf("compose-lib", "dittocad").map { RecentDocument(it, "~/w/$it", onOpen = {}) }
+            val field: @Composable () -> Unit = { Field(name, { name = it }, "Name", Modifier.width(200.dp), live = true) }
+            shown({
+                Box(Modifier.requiredSize(1200.dp, 700.dp)) {
+                    StartPage(
+                        "ditto", "", rememberVectorPainter(DittoIcons.Home), emptyList(), recent, emptyList(), Modifier.testTag("page"),
+                        form = if (place == "form") ({ StartForm("New project", "Create project", {}, {}) { PropertyRow("Name") { field() } } }) else null,
+                        beside = if (place == "beside") field else null, below = if (place == "below") ({ field() }) else null, side = if (place == "side") ({ field() }) else null,
+                    )
+                }
+            }) {
+                onNodeWithContentDescription("Name").performClick()
+                waitForIdle()
+                onNodeWithContentDescription("Name").performKeyInput {
+                    pressKey(Key.X)
+                    pressKey(Key.Backspace)
+                    pressKey(Key.X)
+                    pressKey(Key.Y)
+                }
+                waitForIdle()
+                for (document in listOf("compose-lib", "dittocad")) onNodeWithText(document).assertExists("$document, typed in $place")
+            }
+        }
+    }
+
     @Test
     fun aNarrowStartPageIsOneColumnAndAWideOneTwo() {
         var width by mutableStateOf(600.dp)

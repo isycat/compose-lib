@@ -191,6 +191,8 @@ internal class Typing(private val focus: FocusManager, private val back: KeysBac
 
     fun leave() = focus.clearFocus()
 
+    fun isIn(window: FocusManager) = focus === window
+
     /** Leaves by a key: the keyboard goes to what is around the field. */
     fun giveBack() {
         leave()
@@ -252,6 +254,9 @@ internal class Typing(private val focus: FocusManager, private val back: KeysBac
 
 /** The fields that have the keyboard, one in each window at most. Only the interface's thread asks. */
 private val typedIn = mutableStateSetOf<Typing>()
+
+/** Whether a field is typed in where [focus] is, as in one window. */
+internal fun typedIn(focus: FocusManager): Boolean = typedIn.any { it.isIn(focus) }
 
 /** Whether any field is typed in. */
 internal val anyTypedIn: Boolean get() = typedIn.isNotEmpty()

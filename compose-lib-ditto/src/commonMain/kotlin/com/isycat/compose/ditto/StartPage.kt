@@ -83,6 +83,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -295,6 +296,9 @@ public fun StartPage(
     var query by remember { mutableStateOf("") }
     var typing by remember { mutableStateOf(false) }
     val page = remember { FocusRequester() }
+    val focus = LocalFocusManager.current
+    // The form's and the panel's own: what is typed there names something new, and finds nothing.
+    val asked = remember { booleanArrayOf(false, false) }
     LaunchedEffect(Unit) { page.requestFocus() }
     fun fits(text: String) = query.isEmpty() || matchScore(text, query) != null
     fun documentsFound() = recent.filter { fits(it.name) || it.line.isNotEmpty() && fits(it.line) }
@@ -307,7 +311,7 @@ public fun StartPage(
     }
     Box(
         modifier.fillMaxSize().background(Ditto.colors.surface).clipToBounds().onKeyEvent { event ->
-            if (event.type != KeyEventType.KeyDown || typing || event.isCtrlPressed || event.isMetaPressed || event.isAltPressed) return@onKeyEvent false
+            if (event.type != KeyEventType.KeyDown || typing || asked[0] || asked[1] || typedIn(focus) || event.isCtrlPressed || event.isMetaPressed || event.isAltPressed) return@onKeyEvent false
             val letter = event.utf16CodePoint
             when {
                 event.key == Key.Escape && query.isNotEmpty() -> query = ""
@@ -325,7 +329,7 @@ public fun StartPage(
         val works = rememberScrollState()
         // How far down the form begins, once it is placed.
         var formAt by remember { mutableStateOf(-1) }
-        BesidePanel(beside, {
+        BesidePanel(beside?.let { panel -> { Box(Modifier.onFocusChanged { asked[1] = it.hasFocus }, propagateMinConstraints = true) { panel() } } }, {
             // Not over a card: only once the page is scrolled to its end, whose space is kept for it.
             if (foot.isNotEmpty() && !works.canScrollForward) Text(foot, Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 12.dp), Ditto.type.caption, Ditto.colors.onSurfaceVariant)
         }) {
@@ -343,7 +347,7 @@ public fun StartPage(
                 side?.invoke(this)
             }
             val work: @Composable ColumnScope.() -> Unit = {
-                if (form != null) Box(Modifier.onPlaced { formAt = it.positionInParent().y.roundToInt() }.padding(bottom = 32.dp)) { form() }
+                if (form != null) Box(Modifier.onFocusChanged { asked[0] = it.hasFocus }.onPlaced { formAt = it.positionInParent().y.roundToInt() }.padding(bottom = 32.dp)) { form() }
                 Row(Modifier.fillMaxWidth().padding(bottom = 14.dp).heightIn(min = 32.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                     Text(recentName, Modifier.weight(1f).semantics { heading() }, Ditto.type.headline, Ditto.colors.onSurface)
                     if (search != null || query.isNotEmpty() || typing) {
