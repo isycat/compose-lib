@@ -53,6 +53,9 @@ public fun Tooltip(text: String, modifier: Modifier = Modifier, keys: List<Strin
     Tipped(modifier, side, warmed = true, shows = text.isNotEmpty(), tip = { TooltipBody(text, keys) }, content = content)
 }
 
+/** The tooltip of what is known by its [name] alone: while it is off, [why] stands after that. */
+internal fun namedTip(name: String, enabled: Boolean, why: String): String = if (enabled || why.isEmpty()) name else "$name: $why"
+
 /** A [Tooltip] whose surface holds [tip], as words with a picture beside them, after [wait] milliseconds of rest; [shows] false shows none. */
 @Composable
 public fun Tooltip(

@@ -581,19 +581,21 @@ private fun RestingNumber(text: String, quietly: Boolean, unit: String, units: B
     val drawn = UnitDrawn(if (quietly) "" else unit, quiet, style.fontSize * 0.9f, units)
     val whole = remember(text, drawn) { drawn.filter(AnnotatedString(text)).text }
     val unitAt = remember(text, drawn) { if (quietly) null else drawn.unitAt(text) }
+    // What stands for a number has no unit, as "Mixed".
+    val said = if (quietly) text else text + unit
     var cut by remember { mutableStateOf(false) }
     val measured = look.axis != Color.Unspecified
     val side = look.side
     val field: @Composable (Modifier) -> Unit = { place ->
         Spacer(
             place.fillMaxWidth().then(pressed).then(if (look.source == null) Modifier else Modifier.hoverable(look.source)).engages(look.typing, look.name, look.enabled)
-                .semantics { this[SemanticsProperties.Text] = listOf(AnnotatedString(text + unit)) }
+                .semantics { this[SemanticsProperties.Text] = listOf(AnnotatedString(said)) }
                 .alpha(if (look.enabled) 1f else OFF).height(Ditto.sizes.control).fieldDrawn(look, Ditto.colors, Ditto.sizes.fieldRadius)
                 .padding(start = if (measured) side + 3.dp else side, end = side)
                 .wrapContentHeight().numberDrawn(lines, whole, unitAt, ink, style) { if (cut != it) cut = it },
         )
     }
-    if (cut) Tooltip(text + unit, modifier) { field(Modifier) } else field(modifier)
+    if (cut) Tooltip(said, modifier) { field(Modifier) } else field(modifier)
 }
 
 private fun Modifier.fieldDrawn(look: Resting, colors: DittoColors, radius: Dp): Modifier = drawBehind {
