@@ -614,7 +614,8 @@ public fun PanelArea(places: PanelPlaces, panels: List<PanelSpec>, margins: (Edg
                 val x = if (side == Edge.Left) start else end - lane
                 val scroll = scrolls.getValue(side)
                 var y = top
-                val low = if (side == Edge.Right && places.eyeBeside) foot + places.eyeRoom.roundToPx() else foot
+                val besideEye = places.eyeBeside
+                val low = if (side == Edge.Right && besideEye) foot + places.eyeRoom.roundToPx() else foot
                 val least = leastHeight.roundToPx()
                 val heading = HEADING.roundToPx()
                 fun lifted(slot: Slot) = carried?.whole == true && carried?.keys?.first() in slot.keys
@@ -675,7 +676,8 @@ public fun PanelArea(places: PanelPlaces, panels: List<PanelSpec>, margins: (Edg
                     places.eyeBeside = places.eyeRoom > 0.dp
                 }
 
-                known = known && settled
+                // How far down it reaches follows from the eye's place, which this pass may only now have settled.
+                known = known && settled && (side != Edge.Right || places.eyeBeside == besideEye)
                 sharing.forEach { slot ->
                     val id = slot.keys.first()
                     if (slot.folded) bounds.folded += id else bounds.folded -= id
