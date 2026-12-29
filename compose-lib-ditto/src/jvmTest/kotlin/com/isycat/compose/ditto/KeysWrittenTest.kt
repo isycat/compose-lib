@@ -18,6 +18,6 @@ class KeysWrittenTest {
     @Test
     fun onlyKeysAreDrawnAsKeys() {
         for (keys in listOf("P", "Ctrl+Shift+S", "Ctrl+K Ctrl+S", "⇧⌘S", "Ctrl++", "Page Up", "F2", "Entf", "2")) assertTrue(areKeys(capsOf(keys)), keys)
-        for (words in listOf("", "18 styles", "1920 × 1080", "@ella", "coordinator")) assertFalse(areKeys(capsOf(words)), words)
+        for (words in listOf("", "18 styles", "1920 × 1080", "× 1", "@ella", "coordinator")) assertFalse(areKeys(capsOf(words)), words)
     }
 }
