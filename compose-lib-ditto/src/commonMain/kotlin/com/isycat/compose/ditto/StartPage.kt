@@ -226,23 +226,25 @@ public class Preset internal constructor(
     public val picture: (@Composable () -> Unit)?,
     /** Stands small and round in its corner, for one that comes from elsewhere: [DittoIcons.Extension] on a plugin's. */
     public val badge: ImageVector?,
+    /** Its tile's: a program that takes files on it hears where it lies, and draws its own ring round it. */
+    public val modifier: Modifier,
     public val onOpen: () -> Unit,
 ) {
-    public constructor(name: String, drawing: Diagram, about: String = "", chosen: Boolean = false, line: String = "", badge: ImageVector? = null, onOpen: () -> Unit) :
-        this(name, drawing, about, chosen, line, null, badge, onOpen)
+    public constructor(name: String, drawing: Diagram, about: String = "", chosen: Boolean = false, line: String = "", badge: ImageVector? = null, modifier: Modifier = Modifier, onOpen: () -> Unit) :
+        this(name, drawing, about, chosen, line, null, badge, modifier, onOpen)
 
-    public constructor(name: String, picture: @Composable () -> Unit, about: String = "", chosen: Boolean = false, line: String = "", badge: ImageVector? = null, onOpen: () -> Unit) :
-        this(name, Diagram {}, about, chosen, line, picture, badge, onOpen)
+    public constructor(name: String, picture: @Composable () -> Unit, about: String = "", chosen: Boolean = false, line: String = "", badge: ImageVector? = null, modifier: Modifier = Modifier, onOpen: () -> Unit) :
+        this(name, Diagram {}, about, chosen, line, picture, badge, modifier, onOpen)
 
     @Deprecated("Kept for programs built against 1.0.15", level = DeprecationLevel.HIDDEN)
-    public constructor(name: String, drawing: Diagram, about: String = "", chosen: Boolean = false, line: String = "", onOpen: () -> Unit) : this(name, drawing, about, chosen, line, null, null, onOpen)
+    public constructor(name: String, drawing: Diagram, about: String = "", chosen: Boolean = false, line: String = "", onOpen: () -> Unit) : this(name, drawing, about, chosen, line, null, null, Modifier, onOpen)
 
     @Deprecated("Kept for programs built against 1.0.15", level = DeprecationLevel.HIDDEN)
     public constructor(name: String, picture: @Composable () -> Unit, about: String = "", chosen: Boolean = false, line: String = "", onOpen: () -> Unit) :
-        this(name, Diagram {}, about, chosen, line, picture, null, onOpen)
+        this(name, Diagram {}, about, chosen, line, picture, null, Modifier, onOpen)
 
     @Deprecated("Kept for programs built against 1.0.8", level = DeprecationLevel.HIDDEN)
-    public constructor(name: String, drawing: Diagram, about: String = "", chosen: Boolean = false, onOpen: () -> Unit) : this(name, drawing, about, chosen, "", null, null, onOpen)
+    public constructor(name: String, drawing: Diagram, about: String = "", chosen: Boolean = false, onOpen: () -> Unit) : this(name, drawing, about, chosen, "", null, null, Modifier, onOpen)
 }
 
 /** [presets] under a [name] of their own: samples, kinds of box. */
@@ -451,7 +453,7 @@ private fun PageHeading(name: String) = Text(name, Modifier.padding(top = 32.dp,
 private fun Tiles(group: PresetGroup, apart: Dp) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(apart), verticalArrangement = Arrangement.spacedBy(apart)) {
         for (it in group.presets) {
-            Tile(it.name, it.onOpen, Modifier, it.chosen, it.about, it.line, it.badge) { if (it.picture != null) Filling(it.picture) else it.drawing.Drawn() }
+            Tile(it.name, it.onOpen, it.modifier, it.chosen, it.about, it.line, it.badge) { if (it.picture != null) Filling(it.picture) else it.drawing.Drawn() }
         }
     }
 }

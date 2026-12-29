@@ -222,7 +222,7 @@ public fun TitleBar(
             if (menu != null) TitleMenuButton(menuState, doors, owned, IconSize.Normal, menu)
             Spacer(Modifier.width(4.dp))
             // Beside what scrolls, so that it stays in sight.
-            if (onHome != null) HomeTab(atHome, homeKeys, tabs, owned, onHome)
+            if (onHome != null) HomeTab(atHome, homeKeys, tabs, owned.onGloballyPositioned { tabs?.places?.home = it }, onHome)
             // What the tabs leave is where the window is dragged by.
             Box(Modifier.weight(1f).fillMaxHeight().onGloballyPositioned { tabs?.places?.bar = it }) { if (tabs != null) Tabs(tabs, owned) }
             Row(owned, verticalAlignment = Alignment.CenterVertically, content = actions)

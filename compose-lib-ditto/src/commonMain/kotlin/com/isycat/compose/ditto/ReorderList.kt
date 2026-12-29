@@ -5,7 +5,6 @@ import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.ScrollableState
-import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,7 +27,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -244,21 +242,11 @@ internal fun <K : Any> OrderedRows(
         onRest(resting)
     }
     if (scroll != null && lifted != null) {
-        val near = with(LocalDensity.current) { 28.dp.toPx() }
-        LaunchedEffect(scroll) {
-            var last = withFrameNanos { it }
-            while (true) {
-                val time = withFrameNanos { it }
-                val seconds = ((time - last) / 1e9f).coerceAtMost(0.05f)
-                last = time
-                val at = held ?: continue
-                val from = list?.takeIf { it.isAttached } ?: continue
-                // The part of the list that can be seen, in the window, where the pointer is.
-                val seen = from.parentLayoutCoordinates?.boundsInWindow() ?: from.boundsInWindow()
-                val y = from.localToWindow(at.pointer).y
-                val past = if (y < seen.top + near) y - seen.top - near else if (y > seen.bottom - near) y - seen.bottom + near else 0f
-                if (past != 0f) scroll.scrollBy(past * FASTER * seconds)
-            }
+        ScrollsNearEdges(scroll) {
+            val at = held
+            val from = list?.takeIf { it.isAttached }
+            // The part of the list that can be seen, in the window, where the pointer is.
+            if (at == null || from == null) null else (from.parentLayoutCoordinates?.boundsInWindow() ?: from.boundsInWindow()) to from.localToWindow(at.pointer).y
         }
     }
     val line = Ditto.colors.primary
@@ -308,6 +296,3 @@ private val CARRIED = 480.dp
 
 /** How long something rests over a folded row before that opens. */
 private const val REST = 600L
-
-/** How much faster a list scrolls for each pixel nearer its edge. */
-private const val FASTER = 24f
