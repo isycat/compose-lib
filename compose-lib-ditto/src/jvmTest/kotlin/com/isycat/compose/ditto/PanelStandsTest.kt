@@ -48,6 +48,32 @@ class PanelStandsTest {
     private fun panel(key: String, rows: Int = 3) = PanelSpec(key, "Panel $key") { Column { repeat(rows) { Box(Modifier.height(20.dp)) { Text("Row $it") } } } }
 
     /** A panel held still in the middle of the view lets the window rest, and lands where it was let go. */
+    /** Coming to a heading from below, it stays the place to land as long as the pointer is on it, and lets the window rest. */
+    @Test
+    fun aHeadingReachedFromBelowStaysReached() {
+        val places = PanelPlaces(listOf("a", "b"), emptyList())
+        shown({ PanelArea(places, listOf(panel("a"), panel("b"))) }) {
+            fun heading(key: String) = assertNotNull(places.bounds(key)).topLeft + Offset(40f, 18f)
+            val (from, to) = heading("b") to heading("a")
+            mainClock.autoAdvance = false
+            onAllNodes(isRoot())[0].performMouseInput {
+                moveTo(from)
+                press()
+            }
+            // A frame for each step, as a hand moves: near the heading, room for the panel opens above it.
+            (1..20).forEach {
+                onAllNodes(isRoot())[0].performMouseInput { moveTo(from + (to - from) * (it / 20f)) }
+                repeat(3) { mainClock.advanceTimeByFrame() }
+            }
+            repeat(31) { mainClock.advanceTimeByFrame() }
+            assertEquals(to, heading("a"), "the heading stands under the pointer")
+            onAllNodes(isRoot())[0].performMouseInput { release() }
+            mainClock.autoAdvance = true
+            waitForIdle()
+            assertEquals(listOf("a", "b"), places.slots.single().keys)
+        }
+    }
+
     @Test
     fun aPanelHeldStillDrawsNothingAnew() {
         val places = PanelPlaces(listOf("a", "b"), emptyList())

@@ -673,9 +673,13 @@ public fun PanelArea(places: PanelPlaces, panels: List<PanelSpec>, margins: (Edg
                     it.stand(3f)
                     y += it.height + between
                 }
+                // What stands under the gap is told without it: a heading that the gap pushed away from the pointer would
+                // close it by being reached, and so come away from under the pointer again.
+                var pushed = 0
                 fun gapAt() {
                     byId[GAP]?.measure(Constraints.fixed(lane, heading))?.place(x, y)
                     y += heading + between
+                    pushed = heading + between
                 }
                 slots.forEach { slot ->
                     val id = slot.keys.first()
@@ -689,7 +693,7 @@ public fun PanelArea(places: PanelPlaces, panels: List<PanelSpec>, margins: (Edg
                         return@forEach
                     }
                     val panel = drawn.getValue(id)
-                    bounds.slots[id] = Rect(x.toFloat(), y.toFloat(), (x + lane).toFloat(), (y + panel.height).toFloat())
+                    bounds.slots[id] = Rect(x.toFloat(), y.toFloat(), (x + lane).toFloat(), (y + panel.height).toFloat()).translate(0f, -pushed.toFloat())
                     if (scroll.tops[id] != y) scroll.tops[id] = y
                     panel.stand(1f)
                     y += panel.height + between
