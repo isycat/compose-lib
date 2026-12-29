@@ -175,7 +175,7 @@ class FieldsTest {
     }
 
     @Test
-    fun threeLetteredNumbersFitBesideTheirNameAndStayThereWhileTyped() {
+    fun threeLetteredNumbersShareALineAndStayThereWhileTyped() {
         var width by mutableStateOf(200.0)
         val mm = Measure.Millimetres
         // A panel 308 wide, with 12 at its sides.
@@ -183,7 +183,7 @@ class FieldsTest {
             fun top(word: String) = onNodeWithContentDescription("Inside $word").getBoundsInRoot()
             val wide = listOf("W", "H", "D").map { top(it) }
             assertEquals(1, wide.map { it.top }.toSet().size)
-            assertTrue(wide.all { it.top < 14.dp }, "beside the name: $wide")
+            assertTrue(wide[0].top < onNodeWithText("Inside").getBoundsInRoot().bottom, "beside the name: $wide")
             onNodeWithContentDescription("Inside W").performClick()
             onNodeWithContentDescription("Inside W").performTextReplacement("200 + 1000000")
             waitForIdle()
@@ -197,7 +197,7 @@ class FieldsTest {
     @Test
     fun aPairIsAlikeAndEndsWhereOtherRowsDo() {
         class Case(val room: Dp, val value: Double, val lines: Int, val beside: Boolean)
-        for (case in listOf(Case(356.dp, 52.92, 1, true), Case(284.dp, 52.92, 1, false), Case(196.dp, 52.92, 1, false), Case(196.dp, 1207.55, 2, false))) for (linked in listOf(true, null)) shown({
+        for (case in listOf(Case(356.dp, 52.92, 1, true), Case(284.dp, 52.92, 1, true), Case(284.dp, 1207.55, 1, true), Case(196.dp, 52.92, 1, false), Case(196.dp, 1207.55, 1, false), Case(176.dp, 1207.55, 2, false))) for (linked in listOf(true, null)) shown({
             PropertyRows(Modifier.width(case.room)) {
                 PropertyRow("Other") { NumberField(1.0, {}, "Other value", Modifier.weight(1f)) }
                 PairField("Card size", "W" to "H", Part(case.value, {}), Part(28.35, {}), unit = Measure.Millimetres, linked = linked)
@@ -211,12 +211,14 @@ class FieldsTest {
                 val number = onNodeWithContentDescription("Card size $it").getBoundsInRoot()
                 DpRect(onNodeWithText(it, useUnmergedTree = true).getBoundsInRoot().left - 8.dp, number.top, number.right + 8.dp, number.bottom)
             }
-            assertEquals((w.right - w.left).value, (h.right - h.left).value, 1f, says)
+            // The longest have too little room to be alike, but still share a line.
+            if (case.value < 1000 || case.lines == 2 || case.room == 284.dp && linked == null) assertEquals((w.right - w.left).value, (h.right - h.left).value, 1f, says)
             assertEquals(case.lines, setOf(w.top, h.top).size, says)
-            // Unlinked, two places fit beside the name at 308 already.
-            val beside = case.beside || linked == null && case.room == 284.dp
+            val beside = case.beside
+            // Where the values' column is too narrow the fields reach into the room that the name leaves.
+            val reaches = case.room == 284.dp && (linked != null || case.value > 1000)
             assertEquals(beside, w.top < name.bottom, says)
-            assertEquals(if (beside) other.left.value else 0f, w.left.value, 1f, says)
+            if (reaches) assertTrue(w.left < other.left && w.left > name.right, says) else assertEquals(if (beside) other.left.value else 0f, w.left.value, 1f, says)
             assertEquals(if (beside && linked != null) other.right.value - 26f else other.right.value, h.right.value, 1f, says)
         }
     }
@@ -224,7 +226,7 @@ class FieldsTest {
     @Test
     fun aDraggedPairStaysWhereItIsUntilItIsLetGo() {
         var width by mutableStateOf(99.0)
-        shown({ Box(Modifier.width(260.dp)) { PairField("Size", "W" to "H", Part(width, { width = it }, { width = it }), Part(20.0, {}), unit = Measure.Millimetres) } }) {
+        shown({ Box(Modifier.width(180.dp)) { PairField("Size", "W" to "H", Part(width, { width = it }, { width = it }), Part(20.0, {}), unit = Measure.Millimetres) } }) {
             fun top() = onNodeWithContentDescription("Size W").getBoundsInRoot().top
             val before = top()
             onNodeWithContentDescription("Size W").performMouseInput {
