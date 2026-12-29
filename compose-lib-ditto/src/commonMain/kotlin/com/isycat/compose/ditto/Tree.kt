@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -439,10 +440,12 @@ private fun <K : Any> TreeOf(
         if (key !in chosen) press(key, adds = false, runs = false)
         return menu(key)
     }
+    // A press in the room under the last row chooses nothing, so the tree has all of a panel dragged higher than its rows.
+    val room = if (lazy != null && LocalPanelSized.current) modifier.fillMaxHeight() else modifier
     // The rows as they are drawn, each the same for as long as it looks the same.
     val faces = remember { HashMap<K, TreeItem<K>>() }
     Box(
-        modifier.getsKeysBack().focusRequester(keys).onKeyEvent { hears(it) }.focusable().pointerInput(Unit) {
+        room.getsKeysBack().focusRequester(keys).onKeyEvent { hears(it) }.focusable().pointerInput(Unit) {
             detectTapGestures {
                 keys.requestFocus()
                 choose(emptySet())

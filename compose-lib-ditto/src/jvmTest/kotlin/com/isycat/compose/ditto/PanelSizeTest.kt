@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -19,6 +20,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.runComposeUiTest
@@ -60,6 +62,27 @@ class PanelSizeTest {
     }
 
     private fun PanelPlaces.floats(key: String, x: Int, y: Int) = change(key) { it.copy(at = DpOffset(x.dp, y.dp)) }
+
+    @Test
+    fun aPressUnderTheRowsOfATreeInAPanelDraggedHigherChoosesNothing() {
+        for (where in listOf("left", "floating")) {
+            var chosen by mutableStateOf(setOf("a"))
+            val places = PanelPlaces(listOf("tree"), emptyList())
+            if (where == "floating") places.floats("tree", 400, 16)
+            val x = if (where == "left") 100 else 480
+            val items = listOf(TreeItem("a", "Alpha"), TreeItem("b", "Beta"))
+            val panel = PanelSpec("tree", "Things", scrolls = false) { Tree(TreeRows(items.map { it.key }) { key -> items.first { it.key == key } }, chosen, { chosen = it }, rememberLazyListState()) }
+            shown({ PanelArea(places, listOf(panel)) }) {
+                val before = foot(x, 60)
+                drag(Offset(x.toFloat(), before - 1f), Offset(0f, 150f))
+                assertEquals(before + 150, foot(x, 60), "$where: as high as it was dragged")
+                assertEquals(setOf("a"), chosen)
+                onNodeWithTag("room").performMouseInput { click(Offset(x.toFloat(), before + 100f)) }
+                waitForIdle()
+                assertEquals(emptySet(), chosen, "$where: the room under the rows is the tree's")
+            }
+        }
+    }
 
     @Test
     fun aPanelIsDrawnAsHighAsItsBottomIsDragged() {

@@ -288,6 +288,8 @@ internal fun PanelFrame(
     heading: @Composable RowScope.() -> Unit,
     /** Hears whether there is nothing in it, said or found out. */
     onBare: (Boolean) -> Unit = {},
+    /** It was dragged to a height of its own. */
+    sized: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     var nothing by remember { mutableStateOf(false) }
@@ -299,7 +301,7 @@ internal fun PanelFrame(
     val around = remember { PanelAround() }
     val placed = modifier.tellsWhere(around)
     Box(if (docked == null) placed.floating(Floating.Panel) else placed.background(Ditto.colors.glass)) {
-        PanelContent(around) {
+        PanelContent(around, sized) {
             Column(Modifier.fillMaxWidth()) {
                 ContextMenu(menu) {
                     Row(
@@ -341,8 +343,8 @@ internal fun PanelFrame(
 
 /** What floats in a panel that stands where [around] says. */
 @Composable
-private fun PanelContent(around: PanelAround, content: @Composable () -> Unit) =
-    LocalPanelsUnfolded.current.let { unfolded -> FloatingContent { CompositionLocalProvider(LocalPanelAround provides around, LocalUnfolded provides unfolded, LocalPanelsUnfolded provides null, content = content) } }
+private fun PanelContent(around: PanelAround, sized: Boolean = false, content: @Composable () -> Unit) =
+    LocalPanelsUnfolded.current.let { unfolded -> FloatingContent { CompositionLocalProvider(LocalPanelAround provides around, LocalPanelSized provides sized, LocalUnfolded provides unfolded, LocalPanelsUnfolded provides null, content = content) } }
 
 @Composable
 private fun PanelBody(onEmpty: (Boolean) -> Unit, content: @Composable ColumnScope.() -> Unit) {

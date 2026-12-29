@@ -1,5 +1,6 @@
 package com.isycat.compose.ditto
 
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -60,6 +61,9 @@ internal fun within(at: Int, length: Int, room: Int, margin: Int = 0): Int = at.
 internal class PanelAround {
     var at: IntRect? = null
 }
+
+/** Whether the panel round this was dragged to a height of its own, and so may have room under what it holds. */
+internal val LocalPanelSized = compositionLocalOf { false }
 
 internal val LocalPanelAround = staticCompositionLocalOf<PanelAround?> { null }
 

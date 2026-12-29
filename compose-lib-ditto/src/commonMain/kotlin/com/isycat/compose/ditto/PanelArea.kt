@@ -801,6 +801,7 @@ private fun BoxScope.PlacedPanel(slot: Slot, specs: List<PanelSpec>, places: Pan
             }
         },
         onBare = { if (it) bounds.empty[id] = Unit else bounds.empty -= id },
+        sized = slot.height != null,
         content = front.content,
     )
     Sizers(slot, places, bounds)
