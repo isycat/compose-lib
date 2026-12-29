@@ -113,8 +113,7 @@ public sealed interface MenuEntry
 
 /**
  * One thing to do, by [text]. [keys] are drawn as keys at the right, as the program binds them, or left out; other words there stay
- * plain text. [why] says why it
- * cannot run now. What [deletes] is red and stands last. One with a [submenu] opens it beside its row.
+ * plain text. [why] says why it cannot run now. What [deletes] is red and stands last. One with a [submenu] opens it beside its row.
  */
 @Stable
 public class MenuItem(

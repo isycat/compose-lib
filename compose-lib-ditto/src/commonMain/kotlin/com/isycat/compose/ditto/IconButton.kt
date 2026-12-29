@@ -78,7 +78,8 @@ internal fun IconButtonOf(
 ) {
     val sized = if (LocalInHeading.current) IconSize.Normal else size
     val own = source ?: remember { MutableInteractionSource() }
-    Tooltip(namedTip(name, enabled, why), if (opensMenu) modifier.opensMenu() else modifier, keys, tipSide) {
+    val (words, written) = remember(name) { keysAtEnd(name) }
+    Tooltip(namedTip(words, enabled, why), if (opensMenu) modifier.opensMenu() else modifier, keys.ifEmpty { listOfNotNull(written) }, tipSide) {
         IconButtonFace(icon, name, sized, on, opensMenu, tint, own, Modifier.pressable(sized.shape(), enabled, Role.Button, own, ground = if (on) Ditto.colors.primaryContainer else Color.Transparent, onClick = onClick), bare)
     }
 }

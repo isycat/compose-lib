@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -39,7 +40,10 @@ private fun Keycap(key: String, modifier: Modifier, ink: Color?) {
     }
 }
 
-/** The keys of one shortcut held together, such as Ctrl and D. [refused] strikes them through: the system keeps them for itself. */
+/**
+ * The keys of one shortcut held together, such as Ctrl and D; a shortcut written whole, “Ctrl+D”, is drawn as its keys too.
+ * [refused] strikes them through: the system keeps them for itself.
+ */
 @Composable
 public fun Keycaps(keys: List<String>, modifier: Modifier = Modifier, refused: Boolean = false): Unit = Keycaps(keys, modifier, refused, null)
 
@@ -50,7 +54,10 @@ internal fun Keycaps(keys: List<String>, modifier: Modifier, refused: Boolean, i
         drawContent()
         drawLine(color, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), 1.dp.toPx())
     }
-    Row(modifier.then(strike), Arrangement.spacedBy(3.dp), Alignment.CenterVertically) { keys.forEach { Keycap(it, Modifier, ink) } }
+    val steps = remember(keys) { if (keys.size == 1) apart(keys[0]) else listOf(keys.flatMap { apart(it).flatten() }) }
+    Row(modifier.then(strike), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        for (step in steps) Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) { step.forEach { Keycap(it, Modifier, ink) } }
+    }
 }
 
 /** A key as large as it is pressed, where keys are bound: one is [lit] while it waits for its press, and [faint] before its turn. */
@@ -98,7 +105,8 @@ internal fun written(keys: List<String>): String =
 
 /**
  * What a menu or a program writes of a shortcut, “Ctrl+Shift+S”, “Ctrl E” or “⇧⌘S”, as the keys of each of its steps:
- * “Ctrl+K Ctrl+S” has two. A key's own name may have a space or a plus in it, “Page Up” and “Ctrl++”.
+ * “Ctrl+K Ctrl+S” has two, as has “G P”. A key's own name may have a space or a plus in it, “Page Up” and “Ctrl++”. Of several
+ * shortcuts for the same, “Delete, Backspace”, it is the first.
  */
 internal fun capsOf(text: String): List<List<String>> {
     fun step(text: String): List<String> = when {
@@ -112,7 +120,7 @@ internal fun capsOf(text: String): List<List<String>> {
     }
     fun begins(word: String) = word.take(1) in MAC_MODIFIERS || word.substringBefore('+', "") in MODIFIERS
     val steps = mutableListOf<String>()
-    for (word in text.split(' ')) if (steps.isEmpty() || begins(word)) steps += word else steps[steps.lastIndex] += " $word"
+    for (word in text.substringBefore(", ").split(' ')) if (steps.isEmpty() || begins(word) || word.length == 1 && steps.last().length == 1) steps += word else steps[steps.lastIndex] += " $word"
     return steps.map(::step)
 }
 
@@ -123,9 +131,31 @@ internal fun keysWritten(text: String): String = capsOf(text).joinToString(" ", 
  * Whether [steps] are keys, and not other words a program puts where a menu has its keys, as “18 styles” or “× 1”: only
  * keys are drawn as such. A key's name is in the reader's language, so it is told by its look: one sign, or a capital first.
  */
-internal fun areKeys(steps: List<List<String>>): Boolean = steps.isNotEmpty() && steps.all { step -> step.isNotEmpty() && step.all { it != "×" && it.length == 1 || it.firstOrNull()?.let { first -> first.isLetter() && !first.isLowerCase() } == true } }
+internal fun areKeys(steps: List<List<String>>): Boolean = steps.isNotEmpty() && steps.all { step ->
+    // With one held down goes what the mouse does as well, “Alt+click”.
+    step.size > 1 && (step[0] in MODIFIERS || step[0] in MAC_MODIFIERS) && step.all { it.isNotEmpty() } ||
+        step.isNotEmpty() && step.all { it != "×" && it.length == 1 || it.firstOrNull()?.let { first -> first.isLetter() && !first.isLowerCase() } == true }
+}
+
+/** The keys of each step in [key], a name for one cap that may hold a whole shortcut, “Ctrl+D” or “R R”; a key's own name stays whole. */
+private fun apart(key: String): List<List<String>> =
+    if (key.length > 1 && (key.take(1) in MAC_MODIFIERS || key.indexOf('+', 1) in 1 until key.lastIndex || key.split(' ').let { it.size > 1 && it.all { word -> word.length == 1 } })) capsOf(key) else listOf(listOf(key))
+
+/**
+ * A tooltip's [text] and the shortcut a program wrote after it, “Reload (Ctrl+R)”, which is drawn as keys; none for any other
+ * words in brackets. A key alone, “Play  (Space)”, stands two spaces after the text, as one there may be a unit or an axis.
+ */
+internal fun keysAtEnd(text: String): Pair<String, String?> {
+    val at = text.lastIndexOf(" (")
+    if (at <= 0 || !text.endsWith(')')) return text to null
+    val (words, keys) = text.take(at).trimEnd() to text.substring(at + 2, text.length - 1)
+    val steps = capsOf(keys)
+    val sure = text[at - 1] == ' ' || steps.any { it.size > 1 } || FUNCTION_KEY.matches(keys)
+    return if (words.isNotEmpty() && sure && areKeys(steps)) words to keys else text to null
+}
 
 private val MAC_MODIFIERS = setOf("⌃", "⌥", "⇧", "⌘")
+private val FUNCTION_KEY = Regex("F[0-9]{1,2}")
 private val MODIFIERS = setOf("Ctrl", "Shift", "Alt", "Cmd", "Option", "Win")
 
 private val ARROWS: Map<String, () -> ImageVector> = mapOf(
