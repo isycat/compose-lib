@@ -279,7 +279,7 @@ private fun Modifier.carried(onDrag: (DpOffset) -> Unit): Modifier {
 @Composable
 public fun ViewEye(modifier: Modifier = Modifier, small: Boolean = false, bar: BarPlace? = null, entries: () -> List<MenuEntry>) {
     var open by remember { mutableStateOf(false) }
-    Box((if (bar != null) modifier.clearOf(bar) else modifier).leavesKeyboard()) {
+    Box((if (bar != null) modifier.clearOf(bar) else modifier).opensMenu()) {
         IconButton(DittoIcons.Visibility, Ditto.words.view, { open = !open }, size = if (small) IconSize.Small else IconSize.Tool, tipSide = Side.Left, bare = true)
         if (open) {
             val away = with(LocalDensity.current) { 4.dp.roundToPx() }

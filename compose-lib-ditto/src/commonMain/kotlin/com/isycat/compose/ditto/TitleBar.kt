@@ -318,7 +318,7 @@ private fun SidesOfBar(places: SidePlaces, home: Dp, modifier: Modifier, rows: @
 internal fun TitleMenuButton(given: TitleMenu?, doors: Modifier, owned: Modifier, size: IconSize, menu: () -> List<MenuEntry>) {
     var opened by remember { mutableStateOf(false) }
     val state = given ?: TitleMenu(opened, { opened = it })
-    Box(owned.leavesKeyboard()) {
+    Box(owned.opensMenu()) {
         IconButton(DittoIcons.Menu, Ditto.words.menu, { state.onOpen(!state.open) }, doors, size, on = state.open)
         if (state.open) Menu({ state.onOpen(false) }, letters = state.letters, tag = state.tag, opened = state.opened, entries = menu)
     }
@@ -364,8 +364,8 @@ private fun SearchDoor(onSearch: () -> Unit, keys: List<String>, modifier: Modif
 @Composable
 private fun HistorySteps(icon: ImageVector, name: String, says: String, list: String, steps: List<String>, keys: List<String>, tag: String?, none: String, onSteps: (Int) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    IconButton(icon, if (steps.isEmpty()) name else says.ifEmpty { "$name ${steps.first()}" }, { onSteps(1) }, Modifier.leavesKeyboard(), keys = keys, enabled = steps.isNotEmpty(), why = none)
-    Box(Modifier.leavesKeyboard()) {
+    IconButton(icon, if (steps.isEmpty()) name else says.ifEmpty { "$name ${steps.first()}" }, { onSteps(1) }, keys = keys, enabled = steps.isNotEmpty(), why = none)
+    Box(Modifier.opensMenu()) {
         IconButton(DittoIcons.KeyboardArrowDown, list, { open = !open }, if (tag == null) Modifier else Modifier.testTag(tag), size = IconSize.Small, on = open, enabled = steps.isNotEmpty(), why = none)
         if (open) Menu({ open = false }, most = 12, through = true, tag = tag) { steps.mapIndexed { at, step -> MenuItem(step) { onSteps(at + 1) } } }
     }

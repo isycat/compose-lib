@@ -1,6 +1,7 @@
 package com.isycat.compose.ditto
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -13,6 +14,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
@@ -69,6 +71,29 @@ class TextUndoTest {
 
     @Test
     fun aFieldsUndoStaysWithItsPart() = staysWithItsPart(true) { value, set -> Field(value, set, "Value") }
+
+    @Test
+    fun itStaysWithItsPartWhereBothSayTheSame() {
+        val values = mutableListOf("1.5K", "1.5K")
+        var part by mutableStateOf(0)
+        var changes by mutableStateOf(0)
+        shown({ changes.let { val at = part; Column { Field(values[at], { values[at] = it; changes++ }, "Value"); Button("R2", { part = 1 }) } } }) {
+            for (text in listOf("9K", "1.5K")) {
+                field.performClick()
+                onNode(isFocused()).performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.A) } }
+                field.performTextInput(text)
+                enter()
+                assertEquals(text, values[0])
+            }
+            onNodeWithText("R2").performClick()
+            field.performClick()
+            waitForIdle()
+            undo()
+            field.assertTextEquals("1.5K")
+            enter()
+            assertEquals(listOf("1.5K", "1.5K"), values)
+        }
+    }
 
     @Test
     fun aLiveFieldsUndoStaysWithItsPart() = staysWithItsPart(true) { value, set -> Field(value, set, "Value", live = true) }
@@ -135,7 +160,7 @@ class TextUndoTest {
     }
 
     @Test
-    fun aKeptValueComesBackWithoutEndingTheUndo() {
+    fun enteredAnewItsUndoIsOfWhatIsTypedThen() {
         var value by mutableStateOf("one")
         shown({ Field(value, { value = it }, "Value") }) {
             onNode(isFocused()).performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.A) } }
@@ -145,8 +170,10 @@ class TextUndoTest {
             field.performClick()
             waitForIdle()
             undo()
-            enter()
-            assertEquals("one", value)
+            field.assertTextEquals("two")
+            field.performTextInput(" more")
+            undo()
+            field.assertTextEquals("two")
         }
     }
 }
