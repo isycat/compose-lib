@@ -146,6 +146,39 @@ class ListsTest {
         }
     }
 
+    /** A row with nothing beside it takes things in over its whole height, one with places round it by its middle third alone. */
+    @Test
+    fun aRowThatRefusesItsSidesWithoutAWordIsAllMiddle() {
+        var why by mutableStateOf("")
+        // Alpha's lower side is the place before Beta, its first.
+        val refuses = { _: List<String>, to: Drop<String> -> if (to.at in setOf("a", "b") && to.where != Drop.Where.Into) why else null }
+        val over: (List<String>, Drop<String>?) -> Unit = { _, drop -> said += "${drop?.where} ${drop?.at}" }
+        shown({ Tree(tree, chosen, { chosen = it }, refuses = refuses, onMove = { _, drop -> said += "moved ${drop.where} ${drop.at}" }, onOver = over) }) {
+            fun at(y: Float): String? {
+                onNodeWithTag("room").performMouseInput { moveTo(Offset(100f, y)) }
+                waitForIdle()
+                return said.lastOrNull()
+            }
+            onNodeWithTag("room").performMouseInput {
+                moveTo(Offset(100f, 115f))
+                press()
+            }
+            assertEquals(listOf("After c", "Into c", "Before c"), listOf(95f, 82f, 70f).map(::at))
+            assertEquals(List(3) { "Into b" }, listOf(62f, 49f, 36f).map(::at))
+            assertEquals(List(3) { "Into a" }, listOf(29f, 16f, 3f).map(::at))
+            // Refused with a reason, its sides stay, to say it.
+            why = "Beta stands alone"
+            waitForIdle()
+            assertEquals(listOf("null null", "Into b", "null null"), listOf(62f, 49f, 36f).map(::at))
+            why = ""
+            waitForIdle()
+            at(35f)
+            onNodeWithTag("room").performMouseInput { release() }
+            waitForIdle()
+            assertEquals("moved Into b", said.last { it.startsWith("moved") })
+        }
+    }
+
     @Test
     fun aListSaysWhereWhatIsDraggedWouldGoUntilItIsTakenBack() {
         val items = listOf("Dusk", "Reef", "Moss").map { ListItem(it, it) }

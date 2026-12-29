@@ -70,7 +70,8 @@ private class Lifted<K>(
  * it will land, moved in as deep as [indent] says of the row there. [onMove] hears it once, as it is let go: one step to undo.
  *
  * [intoRows] lets the middle third of a row take it in. [refuses] says why it cannot go somewhere, or null where it can, and
- * empty where there is nothing to say. [onRest] is told of a row it rests over, for a folded one to open.
+ * empty where there is nothing to say: a row that says nothing against going into it but refuses both sides of it so takes it in all
+ * over, and one that so refuses to take it in has no middle. [onRest] is told of a row it rests over, for a folded one to open.
  *
  * With [lazy], the list scrolls itself, for long ones; otherwise it lies in what scrolls, as a panel does.
  */
@@ -172,16 +173,17 @@ internal fun <K : Any> OrderedRows(
         val (key, at) = near
         val share = (y - at.top) / at.height
         if (!between && share !in 0f..1f) return null
+        // After a row with others in it is before the first of those, one level in.
+        val after = now.getOrNull(now.indexOf(key) + 1).let { next -> if (next != null && deep(next) > deep(key)) Drop(next, Drop.Where.Before) else Drop(key, Drop.Where.After) }
+        fun silent(to: Drop<K>) = moved.isNotEmpty() && may(moved, to) == ""
         val drop = when {
             !between -> Drop(key, Drop.Where.Into)
             // One that takes nothing in, refused without a word, has no middle: its halves reach each other.
-            intoRows && share in 1 / 3f..2 / 3f && (moved.isEmpty() || may(moved, Drop(key, Drop.Where.Into)) != "") -> Drop(key, Drop.Where.Into)
+            intoRows && share in 1 / 3f..2 / 3f && !silent(Drop(key, Drop.Where.Into)) -> Drop(key, Drop.Where.Into)
+            // One that takes things in only, with nothing beside it, is all middle.
+            intoRows && share in 0f..1f && silent(Drop(key, Drop.Where.Before)) && silent(after) && !silent(Drop(key, Drop.Where.Into)) -> Drop(key, Drop.Where.Into)
             share < 0.5f -> Drop(key, Drop.Where.Before)
-            else -> {
-                // After a row with others in it is before the first of those, one level in.
-                val next = now.getOrNull(now.indexOf(key) + 1)
-                if (next != null && deep(next) > deep(key)) Drop(next, Drop.Where.Before) else Drop(key, Drop.Where.After)
-            }
+            else -> after
         }
         // Where it already stands nothing would change.
         val stays = moved.size == 1 && (drop.at == moved[0] || drop.where == Drop.Where.After && now.getOrNull(now.indexOf(drop.at) + 1) == moved[0] && deep(drop.at) == deep(moved[0]))

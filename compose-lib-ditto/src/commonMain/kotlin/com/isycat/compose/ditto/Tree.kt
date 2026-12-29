@@ -229,7 +229,10 @@ public fun <K : Any> Tree(
     onPreview: ((K) -> Unit)? = null,
     onHide: (Set<K>, hidden: Boolean) -> Unit = { _, _ -> },
     onMove: ((List<K>, Drop<K>) -> Unit)? = null,
-    /** Why what is dragged cannot go there, or null where it can. A row never goes into itself. */
+    /**
+     * Why what is dragged cannot go there, or null where it can; empty where there is nothing to say. A row never goes into itself. One that
+     * so refuses both sides of it takes things in all over, and one that so refuses to take them in has no middle.
+     */
     refuses: (List<K>, Drop<K>) -> String? = { _, _ -> null },
     intoRows: Boolean = true,
     /** The thing under the pointer in the view, whose row lights; [onLight] tells of the row under it here. */
