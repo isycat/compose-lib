@@ -156,6 +156,28 @@ class PanelHeadingTest {
         }
     }
 
+    /** 8 long and 1 from the edges, in the tone of a hairline, whether the button is on or not. */
+    @Test
+    fun theCornerIsDimAndInTheButtonsCorner() {
+        for (on in listOf(false, true)) {
+            var tone = Color.Unspecified
+            val scene = ImageComposeScene(36, 36, Density(1f)) {
+                DittoTheme(Scheme.Dark, touch = false) {
+                    tone = Ditto.colors.outlineVariant
+                    Box(Modifier.background(Color.Black)) { IconButton(DittoIcons.Add, "Add", {}, size = IconSize.Tool, on = on, opensMenu = true) }
+                }
+            }
+            try {
+                val pixels = scene.render().toComposeImageBitmap().toPixelMap()
+                // Below its slope, which is blended, all of it is there, its own corner too.
+                for (x in 27..34) for (y in 27..34) if (x + y > 62) assertEquals(tone, pixels[x, y], "$x, $y, on $on")
+                for (at in 26..35) assertTrue(tone != pixels[35, at] && tone != pixels[at, 35] && tone != pixels[26, at], "At $at, on $on")
+            } finally {
+                scene.close()
+            }
+        }
+    }
+
     @Test
     fun anEmptyStatesActionStands12UnderItsText() {
         for (about in listOf("", "Drop a picture here.")) shown({ EmptyState("No layers yet", about = about, action = "Add") }) {
