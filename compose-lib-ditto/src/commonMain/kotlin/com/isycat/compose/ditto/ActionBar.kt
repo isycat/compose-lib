@@ -300,14 +300,13 @@ private fun Grip(upright: Boolean, place: BarPlace, stood: () -> Offset, view: (
     val escapes = LocalEscapes.current
     val carry by rememberUpdatedState(onCarry)
     val density = LocalDensity.current
-    var bar by remember { mutableStateOf<LayoutCoordinates?>(null) }
     Tooltip(Ditto.words.move) {
         Box(
-            (if (upright) Modifier.size(36.dp, GRIP) else Modifier.size(GRIP, 36.dp)).onGloballyPositioned { bar = it.parentLayoutCoordinates }.pointerHoverIcon(PointerIcon.Hand).pointerInput(place) {
+            (if (upright) Modifier.size(36.dp, GRIP) else Modifier.size(GRIP, 36.dp)).pointerHoverIcon(PointerIcon.Hand).pointerInput(place) {
                 var gone = Offset.Zero
                 carries(escapes, false, { by, _ -> gone = by; carry(by) }) { kept ->
                     if (kept) {
-                        val size = bar?.size
+                        val size = place.covers?.let { IntSize(it.width.roundToInt(), it.height.roundToInt()) }
                         val at = stood() + gone
                         val (width, height) = view()
                         place.at = barLanding(at, size ?: IntSize.Zero, IntSize(width, height), NEAR.toPx())
