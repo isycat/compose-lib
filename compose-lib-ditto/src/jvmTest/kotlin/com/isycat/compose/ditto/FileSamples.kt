@@ -38,10 +38,12 @@ private fun Picker(title: String, work: FileWork, name: String = "", kinds: List
 }
 
 val FILES: Map<String, Sample> = mapOf(
-    "DropZone" to Sample(420) {
+    "DropZone" to Sample(560) {
         Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
             DropZone("STEP, IGES, STL, 3MF, OBJ, DXF, SVG", Modifier.width(420.dp))
             DropZone("STEP, IGES, STL", Modifier.width(420.dp), onChoose = {})
+            // As narrow as a start page's column.
+            DropZone("Documents, SVG, DXF, PNG, JPEG, WebP, AVIF", Modifier.width(276.dp), onChoose = {})
             Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 DropSign(Dropped.Taken("Place on the page"), over = false, RoundedCornerShape(8.dp), Modifier.size(200.dp, 120.dp))
                 DropSign(Dropped.Taken("Use as texture"), over = true, RoundedCornerShape(8.dp), Modifier.size(200.dp, 120.dp))

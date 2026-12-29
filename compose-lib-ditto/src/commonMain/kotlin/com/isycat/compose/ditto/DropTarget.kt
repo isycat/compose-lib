@@ -133,7 +133,8 @@ private fun Modifier.lit(takes: Boolean, over: Boolean, shape: Shape): Modifier 
 
 /**
  * Says, where nothing is carried, that files can be dropped: on a start page, over the [kinds] it opens. The window round it is the
- * [DropTarget]. [onChoose] is for a browser, where files cannot be opened in another way.
+ * [DropTarget]. [onChoose] is for a browser, where files cannot be opened in another way: its button stands under the words,
+ * which keep the whole width, as a start page's column is narrow.
  */
 @Composable
 public fun DropZone(kinds: String, modifier: Modifier = Modifier, title: String = Ditto.words.dropToOpen, onChoose: (() -> Unit)? = null) {
@@ -145,14 +146,14 @@ public fun DropZone(kinds: String, modifier: Modifier = Modifier, title: String 
             val inset = 2.dp.toPx() - wide / 2
             val dash = PathEffect.dashPathEffect(floatArrayOf(wide * 2, wide * 2))
             drawRoundRect(line, Offset(inset, inset), Size(size.width - inset * 2, size.height - inset * 2), CornerRadius(20.dp.toPx() - inset), Stroke(wide, pathEffect = dash))
-        }.padding(horizontal = 20.dp, vertical = 16.dp),
-        Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
+        }.padding(horizontal = if (onChoose != null) 16.dp else 20.dp, vertical = if (onChoose != null) 14.dp else 16.dp),
+        Arrangement.spacedBy(14.dp), if (onChoose != null) Alignment.Top else Alignment.CenterVertically,
     ) {
-        Icon(DittoIcons.UploadFile, null, size = 24.dp, tint = Ditto.colors.primary)
+        Icon(DittoIcons.UploadFile, null, size = if (onChoose != null) 20.dp else 24.dp, tint = Ditto.colors.primary)
         Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
-            Text(title, style = Ditto.type.body.copy(fontWeight = FontWeight.SemiBold), lines = 2)
-            if (kinds.isNotEmpty()) Text(kinds, style = Ditto.type.caption, color = Ditto.colors.onSurfaceVariant, lines = 2)
+            Text(title, style = Ditto.type.body.copy(fontWeight = FontWeight.SemiBold), lines = 3)
+            if (kinds.isNotEmpty()) Text(kinds, style = Ditto.type.caption, color = Ditto.colors.onSurfaceVariant, lines = 4)
+            if (onChoose != null) Button(Ditto.words.chooseFile, onChoose, Modifier.padding(top = 8.dp))
         }
-        if (onChoose != null) Button(Ditto.words.chooseFile, onChoose)
     }
 }
