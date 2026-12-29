@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
@@ -51,8 +53,17 @@ public val DialogKindsWidth: Dp = 228.dp
  * and the keyboard goes along: it is one stop for Tab. Enter runs the dialog's main button, for its row is chosen already.
  */
 @Composable
-public fun <T> DialogKinds(kinds: List<DialogKind<T>>, chosen: T, onChoose: (T) -> Unit, modifier: Modifier = Modifier) {
+public fun <T> DialogKinds(kinds: List<DialogKind<T>>, chosen: T, onChoose: (T) -> Unit, modifier: Modifier = Modifier): Unit = DialogKinds(kinds, chosen, onChoose, modifier, begins = false)
+
+/** [DialogKinds] that has the keyboard as the dialog opens, where it [begins] there: the arrows go through it at once. */
+@Composable
+internal fun <T> DialogKinds(kinds: List<DialogKind<T>>, chosen: T, onChoose: (T) -> Unit, modifier: Modifier, begins: Boolean) {
     val stops = rememberStops(kinds.size)
+    if (begins) LaunchedEffect(stops) {
+        // The dialog itself takes it first.
+        withFrameNanos {}
+        stops.getOrNull(kinds.indexOfFirst { it.value == chosen })?.requestFocus()
+    }
     val enter = LocalDialogEnter.current
     ScrollColumn(
         modifier.fillMaxSize().onPreviewKeyEvent { event ->

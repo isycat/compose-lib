@@ -78,6 +78,7 @@ public open class DittoWords {
     public open val dismissEnded: String get() = "Dismiss ended"
     public open val version: String get() = "Version"
     public open val copyAbout: String get() = "Copy the name and version"
+    public open val licences: String get() = "Third-party licences"
     public open val nothingRunning: String get() = "Nothing is running"
     public open val searchEverything: String get() = "Search commands and files"
     public open val chooses: String get() = "choose"
