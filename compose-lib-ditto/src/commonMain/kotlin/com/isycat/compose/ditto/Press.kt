@@ -123,7 +123,8 @@ internal fun Modifier.leavesKeyboard(): Modifier = leavesKeyboard(keeps = false)
  */
 public fun Modifier.opensMenu(): Modifier = leavesKeyboard(keeps = true)
 
-private fun Modifier.leavesKeyboard(keeps: Boolean): Modifier = composed {
+/** [keeps]: what is typed in a field is kept, as by a press that takes the keyboard. */
+internal fun Modifier.leavesKeyboard(keeps: Boolean): Modifier = composed {
     // Asked as the keyboard is asked for, never drawn: no state of the composition's.
     val pressed = remember { booleanArrayOf(false) }
     focusProperties { if (pressed[0]) canFocus = false }.pointerInput(Unit) {

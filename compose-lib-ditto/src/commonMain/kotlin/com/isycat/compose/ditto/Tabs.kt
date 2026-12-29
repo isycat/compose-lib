@@ -389,7 +389,8 @@ private fun Tab(tab: DocumentTab, set: TabSet, modifier: Modifier, keys: List<St
     Tooltip(tab.tip(), modifier, keys) {
         ContextMenu(entries) {
             Box(
-                Modifier.fillMaxHeight().bringIntoViewRequester(seen).hoverable(source).middlePressed(tab.onClose)
+                // The keyboard stays with the document as the mouse chooses its tab, and what is typed in a field is kept.
+                Modifier.fillMaxHeight().leavesKeyboard(keeps = true).bringIntoViewRequester(seen).hoverable(source).middlePressed(tab.onClose)
                     .then(if (!tab.passing) Modifier else Modifier.pointerInput(Unit) {
                         // Watches only: the first press chooses the tab as any other does.
                         var last = 0L
@@ -412,7 +413,7 @@ private fun Tab(tab: DocumentTab, set: TabSet, modifier: Modifier, keys: List<St
                                 val event = awaitPointerEvent()
                                 val pressed = event.type == PointerEventType.Press && event.buttons.isPrimaryPressed && behind &&
                                     event.changes.all { it.type == PointerType.Mouse && !it.isConsumed }
-                                // After the press took the keyboard, so that what comes to the front has it last.
+                                // Once the press is heard by all, so that what comes to the front has the keyboard last.
                                 if (event.type != PointerEventType.Press && event.type != PointerEventType.Release) continue
                                 awaitPointerEvent(PointerEventPass.Final)
                                 came[0] = false
