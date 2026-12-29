@@ -22,10 +22,14 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
@@ -57,7 +61,8 @@ public class Upright(public val up: Vec3, public val front: Vec3) {
  * Dragging the cube hands how far it went to [onDrag]. A right press opens [menu]: Home, Set as home, Orthographic, Look
  * at the chosen face. [turn] is read as it is drawn, so that turning the view composes nothing.
  *
- * It stands at the view's bottom right, over the eye that opens the view menu.
+ * It stands at the view's bottom right, over the eye that opens the view menu. In every ditto app a drag now moves the
+ * cube instead: those take the one with a [CubeSpot].
  */
 @Composable
 public fun ViewCube(
@@ -69,13 +74,40 @@ public fun ViewCube(
     upright: Upright = Upright.ZUp,
     /** Two arrows at its top right, while the pointer is over it, turn the view a quarter about what is up: one way or the other. */
     spins: Boolean = false,
-) {
+): Unit = Cube(turn, onTurn, onDrag, modifier, menu, upright, spins, null)
+
+/**
+ * A [ViewCube] that a drag carries to another corner of the view, or to the middle of its top or bottom edge, instead of
+ * turning it: [spot] says where it stands, and a [CubeLanding] over the view shows where it would stand let go now. The
+ * program stands it there, by [CubePlace.alignment], and draws it over what else floats while it is [CubeSpot.carried].
+ */
+@Composable
+public fun ViewCube(
+    turn: () -> Turn,
+    onTurn: (Turn) -> Unit,
+    spot: CubeSpot,
+    modifier: Modifier = Modifier,
+    menu: () -> List<MenuEntry> = { emptyList() },
+    upright: Upright = Upright.ZUp,
+    /** Two arrows at its top right, while the pointer is over it, turn the view a quarter about what is up: one way or the other. */
+    spins: Boolean = false,
+): Unit = Cube(turn, onTurn, {}, modifier.graphicsLayer {
+    translationX = spot.shift.x
+    translationY = spot.shift.y
+}, menu, upright, spins, spot)
+
+/** [ViewCube], which a drag carries where it has a [spot], and turns by [onDrag] where it has none. */
+@Composable
+private fun Cube(turn: () -> Turn, onTurn: (Turn) -> Unit, onDrag: (Offset) -> Unit, modifier: Modifier, menu: () -> List<MenuEntry>, upright: Upright, spins: Boolean, spot: CubeSpot?) {
     val colors = Ditto.colors
     val words = Ditto.words
     val slow = Ditto.motion.slow
     val now by rememberUpdatedState(turn)
     val turns by rememberUpdatedState(onTurn)
     val drags by rememberUpdatedState(onDrag)
+    val spots by rememberUpdatedState(spot)
+    // Carried, the cube goes with the pointer, which then stays where it is on it: how far it went shows in the window alone.
+    val place = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val measurer = rememberTextMeasurer()
     val style = Ditto.type.caption.copy(color = colors.onSurfaceVariant)
     val faces = remember(upright, words) { facesOf(upright, words.cubeFaces) }
@@ -95,7 +127,7 @@ public fun ViewCube(
     val input = Modifier.pointerInput(faces, spins) {
         fun point(at: Offset?) {
             spin = at?.takeIf { spins }?.let { spinAt(it, Size(size.width.toFloat(), size.height.toFloat())) }
-            lit = at?.takeIf { spin == null }?.let { Cube(now(), Size(size.width.toFloat(), size.height.toFloat())).viewAt(faces, it) }
+            lit = at?.takeIf { spin == null }?.let { CubeShape(now(), Size(size.width.toFloat(), size.height.toFloat())).viewAt(faces, it) }
         }
         awaitEachGesture {
             val event = awaitPointerEvent()
@@ -108,32 +140,43 @@ public fun ViewCube(
             turning[0]?.cancel()
             var carried = false
             var last = change.position
-            while (true) {
-                val moved = awaitPointerEvent().changes.firstOrNull { it.id == change.id } ?: break
-                moved.consume()
-                if (!carried && (moved.position - change.position).getDistance() > DEAD_ZONE.toPx()) {
-                    carried = true
-                    lit = null
-                    spin = null
+            fun inWindow(at: Offset) = place[0]?.takeIf { it.isAttached }?.localToWindow(at) ?: at
+            val began = inWindow(change.position)
+            var carrying: CubeSpot? = null
+            try {
+                while (true) {
+                    val moved = awaitPointerEvent().changes.firstOrNull { it.id == change.id } ?: break
+                    moved.consume()
+                    if (!carried && (moved.position - change.position).getDistance() > DEAD_ZONE.toPx()) {
+                        carried = true
+                        carrying = spots
+                        place[0]?.takeIf { it.isAttached }?.let { carrying?.begin(it.boundsInWindow(clipBounds = false)) }
+                        lit = null
+                        spin = null
+                    }
+                    val carry = carrying
+                    if (carry != null) carry.shift = inWindow(moved.position) - began else if (carried && moved.position != last) drags(moved.position - last)
+                    if (carried) last = moved.position
+                    if (moved.pressed) continue
+                    val view = lit
+                    val quarter = spin
+                    if (carried) Unit else if (quarter != null) go(quarter.from(now(), upright.up)) else if (view != null) go(lookingFrom(now(), view, upright))
+                    if (change.type == PointerType.Touch) {
+                        over = false
+                        point(null)
+                    }
+                    break
                 }
-                if (carried && moved.position != last) drags(moved.position - last)
-                if (carried) last = moved.position
-                if (moved.pressed) continue
-                val view = lit
-                val quarter = spin
-                if (quarter != null) go(quarter.from(now(), upright.up)) else if (view != null) go(lookingFrom(now(), view, upright))
-                if (change.type == PointerType.Touch) {
-                    over = false
-                    point(null)
-                }
-                break
+            } finally {
+                // Also where the drag breaks off: it never stays in the air.
+                carrying?.letGo()
             }
         }
     }
     val name = words.viewCube
     ContextMenu(menu, modifier) {
-        Canvas(Modifier.size(84.dp).semantics { contentDescription = name }.then(input)) {
-            val cube = Cube(turn(), size)
+        Canvas(Modifier.size(CUBE).semantics { contentDescription = name }.onPlaced { place[0] = it }.then(input)) {
+            val cube = CubeShape(turn(), size)
             faces.forEachIndexed { index, face -> cube.draw(this, face, names[index], lit, colors.surfaceHighest, colors.surfaceBright, colors.outline, colors.primary, upright) }
             // Over the cube, fainter where the cube is in front, so that every axis shows from any side.
             Vec3.XYZ.forEachIndexed { index, axis ->
@@ -165,7 +208,7 @@ private fun facesOf(upright: Upright, names: List<String>): List<Face> {
 }
 
 /** The cube, from -1 to 1 each way, as [turn] shows it. */
-private class Cube(private val turn: Turn, size: Size) {
+private class CubeShape(private val turn: Turn, size: Size) {
     private val middle = Offset(size.width / 2, size.height / 2)
     private val scale = size.minDimension / 2 / sqrt(3f) * FILL
     private val eye = -turn.facing

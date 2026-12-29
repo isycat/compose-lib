@@ -3,6 +3,7 @@ package com.isycat.compose.ditto
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -218,6 +219,46 @@ class ViewTest {
             near(1.0, turn.facing dot -Vec3.Y)
             mouse { drag(Offset(42f, 42f), Offset(62f, 52f)) }
             assertEquals(Offset(20f, 10f), dragged)
+        }
+    }
+
+    @Test
+    fun aDragCarriesTheCubeToTheNearestPlace() {
+        val turn = Turn.looking(Vec3(-1.0, 1.0, -1.0))
+        var turned = 0
+        val kept = mutableListOf<CubePlace>()
+        val spot = CubeSpot { kept += it }
+        shown({
+            Box(Modifier.size(400.dp).testTag("view")) {
+                CubeLanding(spot)
+                ViewCube({ turn }, { turned++ }, spot, Modifier.align(spot.place.alignment).padding(10.dp))
+            }
+        }) {
+            fun view(act: MouseInjectionScope.() -> Unit) {
+                onNodeWithTag("view").performMouseInput(act)
+                waitForIdle()
+            }
+            // Each step by itself: the cube goes along, so it is under the pointer again.
+            fun carry(from: Offset, to: Offset, places: Int) {
+                view { moveTo(from); press() }
+                for (step in 1..10) view { moveTo(from + (to - from) * (step / 10f)) }
+                assertTrue(spot.carried)
+                near(0.0, (spot.shift - (to - from)).getDistance().toDouble())
+                assertEquals(places, kept.size, "not before it is let go")
+                view { release() }
+                assertTrue(!spot.carried)
+                assertEquals(Offset.Zero, spot.shift)
+            }
+            carry(Offset(348f, 348f), Offset(60f, 70f), 0)
+            carry(Offset(52f, 52f), Offset(190f, 60f), 1)
+            carry(Offset(200f, 52f), Offset(210f, 380f), 2)
+            // Let go near where it stood, it stays, and nothing is said.
+            carry(Offset(200f, 348f), Offset(220f, 330f), 3)
+            assertEquals(listOf(CubePlace.TopLeft, CubePlace.Top, CubePlace.Bottom), kept)
+            assertEquals(0, turned, "a drag turns nothing")
+            view { moveTo(Offset(200f, 348f)); press(); release() }
+            assertTrue(turned > 0, "a press still turns the view")
+            assertEquals(CubePlace.Bottom, spot.place)
         }
     }
 
