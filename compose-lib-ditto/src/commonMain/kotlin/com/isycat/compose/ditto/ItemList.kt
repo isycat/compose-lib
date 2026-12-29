@@ -1,6 +1,7 @@
 package com.isycat.compose.ditto
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,7 +26,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -218,7 +221,7 @@ public fun <K : Any> ItemList(
      */
     onOver: (K, Drop<K>?) -> Unit = { _, _ -> },
 ): Unit = Pieces(
-    items, setOfNotNull(picked), { key -> onPick(if (key == picked) null else key) }, modifier, onSwitch, onHide, onRemove, onMove?.let { move -> { moved, to -> move(moved.first(), to) } },
+    items, setOfNotNull(picked), { key -> onPick(if (key == picked) null else key) }, { key -> if (key != picked) onPick(key) }, modifier, onSwitch, onHide, onRemove, onMove?.let { move -> { moved, to -> move(moved.first(), to) } },
     { moved, to -> refuses(moved.first(), to) },
     { key ->
         // The menu speaks of what is picked, so a right press on another picks it first.
@@ -319,6 +322,10 @@ public fun <K : Any> ItemList(
                 onChoose(if (!adds) setOf(key) else if (key in chosen) chosen - key else chosen + key)
             }
         },
+        { key ->
+            from = key
+            onChoose(setOf(key))
+        },
         modifier.pointerInput(Unit) {
             awaitPointerEventScope {
                 while (true) {
@@ -354,7 +361,9 @@ public fun <K : Any> ItemList(
 
 @Composable
 private fun <K : Any> Pieces(
-    items: List<ListItem<K>>, chosen: Set<K>, onPress: (K) -> Unit, modifier: Modifier, onSwitch: (K, Boolean) -> Unit, onHide: (K, Boolean) -> Unit, onRemove: ((K) -> Unit)?,
+    items: List<ListItem<K>>, chosen: Set<K>, onPress: (K) -> Unit,
+    /** Hears where the arrows bring the keyboard, while something is picked: that goes along. */
+    onStep: (K) -> Unit, modifier: Modifier, onSwitch: (K, Boolean) -> Unit, onHide: (K, Boolean) -> Unit, onRemove: ((K) -> Unit)?,
     onMove: ((List<K>, Drop<K>) -> Unit)?, refuses: (List<K>, Drop<K>) -> String?, menu: (K) -> List<MenuEntry>, onOpen: ((K, Boolean) -> Unit)?, intoRows: Boolean, takes: Takes<K>?,
     naming: K?, onName: (K, String?) -> Unit, oneColumn: Boolean, check: (K, String) -> Refusal?, adding: (@Composable RowScope.() -> Unit)?,
     onOver: (List<K>, Drop<K>?) -> Unit,
@@ -363,7 +372,7 @@ private fun <K : Any> Pieces(
 ) {
     if (adding != null) {
         Column(modifier, Arrangement.spacedBy(BETWEEN)) {
-            if (items.isNotEmpty()) Pieces(items, chosen, onPress, Modifier, onSwitch, onHide, onRemove, onMove, refuses, menu, onOpen, intoRows, takes, naming, onName, true, check, null, onOver, goesOn = true)
+            if (items.isNotEmpty()) Pieces(items, chosen, onPress, onStep, Modifier, onSwitch, onHide, onRemove, onMove, refuses, menu, onOpen, intoRows, takes, naming, onName, true, check, null, onOver, goesOn = true)
             Row(
                 Modifier.fillMaxWidth().background(Ditto.raised, pieceShape(items.isEmpty(), last = true, lit = false)).heightIn(min = Ditto.sizes.item).padding(horizontal = 12.dp),
                 Arrangement.spacedBy(6.dp), Alignment.CenterVertically, adding,
@@ -373,20 +382,25 @@ private fun <K : Any> Pieces(
     }
     val byKey = remember(items) { items.associateBy { it.key } }
     val steps = remember { PieceSteps() }
+    val stepped: (Int) -> Unit = { at -> items.getOrNull(at)?.let { if (chosen.isNotEmpty()) onStep(it.key) } }
+    val lies = modifier.focusProperties {
+        // Tab comes to what is picked, from where the arrows go on.
+        onEnter = { if (requestedFocusDirection == FocusDirection.Next) steps.pieces[items.indexOfFirst { it.key in chosen }]?.requestFocus() }
+    }.focusGroup()
     val step = Ditto.sizes.indent
     if (!oneColumn && onMove == null && takes == null && items.size > 1 && items.none { it.settings != null || it.open != null || it.level > 0 || it.beside != null }) {
         val large = onRemove != null || items.any { it.about.isNotEmpty() || it.on != null || it.hidden != null || it.trail != null || it.field != null || it.wrong.isNotEmpty() }
-        return Columns(items.size, if (large) 320.dp else 200.dp, modifier) { at, first, last ->
+        return Columns(items.size, if (large) 320.dp else 200.dp, lies) { at, first, last ->
             val item = items[at]
             val key = item.key
             key(key) {
                 val lit = key in chosen
-                Piece(item, pieceShape(first, last, lit), lit, chosen.isNotEmpty(), { onPress(key) }, { onSwitch(key, it) }, { onHide(key, it) }, onRemove?.let { remove -> { remove(key) } }, null, if (key == naming) { { onName(key, it) } } else null, { check(key, it) }, steps, at) { menu(key) }
+                Piece(item, pieceShape(first, last, lit), lit, chosen.isNotEmpty(), { onPress(key) }, { onSwitch(key, it) }, { onHide(key, it) }, onRemove?.let { remove -> { remove(key) } }, null, if (key == naming) { { onName(key, it) } } else null, { check(key, it) }, steps, at, stepped) { menu(key) }
             }
         }
     }
     ReorderList(
-        items.map { it.key }, onMove, modifier, chosen, gap = 2.dp, indent = { step * (byKey[it]?.level ?: 0) }, intoRows = intoRows, refuses = refuses,
+        items.map { it.key }, onMove, lies, chosen, gap = 2.dp, indent = { step * (byKey[it]?.level ?: 0) }, intoRows = intoRows, refuses = refuses,
         onRest = { if (byKey[it]?.open == false) onOpen?.invoke(it, true) }, takes = takes, onOver = onOver,
     ) { key ->
         val item = byKey[key] ?: return@ReorderList
@@ -395,7 +409,7 @@ private fun <K : Any> Pieces(
         val last = at == items.lastIndex && !goesOn
         Beside(item.beside, if (last) 0.dp else BETWEEN) { Piece(
             item, pieceShape(first = at == 0, last, lit), lit, chosen.isNotEmpty(), { onPress(key) }, { onSwitch(key, it) }, { onHide(key, it) }, onRemove?.let { remove -> { remove(key) } },
-            onOpen?.takeIf { item.open != null }?.let { open -> { open(key, item.open != true) } }, if (key == naming) { { onName(key, it) } } else null, { check(key, it) }, steps, at,
+            onOpen?.takeIf { item.open != null }?.let { open -> { open(key, item.open != true) } }, if (key == naming) { { onName(key, it) } } else null, { check(key, it) }, steps, at, stepped,
         ) { menu(key) } }
     }
 }
@@ -487,9 +501,10 @@ internal fun pieceShape(first: Boolean, last: Boolean, lit: Boolean): Shape {
 internal class PieceSteps {
     val pieces = mutableMapOf<Int, FocusRequester>()
 
-    fun from(at: Int, by: Int) {
-        val to = pieces.keys.filter { if (by > 0) it > at else it < at }
-        (if (by > 0) to.minOrNull() else to.maxOrNull())?.let { pieces[it]?.requestFocus() }
+    /** Where the keyboard went, or null at the end. */
+    fun from(at: Int, by: Int): Int? {
+        val on = pieces.keys.filter { if (by > 0) it > at else it < at }
+        return (if (by > 0) on.minOrNull() else on.maxOrNull())?.also { pieces[it]?.requestFocus() }
     }
 }
 
@@ -499,7 +514,7 @@ private fun <K> Piece(
     /** Whether one of the list is picked, which another then takes the place of. */
     turns: Boolean, onPick: () -> Unit, onSwitch: (Boolean) -> Unit, onHide: (Boolean) -> Unit, onRemove: (() -> Unit)?, onOpen: (() -> Unit)?,
     /** Given while its name is being typed. */
-    onName: ((String?) -> Unit)?, check: (String) -> Refusal?, steps: PieceSteps, at: Int, menu: () -> List<MenuEntry>,
+    onName: ((String?) -> Unit)?, check: (String) -> Refusal?, steps: PieceSteps, at: Int, onStep: (Int) -> Unit, menu: () -> List<MenuEntry>,
 ) {
     val keys = remember { FocusRequester() }
     DisposableEffect(steps, at, item.pickable) {
@@ -526,8 +541,8 @@ private fun <K> Piece(
                     Modifier.fillMaxWidth().onKeyEvent {
                         if (!here[0] || it.type != KeyEventType.KeyDown || it.isCtrlPressed || it.isAltPressed || it.isMetaPressed || it.isShiftPressed) return@onKeyEvent false
                         when (it.key) {
-                            Key.DirectionDown -> steps.from(at, 1)
-                            Key.DirectionUp -> steps.from(at, -1)
+                            Key.DirectionDown -> steps.from(at, 1)?.let(onStep)
+                            Key.DirectionUp -> steps.from(at, -1)?.let(onStep)
                             Key.DirectionRight -> if (onOpen != null && !open) onOpen() else return@onKeyEvent false
                             Key.DirectionLeft -> if (onOpen != null && open) onOpen() else return@onKeyEvent false
                             else -> return@onKeyEvent false
