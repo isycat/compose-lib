@@ -40,7 +40,7 @@ public class Part(
 /**
  * A point, a turn, a size or a direction: [x], [y] and [z] in one row behind the [name], each known by the colour of its
  * left edge alone. Where they don't fit beside the name they stand on the line under it. A press on the name unfolds a
- * whole row for each, and another folds it again. [changed] and [onBack] are as a [PropertyRow]'s.
+ * row for each, the first on the name's own row and the others under it, and another folds it again. [changed] and [onBack] are as a [PropertyRow]'s.
  */
 @Composable
 public fun AxisField(
@@ -177,14 +177,16 @@ private fun Folding(name: String, axes: List<Axis>, modifier: Modifier, changed:
     val back: @Composable () -> Unit = {
         if (changed != null) Box(Modifier.height(height), Alignment.Center) { FieldButton(DittoIcons.Undo, "${Ditto.words.backToDefault}: $changed", tint = Ditto.quietInk, onClick = onBack) }
     }
-    if (open) Column(modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
+    // By touch the name stands above them anyway.
+    if (open && Ditto.touch) Column(modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
             label()
             back()
         }
-        axes.forEach { axis -> Box(Modifier.padding(start = if (Ditto.touch) 0.dp else column)) { field(axis, Modifier.fillMaxWidth()) } }
+        axes.forEach { axis -> field(axis, Modifier.fillMaxWidth()) }
     } else Row(modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
-        InOneRow(label, column, 4.dp, axes.size, Modifier.weight(1f)) { at -> field(axes[at], Modifier) }
+        if (open) OneUnderAnother(label, column, 6.dp, axes.size, Modifier.weight(1f)) { at -> field(axes[at], Modifier) }
+        else InOneRow(label, column, 4.dp, axes.size, Modifier.weight(1f)) { at -> field(axes[at], Modifier) }
         back()
     }
 } }
@@ -236,6 +238,37 @@ private fun InOneRow(label: @Composable () -> Unit, column: Dp, apart: Dp, count
                     x += it.width + gap
                 }
                 y += heights[at] + under
+            }
+        }
+    }
+}
+
+/**
+ * [count] fields [apart] in a column beside the [label], the first on its row and nothing under it. Only beside a label that
+ * leaves too little room for them does the first go under it too, and then all start at the label's [column].
+ */
+@Composable
+private fun OneUnderAnother(label: @Composable () -> Unit, column: Dp, apart: Dp, count: Int, modifier: Modifier, field: @Composable (Int) -> Unit) {
+    val kept = remember { Kept() }
+    Layout({
+        label()
+        repeat(count) { field(it) }
+    }, modifier.fillMaxWidth().onFocusChanged { kept.typing = it.hasFocus }) { measurables, constraints ->
+        val gap = apart.roundToPx()
+        val room = constraints.maxWidth
+        val named = measurables.first().measure(Constraints(maxWidth = room))
+        val boxes = measurables.drop(1)
+        val needs = kept.needs?.takeIf { kept.typing && it.size == boxes.size } ?: boxes.map { it.maxIntrinsicWidth(Constraints.Infinity) }.also { kept.needs = it }
+        val beside = named.width + needs.max() <= room
+        val from = if (beside) named.width else minOf(column.roundToPx(), (room - needs.max()).coerceAtLeast(0))
+        val placed = boxes.map { it.measure(Constraints.fixedWidth(room - from)) }
+        val top = if (beside) 0 else named.height + gap
+        layout(room, maxOf(named.height, top + placed.sumOf { it.height } + gap * (placed.size - 1))) {
+            named.place(0, 0)
+            var y = top
+            placed.forEach {
+                it.place(from, y)
+                y += it.height + gap
             }
         }
     }
