@@ -70,6 +70,9 @@ public fun Slider(
     enabled: Boolean = true,
     small: Boolean = false,
 ) {
+    RowValue(writtenNumber(value, 9), spare = true) { typed ->
+        (Sums().work(typed, null) as? Worked.Value)?.takeIf { enabled }?.let { { onSet(it.value.coerceIn(limits.min, limits.max)) } }
+    }
     var held by remember { mutableStateOf<Double?>(null) }
     val shown = (held ?: value).coerceIn(limits.min, limits.max)
     val colors = Ditto.colors

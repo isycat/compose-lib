@@ -55,6 +55,7 @@ public fun PathField(
     suggest: ((String) -> List<Suggestion>)? = null,
     menu: () -> List<MenuEntry> = { emptyList() },
 ) {
+    RowValue(path) { text -> text.trim().trim('"').takeIf { enabled && it.isNotEmpty() && '\n' !in it }?.let { { onSet(it) } } }
     val typing = rememberTyping()
     val source = remember { MutableInteractionSource() }
     val pointed by source.collectIsHoveredAsState()

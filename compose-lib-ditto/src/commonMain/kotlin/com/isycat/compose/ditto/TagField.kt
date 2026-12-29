@@ -33,6 +33,10 @@ import kotlinx.coroutines.delay
  */
 @Composable
 public fun TagField(tags: List<String>, onTags: (List<String>) -> Unit, name: String, modifier: Modifier = Modifier, used: List<String> = emptyList(), placeholder: String = Ditto.words.addTag, enabled: Boolean = true) {
+    RowValue(tags.joinToString(", ")) { text ->
+        val words = text.split(',', '\n').map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }
+        if (enabled) ({ onTags(words) }) else null
+    }
     val typing = rememberTyping()
     val source = remember { MutableInteractionSource() }
     val pointed by source.collectIsHoveredAsState()

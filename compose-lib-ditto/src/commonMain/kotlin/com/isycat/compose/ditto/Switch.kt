@@ -44,6 +44,7 @@ public fun Switch(on: Boolean?, onChange: (Boolean) -> Unit, name: String, modif
 /** A [Switch] that also shows the tone of the row it stands in, where that has the same [source]. */
 @Composable
 internal fun SwitchOf(on: Boolean?, onChange: (Boolean) -> Unit, name: String, modifier: Modifier, enabled: Boolean, tick: Boolean, source: MutableInteractionSource?) {
+    RowSwitch(on, enabled, onChange)
     val touch = Ditto.touch
     val colors = Ditto.colors
     val row = LocalPageRow.current
@@ -75,6 +76,7 @@ internal fun SwitchOf(on: Boolean?, onChange: (Boolean) -> Unit, name: String, m
 /** Marks some of many. [on] is null for some of them. One thing that applies at once is a [Switch]. */
 @Composable
 public fun Checkbox(on: Boolean?, onChange: (Boolean) -> Unit, name: String, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    RowSwitch(on, enabled, onChange)
     val row = LocalPageRow.current
     if (row != null && !row.above) row.Told()
     Box(modifier.then(if (row != null) row.placed else Modifier).semantics { contentDescription = name }.switchable(TICK_BOX, on, enabled, onChange = onChange)) { TickBox(on) }

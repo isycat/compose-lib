@@ -92,6 +92,8 @@ public fun Field(
 ) {
     val typing = rememberTyping()
     val offered = rememberSuggestions(typing, suggest) { taken -> typing.replace(taken.text) }
+    // Never a password. More lines than one are none for a field of one.
+    if (!secret) RowValue(value) { text -> if (enabled && '\n' !in text && check(text) == null) ({ onSet(text) }) else null }
     val source = remember { MutableInteractionSource() }
     val pointed by source.collectIsHoveredAsState()
     WithReason(typing.wrong ?: error, room, modifier) {
@@ -122,6 +124,7 @@ public fun Field(
 /** A value that is only read: text without a box, its [unit] dimmed behind it. */
 @Composable
 public fun ReadValue(value: String, modifier: Modifier = Modifier, unit: String = "") {
+    RowValue(if (unit.isEmpty()) value else "$value $unit")
     Box(modifier.heightIn(min = Ditto.sizes.control), contentAlignment = Alignment.CenterStart) {
         Text(UnitDrawn(unit, Ditto.colors.onSurfaceVariant, Ditto.fieldText.fontSize * 0.9f, written = true).filter(AnnotatedString(value)).text, style = Ditto.fieldText)
     }
@@ -174,6 +177,7 @@ public fun TextArea(
     val pointed by source.collectIsHoveredAsState()
     val style: TextStyle = if (code) Ditto.type.code else Ditto.fieldText
     val line: Dp = with(LocalDensity.current) { style.lineHeight.toDp() }
+    RowValue(value) { text -> if (enabled) ({ onSet(text) }) else null }
     val scroll: ScrollState = rememberScrollState()
     WithReason(error, room = false, modifier) {
         FieldFrame(ringOf(error != null, typing.focused, pointed), Modifier.fillMaxWidth(), enabled, height = line * least + 12.dp, lines = true) {

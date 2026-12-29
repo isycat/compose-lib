@@ -1,6 +1,7 @@
 package com.isycat.compose.ditto
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -35,5 +36,5 @@ internal fun Layer(place: PopupPositionProvider, onClose: (() -> Unit)? = null, 
     Popup(
         place, onClose, PopupProperties(focusable = focusable, clippingEnabled = false),
         onPreviewKeyEvent = keys,
-    ) { layers.frame { DittoSized(DittoSizes.Compact, content) } }
+    ) { layers.frame { CompositionLocalProvider(LocalRowValues provides null) { DittoSized(DittoSizes.Compact, content) } } }
 }
