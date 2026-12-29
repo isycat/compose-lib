@@ -25,6 +25,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -59,6 +60,7 @@ import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
@@ -68,6 +70,9 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.time.TimeSource
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** A small sign after a row's name in a [Tree] that says in words what it means ([tip]), or can be pressed, as one that opens the document a part came from. */
 @Stable
@@ -203,7 +208,7 @@ private fun TreeMark.looksLike(other: TreeMark) = this === other || icon === oth
 
 /**
  * The tree of a model, a scene or files, or a plain list of such things. A press chooses, Ctrl adds and Shift takes the run between;
- * a press on empty space clears. The arrows move, fold and open, letters jump, Enter edits, F2 renames, Space previews.
+ * a press on empty space clears. The arrows move, fold and open, letters jump, Enter edits, F2 or a slow second press renames, Space previews.
  * [onPress] hears a press without Ctrl or Shift besides, as in a tree of files, where one opens what it falls on.
  * Rows are dragged to another place ([onMove]), and dragging down the eyes changes many. What a row can do beyond that is its [menu].
  * A row let go over a view that [takesCarried] is that view's: it comes as the `List` of the keys dragged.
@@ -320,6 +325,10 @@ private fun <K : Any> TreeOf(
     // Eyes the pointer goes down over with its button held all become as the first did.
     var sweeping by remember { mutableStateOf<Boolean?>(null) }
     val jump = remember { Jump() }
+    // A name begun by a slow second press, while a third could still make a double one of it.
+    val slowly = remember { arrayOfNulls<Job>(1) }
+    val scope = rememberCoroutineScope()
+    val twice = LocalViewConfiguration.current.doubleTapTimeoutMillis
 
     fun place(key: K?) = if (key == null) -1 else places[key] ?: -1
     fun item(key: K?) = place(key).takeIf { it >= 0 }?.let(rows.from::at)
@@ -351,6 +360,7 @@ private fun <K : Any> TreeOf(
     }
     fun hears(event: KeyEvent): Boolean {
         if (event.type != KeyEventType.KeyDown || renamed != null || order.isEmpty()) return false
+        slowly[0]?.cancel()
         val key = cursor?.takeIf { it in places } ?: chosen.firstOrNull { it in places }
         val at = place(key)
         val item = item(key)
@@ -401,7 +411,13 @@ private fun <K : Any> TreeOf(
         // The second of two may have begun a name, which has the keyboard now.
         if (!again) keys.requestFocus()
         pointed = true
+        // Where a press does no more than choose, one on what alone is chosen already begins its name.
+        val slow = !again && !adds && !runs && onRename != null && onPress == null && renamed == null && picked == setOf(key)
         press(key, adds, runs)
+        if (slow) slowly[0] = scope.launch {
+            delay(twice)
+            if (picked == setOf(key)) name(key)
+        }
         if (!adds && !runs) onPress?.invoke(key)
     }
     acts.onDragged = { keys.requestFocus() }
@@ -427,7 +443,10 @@ private fun <K : Any> TreeOf(
             }
         }.pointerInput(Unit) { awaitPointerEventScope { while (true) if (awaitPointerEvent().type == PointerEventType.Release) sweeping = null } }
             // Before the row that is pressed says so.
-            .pointerInput(Unit) { awaitPointerEventScope { while (true) if (awaitPointerEvent(PointerEventPass.Initial).type == PointerEventType.Press) acts.under = null } },
+            .pointerInput(Unit) { awaitPointerEventScope { while (true) if (awaitPointerEvent(PointerEventPass.Initial).type == PointerEventType.Press) {
+                acts.under = null
+                slowly[0]?.cancel()
+            } } },
     ) {
         val step = Ditto.sizes.indent
         // One for all rows: one for each would be made for every row that scrolls or is found.
@@ -599,7 +618,7 @@ private fun <K> TreeRow(item: TreeItem<K>, chosen: Boolean, above: Boolean, belo
             if (item.open != null) Box(Modifier.size(14.dp).pressable(CircleShape) { acts.onOpen(item.key, !item.open) }, Alignment.Center) {
                 Icon(if (item.open) DittoIcons.KeyboardArrowDown else DittoIcons.KeyboardArrowRight, if (item.open) Ditto.words.fold(item.name) else Ditto.words.unfold(item.name), size = 14.dp)
             } else Spacer(Modifier.size(14.dp))
-            val size = if (Ditto.touch) 24.dp else 16.dp
+            val size = if (Ditto.touch) 24.dp else 18.dp
             if (item.icon == null && item.color != Color.Unspecified) Spacer(Modifier.size(size).alpha(if (dim) 0.5f else 1f).background(item.color, SWATCH).insideLine(1.dp, SWATCH_EDGE, SWATCH))
             if (item.icon != null) Icon(item.icon, null, if (dim) Modifier.alpha(0.5f) else Modifier, size, if (item.color != Color.Unspecified) item.color else if (chosen) ink else colors.onSurfaceVariant)
             Row(Modifier.weight(1f), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
@@ -624,7 +643,7 @@ private fun <K> TreeRow(item: TreeItem<K>, chosen: Boolean, above: Boolean, belo
             if (item.hidden != null) {
                 val seen by rememberUpdatedState(item)
                 Box(Modifier.size(if (Ditto.touch) 40.dp else 24.dp).pointerInput(Unit) { awaitPointerEventScope { while (true) if (awaitPointerEvent().type == PointerEventType.Enter) acts.onEye(seen) } }, Alignment.Center) {
-                    if (live || item.hidden || item.locked != null) RowButton(
+                    RowButton(
                         if (item.hidden) DittoIcons.VisibilityOff else DittoIcons.Visibility, if (item.hidden) Ditto.words.show(item.name) else Ditto.words.hide(item.name), live, Ditto.quietInk,
                     ) { acts.onHide(seen) }
                 }
@@ -636,7 +655,7 @@ private fun <K> TreeRow(item: TreeItem<K>, chosen: Boolean, above: Boolean, belo
         }
         val under = item.wrong.ifEmpty { item.note }
         if (under.isNotEmpty()) Text(
-            under, Modifier.padding(start = 48.dp + Ditto.sizes.indent * item.level, end = 8.dp, bottom = 6.dp), if (item.suppressed) Ditto.type.caption.copy(fontStyle = FontStyle.Italic) else Ditto.type.caption,
+            under, Modifier.padding(start = 50.dp + Ditto.sizes.indent * item.level, end = 8.dp, bottom = 6.dp), if (item.suppressed) Ditto.type.caption.copy(fontStyle = FontStyle.Italic) else Ditto.type.caption,
             if (item.wrong.isNotEmpty()) colors.error else if (chosen) ink else colors.onSurfaceVariant, lines = 3,
         )
     }

@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -42,11 +41,10 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import kotlinx.coroutines.delay
 
 /**
  * The edge between two docked places: the one line they have between them, or without [line] 2 of ground; 8 that take
- * the pointer, lit once the pointer rests on it and while it is dragged. [onDrag] hears how far it went, from where it was taken hold of, and [onEnd] that it was let go; a double
+ * the pointer, lit at once under the pointer and while it is dragged. [onDrag] hears how far it went, from where it was taken hold of, and [onEnd] that it was let go; a double
  * press is [onReset]; the arrows move it 8. A [Split] keeps the sizes too, and is what most places want.
  */
 @Composable
@@ -55,19 +53,14 @@ public fun Splitter(vertical: Boolean, onDrag: (first: Boolean, by: Dp) -> Unit,
     val hovered by source.collectIsHoveredAsState()
     val focused by source.collectIsFocusedAsState()
     var held by remember { mutableStateOf(false) }
-    var rested by remember { mutableStateOf(false) }
     val drags by rememberUpdatedState(onDrag)
     val resets by rememberUpdatedState(onReset)
     val ends by rememberUpdatedState(onEnd)
-    LaunchedEffect(hovered) {
-        if (hovered) delay(RESTS)
-        rested = hovered
-    }
     // Above both sides, so that its 8 take the pointer over either.
     Box(
         modifier.zIndex(1f).then(if (vertical) Modifier.width(edgeSize(line)).fillMaxHeight() else Modifier.height(edgeSize(line)).fillMaxWidth())
             .background(Ditto.colors.surface)
-            .background(if (held || rested || focused) Ditto.colors.primary else if (line) Ditto.colors.outlineVariant.copy(alpha = 0.8f) else Color.Transparent),
+            .background(if (held || hovered || focused) Ditto.colors.primary else if (line) Ditto.colors.outlineVariant.copy(alpha = 0.8f) else Color.Transparent),
         Alignment.Center,
     ) {
         Box(
@@ -205,6 +198,3 @@ public fun Split(
     first: @Composable () -> Unit,
     second: @Composable () -> Unit,
 ): Unit = Split(place, modifier, vertical, least, leastOther, sizesSecond, folds, line = false, first, second)
-
-/** How long the pointer rests on an edge before it lights, so that crossing it lights nothing. */
-private const val RESTS = 150L

@@ -33,13 +33,13 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.Layout
@@ -67,9 +67,11 @@ public fun HeadsUp(
     /** How it changes, in a word or two under it: “large steps”. Never what to do. */
     note: String = "",
 ) {
+    // Soft round every letter, so that it reads over any model.
+    val halo = Shadow(Ditto.colors.surface, Offset.Zero, with(LocalDensity.current) { 8.dp.toPx() })
     Column(modifier, Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally) {
-        Hung(icon, 24.dp) { Text(change, style = Ditto.type.headsUp.copy(fontFeatureSettings = "tnum"), color = Ditto.colors.onSurface) }
-        if (note.isNotEmpty()) Text(note, style = Ditto.type.caption, color = Ditto.colors.onSurfaceVariant)
+        Hung(icon, 24.dp) { Text(change, style = Ditto.type.headsUp.copy(fontFeatureSettings = "tnum", shadow = halo), color = Ditto.colors.primary) }
+        if (note.isNotEmpty()) Text(note, style = Ditto.type.caption.copy(shadow = halo), color = Ditto.colors.onSurfaceVariant)
     }
 }
 
@@ -191,15 +193,7 @@ public fun SecondView(
     shown: Int = 0,
     onTab: (Int) -> Unit = {},
     content: @Composable BoxScope.() -> Unit,
-) {
-    var gone by remember { mutableStateOf(DpOffset.Zero) }
-    val corner = Modifier.resizes(Resizes.Falling) { first, by ->
-        if (first) gone = DpOffset.Zero
-        onSize(by - gone)
-        gone = by
-    }
-    SecondViewFrame(name, onClose, modifier, remark, onSwap, onExpand, Modifier.carried(onDrag), corner, tabs, shown, onTab, content)
-}
+): Unit = SecondViewFrame(name, onClose, modifier, remark, onSwap, onExpand, Modifier.carried(onDrag), Modifier.stepped(onSize), tabs, shown, onTab, content)
 
 /** What a [SecondView] draws, its [heading] and the grip in its [corner] being what they are given to do. */
 @Composable
@@ -230,10 +224,10 @@ internal fun SecondViewFrame(
                 }
                 Box(Modifier.weight(1f).fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp).clip(RoundedCornerShape(8.dp)).background(Ditto.colors.surfaceLowest), content = content)
             }
-            Box(Modifier.align(Alignment.BottomEnd).size(14.dp).then(corner).drawBehind {
+            Box(Modifier.align(Alignment.BottomEnd).size(14.dp).drawBehind {
                 // Two lines across the corner.
                 for (long in listOf(9.dp.toPx(), 5.dp.toPx())) drawLine(line, Offset(size.width - 3.dp.toPx() - long, size.height - 3.dp.toPx()), Offset(size.width - 3.dp.toPx(), size.height - 3.dp.toPx() - long), 1.dp.toPx())
-            })
+            }.then(corner))
         }
     }
 }
@@ -244,6 +238,17 @@ public fun SecondView(
     name: String, onClose: () -> Unit, modifier: Modifier = Modifier, remark: String = "", onSwap: (() -> Unit)? = null, onExpand: (() -> Unit)? = null,
     onDrag: (DpOffset) -> Unit = {}, onSize: (DpOffset) -> Unit = {}, content: @Composable BoxScope.() -> Unit,
 ): Unit = SecondView(name, onClose, modifier, remark, onSwap, onExpand, onDrag, onSize, emptyList(), content = content)
+
+/** The grip that sizes by its steps, [onSize] hearing each. */
+@Composable
+private fun Modifier.stepped(onSize: (DpOffset) -> Unit): Modifier {
+    var gone by remember { mutableStateOf(DpOffset.Zero) }
+    return resizes(Resizes.Falling) { first, by ->
+        if (first) gone = DpOffset.Zero
+        onSize(by - gone)
+        gone = by
+    }
+}
 
 @Composable
 private fun Modifier.carried(onDrag: (DpOffset) -> Unit): Modifier {

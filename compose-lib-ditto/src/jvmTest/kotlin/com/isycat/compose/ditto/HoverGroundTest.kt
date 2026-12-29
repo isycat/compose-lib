@@ -101,17 +101,16 @@ class HoverGroundTest {
     @Test
     fun aDockedHeadingLightsNothing() = assertNull(lit(NAME) { Panel("Grid", docked = Edge.Right, onFold = {}) { Text("In it") } })
 
-    /** Words that press, in no box of their own. A section's arrow comes, at the heading's end. */
+    /** Words that press, in no box of their own. A section's arrow is there without the pointer. */
     @Test
     fun wordsOnTheSurfaceGetNoGround() {
         val parts: Map<String, @Composable () -> Unit> = mapOf(
             "axes" to { AxisField("Position", Part(1.0, {}), Part(2.0, {}), Part(3.0, {})) },
             "fact" to { StatusLine(listOf(Fact("Example fact", onClick = {})), emptyList()) },
+            "section" to { Section("Sizes") {} },
             "dimension" to { DimensionText(120.5, null, onOpen = {}) },
         )
         for ((name, part) in parts) assertNull(lit(Offset(8f, 10f), part), name)
-        val arrow = assertNotNull(lit(NAME) { Section("Sizes") {} })
-        assertTrue(arrow.left >= 270, "$arrow")
     }
 
     private companion object {

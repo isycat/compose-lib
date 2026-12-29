@@ -422,10 +422,10 @@ class ListsTest {
     }
 
     @Test
-    fun aRowThatCanBeLockedShowsItsEyeWithoutThePointerToo() {
+    fun everyRowShowsItsEyeWithoutThePointer() {
         val rows = listOf(TreeItem("a", "Alpha", onRemove = null, hidden = false), TreeItem("b", "Beta", onRemove = null, locked = false, onLock = {}, hidden = false))
         shown({ Tree(rows, chosen, { chosen = it }) }) {
-            onNodeWithContentDescription("Hide Alpha").assertDoesNotExist()
+            onNodeWithContentDescription("Hide Alpha").assertExists()
             onNodeWithContentDescription("Hide Beta").assertExists()
         }
     }
@@ -450,7 +450,7 @@ class ListsTest {
             assertEquals(setOf("b"), chosen)
             onNodeWithContentDescription("Hide Beta").assertExists()
             onNodeWithContentDescription("Remove Beta").assertExists()
-            onNodeWithContentDescription("Hide Alpha").assertDoesNotExist()
+            onNodeWithContentDescription("Remove Alpha").assertDoesNotExist()
             onNodeWithText("Alpha").performTouchInput { longClick() }
             waitForIdle()
             onNodeWithText("Rename a").assertExists()

@@ -196,6 +196,23 @@ internal val FRAME: Map<String, Sample> = mapOf(
             beside = { Panel("Card sheet", Modifier.width(260.dp)) { PropertyRow("Size") { Field("A4", {}, "Size", Modifier.weight(1f)) } } }, presetsName = "New from a preset",
         )
     },
+    "PanelsBeside" to Sample(700, 1100) {
+        val places = remember { PanelPlaces(emptyList(), listOf("preset", "size", "board")) }
+        PanelsBeside(
+            places,
+            listOf(
+                PanelSpec("preset", "Example", actions = { IconButton(DittoIcons.Close, "Close", {}, size = IconSize.Small) }) { Box(Modifier.fillMaxWidth().height(160.dp), Alignment.Center) { Diagrams.Mailer.Drawn() } },
+                PanelSpec("size", "Size") { PropertyRow("Width") { NumberField(100.0, {}, "Width", Modifier.weight(1f)) } },
+                PanelSpec("board", "Board") { PropertyRow("Thickness") { NumberField(2.0, {}, "Thickness", Modifier.weight(1f)) } },
+            ),
+            go = { Button("Create example", {}, kind = ButtonKind.Main, icon = DittoIcons.Add) },
+        ) {
+            StartPage(
+                "Example", "", rememberVectorPainter(DittoIcons.JoinInner), listOf(StartAction("Blank page", "A4, to draw on", DittoIcons.Add, listOf("Ctrl", "N")) {}), emptyList(),
+                listOf(PresetGroup("Boxes", List(5) { Preset("Example", Diagrams.Mailer, chosen = it == 1) {} })), foot = "1.2.3", presetsName = "New from a preset",
+            )
+        }
+    },
     "StartPageNew" to Sample(1000) {
         StartPage(
             "Example", "Example line on what it is for", rememberVectorPainter(DittoIcons.JoinInner), emptyList(),
