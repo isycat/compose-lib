@@ -71,3 +71,24 @@ internal class Beside(private val side: Side, private val along: Along, private 
     override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset =
         placeBeside(clear?.at?.let { IntRect(it.left, anchorBounds.top, it.right, anchorBounds.bottom) } ?: anchorBounds, popupContentSize, windowSize, side, along, gap, margin)
 }
+
+/**
+ * Opens where [first] says and keeps its top there while it is open, so that rows that come and go below the pointer move none
+ * above them. It moves only as far as it must to stay in the window, or as its owner moves.
+ */
+internal class KeepsTop(private val first: PopupPositionProvider) : PopupPositionProvider {
+    private var owner: IntRect? = null
+    private var room: IntSize? = null
+    private var top = 0
+
+    override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
+        val at = first.calculatePosition(anchorBounds, windowSize, layoutDirection, popupContentSize)
+        if (popupContentSize.height == 0) return at
+        if (owner != anchorBounds || room != windowSize) {
+            owner = anchorBounds
+            room = windowSize
+            top = at.y
+        }
+        return IntOffset(at.x, within(top, popupContentSize.height, windowSize.height))
+    }
+}
