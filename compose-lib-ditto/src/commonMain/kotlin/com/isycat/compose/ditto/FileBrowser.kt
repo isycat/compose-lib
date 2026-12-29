@@ -278,7 +278,13 @@ public class FileBrowser(
         return null
     }
 
-    /** Where a file called [name] is saved, with the ending of its [kind] where it has none of them; null says why in [problem]. */
+    /** The one of the [kinds] whose ending [file] has, where that is not the one chosen: typing its ending chooses it. */
+    internal fun other(file: String): FileKind? = kind?.takeIf { !it.isProject && !it.has(file) }?.let { kinds.firstOrNull { other -> other.has(file) } }
+
+    /**
+     * Where a file called [name] is saved, with the ending of its [kind] where it has none of them; null says why in [problem]. With the
+     * ending of another of the [kinds], it is saved as that one.
+     */
     internal suspend fun target(name: String): String? {
         val typed = bare(name)
         if (typed.isEmpty()) return null
@@ -289,6 +295,7 @@ public class FileBrowser(
         disk.refuses(disk.name(path))?.let { return null.also { _ -> problem = it } }
         val parent = disk.parent(path)
         if (parent == null || runCatching { disk.entry(parent) }.getOrNull()?.directory != true) return null.also { problem = words.nothingAt(parent ?: path) }
+        other(path)?.let { kind = it }
         val ending = kind?.takeIf { !it.has(path) }?.endings?.firstOrNull() ?: return path
         return disk.resolve(parent, disk.name(path) + ending)
     }

@@ -228,7 +228,7 @@ public fun SwitchRow(
 ): Unit = DittoSized(DittoSizes.Compact) {
     Column(modifier.fillMaxWidth()) {
         Row(
-            (if (changed == null) Modifier else Modifier.changedLine()).fillMaxWidth().heightIn(min = Ditto.sizes.control).then(if (value == null) Modifier.switchable(RoundedCornerShape(8.dp), on == true, enabled, onChange = onChange) else Modifier),
+            (if (changed == null) Modifier else Modifier.changedLine()).fillMaxWidth().heightIn(min = Ditto.sizes.control).then(if (value == null) Modifier.switchable(RoundedCornerShape(8.dp), on, enabled, onChange = onChange) else Modifier),
             Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
         ) {
             if (value == null) Box(Modifier.weight(1f)) { RowName(name, changed != null) }

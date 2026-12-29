@@ -38,6 +38,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
@@ -57,9 +58,15 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerButton
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isCtrlPressed
 import androidx.compose.ui.input.pointer.isMetaPressed
 import androidx.compose.ui.input.pointer.isShiftPressed
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.coerceAtLeast
@@ -124,7 +131,7 @@ public fun FilePicker(
     val listed = places.map { it.path }
     val named = work == FileWork.Save
     ListDialog(
-        title, onCancel, modifier.widthIn(max = 1000.dp).fillMaxWidth().heightIn(max = 640.dp).fillMaxHeight().onPreviewKeyEvent { it.type == KeyEventType.KeyDown && picking.keyed(it, listed, onCancel) }, 204.dp,
+        title, onCancel, modifier.widthIn(max = 1000.dp).fillMaxWidth().heightIn(max = 640.dp).fillMaxHeight().wayButtons(browser).onPreviewKeyEvent { it.type == KeyEventType.KeyDown && picking.keyed(it, listed, onCancel) }, 204.dp,
         onEnter = picking::confirm, heading = {}, tools = { Tools(picking, browser, disk) },
         above = if (!named && browser.kinds.isEmpty() && options == null) null else ({
             if (named) Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -145,6 +152,23 @@ public fun FilePicker(
         around = { inner -> DropTarget({ Dropped.Taken(words.open) }, { files -> files.firstNotNullOfOrNull { it.path }?.let(picking::reveal) }, whole = true) { inner() } },
         list = { if (browser.within != null) WithinTree(browser, disk, Modifier.fillMaxSize()) else Places(places, browser, picking, disk, Modifier.fillMaxSize()) },
     ) { Rows(picking, browser, disk, Modifier.fillMaxSize()) }
+}
+
+/** The mouse's own back and forward buttons, anywhere over the dialog. */
+@OptIn(ExperimentalComposeUiApi::class)
+private fun Modifier.wayButtons(browser: FileBrowser) = pointerInput(browser) {
+    awaitPointerEventScope {
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            if (event.type != PointerEventType.Press) continue
+            when (event.button) {
+                PointerButton.Back -> browser.back()
+                PointerButton.Forward -> browser.forward()
+                else -> continue
+            }
+            event.changes.forEach { it.consume() }
+        }
+    }
 }
 
 /** Where the keyboard is, or is asked to go. */
@@ -250,6 +274,22 @@ private class Picking(val browser: FileBrowser, private val disk: Disk, val work
     fun reveal(path: String) = later {
         val file = browser.reveal(path)
         if (file != null && work == FileWork.Save) named(file.name)
+    }
+
+    /** What a right press on [row] offers, or beside the rows, where it is null. */
+    fun offered(row: Int?, words: DittoWords, copy: (String) -> Unit): List<MenuEntry> = buildList {
+        val entry = row?.let(browser.shown::getOrNull)
+        if (entry != null) {
+            // It speaks of what is chosen, so what it falls on is chosen first.
+            if (entry.path !in browser.chosen) press(row, adds = false, runs = false)
+            if (entry.directory || work == FileWork.Open) add(MenuItem(words.open, keys = "Enter") { enter(row, pressed = false) })
+            if (browser.within == null) add(MenuItem(words.rename, keys = "F2") { renaming = entry.path })
+            add(MenuItem(words.copyPath) { copy(entry.path) })
+            add(MenuLine)
+        }
+        add(MenuItem(words.newDirectory, keys = if (onMac) "⇧⌘N" else "Ctrl+Shift+N", enabled = browser.directory != null) { make() })
+        add(MenuItem(words.showHiddenFiles, keys = if (onMac) "⇧⌘." else "Ctrl+H", checked = browser.showHidden) { browser.showHidden = !browser.showHidden })
+        add(MenuItem(words.readAgain, keys = "F5") { later(browser::read) })
     }
 
     fun make() = later { browser.make()?.let { renaming = it } }
@@ -512,7 +552,19 @@ private fun Rows(picking: Picking, browser: FileBrowser, disk: Disk, modifier: M
             Head(browser, FileOrder.Modified, Ditto.words.modified, Modifier.width(DATE))
             Head(browser, FileOrder.Size, Ditto.words.size, Modifier.width(SIZE), end = true)
         }
-        Box(Modifier.weight(1f).fillMaxWidth().hoverable(source)) {
+        val under = remember { arrayOf<Int?>(null) }
+        val clipboard = LocalClipboardManager.current
+        val words = Ditto.words
+        ContextMenu({ picking.offered(under[0], words) { clipboard.setText(AnnotatedString(it)) } }, Modifier.weight(1f).fillMaxWidth().pointerInput(list) {
+            // Which row a press falls on, before the menu asks.
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    val y = event.changes.first().position.y
+                    if (event.type == PointerEventType.Press) under[0] = list.layoutInfo.visibleItemsInfo.firstOrNull { y >= it.offset && y < it.offset + it.size }?.index
+                }
+            }
+        }) { Box(Modifier.fillMaxSize().hoverable(source)) {
             LazyColumn(
                 Modifier.fillMaxSize().padding(start = 8.dp, end = 14.dp).middleScroll(list).picksByDrag(list, isRow = { true }, onStart = picking::clear, onTouch = picking::touched), list,
                 verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -537,7 +589,7 @@ private fun Rows(picking: Picking, browser: FileBrowser, disk: Disk, modifier: M
             }
             if (says != null) Text(says, Modifier.align(Alignment.Center).padding(24.dp), color = Ditto.colors.onSurfaceVariant, lines = 3)
             if (problem != null) NoticeBar(problem, Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 8.dp, end = 14.dp), Tone.Warning, inPanel = true, onClose = { browser.problem = null })
-        }
+        } }
     }
 }
 
@@ -578,7 +630,7 @@ private fun NameField(picking: Picking, browser: FileBrowser, typing: Typing, mo
     val source = remember { MutableInteractionSource() }
     val pointed by source.collectIsHoveredAsState()
     // Asked again as the field is entered: it has no text yet where it is first drawn.
-    fun added() = browser.kind?.takeIf { !it.has(typing.field.text) }?.endings?.firstOrNull()
+    fun added() = browser.kind?.takeIf { !it.has(typing.field.text) && browser.other(typing.field.text) == null }?.endings?.firstOrNull()
     val ending = added()
     FieldFrame(ringOf(false, typing.focused, pointed), modifier, trail = { if (ending != null) Text(ending, style = Ditto.type.caption, color = Ditto.colors.onSurfaceVariant) }) {
         TypedText(

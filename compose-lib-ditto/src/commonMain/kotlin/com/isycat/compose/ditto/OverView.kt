@@ -44,7 +44,13 @@ import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 
@@ -53,18 +59,49 @@ import androidx.compose.ui.unit.dp
  * value that shows elsewhere. It stands 16 under the breadcrumb, in the middle of the free view.
  */
 @Composable
-public fun HeadsUp(change: String, modifier: Modifier = Modifier): Unit = Text(change, modifier, Ditto.type.headsUp.copy(fontFeatureSettings = "tnum"), Ditto.colors.onSurface)
+public fun HeadsUp(
+    change: String,
+    modifier: Modifier = Modifier,
+    /** What holds for it, hung before it: a lock. */
+    icon: ImageVector? = null,
+    /** How it changes, in a word or two under it: “large steps”. Never what to do. */
+    note: String = "",
+) {
+    Column(modifier, Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally) {
+        Hung(icon, 24.dp) { Text(change, style = Ditto.type.headsUp.copy(fontFeatureSettings = "tnum"), color = Ditto.colors.onSurface) }
+        if (note.isNotEmpty()) Text(note, style = Ditto.type.caption, color = Ditto.colors.onSurfaceVariant)
+    }
+}
+
+@Deprecated("Kept for programs built against 1.0.15", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun HeadsUp(change: String, modifier: Modifier = Modifier): Unit = HeadsUp(change, modifier, null, "")
 
 /** One answer to a [Prompt]. One that [deletes] is red. */
-public class Answer(public val text: String, public val deletes: Boolean = false, public val onClick: () -> Unit)
+public class Answer(
+    public val text: String,
+    public val deletes: Boolean = false,
+    /** Whether Escape gives it, where that is not the first: “No” among “Never”, “No”, “Always” and “Yes”. */
+    public val escapes: Boolean,
+    public val onClick: () -> Unit,
+) {
+    public constructor(text: String, deletes: Boolean = false, onClick: () -> Unit) : this(text, deletes, false, onClick)
+}
 
 /**
  * A question over the view that does not stop the work: at its top, in the middle, all of it centred. [answers] stand
- * in one row, the likely one last. Enter gives the last and Escape the first, and going on with other work gives [onLeft]'s.
+ * in one row, the likely one last. Enter gives the last and Escape the one that [Answer.escapes], else the first, and going on with other work gives [onLeft]'s.
  * What the program can simply do needs no question, and what cannot be undone needs a dialog.
  */
 @Composable
-public fun Prompt(question: String, answers: List<Answer>, modifier: Modifier = Modifier, about: String = "", icon: ImageVector? = null) {
+public fun Prompt(question: String, answers: List<Answer>, modifier: Modifier = Modifier, about: String = "", icon: ImageVector? = null): Unit = Prompt(question, answers, AnnotatedString(about), modifier, icon)
+
+/**
+ * A [Prompt] whose line [about] it has links, as to the things it speaks of: each a [LinkAnnotation], drawn as a parameter's name is. A press on
+ * one answers nothing.
+ */
+@Composable
+public fun Prompt(question: String, answers: List<Answer>, about: AnnotatedString, modifier: Modifier = Modifier, icon: ImageVector? = null) {
     val keys = remember { FocusRequester() }
     LaunchedEffect(Unit) { keys.requestFocus() }
     Box(
@@ -72,7 +109,7 @@ public fun Prompt(question: String, answers: List<Answer>, modifier: Modifier = 
             if (it.type != KeyEventType.KeyDown) return@onKeyEvent false
             when (it.key) {
                 Key.Enter, Key.NumPadEnter -> answers.last().onClick()
-                Key.Escape -> answers.first().onClick()
+                Key.Escape -> (answers.firstOrNull { it.escapes } ?: answers.first()).onClick()
                 else -> return@onKeyEvent false
             }
             true
@@ -81,7 +118,7 @@ public fun Prompt(question: String, answers: List<Answer>, modifier: Modifier = 
         FloatingContent {
             Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally) {
                 Hung(icon) { Text(question, style = Ditto.type.title, color = Ditto.colors.onSurface) }
-                if (about.isNotEmpty()) Text(about, style = Ditto.type.body.copy(textAlign = TextAlign.Center), color = Ditto.colors.onSurfaceVariant, lines = 3)
+                if (about.isNotEmpty()) Text(linked(about), style = Ditto.type.body.copy(textAlign = TextAlign.Center), color = Ditto.colors.onSurfaceVariant, lines = 3)
                 Row(Modifier.padding(top = 12.dp), Arrangement.spacedBy(12.dp)) {
                     answers.forEachIndexed { at, answer ->
                         val main = at == answers.lastIndex && answers.size > 1
@@ -94,13 +131,30 @@ public fun Prompt(question: String, answers: List<Answer>, modifier: Modifier = 
     }
 }
 
+/** [text] with its links underlined in the accent, where they have no style of their own. */
+@Composable
+private fun linked(text: AnnotatedString): AnnotatedString {
+    if (!text.hasLinkAnnotations(0, text.length)) return text
+    val color = Ditto.colors.primary
+    return remember(text, color) {
+        val style = TextLinkStyles(SpanStyle(color = color, textDecoration = TextDecoration.Underline), hoveredStyle = SpanStyle(background = color.copy(alpha = 0.18f)))
+        text.mapAnnotations { range ->
+            when (val link = range.item) {
+                is LinkAnnotation.Clickable -> if (link.styles != null) range else AnnotatedString.Range(LinkAnnotation.Clickable(link.tag, style, link.linkInteractionListener), range.start, range.end, range.tag)
+                is LinkAnnotation.Url -> if (link.styles != null) range else AnnotatedString.Range(LinkAnnotation.Url(link.url, style, link.linkInteractionListener), range.start, range.end, range.tag)
+                else -> range
+            }
+        }
+    }
+}
+
 /** [text] in the middle of its room, its [icon] hung 8 to the left of it, with as much room kept at the right. */
 @Composable
-private fun Hung(icon: ImageVector?, text: @Composable () -> Unit) {
+private fun Hung(icon: ImageVector?, size: Dp = 20.dp, text: @Composable () -> Unit) {
     if (icon == null) return text()
     Layout({
         text()
-        Icon(icon, null, size = 20.dp)
+        Icon(icon, null, size = size)
     }) { (words, mark), constraints ->
         val picture = mark.measure(constraints.copy(minWidth = 0, minHeight = 0))
         val side = picture.width + 8.dp.roundToPx()

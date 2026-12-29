@@ -44,7 +44,7 @@ public fun Switch(on: Boolean?, onChange: (Boolean) -> Unit, name: String, modif
     Box(
         modifier.then(if (row != null) row.placed else Modifier).size(if (touch) 52.dp else 44.dp, if (touch) 32.dp else 24.dp)
             .semantics { contentDescription = name }
-            .switchable(CircleShape, on == true, enabled, Role.Switch, track, onChange)
+            .switchable(CircleShape, on, enabled, Role.Switch, track, onChange)
             .onKeyEvent {
                 val to = when (it.key) {
                     Key.DirectionLeft -> false
@@ -67,14 +67,14 @@ public fun Switch(on: Boolean?, onChange: (Boolean) -> Unit, name: String, modif
 public fun Checkbox(on: Boolean?, onChange: (Boolean) -> Unit, name: String, modifier: Modifier = Modifier, enabled: Boolean = true) {
     val row = LocalPageRow.current
     if (row != null && !row.above) row.Told()
-    Box(modifier.then(if (row != null) row.placed else Modifier).semantics { contentDescription = name }.switchable(TICK_BOX, on == true, enabled, onChange = onChange)) { TickBox(on) }
+    Box(modifier.then(if (row != null) row.placed else Modifier).semantics { contentDescription = name }.switchable(TICK_BOX, on, enabled, onChange = onChange)) { TickBox(on) }
 }
 
 /** A [Checkbox] with its name beside it, all of which presses. Before the name may stand a [dot] in the colour of what it marks, as a layer's. */
 @Composable
 public fun CheckRow(text: String, on: Boolean?, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, dot: Color = Color.Unspecified) {
     Row(
-        modifier.heightIn(min = Ditto.sizes.row).switchable(RoundedCornerShape(4.dp), on == true, enabled, onChange = onChange).padding(end = 4.dp),
+        modifier.heightIn(min = Ditto.sizes.row).switchable(RoundedCornerShape(4.dp), on, enabled, onChange = onChange).padding(end = 4.dp),
         Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
     ) {
         TickBox(on)

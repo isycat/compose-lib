@@ -14,6 +14,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 
 private val FILLETS = listOf(
@@ -122,12 +125,21 @@ internal val WINDOWS: Map<String, Sample> = mapOf(
             }
         }
     },
-    "HeadsUp" to Sample(80) { Box(Modifier.fillMaxWidth(), Alignment.Center) { HeadsUp("+2 mm") } },
+    "HeadsUp" to Sample(180) {
+        Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
+            HeadsUp("+2 mm")
+            HeadsUp("+104 mm", icon = DittoIcons.Lock, note = "large steps")
+        }
+    },
     "Prompt" to Sample(160) {
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Prompt("Create link?", listOf(Answer("No") {}, Answer("Yes") {}))
             Prompt("wall is locked", listOf(Answer("Dismiss") {}, Answer("Unlock") {}), about = "Unlock it to change it", icon = DittoIcons.Lock)
-            Prompt("Bore is used", listOf(Answer("Cancel") {}, Answer("Delete all 3", deletes = true) {}), about = "Fillet 2, Chamfer 1")
+            Prompt("Bore is used", listOf(Answer("Cancel") {}, Answer("Delete all 3", deletes = true) {}), buildAnnotatedString {
+                withLink(LinkAnnotation.Clickable("1") {}) { append("Fillet 2") }
+                append(", ")
+                withLink(LinkAnnotation.Clickable("2") {}) { append("Chamfer 1") }
+            })
         }
     },
 )

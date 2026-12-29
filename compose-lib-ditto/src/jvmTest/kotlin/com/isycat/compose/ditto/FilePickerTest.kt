@@ -8,6 +8,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.MouseButton
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
@@ -21,6 +22,7 @@ import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.rightClick
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -276,5 +278,61 @@ class FilePickerTest {
     @Test
     fun namesGoInTheOrderAPersonWouldPutThem() {
         assertEquals(listOf("a2", "A3", "a10", "b1"), listOf("b1", "a10", "A3", "a2").sortedWith(::compareNames))
+    }
+
+    @Test
+    fun aNameWithTheEndingOfAnotherTypeIsSavedAsThat() {
+        val both = step + FileKind("STL files", listOf(".stl"))
+        shown(FileWork.Save, "bore", kinds = both) { browser ->
+            onNode(isFocused()).performTextReplacement("bore.STL")
+            press(Key.Enter)
+            assertEquals(listOf("/home/parts/bore.STL"), picked)
+            assertEquals("STL files", browser.kind?.name)
+        }
+        shown(FileWork.Save, "bore", kinds = both) {
+            onNode(isFocused()).performTextReplacement("bore.v2")
+            press(Key.Enter)
+            assertEquals(listOf("/home/parts/bore.v2.step"), picked)
+        }
+    }
+
+    @Test
+    fun theMousesOwnButtonsGoBackAndForward() = shown(FileWork.Open) { browser ->
+        browser.go("/home/parts/old")
+        waitForIdle()
+        fun click(button: MouseButton) = onNodeWithText("Files").performMouseInput {
+            moveTo(center)
+            press(button)
+            release(button)
+        }
+        click(MouseButton(3))
+        waitForIdle()
+        assertEquals("/home/parts", browser.directory)
+        click(MouseButton(4))
+        waitForIdle()
+        assertEquals("/home/parts/old", browser.directory)
+    }
+
+    @Test
+    fun aRightPressOffersWhatItFallsOn() = shown(FileWork.Open) { browser ->
+        onNodeWithText("a10.step").performMouseInput { rightClick() }
+        waitForIdle()
+        assertEquals(setOf("/home/parts/a10.step"), browser.chosen)
+        onNodeWithText("Copy path").assertExists()
+        onNodeWithText("Rename").performClick()
+        waitForIdle()
+        onNode(isFocused()).performTextReplacement("a11.step")
+        press(Key.Enter)
+        assertTrue("a11.step" in browser.names, "${browser.names}")
+    }
+
+    @Test
+    fun aRightPressBesideTheFilesOffersWhatTheDirectoryCan() = shown(FileWork.Open) { browser ->
+        onNodeWithText("a10.step").performMouseInput { rightClick(androidx.compose.ui.geometry.Offset(5f, 120f)) }
+        waitForIdle()
+        onNodeWithText("Copy path").assertDoesNotExist()
+        onNodeWithText("Show hidden files").performClick()
+        waitForIdle()
+        assertTrue(browser.showHidden)
     }
 }

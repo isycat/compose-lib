@@ -19,7 +19,16 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 /** What a [NoticeBar] offers: the fix, named as what it does. Where the notice asks, the answers are buttons with a ground. */
-public class NoticeAction(public val text: String, public val kind: ButtonKind = ButtonKind.Text, public val onClick: () -> Unit)
+public class NoticeAction(
+    public val text: String,
+    public val kind: ButtonKind = ButtonKind.Text,
+    public val enabled: Boolean,
+    /** Says more in a tooltip, as why it can't be done now. */
+    public val tip: String = "",
+    public val onClick: () -> Unit,
+) {
+    public constructor(text: String, kind: ButtonKind = ButtonKind.Text, onClick: () -> Unit) : this(text, kind, true, "", onClick)
+}
 
 /** How far along what a [NoticeBar] tells of is: [share] of it, 0 to 1, or null where that is not known. */
 public class Progress(public val share: Float? = null)
@@ -71,7 +80,7 @@ public fun NoticeBar(
             }
             Row(Modifier.padding(start = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 aside()
-                if (actions.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { actions.forEach { Button(it.text, it.onClick, kind = it.kind) } }
+                if (actions.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { actions.forEach { Button(it.text, it.onClick, kind = it.kind, enabled = it.enabled, tip = it.tip) } }
                 if (onClose != null) IconButton(DittoIcons.Close, Ditto.words.close, onClose)
             }
         } }

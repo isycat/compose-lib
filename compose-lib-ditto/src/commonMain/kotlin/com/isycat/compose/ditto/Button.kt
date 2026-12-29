@@ -244,8 +244,16 @@ public class Action(
     public val kind: ButtonKind = ButtonKind.Plain,
     public val enabled: Boolean = true,
     public val keys: List<String> = emptyList(),
+    /** Says more in a tooltip, as why it can't be done now. */
+    public val tip: String = "",
+    /** Goes on its button, as a tag for tests. */
+    public val modifier: Modifier = Modifier,
     public val onClick: () -> Unit,
-)
+) {
+    @Deprecated("Kept for programs built against 1.0.15", level = DeprecationLevel.HIDDEN)
+    public constructor(name: String, icon: ImageVector, kind: ButtonKind = ButtonKind.Plain, enabled: Boolean = true, keys: List<String> = emptyList(), onClick: () -> Unit) :
+        this(name, icon, kind, enabled, keys, "", Modifier, onClick)
+}
 
 /**
  * A row of [actions] on one line and never two: where their names do not all fit, every one of them becomes its icon,
@@ -254,8 +262,13 @@ public class Action(
 @Composable
 public fun ActionRow(actions: List<Action>, modifier: Modifier = Modifier) {
     @Composable fun row(named: Boolean) = actions.forEach {
-        if (named) Button(it.name, it.onClick, kind = it.kind, icon = it.icon, enabled = it.enabled)
-        else IconButton(it.icon, it.name, it.onClick, keys = it.keys, enabled = it.enabled, tint = if (it.kind.deletes) Ditto.colors.error else Color.Unspecified)
+        val tint = if (it.kind.deletes) Ditto.colors.error else Color.Unspecified
+        if (named) Button(it.name, it.onClick, it.modifier, kind = it.kind, icon = it.icon, enabled = it.enabled, tip = it.tip)
+        else if (it.tip.isEmpty()) IconButton(it.icon, it.name, it.onClick, it.modifier, keys = it.keys, enabled = it.enabled, tint = tint)
+        // Its name first, as nothing else says that here.
+        else RichTooltip(it.name, it.tip, it.modifier, it.keys) {
+            IconButtonFace(it.icon, it.name, IconSize.Normal, on = false, opensMenu = false, tint, Modifier.pressable(IconSize.Normal.shape(), it.enabled, onClick = it.onClick))
+        }
     }
     SubcomposeLayout(modifier) { constraints ->
         val gap = 6.dp.roundToPx()
