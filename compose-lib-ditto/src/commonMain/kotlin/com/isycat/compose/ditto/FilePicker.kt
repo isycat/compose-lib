@@ -229,7 +229,7 @@ private class Picking(val browser: FileBrowser, private val disk: Disk, val work
             FileWork.Open -> browser.files.ifEmpty { null }?.let(pick) ?: browser.shown.getOrNull(browser.cursor)?.takeIf { it.directory }?.let { browser.go(it.path) }
             FileWork.Save -> later {
                 val to = browser.target(name) ?: return@later
-                if (browser.exists(to)) replacing = to else pick(listOf(to))
+                if (browser.exists(to) && !browser.takes(to)) replacing = to else pick(listOf(to))
             }
             FileWork.Directory -> directory?.let { pick(listOf(it)) }
         }

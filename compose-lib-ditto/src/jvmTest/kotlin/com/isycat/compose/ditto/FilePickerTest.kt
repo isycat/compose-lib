@@ -193,6 +193,29 @@ class FilePickerTest {
         assertEquals(listOf("/home/parts/gearbox"), picked)
     }
 
+    /** A project goes into a directory that is there where its type allows it and that holds nothing of the person's; any other opens. */
+    @Test
+    fun aProjectIsSavedIntoADirectoryJustCloned() {
+        fun project(into: Boolean) = listOf(FileKind("Project directory", emptyList(), "", intoEmpty = into))
+        val cloned = arrayOf("/home/cloned/", "/home/cloned/.git/", "/home/cloned/.gitignore", "/home/cloned/README.md", "/home/cloned/LICENSE")
+        fun saved(into: Boolean, vararg more: String) = runComposeUiTest {
+            picked = null
+            val disk = MemoryDisk("/home/", *cloned, *more)
+            val browser = FileBrowser(disk, "/home", project(into))
+            setContent { DittoTheme(Scheme.Dark, touch = false, reduceMotion = true) { Box(Modifier.size(1000.dp, 640.dp)) { FilePicker("Files", FileWork.Save, disk, remember { browser }, { picked = it }, {}, name = "cloned") } } }
+            waitForIdle()
+            onNodeWithText("Save").performClick()
+            waitForIdle()
+            assertEquals(if (picked == null) "/home/cloned" else "/home", browser.directory)
+        }
+        saved(true)
+        assertEquals(listOf("/home/cloned"), picked, "nothing asks to replace it")
+        for ((into, more) in listOf(false to null, true to "/home/cloned/notes.txt", true to "/home/cloned/src/", true to "/home/cloned/.gitea")) {
+            saved(into, *listOfNotNull(more).toTypedArray())
+            assertNull(picked, "$more")
+        }
+    }
+
     @Test
     fun savingOverAFileAsks() = shown(FileWork.Save) {
         onNodeWithContentDescription("File name").performTextInput("a2")
