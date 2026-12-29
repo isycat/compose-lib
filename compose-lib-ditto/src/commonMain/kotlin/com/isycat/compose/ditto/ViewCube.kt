@@ -190,10 +190,17 @@ private fun Cube(turn: () -> Turn, onTurn: (Turn) -> Unit, onDrag: (Offset) -> U
     }
 }
 
-/** The turn that looks from [view], a way out from the cube's middle; or from behind, where [now] looks from there already. */
+/**
+ * The turn that looks from [view], a way out from the cube's middle; or from behind, where [now] looks from there already.
+ * Straight from above or below, what is right on the screen stays so to the nearest quarter: the front is at the bottom
+ * where no side is nearer.
+ */
 internal fun lookingFrom(now: Turn, view: Vec3, upright: Upright): Turn {
     val from = if (-now.facing dot view.unit >= 1 - 1e-6) -view else view
-    return Turn.looking(-from, upright.up, ahead = if (from dot upright.up > 0) -upright.front else upright.front)
+    if ((from cross upright.up).length > 1e-6) return Turn.looking(-from, upright.up)
+    val quarters = listOf(upright.right, upright.front, -upright.right, -upright.front)
+    val nearest = quarters.maxOf { it dot now.right }
+    return Turn(-from.unit, quarters.first { it dot now.right > nearest - 1e-6 })
 }
 
 /** A face of the cube: which way it looks [out], and which ways its name reads. */

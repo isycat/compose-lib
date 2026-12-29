@@ -263,6 +263,19 @@ class ViewTest {
     }
 
     @Test
+    fun aLookFromAboveOrBelowTurnsToTheNearestQuarter() {
+        for (way in listOf(Vec3.Z, -Vec3.Z)) {
+            // Seen from the front, turned by so much.
+            fun rightFrom(yaw: Double) = lookingFrom(turned(180.0 + yaw, 20.0), way, Upright.ZUp).also { near(1.0, it.facing dot -way) }.right
+            for (yaw in listOf(-40.0, 0.0, 40.0)) near(1.0, rightFrom(yaw) dot Vec3.X)
+            for (yaw in listOf(50.0, 90.0, 130.0)) near(1.0, rightFrom(yaw) dot turned(270.0, 0.0).right)
+            near(1.0, rightFrom(180.0) dot -Vec3.X)
+            near(1.0, rightFrom(-45.0) dot Vec3.X)
+            near(1.0, rightFrom(45.0) dot Vec3.X)
+        }
+    }
+
+    @Test
     fun aLookFromAboveKeepsTheFrontDown() {
         val above = lookingFrom(Turn.looking(Vec3.Y), Vec3.Z, Upright.ZUp)
         near(1.0, above.right dot Vec3.X)
