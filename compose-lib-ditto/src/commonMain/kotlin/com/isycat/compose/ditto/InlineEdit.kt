@@ -129,12 +129,12 @@ internal fun InlineEditor(
  * the name stays as it was, and after a key ended it [onBack] takes the keyboard back.
  */
 @Composable
-internal fun NameTyping(name: String, onName: (String?) -> Unit, onBack: () -> Unit, modifier: Modifier = Modifier, style: TextStyle = Ditto.type.body) {
+internal fun NameTyping(name: String, onName: (String?) -> Unit, onBack: () -> Unit, modifier: Modifier = Modifier, style: TextStyle = Ditto.type.body, check: (String) -> Refusal? = { null }) {
     val typed = remember { arrayOfNulls<String>(1) }
     InlineEditor(name, { typed[0] = it.takeIf { it != name } }, { end ->
         onName(typed[0])
         if (end != NameEnd.Away) onBack()
-    }, modifier, style = style)
+    }, modifier, style = style, check = { typed -> if (typed == name) null else check(typed) })
 }
 
 /** Laid out in its own room, but [by] wider to the left of it, so that what is padded by as much stands where the room starts. */
