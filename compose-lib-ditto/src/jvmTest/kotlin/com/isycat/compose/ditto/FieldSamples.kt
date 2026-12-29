@@ -99,6 +99,21 @@ internal val FIELDS: Map<String, Sample> = mapOf(
             TripleField("Outside of it", Triple("W", "H", "D"), Part(1207.5, {}), Part(57.0, {}), Part(1153.0, {}), unit = Measure.Millimetres)
         }
     },
+    "PairField" to Sample(300) {
+        val mm = Measure.Millimetres
+        // A panel 308 wide, a narrower one, and a number there is no room for.
+        Line(16) {
+            Ground(308.dp) {
+                PairField("Dimensions", "W" to "H", Part(52.92, {}), Part(28.35, {}), unit = mm, linked = true)
+                PairField("Dimensions", "W" to "H", Part(210.0, {}), Part(297.0, {}), unit = mm)
+                PairField("Size", "W" to "H", Part(1207.55, {}), Part(1153.25, {}), unit = mm, linked = false)
+            }
+            Ground(220.dp) {
+                PairField("Dimensions", "W" to "H", Part(52.92, {}), Part(28.35, {}), unit = mm, linked = true)
+                Line { listOf("", "W").forEach { NumberField(123456.78, {}, "Width", Modifier.width(76.dp), unit = mm, word = it) } }
+            }
+        }
+    },
     "AxisChoice" to Sample(110) {
         Line(16) {
             Ground(260.dp) { PropertyRow("Axis") { AxisChoice(Axis.Z, {}, fill = true) } }

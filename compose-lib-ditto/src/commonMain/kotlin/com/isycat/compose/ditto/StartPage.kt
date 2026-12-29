@@ -12,7 +12,9 @@ import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.BoxWithConstraintsScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
@@ -31,6 +33,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -74,6 +77,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.utf16CodePoint
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
@@ -81,6 +85,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
@@ -147,12 +152,15 @@ public fun DiagramTile(name: String, drawing: Diagram, onClick: () -> Unit, modi
 /** A [DiagramTile] with a real [picture] of the thing, as a sample or a sound's wave: it fills the frame, 128 by 92. */
 @Composable
 public fun PictureTile(name: String, onClick: () -> Unit, modifier: Modifier = Modifier, chosen: Boolean = false, tip: String = "", line: String = "", picture: @Composable () -> Unit): Unit =
-    Tile(name, onClick, modifier, chosen, tip, line) { Box(Modifier.fillMaxSize().clip(TILE), Alignment.Center) { picture() } }
+    Tile(name, onClick, modifier, chosen, tip, line) { Filling(picture) }
+
+@Composable
+private fun Filling(picture: @Composable () -> Unit) = Box(Modifier.fillMaxSize().clip(TILE), Alignment.Center) { picture() }
 
 private val TILE = RoundedCornerShape(14.dp)
 
 @Composable
-private fun Tile(name: String, onClick: () -> Unit, modifier: Modifier, chosen: Boolean, tip: String, line: String, picture: @Composable () -> Unit) {
+private fun Tile(name: String, onClick: () -> Unit, modifier: Modifier, chosen: Boolean, tip: String, line: String, badge: ImageVector? = null, picture: @Composable () -> Unit) {
     val source = remember { MutableInteractionSource() }
     Tooltip(tip, modifier) {
         // One button, name and all; the picture alone shows the press.
@@ -161,7 +169,12 @@ private fun Tile(name: String, onClick: () -> Unit, modifier: Modifier, chosen: 
                 Modifier.fillMaxWidth().height(92.dp).focusRing(TILE, source).background(if (chosen) Ditto.colors.primaryContainer else Ditto.colors.card, TILE).clip(TILE).indication(source, LocalIndication.current)
                     .border(if (chosen) 2.dp else 1.dp, if (chosen) Ditto.colors.primary else Ditto.colors.line, TILE),
                 Alignment.Center,
-            ) { picture() }
+            ) {
+                picture()
+                if (badge != null) Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(20.dp).background(Ditto.colors.tertiaryContainer, CircleShape), Alignment.Center) {
+                    Icon(badge, null, size = 12.dp, tint = Ditto.colors.onTertiaryContainer)
+                }
+            }
             Column(Modifier.padding(start = 4.dp)) {
                 Text(name, style = Ditto.type.body.copy(fontWeight = FontWeight.SemiBold), color = Ditto.colors.onSurface, lines = 2)
                 if (line.isNotEmpty()) Text(line, style = Ditto.type.caption, color = Ditto.colors.onSurfaceVariant)
@@ -211,14 +224,25 @@ public class Preset internal constructor(
     public val line: String = "",
     /** What it really looks like, in place of a drawing. */
     public val picture: (@Composable () -> Unit)?,
+    /** Stands small and round in its corner, for one that comes from elsewhere: [DittoIcons.Extension] on a plugin's. */
+    public val badge: ImageVector?,
     public val onOpen: () -> Unit,
 ) {
-    public constructor(name: String, drawing: Diagram, about: String = "", chosen: Boolean = false, line: String = "", onOpen: () -> Unit) : this(name, drawing, about, chosen, line, null, onOpen)
+    public constructor(name: String, drawing: Diagram, about: String = "", chosen: Boolean = false, line: String = "", badge: ImageVector? = null, onOpen: () -> Unit) :
+        this(name, drawing, about, chosen, line, null, badge, onOpen)
 
-    public constructor(name: String, picture: @Composable () -> Unit, about: String = "", chosen: Boolean = false, line: String = "", onOpen: () -> Unit) : this(name, Diagram {}, about, chosen, line, picture, onOpen)
+    public constructor(name: String, picture: @Composable () -> Unit, about: String = "", chosen: Boolean = false, line: String = "", badge: ImageVector? = null, onOpen: () -> Unit) :
+        this(name, Diagram {}, about, chosen, line, picture, badge, onOpen)
+
+    @Deprecated("Kept for programs built against 1.0.15", level = DeprecationLevel.HIDDEN)
+    public constructor(name: String, drawing: Diagram, about: String = "", chosen: Boolean = false, line: String = "", onOpen: () -> Unit) : this(name, drawing, about, chosen, line, null, null, onOpen)
+
+    @Deprecated("Kept for programs built against 1.0.15", level = DeprecationLevel.HIDDEN)
+    public constructor(name: String, picture: @Composable () -> Unit, about: String = "", chosen: Boolean = false, line: String = "", onOpen: () -> Unit) :
+        this(name, Diagram {}, about, chosen, line, picture, null, onOpen)
 
     @Deprecated("Kept for programs built against 1.0.8", level = DeprecationLevel.HIDDEN)
-    public constructor(name: String, drawing: Diagram, about: String = "", chosen: Boolean = false, onOpen: () -> Unit) : this(name, drawing, about, chosen, "", null, onOpen)
+    public constructor(name: String, drawing: Diagram, about: String = "", chosen: Boolean = false, onOpen: () -> Unit) : this(name, drawing, about, chosen, "", null, null, onOpen)
 }
 
 /** [presets] under a [name] of their own: samples, kinds of box. */
@@ -228,7 +252,7 @@ public class PresetGroup(public val name: String, public val presets: List<Prese
  * Where a program opens, and where something new begins inside one: at the left its [mark], its name, a [line] on what it is
  * for and up to three [actions], then what more it has there ([side]); at the right the [recent] documents under
  * [recentName], the [presets], and the program's own cards ([below]). Typing anywhere filters both, and
- * Enter opens the first. A preset that has settings opens them in a panel [beside] the tiles. Many groups of them stand side by
+ * Enter opens the first. A preset that has settings opens them in a panel [beside] the tiles, which give way to it. Many groups of them stand side by
  * side under one [presetsName], each with a small name of its own; without it each has a large one. While something new is
  * being asked for, its [form] stands above the recent documents, as a [StartForm], and is scrolled to as it comes. Under 676
  * wide all of it is one column.
@@ -288,7 +312,9 @@ public fun StartPage(
         val works = rememberScrollState()
         // How far down the form begins, once it is placed.
         var formAt by remember { mutableStateOf(-1) }
-        BoxWithConstraints(Modifier.fillMaxSize()) {
+        BesidePanel(beside, {
+            if (foot.isNotEmpty()) Text(foot, Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 12.dp), Ditto.type.caption, Ditto.colors.onSurfaceVariant)
+        }) {
             val single = maxWidth < ONE_COLUMN
             val density = LocalDensity.current
             LaunchedEffect(form != null, single) {
@@ -326,11 +352,31 @@ public fun StartPage(
                 Column(Modifier.fillMaxHeight().middleScroll(beginnings).verticalScroll(beginnings).padding(start = 56.dp, end = 24.dp, top = 56.dp, bottom = 40.dp).width(276.dp), Arrangement.spacedBy(4.dp), content = begin)
                 Column(Modifier.weight(1f).fillMaxHeight().middleScroll(works).verticalScroll(works).padding(start = 24.dp, end = 40.dp, top = 56.dp, bottom = 40.dp), content = work)
             }
-            if (beside != null) Box(Modifier.align(Alignment.TopEnd).padding(16.dp)) { beside() }
         }
-        if (foot.isNotEmpty()) Text(foot, Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 12.dp), Ditto.type.caption, Ditto.colors.onSurfaceVariant)
     }
 }
+
+/** A [page] with its [foot], as wide as the [panel] at the right leaves them; with too little left for a page, the panel lies over them. */
+@Composable
+private fun BesidePanel(panel: (@Composable () -> Unit)?, foot: @Composable BoxScope.() -> Unit, page: @Composable BoxWithConstraintsScope.() -> Unit) = Layout({
+    Box {
+        BoxWithConstraints(Modifier.fillMaxSize(), content = page)
+        foot()
+    }
+    if (panel != null) Box(Modifier.padding(16.dp)) { panel() }
+}, Modifier.fillMaxSize()) { measurables, constraints ->
+    val held = measurables.getOrNull(1)?.measure(constraints.copy(minWidth = 0, minHeight = 0))
+    val left = constraints.maxWidth - (held?.width ?: 0)
+    val wide = if (left < LEAST_BESIDE.roundToPx()) constraints.maxWidth else left
+    val under = measurables.first().measure(Constraints.fixed(wide, constraints.maxHeight))
+    layout(constraints.maxWidth, constraints.maxHeight) {
+        under.place(0, 0)
+        held?.place(constraints.maxWidth - held.width, 0)
+    }
+}
+
+/** One recent document wide, between the page's edges. */
+private val LEAST_BESIDE = 280.dp
 
 /** Less than this and a recent document no longer fits beside what the page begins with. */
 private val ONE_COLUMN = 676.dp
@@ -405,8 +451,7 @@ private fun PageHeading(name: String) = Text(name, Modifier.padding(top = 32.dp,
 private fun Tiles(group: PresetGroup, apart: Dp) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(apart), verticalArrangement = Arrangement.spacedBy(apart)) {
         for (it in group.presets) {
-            if (it.picture != null) PictureTile(it.name, it.onOpen, chosen = it.chosen, tip = it.about, line = it.line, picture = it.picture)
-            else DiagramTile(it.name, it.drawing, it.onOpen, chosen = it.chosen, tip = it.about, line = it.line)
+            Tile(it.name, it.onOpen, Modifier, it.chosen, it.about, it.line, it.badge) { if (it.picture != null) Filling(it.picture) else it.drawing.Drawn() }
         }
     }
 }

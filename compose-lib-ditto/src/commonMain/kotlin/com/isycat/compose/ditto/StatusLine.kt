@@ -17,6 +17,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -40,16 +45,56 @@ public class Fact(
  * run, and what is chosen; at the [right] where the pointer is, what the document is, and the zoom last. Docked programs
  * have it as a strip.
  *
- * [onView] is for a program with a view: flat text on that view, 16 from its bottom left corner, with nothing behind it.
+ * [onView] is for a program with a view: flat text on that view, 16 from its bottom left corner, with nothing behind it. There the
+ * tools of a narrow window come close: what would lie under the [bar] at that [BarPlace] is left out, the last first.
  */
 @Composable
-public fun StatusLine(left: List<Fact>, right: List<Fact>, modifier: Modifier = Modifier, onView: Boolean = false, jobs: (@Composable () -> Unit)? = null) {
+public fun StatusLine(left: List<Fact>, right: List<Fact>, modifier: Modifier = Modifier, onView: Boolean = false, bar: BarPlace? = null, jobs: (@Composable () -> Unit)? = null) {
+    if (onView && bar != null) {
+        Clear(bar, modifier.padding(start = 16.dp, bottom = 16.dp)) {
+            left.forEach { Said(it) }
+            jobs?.invoke()
+            right.forEach { Said(it) }
+        }
+        return
+    }
     val row = if (onView) modifier.padding(start = 16.dp, bottom = 16.dp) else modifier.fillMaxWidth().heightIn(min = 24.dp).background(Ditto.colors.surfaceContainer).padding(horizontal = 12.dp)
-    Row(row, Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+    Row(row, Arrangement.spacedBy(APART), Alignment.CenterVertically) {
         left.forEach { Said(it) }
         jobs?.invoke()
         if (!onView) Spacer(Modifier.weight(1f))
         right.forEach { Said(it) }
+    }
+}
+
+@Deprecated("Kept for programs built against 1.0.15", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun StatusLine(left: List<Fact>, right: List<Fact>, modifier: Modifier = Modifier, onView: Boolean = false, jobs: (@Composable () -> Unit)? = null): Unit = StatusLine(left, right, modifier, onView, null, jobs)
+
+private val APART = 14.dp
+
+/** [facts] in a row, as many from the first on as stand clear of the [bar]. */
+@Composable
+private fun Clear(bar: BarPlace, modifier: Modifier, facts: @Composable () -> Unit) {
+    var at by remember { mutableStateOf(Offset.Zero) }
+    Layout(facts, modifier.onGloballyPositioned { at = it.positionInWindow() }) { measurables, constraints ->
+        val apart = APART.roundToPx()
+        val placed = measurables.map { it.measure(Constraints()) }
+        val high = placed.maxOfOrNull { it.height } ?: 0
+        val covered = bar.covers?.takeIf { it.top < at.y + high && it.bottom > at.y && it.right > at.x }
+        val room = if (covered == null) constraints.maxWidth else minOf(constraints.maxWidth, (covered.left - at.x).toInt() - apart)
+        var end = -apart
+        val shown = placed.takeWhile {
+            end += apart + it.width
+            end <= room
+        }
+        layout((shown.sumOf { it.width + apart } - apart).coerceAtLeast(0), high) {
+            var x = 0
+            shown.forEach {
+                it.place(x, (high - it.height) / 2)
+                x += it.width + apart
+            }
+        }
     }
 }
 

@@ -13,10 +13,13 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -52,6 +55,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import kotlin.test.Test
@@ -154,6 +158,48 @@ class FieldsTest {
             assertEquals(wide[0].top, top("W").top)
             onNodeWithContentDescription("Inside W").performKeyInput { pressKey(Key.Enter) }
             assertEquals(1000200.0, width)
+        }
+    }
+
+    /** A panel 308 wide, with 12 at its sides, and one that is narrower. */
+    @Test
+    fun aLinkedPairKeepsItsNumbersWholeOrGoesUnderItsName() {
+        for ((room, beside) in listOf(284.dp to true, 210.dp to false)) shown({
+            Box(Modifier.width(room)) { PairField("Dimensions", "W" to "H", Part(52.92, {}), Part(28.35, {}), unit = Measure.Millimetres, linked = true) }
+        }) {
+            val name = onNodeWithText("Dimensions").getBoundsInRoot()
+            val fields = listOf("W", "H").map { onNodeWithContentDescription("Dimensions $it").getBoundsInRoot() }
+            assertEquals(1, fields.map { it.top }.toSet().size)
+            assertEquals(beside, fields[0].top < name.bottom, "$room: $fields, $name")
+            for (word in listOf("W", "H")) {
+                onNodeWithContentDescription("Dimensions $word").performMouseInput { moveTo(center) }
+                mainClock.advanceTimeBy(2000)
+                // Only a number that is cut has a tooltip with all of it.
+                assertEquals(1, onAllNodesWithText(if (word == "W") "52.92mm" else "28.35mm").fetchSemanticsNodes().size, "$room, $word")
+            }
+        }
+    }
+
+    @Test
+    fun aNumberCutShortKeepsItsUnit() {
+        /** How high the last 5 pixels of what is written are: a letter, or the dots of an ellipsis. */
+        fun ending(unit: Measure?, word: String): Int {
+            val scene = ImageComposeScene(120, 40, Density(1f)) {
+                DittoTheme(Scheme.Dark, touch = false, reduceMotion = true) { NumberField(123456.78, {}, "Width", Modifier.width(76.dp), unit = unit, word = word) }
+            }
+            try {
+                scene.render()
+                val pixels = scene.render(1_000_000_000).toComposeImageBitmap().toPixelMap()
+                fun rows(x: Int) = (4 until 28).filter { y -> pixels[x, y].red > 0.35f }
+                val last = (4 until 72).last { rows(it).isNotEmpty() }
+                return (last - 4..last).flatMap(::rows).toSet().size
+            } finally {
+                scene.close()
+            }
+        }
+        for (word in listOf("", "W")) {
+            assertTrue(ending(Measure.Millimetres, word) > 4, "it ends in its unit, word “$word”")
+            assertTrue(ending(null, word) <= 3, "it ends in dots, word “$word”")
         }
     }
 

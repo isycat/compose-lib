@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -650,6 +651,60 @@ class FrameTest {
         shown({ Box(Modifier.requiredWidth(1000.dp)) { StartPage("ditto", "", rememberVectorPainter(DittoIcons.Home), emptyList(), emptyList(), groups, presetsName = "New from a preset") } }) {
             onNodeWithText("New from a preset").assertExists()
             assertEquals(onNodeWithText("Pages").getBoundsInRoot().top, onNodeWithText("Labels").getBoundsInRoot().top)
+        }
+    }
+
+    @Test
+    fun theTilesAndTheFootGiveWayToAPanelBesideThem() {
+        var width by mutableStateOf(1000.dp)
+        val presets by lazy { listOf(PresetGroup("Boxes", List(9) { Preset("Box $it", Diagrams.Mailer, badge = DittoIcons.Extension) {} })) }
+        shown({
+            Box(Modifier.requiredWidth(width).height(700.dp)) {
+                StartPage("ditto", "", rememberVectorPainter(DittoIcons.Home), emptyList(), emptyList(), presets, foot = "1.2.3", beside = { Box(Modifier.size(308.dp, 600.dp).testTag("panel")) })
+            }
+        }) {
+            fun bounds(text: String) = onNodeWithText(text).getUnclippedBoundsInRoot()
+            for (wide in listOf(1000.dp, 640.dp)) {
+                width = wide
+                waitForIdle()
+                val panel = onNodeWithTag("panel").getUnclippedBoundsInRoot()
+                val tiles = List(9) { bounds("Box $it") }
+                assertTrue(tiles.all { it.right <= panel.left } && tiles.map { it.top }.toSet().size > 1, "$tiles beside $panel")
+                assertTrue(bounds("1.2.3").right <= panel.left)
+            }
+            // With no room for even one document beside it, it lies over the page.
+            width = 500.dp
+            waitForIdle()
+            assertTrue(bounds("1.2.3").right > onNodeWithTag("panel").getUnclippedBoundsInRoot().left)
+        }
+    }
+
+    @Test
+    fun factsOnTheViewGiveWayToTheActionBar() {
+        var width by mutableStateOf(1000.dp)
+        var tools by mutableStateOf(6)
+        val place = BarPlace()
+        shown({
+            Box(Modifier.requiredWidth(width).height(400.dp)) {
+                StatusLine(listOf(Fact("No problems", state = Tone.Good), Fact("Nothing selected")), listOf(Fact("A4 210 × 297 mm"), Fact("87%")), Modifier.align(Alignment.BottomStart), onView = true, bar = place)
+                ActionBar(listOf(List(tools) { Tool("Tool $it", DittoIcons.Add) {} }), place)
+            }
+        }) {
+            fun seen() = listOf("No problems", "Nothing selected", "A4 210 × 297 mm", "87%").filter { onAllNodesWithText(it).fetchSemanticsNodes().any { node -> node.layoutInfo.isPlaced } }
+            assertEquals(4, seen().size)
+            width = 600.dp
+            waitForIdle()
+            val left = seen()
+            assertTrue(left.size in 1..3 && left.first() == "No problems", "$left")
+            assertTrue(onNodeWithText(left.last()).getUnclippedBoundsInRoot().right < onNodeWithContentDescription("Tool 0").getUnclippedBoundsInRoot().left)
+            // With the bar gone, or at another edge, all of them are back.
+            tools = 0
+            waitForIdle()
+            assertEquals(4, seen().size)
+            tools = 6
+            place.at = BarPlace.At.Top
+            waitForIdle()
+            assertEquals(4, seen().size)
         }
     }
 

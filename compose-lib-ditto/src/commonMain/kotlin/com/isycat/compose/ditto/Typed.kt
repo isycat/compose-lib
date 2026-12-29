@@ -3,6 +3,7 @@ package com.isycat.compose.ditto
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
@@ -21,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -44,9 +46,11 @@ import androidx.compose.ui.input.pointer.isCtrlPressed
 import androidx.compose.ui.input.pointer.isMetaPressed
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -54,6 +58,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TextFieldValue
@@ -61,10 +66,13 @@ import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupPositionProvider
 import kotlin.math.roundToInt
@@ -212,6 +220,8 @@ internal fun TypedText(
     onKey: (KeyEvent) -> Boolean = { false },
     source: MutableInteractionSource = remember { MutableInteractionSource() },
     onLayout: (TextLayoutResult) -> Unit = {},
+    /** Hears whether a number at rest is cut short, for a tooltip with all of it. */
+    onCut: (Boolean) -> Unit = {},
 ) {
     val draft by rememberUpdatedState(onDraft)
     typing.check = check
@@ -228,7 +238,7 @@ internal fun TypedText(
     // A name in it is a link to be pressed, which only the text field itself has.
     val linked = rests && parameters != null && remember(parameters, value) { parameters.find(value).isNotEmpty() }
     if (rests && !linked && !typing.engaged) {
-        RestingText(typing, name, draw, style.copy(color = ink), placeholder, modifier, enabled)
+        RestingText(typing, name, draw, style.copy(color = ink), placeholder, modifier, enabled, onCut)
         return
     }
     if (rests) LaunchedEffect(Unit) { if (typing.engaged) typing.requester.requestFocus() }
@@ -357,9 +367,15 @@ internal fun TypedText(
 
 /** A field's text while the keyboard is elsewhere: takes it as the text field would, by Tab or [Typing.requester], which then stands in its place. */
 @Composable
-private fun RestingText(typing: Typing, name: String, draw: VisualTransformation, style: TextStyle, placeholder: String, modifier: Modifier, enabled: Boolean) {
+private fun RestingText(typing: Typing, name: String, draw: VisualTransformation, style: TextStyle, placeholder: String, modifier: Modifier, enabled: Boolean, onCut: (Boolean) -> Unit) {
     val text = typing.field.text
     val drawn = remember(text, draw) { draw.filter(AnnotatedString(text)).text }
+    val unitAt = (draw as? UnitDrawn)?.unitAt(text)
+    if (unitAt != null) {
+        val lines = LocalLines.current ?: rememberLines()
+        Spacer(modifier.engages(typing, name, enabled).semantics { this[SemanticsProperties.Text] = listOf(drawn) }.numberDrawn(lines, drawn, unitAt, style.color, style, onCut))
+        return
+    }
     BasicText(
         if (text.isEmpty() && placeholder.isNotEmpty()) AnnotatedString(placeholder) else drawn,
         modifier.engages(typing, name, enabled),
@@ -416,6 +432,14 @@ private data class Links(val parameters: Parameters, val color: Color, val lit: 
 
 /** A value with its unit right behind it, dimmed and a touch smaller: [suffix] cannot be reached; one written in the text is dimmed there. */
 internal data class UnitDrawn(val suffix: String, val quiet: Color, val size: TextUnit, val written: Boolean) : VisualTransformation {
+    /** Where the unit begins that ends what is drawn of [text], or null where none does. */
+    fun unitAt(text: String): Int? = when {
+        text.isEmpty() -> null
+        suffix.isNotEmpty() -> text.length
+        !written -> null
+        else -> WRITTEN.findAll(text).lastOrNull()?.takeIf { it.range.last == text.lastIndex }?.let { text.length - it.groupValues[2].length }
+    }
+
     override fun filter(text: AnnotatedString): TransformedText {
         val out = AnnotatedString.Builder(text)
         if (written) for (found in WRITTEN.findAll(text.text)) {
@@ -441,6 +465,47 @@ internal data class UnitDrawn(val suffix: String, val quiet: Color, val size: Te
         val WRITTEN = Regex("([0-9.,]) ?(mm|cm|m|km|µm|in|ft|pt|deg|rad|s|ms|Hz|kHz|kg|g|dB|px|°|%|×)(?![\\p{L}\\p{N}²³/])")
     }
 }
+
+/**
+ * Draws [whole] on one line. Without room for it the number is cut and its unit, from [unitAt] on, stays behind it: a
+ * number with no unit would read as another one. In next to no room the number has all of it.
+ */
+internal fun Modifier.numberDrawn(lines: Lines, whole: AnnotatedString, unitAt: Int?, ink: Color, style: TextStyle, onCut: (Boolean) -> Unit): Modifier = layout { measurable, constraints ->
+    val line = lines.of(whole, style, this)
+    val high = constraints.constrainHeight(line.size.height)
+    // Asked how wide it would be, as beside others that share a row, it says its text's width.
+    val width = if (constraints.hasBoundedWidth) constraints.constrainWidth(maxOf(line.size.width, constraints.minWidth)) else maxOf(line.size.width, constraints.minWidth)
+    if (constraints.hasBoundedWidth) onCut(line.size.width > width)
+    val placed = measurable.measure(Constraints.fixed(width, high))
+    layout(width, high) { placed.place(0, 0) }
+}.drawBehind {
+    val room = size.width.toInt()
+    if (room <= 0 || size.height <= 0f) return@drawBehind
+    fun draw(line: TextLayoutResult, left: Float, top: Float) = drawText(line, ink, Offset(left, top))
+    fun middle(line: TextLayoutResult) = ((size.height - line.size.height) / 2).roundToInt().toFloat()
+    fun start(width: Int) = if (layoutDirection == LayoutDirection.Rtl) size.width - width else 0f
+    val line = lines.of(whole, style, this)
+    val unit = if (unitAt == null || line.size.width <= room) null else lines.of(whole.subSequence(unitAt, whole.length), style, this)
+    val gap = 1.dp.roundToPx()
+    val left = if (unit == null) room else room - unit.size.width - gap
+    if (unit == null || unitAt == null || left < LEAST_NUMBER.roundToPx()) {
+        val shown = if (line.size.width <= room) line else lines.of(if (unitAt == null) whole else whole.subSequence(0, unitAt).trimmed(), style, this, room)
+        draw(shown, start(shown.size.width), middle(shown))
+    } else {
+        // Cut by hand: a line that is cut to a room is as wide as that, past its dots.
+        val digits = whole.text.substring(0, unitAt).trimEnd()
+        val number = (digits.length downTo 1).firstNotNullOfOrNull { kept -> lines.of(AnnotatedString(digits.take(kept) + if (kept < digits.length) "…" else ""), style, this).takeIf { it.size.width <= left } }
+            ?: lines.of(AnnotatedString("…"), style, this)
+        val from = start(number.size.width + gap + unit.size.width)
+        draw(number, from, middle(number))
+        draw(unit, from + number.size.width + gap, middle(number) + number.firstBaseline - unit.firstBaseline)
+    }
+}
+
+private fun AnnotatedString.trimmed(): AnnotatedString = subSequence(0, text.trimEnd().length)
+
+/** A digit and the ellipsis after it. */
+private val LEAST_NUMBER = 18.dp
 
 /** Calls [then] once [value] has stood still for [wait] ms: what follows typing does so a little behind it. */
 @Composable

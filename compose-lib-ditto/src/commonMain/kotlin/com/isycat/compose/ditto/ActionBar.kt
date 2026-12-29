@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -110,6 +111,9 @@ public class BarPlace(saved: String? = null) {
         if (x != null && y != null) free = DpOffset(x.dp, y.dp)
     }
 
+    /** Where its bar stands in the window, while there is one. */
+    internal var covers: Rect? by mutableStateOf(null)
+
     public val saved: String get() = "$at|${free.x.value}|${free.y.value}"
 
     internal val upright get() = at == At.Left || at == At.Right
@@ -158,6 +162,7 @@ public fun ActionBar(groups: List<List<Tool>>, place: BarPlace, stock: ToolStock
 private fun StockedBar(groups: List<List<Tool>>, place: BarPlace, stock: ToolStock?, modifier: Modifier, margins: PaddingValues, end: (@Composable () -> Unit)?) {
     val shown = groups.filter { it.isNotEmpty() }
     if (shown.isEmpty()) return
+    DisposableEffect(place) { onDispose { place.covers = null } }
     var by by remember { mutableStateOf<Offset?>(null) }
     var stood by remember { mutableStateOf(Offset.Zero) }
     var ending by remember { mutableStateOf(IntSize.Zero) }
@@ -178,7 +183,7 @@ private fun StockedBar(groups: List<List<Tool>>, place: BarPlace, stock: ToolSto
         val count = (shown.size downTo 2).firstOrNull { long(it) <= room } ?: 1
         val extent = constraints.maxWidth to constraints.maxHeight
         Layout({
-            Bar(shown.take(count), shown.drop(count).flatMap { listOf<MenuEntry>(MenuLine) + it.flatMap(::entriesOf) }, upright, end?.let { { Box(Modifier.onSizeChanged { size -> ending = size }) { it() } } }, place, stock, carrying, { stood }, { extent }) { by = it }
+            Box(Modifier.onGloballyPositioned { place.covers = it.boundsInWindow() }) { Bar(shown.take(count), shown.drop(count).flatMap { listOf<MenuEntry>(MenuLine) + it.flatMap(::entriesOf) }, upright, end?.let { { Box(Modifier.onSizeChanged { size -> ending = size }) { it() } } }, place, stock, carrying, { stood }, { extent }) { by = it } }
         }) { (bar), constraints ->
             val width = constraints.maxWidth
             val height = constraints.maxHeight
