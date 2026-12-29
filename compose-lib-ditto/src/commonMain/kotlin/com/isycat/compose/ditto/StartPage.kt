@@ -3,6 +3,7 @@ package com.isycat.compose.ditto
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -285,6 +286,11 @@ public fun StartPage(
     beside: (@Composable () -> Unit)? = null,
     presetsName: String = "",
     form: (@Composable () -> Unit)? = null,
+    /**
+     * Where something from outside is carried over the window, as files, in its pixels, read as Compose state; null while
+     * nothing is. Held near the page's upper or lower edge it scrolls the page, as a row dragged in a list does.
+     */
+    carried: () -> Offset? = { null },
 ) {
     var query by remember { mutableStateOf("") }
     var typing by remember { mutableStateOf(false) }
@@ -353,22 +359,27 @@ public fun StartPage(
                 below?.invoke(this)
             }
             // One column of both, where there is no room for the works beside the rest.
-            if (single) ScrollHints(works) {
+            if (single) Scrolls(works, carried) {
                 Column(Modifier.fillMaxSize().verticalScroll(works).padding(start = 24.dp, end = 24.dp, top = 32.dp, bottom = 40.dp)) {
                     Column(Modifier.widthIn(max = 456.dp).fillMaxWidth().padding(bottom = 32.dp), Arrangement.spacedBy(4.dp), content = begin)
                     work()
                 }
             } else Row(Modifier.fillMaxSize()) {
-                ScrollHints(beginnings) {
+                Scrolls(beginnings, carried) {
                     Column(Modifier.fillMaxHeight().verticalScroll(beginnings).padding(start = 56.dp, end = 24.dp, top = 56.dp, bottom = 40.dp).width(276.dp), Arrangement.spacedBy(4.dp), content = begin)
                 }
-                ScrollHints(works, Modifier.weight(1f)) {
+                Scrolls(works, carried, Modifier.weight(1f)) {
                     Column(Modifier.fillMaxSize().verticalScroll(works).padding(start = 24.dp, end = 40.dp, top = 56.dp, bottom = 40.dp), content = work)
                 }
             }
         }
     }
 }
+
+/** A part of the page that [state] scrolls, also while something from outside is [carried] near its edges, or a row of a list in it. */
+@Composable
+private fun Scrolls(state: ScrollState, carried: () -> Offset?, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) =
+    CompositionLocalProvider(LocalScroll provides state) { ScrollHints(state, modifier.scrollsNearEdges(state, carried), content = content) }
 
 /** A [page] with its [foot], as wide as the [panel] at the right leaves them; with too little left for a page, the panel lies over them. */
 @Composable
@@ -410,6 +421,14 @@ public fun StartPage(
     foot: String = "", recentName: String = Ditto.words.recent, search: String? = Ditto.words.search, side: (@Composable ColumnScope.() -> Unit)? = null, below: (@Composable ColumnScope.() -> Unit)? = null,
     beside: (@Composable () -> Unit)? = null, presetsName: String = "",
 ): Unit = StartPage(name, line, mark, actions, recent, presets, modifier, wordmark, foot, recentName, search, side, below, beside, presetsName, null)
+
+@Deprecated("Kept for programs built against 1.0.23", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun StartPage(
+    name: String, line: String, mark: Painter, actions: List<StartAction>, recent: List<RecentDocument>, presets: List<PresetGroup>, modifier: Modifier = Modifier, wordmark: (@Composable () -> Unit)? = null,
+    foot: String = "", recentName: String = Ditto.words.recent, search: String? = Ditto.words.search, side: (@Composable ColumnScope.() -> Unit)? = null, below: (@Composable ColumnScope.() -> Unit)? = null,
+    beside: (@Composable () -> Unit)? = null, presetsName: String = "", form: (@Composable () -> Unit)? = null,
+): Unit = StartPage(name, line, mark, actions, recent, presets, modifier, wordmark, foot, recentName, search, side, below, beside, presetsName, form, { null })
 
 /**
  * What a [StartPage] asks before it makes something new: its [name], the [rows], each a [PropertyRow], and at the right

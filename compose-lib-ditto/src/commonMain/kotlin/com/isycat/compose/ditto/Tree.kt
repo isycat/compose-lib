@@ -257,11 +257,16 @@ public fun <K : Any> Tree(
     takes: Takes<K>? = null,
     /** Between two rows. None in moonshine's and dittoCODE's trees, whose rows stand 32 apart. */
     gap: Dp = 1.dp,
+    /**
+     * Hears of what is dragged here, as it goes on: the keys, and where they would go let go now; null where they would stay as
+     * they are, as over a place that [refuses] them or beside the list. Null once more as it ends, after [onMove].
+     */
+    onOver: (List<K>, Drop<K>?) -> Unit = { _, _ -> },
 ) {
     val rows = remember(items) { TreeRows(items.map { it.key }, object : TreeRows.From<K> { override fun at(index: Int) = items[index] }) }
     TreeOf(
         rows, chosen, onChoose, modifier, onOpen, onEnter, onRename, onPress, onPreview, onHide, onMove, refuses, intoRows, lit, onLight, menu, files, lazy, onNaming, naming, onMiddle, letters,
-        takesEmpty, ordered, takes, gap,
+        takesEmpty, ordered, takes, gap, onOver,
     )
 }
 
@@ -294,9 +299,10 @@ public fun <K : Any> Tree(
     ordered: Boolean = true,
     takes: Takes<K>? = null,
     gap: Dp = 1.dp,
+    onOver: (List<K>, Drop<K>?) -> Unit = { _, _ -> },
 ): Unit = TreeOf(
     rows, chosen, onChoose, modifier, onOpen, onEnter, onRename, onPress, onPreview, onHide, onMove, refuses, intoRows, lit, onLight, menu, files, lazy, onNaming, naming, onMiddle, letters,
-    takesEmpty, ordered, takes, gap,
+    takesEmpty, ordered, takes, gap, onOver,
 )
 
 @Composable
@@ -304,7 +310,7 @@ private fun <K : Any> TreeOf(
     rows: TreeRows<K>, chosen: Set<K>, onChoose: (Set<K>) -> Unit, modifier: Modifier, onOpen: (K, Boolean) -> Unit, onEnter: (K) -> Unit, onRename: ((K, String) -> Unit)?, onPress: ((K) -> Unit)?,
     onPreview: ((K) -> Unit)?, onHide: (Set<K>, Boolean) -> Unit, onMove: ((List<K>, Drop<K>) -> Unit)?, refuses: (List<K>, Drop<K>) -> String?, intoRows: Boolean, lit: K?, onLight: (K?) -> Unit,
     menu: (K) -> List<MenuEntry>, files: Boolean, lazy: LazyListState?, onNaming: ((K?) -> Unit)?, naming: K?, onMiddle: ((K) -> Unit)?, letters: Boolean, takesEmpty: Boolean, ordered: Boolean,
-    takes: Takes<K>?, gap: Dp,
+    takes: Takes<K>?, gap: Dp, onOver: (List<K>, Drop<K>?) -> Unit,
 ) {
     val picked by rememberUpdatedState(chosen)
     // What was chosen here last: anything else was chosen elsewhere, and the keys go on from that.
@@ -457,7 +463,7 @@ private fun <K : Any> TreeOf(
                     val inside = moved.any { key -> key == drop.at || generateSequence(parent(place(drop.at))) { parent(it) }.takeWhile { it >= 0 }.any { order[it] == key } }
                     if (inside) "" else refuses(moved, drop)
                 },
-                onRest = { if (item(it)?.open == false) onOpen(it, true) }, lazy = lazy, between = ordered, takes = takes,
+                onRest = { if (item(it)?.open == false) onOpen(it, true) }, lazy = lazy, between = ordered, takes = takes, onOver = onOver,
             ) { at, key ->
                 val given = if (at in order.indices) rows.from.at(at) else return@OrderedRows
                 val item = faces[key]?.takeIf { it.looksLike(given) } ?: given.also {
@@ -470,6 +476,32 @@ private fun <K : Any> TreeOf(
         }
     }
 }
+
+@Deprecated("Kept for programs built against 1.0.23", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun <K : Any> Tree(
+    items: List<TreeItem<K>>, chosen: Set<K>, onChoose: (Set<K>) -> Unit, modifier: Modifier = Modifier, onOpen: (K, Boolean) -> Unit = { _, _ -> }, onEnter: (K) -> Unit = {},
+    onRename: ((K, String) -> Unit)? = null, onPress: ((K) -> Unit)? = null, onPreview: ((K) -> Unit)? = null, onHide: (Set<K>, hidden: Boolean) -> Unit = { _, _ -> },
+    onMove: ((List<K>, Drop<K>) -> Unit)? = null, refuses: (List<K>, Drop<K>) -> String? = { _, _ -> null }, intoRows: Boolean = true, lit: K? = null, onLight: (K?) -> Unit = {},
+    menu: (K) -> List<MenuEntry> = { emptyList() }, files: Boolean = false, lazy: LazyListState? = null, onNaming: ((K?) -> Unit)? = null, naming: K? = null,
+    onMiddle: ((K) -> Unit)? = null, letters: Boolean = true, takesEmpty: Boolean = false, ordered: Boolean = true, takes: Takes<K>? = null, gap: Dp = 1.dp,
+): Unit = Tree(
+    items, chosen, onChoose, modifier, onOpen, onEnter, onRename, onPress, onPreview, onHide, onMove, refuses, intoRows, lit, onLight, menu, files, lazy, onNaming, naming, onMiddle, letters,
+    takesEmpty, ordered, takes, gap, { _, _ -> },
+)
+
+@Deprecated("Kept for programs built against 1.0.23", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun <K : Any> Tree(
+    rows: TreeRows<K>, chosen: Set<K>, onChoose: (Set<K>) -> Unit, lazy: LazyListState, modifier: Modifier = Modifier, onOpen: (K, Boolean) -> Unit = { _, _ -> }, onEnter: (K) -> Unit = {},
+    onRename: ((K, String) -> Unit)? = null, onPress: ((K) -> Unit)? = null, onPreview: ((K) -> Unit)? = null, onHide: (Set<K>, hidden: Boolean) -> Unit = { _, _ -> },
+    onMove: ((List<K>, Drop<K>) -> Unit)? = null, refuses: (List<K>, Drop<K>) -> String? = { _, _ -> null }, intoRows: Boolean = true, lit: K? = null, onLight: (K?) -> Unit = {},
+    menu: (K) -> List<MenuEntry> = { emptyList() }, files: Boolean = false, onNaming: ((K?) -> Unit)? = null, naming: K? = null,
+    onMiddle: ((K) -> Unit)? = null, letters: Boolean = true, takesEmpty: Boolean = false, ordered: Boolean = true, takes: Takes<K>? = null, gap: Dp = 1.dp,
+): Unit = Tree(
+    rows, chosen, onChoose, lazy, modifier, onOpen, onEnter, onRename, onPress, onPreview, onHide, onMove, refuses, intoRows, lit, onLight, menu, files, onNaming, naming, onMiddle, letters,
+    takesEmpty, ordered, takes, gap, { _, _ -> },
+)
 
 @Deprecated("Kept for programs built against 1.0.9", level = DeprecationLevel.HIDDEN)
 @Composable

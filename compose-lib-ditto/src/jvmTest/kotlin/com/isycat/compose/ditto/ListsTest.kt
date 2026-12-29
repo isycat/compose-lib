@@ -126,6 +126,46 @@ class ListsTest {
         }
     }
 
+    /** Each place is told once, a refused one as none, and none again as it is let go, after the move. */
+    @Test
+    fun aTreeSaysWhereWhatIsDraggedWouldGo() {
+        val over: (List<String>, Drop<String>?) -> Unit = { keys, drop -> said += "$keys ${drop?.let { "${it.where} ${it.at}" }}" }
+        shown({ Tree(tree, chosen, { chosen = it }, ordered = false, refuses = { _, drop -> "no".takeIf { drop.at == "a" } }, onMove = { _, drop -> said += "moved ${drop.at}" }, onOver = over) }) {
+            onNodeWithTag("room").performMouseInput {
+                moveTo(Offset(100f, 115f))
+                press()
+                for (y in listOf(100f, 66f, 60f, 35f, 33f, 10f, 35f)) moveTo(Offset(100f, y))
+            }
+            waitForIdle()
+            val seen = said.toList()
+            assertEquals(listOf("[d] Into b", "[d] null", "[d] Into b"), seen.takeLast(3))
+            assertEquals(seen.size, seen.zipWithNext().count { (one, next) -> one != next } + 1, "each once: $seen")
+            onNodeWithTag("room").performMouseInput { release() }
+            waitForIdle()
+            assertEquals(listOf("moved b", "[d] null"), said.drop(seen.size))
+        }
+    }
+
+    @Test
+    fun aListSaysWhereWhatIsDraggedWouldGoUntilItIsTakenBack() {
+        val items = listOf("Dusk", "Reef", "Moss").map { ListItem(it, it) }
+        shown({ ItemList(items, null, {}, onMove = { _, _ -> said += "moved" }, onOver = { key, drop -> said += "$key ${drop?.let { "${it.where} ${it.at}" }}" }) }) {
+            val end = onNodeWithText("Moss").fetchSemanticsNode().boundsInRoot
+            onNodeWithText("Dusk").performMouseInput {
+                moveTo(center)
+                press()
+                moveBy(Offset(0f, 12f))
+                moveBy(Offset(0f, end.bottom - 12f - 12f))
+            }
+            waitForIdle()
+            assertEquals("Dusk After Moss", said.last())
+            onNodeWithText("Reef").performKeyInput { pressKey(Key.Escape) }
+            waitForIdle()
+            assertEquals("Dusk null", said.last())
+            assertTrue("moved" !in said)
+        }
+    }
+
     @Test
     fun theKeysGoOnFromWhatWasChosenElsewhere() {
         shown({ Shown() }) {

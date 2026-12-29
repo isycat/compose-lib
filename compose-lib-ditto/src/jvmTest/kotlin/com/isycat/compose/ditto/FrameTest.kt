@@ -797,6 +797,22 @@ class FrameTest {
     }
 
     @Test
+    fun aStartPageScrollsWhileFilesAreHeldNearItsEnd() {
+        var at by mutableStateOf<Offset?>(null)
+        val recent = (1..60).map { RecentDocument("Card $it", "", onOpen = {}) }
+        shown({ Box(Modifier.size(900.dp, 500.dp)) { StartPage("ditto", "", rememberVectorPainter(DittoIcons.Home), emptyList(), recent, emptyList(), carried = { at }) } }) {
+            mainClock.autoAdvance = false
+            fun top() = onNodeWithText("Card 1").fetchSemanticsNode().positionInRoot.y
+            fun held(where: Offset?) = top().let { before -> at = where; mainClock.advanceTimeBy(500); before - top() }
+            assertEquals(0f, held(Offset(600f, 250f)), "in the middle it rests")
+            assertTrue(held(Offset(600f, 490f)) > 0)
+            assertEquals(0f, held(null), "they left")
+            assertEquals(0f, held(Offset(60f, 490f)), "over what it begins with, which fits")
+            assertTrue(held(Offset(600f, 5f)) < 0)
+        }
+    }
+
+    @Test
     fun aStartPageOfDirectoriesSaysWhereEachLiesAndSearchesOnceTyped() {
         val recent = listOf("compose-lib", "dittocad").map { name -> RecentDocument(name, "~/w/$name", onOpen = { said += name }) }
         shown({
