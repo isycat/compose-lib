@@ -31,6 +31,9 @@ import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
@@ -157,8 +160,10 @@ public fun <T> SelectField(
                 letter != null -> options.indices.map { (at + 1 + it).mod(options.size) }.filter { options[it].name.startsWith(letter, ignoreCase = true) }
                 else -> return@PressedField false
             }
-            order.firstOrNull { options[it].enabled }?.let { onChoose(options[it].value) }
-            true
+            val to = order.firstOrNull { options[it].enabled }
+            to?.let { onChoose(options[it].value) }
+            // A letter that no option begins with is the surroundings' to use, as for a tool.
+            to != null || letter == null
         },
     ) { width, close ->
         Choices(options, chosen, onChoose, close, width, filters != null || options.size > MOST_UNSEARCHED, onPreview, search, actions, filters, passes)
@@ -322,12 +327,12 @@ internal fun PressedField(
         Box {
             FieldFrame(
                 ringOf(error != null, open || focused && byKeys, pointed),
-                Modifier.fillMaxWidth().onSizeChanged { width = it.width }.semantics {
+                Modifier.fillMaxWidth().onSizeChanged { width = it.width }.opensMenu().semantics {
                     contentDescription = name
                     stateDescription = value
                 }.onKeyEvent {
                     if (it.type != KeyEventType.KeyDown || open) return@onKeyEvent false
-                    onKey(it.key, it.utf16CodePoint.takeIf { code -> code > ' '.code && code < 0xE000 }?.toChar()?.toString())
+                    onKey(it.key, it.utf16CodePoint.takeIf { code -> !it.isCtrlPressed && !it.isMetaPressed && !it.isAltPressed && code > ' '.code && code < 0xE000 }?.toChar()?.toString())
                 }.then(if (enabled) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier).clickable(source, null, enabled, role = if (onPress == null) Role.DropdownList else Role.Button) { if (onPress != null) onPress() else open = !open },
                 enabled,
                 ground = ground ?: Ditto.colors.well,

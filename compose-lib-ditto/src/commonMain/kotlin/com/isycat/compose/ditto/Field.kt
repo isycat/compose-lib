@@ -57,7 +57,7 @@ import androidx.compose.ui.unit.dp
  * why shows under the field, over what lies there, so nothing moves; with [room] the field keeps a line for it instead.
  *
  * [onSet] takes the value once it is kept: one undo step. Enter keeps it and leaves the field, but one that is refused stays. [onDraft] hears each letter before that, and null where the
- * old value comes back. With [live] each letter is kept, for a name that shows elsewhere as it is typed. A value too
+ * old value comes back. With [live] each letter is kept, for a name that shows elsewhere as it is typed, and Escape puts back what it said before. A value too
  * long for it ends in an ellipsis at rest, with all of it in a tooltip.
  */
 @Composable
