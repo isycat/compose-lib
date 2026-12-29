@@ -20,6 +20,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -100,8 +102,9 @@ public fun AxisField(
 
 /**
  * Two numbers that belong together but have no axis: U and V, width and height. Small grey letters ([words]) mark them.
- * [linked], where they can keep their proportions, says whether they do. The name gives up what it can of its column for
- * them, and with no room even then they stand on the line under it.
+ * [linked], where they can keep their proportions, says whether they do. Both are always
+ * as wide as each other: in the column of the other rows' values where numbers and units fit there, else on the line under
+ * the name from edge to edge, with the link at the end of the name's own line, and only then a line for each.
  */
 @Composable
 public fun PairField(
@@ -123,11 +126,8 @@ public fun PairField(
         repeat(2) { field(it, Modifier.weight(1f)) }
         link()
     } else DittoSized(DittoSizes.Compact) { WithRowValues { values ->
-        Row(modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
-            val label: @Composable () -> Unit = { Box(Modifier.height(Ditto.sizes.control).padding(end = 6.dp), Alignment.CenterStart) { RowMenu(values, Modifier, null, "", {}, null) { RowName(name, modifier = it) } } }
-            InOneRow(label, LocalLabelColumn.current?.width ?: Ditto.sizes.label, 4.dp, 2, Modifier.weight(1f)) { field(it, Modifier) }
-            if (linked != null) Box(Modifier.height(Ditto.sizes.control), Alignment.Center) { link() }
-        }
+        val label: @Composable () -> Unit = { Box(Modifier.height(Ditto.sizes.control).padding(end = 6.dp), Alignment.CenterStart) { RowMenu(values, Modifier, null, "", {}, null) { RowName(name, modifier = it) } } }
+        Paired(label, LocalLabelColumn.current?.width ?: Ditto.sizes.label, modifier, if (linked == null) null else ({ Box(Modifier.height(Ditto.sizes.control), Alignment.Center) { link() } })) { field(it, Modifier) }
     } }
 }
 
@@ -279,6 +279,46 @@ private fun OneUnderAnother(label: @Composable () -> Unit, column: Dp, apart: Dp
                 it.place(from, y)
                 y += it.height + gap
             }
+        }
+    }
+}
+
+/**
+ * Two fields, always as wide as each other: in the value column with the [link] after them, else on the line under the
+ * [label], from edge to edge with the [link] at the end of the label's own line, else a line for each.
+ */
+@Composable
+private fun Paired(label: @Composable () -> Unit, column: Dp, modifier: Modifier, link: (@Composable () -> Unit)?, field: @Composable (Int) -> Unit) {
+    // While one is typed in or dragged they stay as they stand: a field must not leave from under its caret or the pointer.
+    var typing by remember { mutableStateOf(false) }
+    var held by remember { mutableStateOf(false) }
+    val kept = remember { Kept() }
+    Layout({
+        label()
+        repeat(2) { field(it) }
+        link?.invoke()
+    }, modifier.fillMaxWidth().onFocusChanged { typing = it.hasFocus }.pointerInput(Unit) {
+        awaitPointerEventScope { while (true) held = awaitPointerEvent(PointerEventPass.Initial).changes.any { it.pressed } }
+    }) { measurables, constraints ->
+        val room = constraints.maxWidth
+        val gap = 4.dp.roundToPx()
+        val boxes = measurables.subList(1, 3)
+        val needs = kept.needs?.takeIf { typing || held } ?: boxes.map { it.maxIntrinsicWidth(Constraints.Infinity) }.also { kept.needs = it }
+        val end = measurables.getOrNull(3)?.measure(Constraints())
+        val after = if (end == null) 0 else end.width + 6.dp.roundToPx()
+        val from = column.roundToPx()
+        val half = (room - from - after - gap) / 2
+        val beside = needs.max() <= half && measurables.first().maxIntrinsicWidth(Constraints.Infinity) <= from
+        val named = measurables.first().measure(Constraints(maxWidth = if (beside) from else (room - after).coerceAtLeast(0)))
+        val under = (room - gap) / 2
+        val stacked = !beside && needs.max() > under
+        val wide = if (beside) half else if (stacked) room else under
+        val placed = boxes.map { it.measure(Constraints.fixedWidth(wide.coerceAtLeast(0))) }
+        val top = if (beside) 0 else named.height + gap
+        layout(room, maxOf(named.height, top + if (stacked) placed.sumOf { it.height } + gap else placed.maxOf { it.height })) {
+            named.place(0, 0)
+            end?.place(room - end.width, 0)
+            placed.forEachIndexed { at, it -> it.place((if (beside) from else 0) + if (stacked) 0 else at * (wide + gap), top + if (stacked) at * (it.height + gap) else 0) }
         }
     }
 }
