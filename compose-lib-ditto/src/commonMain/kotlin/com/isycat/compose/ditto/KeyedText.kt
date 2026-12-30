@@ -28,8 +28,18 @@ import androidx.compose.ui.unit.dp
 @Composable
 public fun KeyedText(
     text: String, modifier: Modifier = Modifier, style: TextStyle = Ditto.type.body, color: Color = Ditto.ink, lines: Int = Int.MAX_VALUE, keys: List<String> = emptyList(),
-) {
-    val parts = remember(text, keys) { keyedParts(text, keys) }
+): Unit = Keyed(text, remember(text, keys) { keyedParts(text, keys) }, modifier, style, color, lines)
+
+/**
+ * A [Text] that may have names in it which a person gave, as a notice's or a dialog's: only what can be nothing but a shortcut,
+ * keys with a plus or a Mac's signs, is on keycaps, and a file named Shift stays a word.
+ */
+@Composable
+internal fun NamingText(text: String, modifier: Modifier = Modifier, style: TextStyle = Ditto.type.body, color: Color = Ditto.ink, lines: Int = 1): Unit =
+    Keyed(text, remember(text) { keyedParts(text, alone = false) }, modifier, style, color, lines)
+
+@Composable
+private fun Keyed(text: String, parts: List<KeyedPart>, modifier: Modifier, style: TextStyle, color: Color, lines: Int) {
     if (parts.none { it.keys }) return Text(text, modifier, style, color, lines)
     val signs = LocalSigns.current
     val measurer = rememberTextMeasurer()
@@ -55,9 +65,9 @@ public fun KeyedText(
 /** A part of a [KeyedText]: words, or a shortcut. */
 internal data class KeyedPart(val text: String, val keys: Boolean = false)
 
-/** [text] in its words and the shortcuts in it, those of [named] too, in the order they stand. */
-internal fun keyedParts(text: String, named: List<String> = emptyList()): List<KeyedPart> = buildList {
-    val found = (SHORTCUT.findAll(text).map { it.range } + named.asSequence().filter { it.isNotEmpty() }.flatMap { key -> Regex(Regex.escape(key)).findAll(text).map { it.range } })
+/** [text] in its words and the shortcuts in it, those of [named] too, in the order they stand. Keys by themselves are left as words unless [alone]. */
+internal fun keyedParts(text: String, named: List<String> = emptyList(), alone: Boolean = true): List<KeyedPart> = buildList {
+    val found = ((if (alone) SHORTCUT else SEVERAL).findAll(text).map { it.range } + named.asSequence().filter { it.isNotEmpty() }.flatMap { key -> Regex(Regex.escape(key)).findAll(text).map { it.range } })
         .filter { it.isApart(text) && !(text.substring(it) in ALSO_WORDS && text.substring(it) !in named && it.first.startsSentence(text)) }
         .sortedWith(compareBy({ it.first }, { -it.last }))
     var from = 0
@@ -85,4 +95,6 @@ private val ALSO_WORDS = setOf("Alt", "Shift", "Enter")
 
 private const val HELD = "(?:Ctrl|Strg|Shift|Umschalt|Maj|Alt|Cmd|Option|Win)"
 private const val PRESSED = "(?:Page Up|Page Down|(?:double-)?click|drag|F[0-9]{1,2}|[A-Z][a-z]+|[^\\s\\p{L}]|\\p{L})"
-private val SHORTCUT = Regex("(?:$HELD\\+)+$PRESSED|[⌃⌥⇧⌘]+(?:F[0-9]{1,2}|[^\\s])|F(?:1[0-9]|2[0-4]|[1-9])|Ctrl|Strg|Cmd|Esc|Alt|Shift|Enter")
+private const val TOGETHER = "(?:$HELD\\+)+$PRESSED|[⌃⌥⇧⌘]+(?:F[0-9]{1,2}|[^\\s])"
+private val SEVERAL = Regex(TOGETHER)
+private val SHORTCUT = Regex("$TOGETHER|F(?:1[0-9]|2[0-4]|[1-9])|Ctrl|Strg|Cmd|Esc|Alt|Shift|Enter")

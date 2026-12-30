@@ -106,7 +106,7 @@ public fun Dialog(
         Column(Modifier.weight(1f, fill = false)) {
             ScrollColumn(Modifier.fillMaxWidth()) {
                 Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 2.dp, bottom = 4.dp), Arrangement.spacedBy(8.dp)) {
-                    if (about.isNotEmpty()) Text(about, color = Ditto.colors.onSurfaceVariant, lines = 8)
+                    if (about.isNotEmpty()) NamingText(about, color = Ditto.colors.onSurfaceVariant, lines = 8)
                     if (content != null) content()
                 }
             }
@@ -408,7 +408,7 @@ private fun DialogHead(title: String, onClose: () -> Unit, drags: Modifier, unde
         if (mark != null) Box(Modifier.padding(end = 4.dp)) { mark() }
         Column(Modifier.weight(1f)) {
             Text(title, style = Ditto.type.title, color = Ditto.colors.onSurface, lines = 3)
-            if (under.isNotEmpty()) Text(under, color = Ditto.colors.onSurfaceVariant)
+            if (under.isNotEmpty()) NamingText(under, color = Ditto.colors.onSurfaceVariant)
         }
         heading()
         if (closes) IconButton(DittoIcons.Close, Ditto.words.close, onClose)

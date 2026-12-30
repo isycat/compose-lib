@@ -41,7 +41,8 @@ private fun Keycap(key: String, modifier: Modifier, ink: Color?) {
 }
 
 /**
- * The keys of one shortcut held together, such as Ctrl and D; a shortcut written whole, “Ctrl+D”, is drawn as its keys too.
+ * The keys of one shortcut held together, such as Ctrl and D; a shortcut written whole, “Ctrl+D”, is drawn as its keys too, and
+ * several of those, “Ctrl+K” and “Ctrl+S”, as steps pressed one after another.
  * [refused] strikes them through: the system keeps them for itself.
  */
 @Composable
@@ -54,7 +55,7 @@ internal fun Keycaps(keys: List<String>, modifier: Modifier, refused: Boolean, i
         drawContent()
         drawLine(color, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), 1.dp.toPx())
     }
-    val steps = remember(keys) { if (keys.size == 1) apart(keys[0]) else listOf(keys.flatMap { apart(it).flatten() }) }
+    val steps = remember(keys) { stepsOf(keys) }
     Row(modifier.then(strike), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         for (step in steps) Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) { step.forEach { Keycap(it, Modifier, ink) } }
     }
@@ -155,6 +156,12 @@ internal fun keysAtEnd(text: String): Pair<String, String?> {
     val steps = capsOf(keys)
     val sure = text[at - 1] == ' ' || steps.any { it.size > 1 } || FUNCTION_KEY.matches(keys)
     return if (words.isNotEmpty() && sure && areKeys(steps)) words to keys else text to null
+}
+
+/** [keys] in the steps they are pressed in: one for keys held together, and one for each where every one is a shortcut itself. */
+internal fun stepsOf(keys: List<String>): List<List<String>> {
+    val each = keys.map(::apart)
+    return if (each.size == 1 || each.all { it.size > 1 || it[0].size > 1 }) each.flatten() else listOf(each.flatten().flatten())
 }
 
 private val MAC_MODIFIERS = setOf("⌃", "⌥", "⇧", "⌘")

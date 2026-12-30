@@ -25,9 +25,9 @@ public fun EmptyState(text: String, modifier: Modifier = Modifier, about: String
         Column(Modifier.widthIn(max = 280.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             if (picture != null) Box(Modifier.padding(bottom = 16.dp).size(96.dp, 72.dp)) { picture() }
             val line = Ditto.type.body.copy(textAlign = TextAlign.Center)
-            if (about.isEmpty()) Text(text, style = line, color = Ditto.colors.onSurfaceVariant, lines = 4) else {
+            if (about.isEmpty()) NamingText(text, style = line, color = Ditto.colors.onSurfaceVariant, lines = 4) else {
                 Text(text, Modifier.padding(bottom = 8.dp), line.copy(fontWeight = FontWeight.SemiBold), Ditto.colors.onSurface, lines = 2)
-                Text(about, style = line, color = Ditto.colors.onSurfaceVariant, lines = 4)
+                NamingText(about, style = line, color = Ditto.colors.onSurfaceVariant, lines = 4)
             }
             if (action.isNotEmpty()) Button(action, onAction, Modifier.padding(top = 12.dp), ButtonKind.Main, icon)
         }

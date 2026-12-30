@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,6 +27,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** One thing a [StatusLine] says: what is chosen, where the pointer is, the zoom. */
+@Stable
 public class Fact(
     public val text: String,
     /** The least room it takes, so that a number that changes moves nothing. */
@@ -38,7 +40,13 @@ public class Fact(
     public val menu: (() -> List<MenuEntry>)? = null,
     /** Goes to what it counts, as problems. */
     public val onClick: (() -> Unit)? = null,
-)
+    /** The keys its text names, as a hint does, “Ctrl” in “Ctrl turns snapping off”: they are on keycaps there. Without any all of it is words. */
+    public val keys: List<String> = emptyList(),
+) {
+    @Deprecated("Kept for programs built against 1.0.55", level = DeprecationLevel.HIDDEN)
+    public constructor(text: String, slot: Dp = 0.dp, tip: String = "", state: Tone? = null, menu: (() -> List<MenuEntry>)? = null, onClick: (() -> Unit)? = null) :
+        this(text, slot, tip, state, menu, onClick, emptyList())
+}
 
 /**
  * Quiet facts at the foot of the window: at the left the state with its dot, the [jobs] that
@@ -105,7 +113,9 @@ private fun Said(fact: Fact) {
     Tooltip(fact.tip, if (fact.onClick == null && fact.menu != null) Modifier.opensMenu() else Modifier, side = Side.Above) {
         Row(Modifier.height(if (Ditto.touch && press != null) 48.dp else 24.dp).then(if (press != null) Modifier.wordsPressable(RoundedCornerShape(4.dp), onClick = press) else Modifier), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
             if (fact.state != null) Dot(fact.state)
-            Text(fact.text, Modifier.widthIn(min = fact.slot), Ditto.type.caption.copy(fontFeatureSettings = "tnum"), Ditto.colors.onSurfaceVariant)
+            val style = Ditto.type.caption.copy(fontFeatureSettings = "tnum")
+            if (fact.keys.isEmpty()) Text(fact.text, Modifier.widthIn(min = fact.slot), style, Ditto.colors.onSurfaceVariant)
+            else KeyedText(fact.text, Modifier.widthIn(min = fact.slot), style, Ditto.colors.onSurfaceVariant, lines = 1, keys = fact.keys)
             if (open && fact.menu != null) Menu({ open = false }, Side.Above, entries = fact.menu)
         }
     }

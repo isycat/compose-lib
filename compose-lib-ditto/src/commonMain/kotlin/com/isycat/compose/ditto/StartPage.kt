@@ -181,7 +181,7 @@ private fun Tile(name: String, onClick: () -> Unit, modifier: Modifier, chosen: 
             }
             Column(Modifier.padding(start = 4.dp)) {
                 Text(name, style = Ditto.type.body.copy(fontWeight = FontWeight.SemiBold), color = Ditto.colors.onSurface, lines = 2)
-                if (line.isNotEmpty()) Text(line, style = Ditto.type.caption, color = Ditto.colors.onSurfaceVariant)
+                if (line.isNotEmpty()) NamingText(line, style = Ditto.type.caption, color = Ditto.colors.onSurfaceVariant)
             }
         }
     }
@@ -341,7 +341,7 @@ public fun StartPage(
             val begin: @Composable ColumnScope.() -> Unit = {
                 Image(mark, null, Modifier.offset((-4).dp).size(104.dp))
                 if (wordmark != null) wordmark() else Text(name, Modifier.semantics { heading() }, Ditto.type.headline, Ditto.colors.onSurface)
-                if (line.isNotEmpty()) Text(line, style = Ditto.type.page, color = Ditto.colors.onSurfaceVariant, lines = 4)
+                if (line.isNotEmpty()) NamingText(line, style = Ditto.type.page, color = Ditto.colors.onSurfaceVariant, lines = 4)
                 Spacer(Modifier.height(18.dp))
                 actions.take(3).forEachIndexed { at, action -> Begins(action, main = at == 0) }
                 side?.invoke(this)
@@ -508,7 +508,7 @@ private fun Begins(action: StartAction, main: Boolean) {
         Icon(action.icon, null, size = 20.dp, tint = if (main) ink else Ditto.colors.primary)
         Column(Modifier.weight(1f), Arrangement.spacedBy(1.dp)) {
             Text(action.name, style = Ditto.type.page.copy(fontWeight = FontWeight.SemiBold), color = ink)
-            if (action.about.isNotEmpty()) Text(action.about, style = Ditto.type.caption, color = ink.copy(alpha = 0.8f), lines = Int.MAX_VALUE)
+            if (action.about.isNotEmpty()) NamingText(action.about, style = Ditto.type.caption, color = ink.copy(alpha = 0.8f), lines = Int.MAX_VALUE)
         }
         if (!Ditto.touch) Keycaps(action.keys, Modifier, refused = false, ink = ink)
     }

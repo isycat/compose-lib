@@ -45,6 +45,23 @@ class KeysWrittenTest {
     }
 
     @Test
+    fun aGivenNameIsNoKey() {
+        fun marked(text: String) = keyedParts(text, alone = false).joinToString("") { if (it.keys) "[${it.text}]" else it.text }
+        assertEquals("Delete Shift and F2? [Ctrl+Z] brings them back", marked("Delete Shift and F2? Ctrl+Z brings them back"))
+        assertEquals("[⌘Z] brings Enter back", marked("⌘Z brings Enter back"))
+    }
+
+    @Test
+    fun severalShortcutsAreSteps() {
+        assertEquals(listOf(listOf("Ctrl", "K"), listOf("Ctrl", "S")), stepsOf(listOf("Ctrl+K", "Ctrl+S")))
+        assertEquals(listOf(listOf("Ctrl", "K"), listOf("Ctrl", "S")), stepsOf(listOf("Ctrl+K Ctrl+S")))
+        assertEquals(listOf(listOf("Ctrl", "K")), stepsOf(listOf("Ctrl", "K")))
+        assertEquals(listOf(listOf("Ctrl", "Shift", "S")), stepsOf(listOf("Ctrl+Shift", "S")))
+        assertEquals(listOf(listOf("G"), listOf("P")), stepsOf(listOf("G P")))
+        assertEquals(emptyList(), stepsOf(emptyList()).flatten())
+    }
+
+    @Test
     fun aTooltipsKeysAreFoundAtItsEnd() {
         assertEquals("Reload" to "Ctrl+R", keysAtEnd("Reload (Ctrl+R)"))
         assertEquals("Save" to "⌘S", keysAtEnd("Save (⌘S)"))

@@ -109,7 +109,7 @@ internal fun <T> DialogKinds(kinds: List<DialogKind<T>>, chosen: T, onChoose: (T
                         Icon(kind.icon, null, size = if (Ditto.touch) 24.dp else 18.dp, tint = ink)
                         Column(Modifier.weight(1f)) {
                             Text(kind.name, style = Ditto.type.body.copy(fontWeight = FontWeight.SemiBold), color = ink)
-                            if (kind.about.isNotEmpty()) Text(kind.about, style = Ditto.type.caption, color = Ditto.colors.onSurfaceVariant)
+                            if (kind.about.isNotEmpty()) NamingText(kind.about, style = Ditto.type.caption, color = Ditto.colors.onSurfaceVariant)
                         }
                     }
                 }

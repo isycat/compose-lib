@@ -75,8 +75,8 @@ public fun NoticeBar(
                 }, null, size = 16.dp, tint = if (tone == Tone.Quiet) Ditto.colors.primary else tone.ink(),
             )
             Column(Modifier.weight(1f, fill = progress != null).then(if (onText != null) Modifier.wordsPressable(RoundedCornerShape(4.dp), onClick = onText) else Modifier), Arrangement.spacedBy(1.dp)) {
-                Text(text, color = Ditto.colors.onSurface, lines = if (inPanel) Int.MAX_VALUE else 3)
-                if (about.isNotEmpty()) Text(about, style = Ditto.type.caption, color = Ditto.colors.onSurfaceVariant, lines = if (inPanel) Int.MAX_VALUE else 3)
+                NamingText(text, color = Ditto.colors.onSurface, lines = if (inPanel) Int.MAX_VALUE else 3)
+                if (about.isNotEmpty()) NamingText(about, style = Ditto.type.caption, color = Ditto.colors.onSurfaceVariant, lines = if (inPanel) Int.MAX_VALUE else 3)
                 if (progress != null) ProgressBar(progress.share, Modifier.padding(top = 5.dp, bottom = 2.dp))
             }
             if (count > 1) Badge(count.toString())
