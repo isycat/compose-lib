@@ -33,9 +33,11 @@ import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.ObserverModifierNode
 import androidx.compose.ui.node.PointerInputModifierNode
+import androidx.compose.ui.node.TraversableNode
 import androidx.compose.ui.node.UnplacedAwareModifierNode
 import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.node.observeReads
+import androidx.compose.ui.node.traverseAncestors
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.unit.Dp
@@ -161,7 +163,7 @@ internal fun Tipped(modifier: Modifier, side: Side, warmed: Boolean, shows: Bool
 
 /**
  * Opens a tooltip as the pointer or the keys rest on what it is on. One node of its own hears all it takes, since nearly
- * every control has one and few ever open.
+ * every control has one and few ever open. Of one inside another only the innermost opens.
  */
 internal data class Rests(val open: MutableState<Boolean>, val shows: Boolean, val warmed: Boolean, val wait: Long, val told: Boolean) : ModifierNodeElement<RestsNode>() {
     override fun create() = RestsNode(open, shows, warmed, wait, told)
@@ -175,7 +177,9 @@ internal data class Rests(val open: MutableState<Boolean>, val shows: Boolean, v
 }
 
 internal class RestsNode(private val open: MutableState<Boolean>, var shows: Boolean, var warmed: Boolean, var wait: Long, var told: Boolean) : Modifier.Node(),
-    PointerInputModifierNode, FocusEventModifierNode, KeyInputModifierNode, UnplacedAwareModifierNode, CompositionLocalConsumerModifierNode, ObserverModifierNode {
+    PointerInputModifierNode, FocusEventModifierNode, KeyInputModifierNode, UnplacedAwareModifierNode, CompositionLocalConsumerModifierNode, ObserverModifierNode, TraversableNode {
+    override val traverseKey: Any get() = RestsNode
+
     private var hovered = false
     private var focused = false
     private var byKeys = false
@@ -187,8 +191,26 @@ internal class RestsNode(private val open: MutableState<Boolean>, var shows: Boo
     private var gone = false
     private var opening: Job? = null
 
+    /** Whether this is what is rested on, for the ones round it to stay closed. */
+    private var rested = false
+
+    /** How many inside this one are rested on. */
+    private var inside = 0
+
+    private fun tellsOuter(now: Boolean) {
+        if (rested == now) return
+        rested = now
+        traverseAncestors(RestsNode) {
+            (it as RestsNode).inside += if (now) 1 else -1
+            it.look()
+            true
+        }
+    }
+
     fun look() {
-        val wanted = shows && !gone && (told || !put && (hovered || focused && byKeys))
+        // One put away gives its place to none: a press is heard by those round it too.
+        tellsOuter(shows && !gone && (told || hovered || focused && byKeys && !put))
+        val wanted = isAttached && shows && !gone && (told || inside == 0 && !put && (hovered || focused && byKeys))
         if (!wanted) {
             opening?.cancel()
             opening = null
@@ -253,10 +275,13 @@ internal class RestsNode(private val open: MutableState<Boolean>, var shows: Boo
     }
 
     override fun onDetach() {
+        tellsOuter(false)
         hovered = false
         focused = false
         put = false
         opening = null
         open.value = false
     }
+
+    private companion object
 }
