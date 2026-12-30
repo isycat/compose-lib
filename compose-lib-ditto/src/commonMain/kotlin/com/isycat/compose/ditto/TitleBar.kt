@@ -94,6 +94,15 @@ public interface TitleWindow {
 
     public fun takesPressesAt(part: Any, area: Rect?) {}
 
+    /**
+     * True where the system offers its own places for the window while the pointer rests on the maximise button, as Windows 11's
+     * snap layouts. It is then told where that button is ([maximiseButtonAt]), in the window's pixels, or null once it is
+     * gone; and the button does not say its name, which would lie under what the system shows.
+     */
+    public val offersPlaces: Boolean get() = false
+
+    public fun maximiseButtonAt(area: Rect?) {}
+
     /** Over the top 6 of the bar, where nothing of the window's own frame is left to size it by. */
     @Composable
     public fun TopEdge() {}
@@ -326,8 +335,10 @@ internal fun TitleMenuButton(given: TitleMenu?, doors: Modifier, owned: Modifier
 
 @Composable
 private fun WindowButtons(window: TitleWindow, modifier: Modifier) = Row(modifier, Arrangement.spacedBy(BETWEEN_BUTTONS)) {
+    val places = window.offersPlaces
+    if (places) DisposableEffect(window) { onDispose { window.maximiseButtonAt(null) } }
     WindowButton(window, DittoIcons.Remove, Ditto.words.minimise, onClick = window::minimise)
-    WindowButton(window, if (window.maximised) DittoIcons.FilterNone else DittoIcons.CropSquare, if (window.maximised) Ditto.words.putBack else Ditto.words.maximise, 14.dp, onClick = window::toggleMaximised)
+    WindowButton(window, if (window.maximised) DittoIcons.FilterNone else DittoIcons.CropSquare, if (window.maximised) Ditto.words.putBack else Ditto.words.maximise, 14.dp, modifier = if (places) Modifier.onGloballyPositioned { window.maximiseButtonAt(it.boundsInWindow()) } else Modifier, tells = !places, onClick = window::toggleMaximised)
     WindowButton(window, DittoIcons.Close, Ditto.words.close, closes = true, onClick = window::close)
 }
 
@@ -372,11 +383,11 @@ private fun HistorySteps(icon: ImageVector, name: String, says: String, list: St
 }
 
 @Composable
-private fun WindowButton(window: TitleWindow, icon: ImageVector, name: String, size: Dp = 16.dp, closes: Boolean = false, onClick: () -> Unit) {
+private fun WindowButton(window: TitleWindow, icon: ImageVector, name: String, size: Dp = 16.dp, closes: Boolean = false, modifier: Modifier = Modifier, tells: Boolean = true, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val hovered by source.collectIsHoveredAsState()
-    Tooltip(name) {
-        Box(Modifier.width(window.buttonWidth).fillMaxHeight().hoverable(source).background(if (closes && hovered) CLOSE_RED else Color.Transparent).pressable(RectangleShape, onClick = onClick), Alignment.Center) {
+    Tooltip(if (tells) name else "") {
+        Box(modifier.width(window.buttonWidth).fillMaxHeight().hoverable(source).background(if (closes && hovered) CLOSE_RED else Color.Transparent).pressable(RectangleShape, onClick = onClick), Alignment.Center) {
             Icon(icon, name, size = size, tint = if (closes && hovered) Color.White else Ditto.colors.onSurfaceVariant)
         }
     }

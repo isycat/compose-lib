@@ -248,6 +248,26 @@ class FrameTest {
         }
     }
 
+    /** Where the system shows its own places over the maximise button, it is told where that is, and the button's name stays away from under them. */
+    @Test
+    fun theTitleBarTellsWhereItsMaximiseButtonIs() {
+        val told = mutableListOf<Rect?>()
+        var there by mutableStateOf(true)
+        val window = object : TitleWindow by Window() {
+            override val offersPlaces = true
+            override fun maximiseButtonAt(area: Rect?) { told += area }
+        }
+        shown({ Box(Modifier.width(800.dp)) { if (there) TitleBar("ditto", window = window) } }) {
+            val button = onNodeWithContentDescription("Maximise").fetchSemanticsNode().boundsInWindow
+            assertTrue(told.last()!!.contains(button.center) && told.last()!!.width == window.buttonWidth.value, "$told, $button")
+            onNodeWithContentDescription("Maximise").performClick()
+            assertEquals(listOf("large"), said)
+            there = false
+            waitForIdle()
+            assertEquals(null, told.last())
+        }
+    }
+
     /** A program that still opens what the window shows leaves the window its own to move, put away and close. */
     @Test
     fun whileTheProgramWaitsOnlyTheWindowsButtonsActAndAnyPressMovesIt() {
