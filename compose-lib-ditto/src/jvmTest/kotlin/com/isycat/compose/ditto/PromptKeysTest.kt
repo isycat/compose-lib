@@ -189,4 +189,73 @@ class PromptKeysTest {
             assertEquals(listOf("keep A"), said)
         }
     }
+
+    @Test
+    fun heldOnesComeBackInTheOrderTheyWereAsked() = work {
+        notice = true
+        ask("B")
+        view.held = true
+        waitForIdle()
+        onNode(hasSetTextAction()).assertIsFocused()
+        ask("A")
+        assertEquals(listOf(0, 0, 0), listOf("Remove A?", "Remove B?", "Saved").map { there(it) })
+        assertEquals(null, view.standing)
+        key(Key.Escape)
+        assertEquals(emptyList(), said)
+        view.held = false
+        waitForIdle()
+        assertEquals(listOf(0, 1), listOf("A", "B").map { there("Remove $it?") })
+        key(Key.Enter)
+        key(Key.Escape)
+        assertEquals(listOf("remove B", "keep A"), said)
+        assertEquals(1, there("Saved"))
+    }
+
+    @Test
+    fun theKeyboardGoesBackWhileHeldAndAfterTheAnswer() = work {
+        ask("A")
+        for (held in listOf(true, false)) {
+            view.held = held
+            waitForIdle()
+            onNode(hasSetTextAction()).run { if (held) assertIsFocused() else assertIsNotFocused() }
+        }
+        key(Key.Enter)
+        assertEquals(listOf("remove A"), said)
+        onNode(hasSetTextAction()).assertIsFocused()
+    }
+
+    @Test
+    fun oneNoLongerAskedWhileHeldDoesNotComeBack() = work {
+        ask("A", "B")
+        view.held = true
+        waitForIdle()
+        asked -= "A"
+        waitForIdle()
+        view.held = false
+        waitForIdle()
+        assertEquals("Remove B?", view.standing?.text)
+    }
+
+    @Test
+    fun theOneThatStandsIsReadAndAnsweredFromOutside() = work {
+        assertEquals(null, view.standing)
+        ask("A", "B")
+        assertEquals("Remove A?", view.standing?.text)
+        assertEquals(listOf("Keep", "Remove"), view.standing?.answers?.map { it.text })
+        view.standing?.accept()
+        waitForIdle()
+        assertEquals("Remove B?", view.standing?.text)
+        view.inSight = false
+        assertEquals(null, view.standing)
+        view.inSight = true
+        dialog = true
+        waitForIdle()
+        assertEquals(null, view.standing)
+        dialog = false
+        waitForIdle()
+        view.standing?.dismiss()
+        waitForIdle()
+        assertEquals(listOf("remove A", "keep B"), said)
+        assertEquals(null, view.standing)
+    }
 }
