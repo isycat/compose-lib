@@ -24,8 +24,6 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
-import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -55,11 +53,11 @@ public fun AnchorPicker(
     val source = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(8.dp)
     val cell = if (Ditto.touch) 40.dp else 20.dp
-    val window = LocalWindowInfo.current
+    val held = rememberHeardKeys()
     val places = Ditto.words.anchors
     Row(modifier, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Column(
-            Modifier.keepsPress().focusRing(shape, source).semantics {
+            Modifier.then(held.hears).keepsPress().focusRing(shape, source).semantics {
                 contentDescription = name
                 stateDescription = said
             }.onKeyEvent {
@@ -82,7 +80,7 @@ public fun AnchorPicker(
                         val chosen = anchor == at || anchor in stretched
                         Box(
                             Modifier.size(cell).focusProperties { canFocus = false }.pressable(RoundedCornerShape(6.dp), role = Role.RadioButton) {
-                                if (onStretch != null && window.keyboardModifiers.isShiftPressed) onStretch(anchor) else onChange(anchor)
+                                if (onStretch != null && held.held().shift) onStretch(anchor) else onChange(anchor)
                             }.semantics { contentDescription = places[anchor.ordinal] },
                             Alignment.Center,
                         ) { Box(Modifier.size(if (chosen) 10.dp else 4.dp).background(if (chosen) Ditto.colors.primary else Ditto.colors.outline, CircleShape)) }

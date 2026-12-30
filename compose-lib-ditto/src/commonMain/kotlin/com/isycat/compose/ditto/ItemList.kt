@@ -46,7 +46,6 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.PointerKeyboardModifiers
 import androidx.compose.ui.input.pointer.isCtrlPressed
 import androidx.compose.ui.input.pointer.isMetaPressed
 import androidx.compose.ui.input.pointer.isShiftPressed
@@ -58,7 +57,6 @@ import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasurePolicy
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -303,18 +301,15 @@ public fun <K : Any> ItemList(
      */
     onOver: (List<K>, Drop<K>?) -> Unit = { _, _ -> },
 ) {
-    val window = LocalWindowInfo.current
-    // The keys held as the pointer went down: the window itself only knows those it was told of while it had the keyboard.
-    val held = remember { arrayOfNulls<PointerKeyboardModifiers>(1) }
+    val held = rememberHeardKeys()
     var from by remember { mutableStateOf<K?>(null) }
     Pieces(
         items, chosen,
         { key ->
-            val keys = held[0] ?: window.keyboardModifiers
-            held[0] = null
-            val adds = keys.isCtrlPressed || keys.isMetaPressed
+            val keys = held.held()
+            val adds = keys.ctrl || keys.meta
             val start = items.indexOfFirst { it.key == from }
-            if (keys.isShiftPressed && start >= 0) {
+            if (keys.shift && start >= 0) {
                 val end = items.indexOfFirst { it.key == key }
                 val run = items.subList(minOf(start, end), maxOf(start, end) + 1).filter { it.pickable }.map { it.key }.toSet()
                 onChoose(if (adds) chosen + run else run)
@@ -327,14 +322,7 @@ public fun <K : Any> ItemList(
             from = key
             onChoose(setOf(key))
         },
-        modifier.pointerInput(Unit) {
-            awaitPointerEventScope {
-                while (true) {
-                    val event = awaitPointerEvent(PointerEventPass.Initial)
-                    if (event.type == PointerEventType.Press) held[0] = event.keyboardModifiers else if (event.type == PointerEventType.Exit) held[0] = null
-                }
-            }
-        },
+        modifier.then(held.hears),
         onSwitch, onHide, onRemove, onMove, refuses,
         { key ->
             // The menu speaks of what is chosen, so a right press outside it chooses first.

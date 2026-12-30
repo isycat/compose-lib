@@ -15,26 +15,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.key.isCtrlPressed
-import androidx.compose.ui.input.key.isMetaPressed
-import androidx.compose.ui.input.key.isShiftPressed
-import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputChange
-import androidx.compose.ui.input.pointer.PointerKeyboardModifiers
 import androidx.compose.ui.input.pointer.PointerType
-import androidx.compose.ui.input.pointer.isCtrlPressed
-import androidx.compose.ui.input.pointer.isMetaPressed
 import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.isSecondaryPressed
-import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.input.pointer.isTertiaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
@@ -189,31 +180,14 @@ public fun HeldList(held: HeldPress) {
     DisposableEffect(held) { onDispose { held.close() } }
     val at = held.at ?: return
     val things = held.things
-    val window = LocalWindowInfo.current
     val names = remember(things) { numbered(things.map { it.name to it.detail }) }
-    // A window that isn't Java's says nothing of the keys it holds, so the list hears them with the press or key that chooses.
-    val heard = remember(things) { HeardKeys() }
+    val keys = rememberHeardKeys()
     val entries = things.mapIndexed { index, thing ->
-        MenuItem(names[index], thing.icon, iconColor = thing.iconColor, detail = thing.detail, onLit = { held.light(thing) }) { thing.choose(heard.adds || window.keyboardModifiers.addsToChoice) }
+        MenuItem(names[index], thing.icon, iconColor = thing.iconColor, detail = thing.detail, onLit = { held.light(thing) }) { thing.choose(keys.held().add) }
     }
     Layer(remember(held, at) { Under(held, at) }, { held.close() }, focusable = !held.pressed) {
-        Box(heard.hears) {
+        Box(keys.hears) {
             FocusedMenu(entries, { held.close() }, 200.dp, Int.MAX_VALUE, through = false, letters = null, tag = null, opened = emptyList(), ticksStay = false, takes = !held.pressed) { held.close() }
-        }
-    }
-}
-
-/** Whether the last press or key in a list came with a key that adds to what is chosen. */
-private class HeardKeys {
-    var adds = false
-        private set
-
-    val hears = Modifier.onPreviewKeyEvent { event ->
-        adds = event.isShiftPressed || event.isCtrlPressed || event.isMetaPressed
-        false
-    }.pointerInput(this) {
-        awaitPointerEventScope {
-            while (true) adds = awaitPointerEvent(PointerEventPass.Initial).keyboardModifiers.addsToChoice
         }
     }
 }
@@ -229,9 +203,6 @@ internal fun numbered(things: List<Pair<String, String>>): List<String> {
         "${thing.first} $number"
     }
 }
-
-/** Whether a press with these keys adds to what is chosen. */
-internal val PointerKeyboardModifiers.addsToChoice: Boolean get() = isShiftPressed || isCtrlPressed || isMetaPressed
 
 /** [at] a place of the view that heard the press, or of the box the list stands in where the program heard it itself. */
 private class Under(private val held: HeldPress, private val at: Offset) : PopupPositionProvider, AtPlace {
