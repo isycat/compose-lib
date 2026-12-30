@@ -38,6 +38,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
@@ -51,6 +52,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** One setting: its [name], a line of help, which its name's tooltip says, and the control that applies it at once. */
@@ -160,8 +164,37 @@ private class PageView(val scroll: ScrollState) {
     val tops = mutableStateMapOf<Int, Int>()
     var focused by mutableStateOf(-1)
 
-    /** The section the list marks: the focused control's, else the one scrolled to. */
+    /** The section pressed in the list, until the page is scrolled from where that brought it; else -1. */
+    var chosen by mutableStateOf(-1)
+        private set
+    private var showing: Job? = null
+
+    /** Brings section [at] to the top, or as near it as the page's end lets it come: near the end it stays lit there all the same. */
+    fun show(at: Int, scope: CoroutineScope) {
+        showing?.cancel()
+        focused = -1
+        chosen = at
+        showing = scope.launch {
+            try {
+                scroll.animateScrollTo(tops[at] ?: 0)
+                val there = scroll.value
+                snapshotFlow { scroll.value }.first { it != there }
+            } finally {
+                // Pressing another, or a control getting the keyboard, has taken over from it already.
+                if (showing === coroutineContext[Job]) chosen = -1
+            }
+        }
+    }
+
+    /** Section [at] has the keyboard in one of its controls. */
+    fun focus(at: Int) {
+        focused = at
+        chosen = -1
+    }
+
+    /** The section the list marks: the one pressed there, the focused control's, else the one scrolled to. */
     fun inView(sections: List<SettingsSection>): Int = when {
+        chosen in sections.indices -> chosen
         focused in sections.indices -> focused
         // At the very end the last one is in view, however short it is.
         scroll.value > 0 && scroll.value == scroll.maxValue -> sections.lastIndex
@@ -272,8 +305,7 @@ public fun Preferences(
                                 val lit = each.sections.indices.firstOrNull { it >= inView && each.sections[it].name.isNotEmpty() }
                                 if (on && each.sections.size > 1) each.sections.forEachIndexed { at, section ->
                                     if (section.name.isNotEmpty()) SectionName(section.name, at == lit, depth) {
-                                        view.focused = -1
-                                        scope.launch { view.scroll.animateScrollTo(view.tops[at] ?: 0) }
+                                        view.show(at, scope)
                                     }
                                 }
                                 if (page in each.withPages) Names(each.pages, depth + 1)
@@ -383,7 +415,7 @@ private fun Sections(
             sections.forEachIndexed { at, section ->
                 Column(
                     Modifier.widthIn(max = column).fillMaxWidth().padding(top = if (at == 0) 0.dp else if (narrow) 17.dp else 22.dp).onGloballyPositioned { view.tops[at] = it.positionInParent().y.toInt() }
-                        .onFocusChanged { if (it.hasFocus) view.focused = at else if (view.focused == at) view.focused = -1 },
+                        .onFocusChanged { if (it.hasFocus) view.focus(at) else if (view.focused == at) view.focused = -1 },
                 ) {
                     heading(section)
                     if (section.note.isNotEmpty()) KeyedText(section.note, Modifier.widthIn(max = NOTE), Ditto.type.caption, Ditto.colors.onSurfaceVariant, lines = 4)
