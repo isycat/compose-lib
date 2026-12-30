@@ -162,26 +162,6 @@ class HeldPressTest {
         assertEquals(emptyList(), rows())
     }
 
-    /** The window says nothing of the keys in these two, as one that isn't Java's. */
-    @Test
-    fun aPressOnARowWithShiftAdds() = shown {
-        hold()
-        mouse { release() }
-        val row = onNodeWithText("Face 1", useUnmergedTree = true).fetchSemanticsNode().boundsInWindow.center
-        onNode(isFocused()).performKeyInput { keyDown(Key.ShiftLeft) }
-        mouse { moveTo(row - Offset(4f, 0f)); moveTo(row); press(); release() }
-        assertEquals("1 chosen too", said.last())
-    }
-
-    @Test
-    fun enterWithCtrlAdds() = shown {
-        hold()
-        mouse { release() }
-        onNode(isFocused()).performKeyInput { pressKey(Key.DirectionDown); keyDown(Key.CtrlLeft); keyDown(Key.Enter) }
-        waitForIdle()
-        assertEquals("0 chosen too", said.last())
-    }
-
     @Test
     fun aPressOnARowWithShiftAdds() = shown {
         hold()
