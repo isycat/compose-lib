@@ -37,7 +37,7 @@ internal fun Layer(place: PopupPositionProvider, onClose: (() -> Unit)? = null, 
     val openers = LocalOpeners.current
     // Only where there is another menu to go to, and never for a submenu, which its own menu holds.
     val window = remember(focusable) { WholeWindow().takeIf { focusable && onClose != null && place !is BesideRow && openers != null && openers.all.size > if (place is AtPlace) 0 else 1 } }
-    val shown: @Composable () -> Unit = { layers.frame { CompositionLocalProvider(LocalRowValues provides null) { CompositionLocalProvider(LocalRings provides null, LocalDialogStart provides null, LocalKeysPlace provides null, LocalOpeners provides remember { Openers() }) { DittoSized(DittoSizes.Compact, content) } } } }
+    val shown: @Composable () -> Unit = { layers.frame { CompositionLocalProvider(LocalRowValues provides null) { CompositionLocalProvider(LocalRings provides null, LocalDialogStart provides null, LocalKeysPlace provides null, LocalQuestions provides null, LocalOpeners provides remember { Openers() }) { DittoSized(DittoSizes.Compact, content) } } } }
     Popup(
         window ?: place, onClose, PopupProperties(focusable = focusable, clippingEnabled = false),
         onPreviewKeyEvent = keys,

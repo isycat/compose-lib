@@ -42,6 +42,7 @@ public class Progress(public val share: Float? = null)
  * closed. [tone] changes its mark alone: yellow is worth knowing, red has failed, and anything else informs. Over a page, the standard,
  * it floats 8 under the title bar, in the middle, as wide as its words, or with [progress] 460; [inPanel] it takes
  * the panel's width, says all of its words, and has its [actions] under them, at the right, where too little room is left beside them.
+ * Over a view, it waits while a question stands there ([Questions]).
  */
 @Composable
 public fun NoticeBar(
@@ -62,6 +63,7 @@ public fun NoticeBar(
     /** Stands before the [actions]: a box to tick. */
     aside: @Composable () -> Unit = {},
 ) {
+    if (!inPanel && LocalQuestions.current?.stands == true) return
     val spoken = Modifier.semantics { liveRegion = if (tone == Tone.Failed) LiveRegionMode.Assertive else LiveRegionMode.Polite }
     val words: @Composable () -> Unit = {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {

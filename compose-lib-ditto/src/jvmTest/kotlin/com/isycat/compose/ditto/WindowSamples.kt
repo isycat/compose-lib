@@ -1,5 +1,7 @@
 package com.isycat.compose.ditto
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -133,13 +135,17 @@ internal val WINDOWS: Map<String, Sample> = mapOf(
     },
     "Prompt" to Sample(160) {
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Prompt("Create link?", listOf(Answer("No") {}, Answer("Yes") {}))
-            Prompt("wall is locked", listOf(Answer("Dismiss") {}, Answer("Unlock") {}), about = "Unlock it to change it", icon = DittoIcons.Lock)
-            Prompt("Bore is used", listOf(Answer("Cancel") {}, Answer("Delete all 3", deletes = true) {}), buildAnnotatedString {
+            Alone { Prompt("Create link?", listOf(Answer("No") {}, Answer("Yes") {})) }
+            Alone { Prompt("wall is locked", listOf(Answer("Dismiss") {}, Answer("Unlock") {}), about = "Unlock it to change it", icon = DittoIcons.Lock) }
+            Alone { Prompt("Bore is used", listOf(Answer("Cancel") {}, Answer("Delete all 3", deletes = true) {}), buildAnnotatedString {
                 withLink(LinkAnnotation.Clickable("1") {}) { append("Fillet 2") }
                 append(", ")
                 withLink(LinkAnnotation.Clickable("2") {}) { append("Chamfer 1") }
-            })
+            }) }
         }
     },
 )
+
+/** Each over a view of its own, as only one question stands over a view. */
+@Composable
+private fun Alone(question: @Composable () -> Unit) = CompositionLocalProvider(LocalQuestions provides remember { Questions() }, content = question)

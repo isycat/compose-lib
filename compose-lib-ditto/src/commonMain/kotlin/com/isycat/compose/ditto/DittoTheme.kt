@@ -282,6 +282,7 @@ public fun DittoTheme(
         LocalPresses provides presses,
         LocalCutTexts provides cuts,
         LocalKeysPlace provides place,
+        LocalQuestions provides (LocalQuestions.current ?: remember { Questions() }),
         LocalDialogsOver provides if (around == null) remember { DialogsOver() } else LocalDialogsOver.current,
         LocalOpeners provides if (around == null) remember { Openers() } else LocalOpeners.current,
         LocalCarries provides if (around == null) remember { Carries() } else LocalCarries.current,
@@ -300,7 +301,7 @@ public fun DittoTheme(
         }
         Box(
             telling.onPreviewKeyEvent { it.type == KeyEventType.KeyDown && it.key == Key.Escape && escapes.escape() }
-                .onFocusChanged { has[0] = it.hasFocus; has[1] = it.isFocused }.focusRequester(keys).focusProperties { canFocus = escapes.any || has[1] }.focusTarget(),
+                .onFocusChanged { has[0] = it.hasFocus; has[1] = it.isFocused; place.free = !it.hasFocus }.focusRequester(keys).focusProperties { canFocus = escapes.any || has[1] }.focusTarget(),
             propagateMinConstraints = true,
         ) {
             content()
