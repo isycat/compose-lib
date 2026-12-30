@@ -112,7 +112,7 @@ public class SketchSizeActions(
 )
 
 /**
- * The [sizes] of a sketch as drawings dimension a part: a length beside its line with extension lines and arrows, a radius
+ * The [sizes] of what is drawn as drawings dimension a part: a length beside its line with extension lines and arrows, a radius
  * from its centre. Each reads in the colour of its arrows with no ground behind it, parallel to its arrow and upright: in a
  * gap in the middle of an arrow long enough to hold it, beside a shorter one. The texts keep clear of each other, and of
  * the panels that stand over the view at [covered], where that can be.

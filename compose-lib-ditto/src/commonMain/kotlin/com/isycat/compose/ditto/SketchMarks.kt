@@ -15,6 +15,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerKeyboardModifiers
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
@@ -98,7 +100,12 @@ private fun Sign(mark: SketchMark, modifier: Modifier, onHover: (Any, Boolean) -
                         when (event.type) {
                             PointerEventType.Enter -> hover(mark.key, true)
                             PointerEventType.Exit -> hover(mark.key, false)
-                            PointerEventType.Press -> press(mark.key, event.keyboardModifiers)
+                            PointerEventType.Press -> {
+                                // The main button is the mark's: the view under it would take it for a press on what is drawn there.
+                                val down = event.changes.first()
+                                if (down.type != PointerType.Mouse || event.buttons.isPrimaryPressed) down.consume()
+                                press(mark.key, event.keyboardModifiers)
+                            }
                         }
                     }
                 }
