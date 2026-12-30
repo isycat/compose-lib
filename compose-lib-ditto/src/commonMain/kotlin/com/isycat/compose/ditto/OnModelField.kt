@@ -1,13 +1,18 @@
 package com.isycat.compose.ditto
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
@@ -18,6 +23,7 @@ import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.utf16CodePoint
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -52,7 +58,8 @@ public class OnModelKeys {
 /**
  * The number of the current tool, beside what it changes: a [NumberField] itself, on a ground of its own with a shadow,
  * and nothing round it. Place it 24 from the handle. [word] names what is no axis (“Radius”); an axis is said by its
- * colour. Enter in it applies the tool ([onApply]). It fades to 40% while its handle is [dragged].
+ * colour. Enter in it applies the tool ([onApply]). It fades to 40% while its handle is [dragged]. With no [width] of its
+ * own, [Dp.Unspecified], it is as wide as what it says needs, as the size it stands for on a drawing is.
  */
 @Composable
 public fun OnModelField(
@@ -89,7 +96,40 @@ public fun OnModelField(
     }
     val seen by animateFloatAsState(if (dragged) 0.4f else 1f)
     NumberBox(
-        typing, value, onSet, name, modifier.alpha(seen).width(width).outerShadow(Elevation.Panel, RoundedCornerShape(Ditto.sizes.fieldRadius)), unit, onLive, limits, step, decimals, sum, onSum, written,
+        typing, value, onSet, name, modifier.alpha(seen).onModel(width), unit, onLive, limits, step, decimals, sum, onSum, written,
         LocalMaths.current, axis, word, "", steppers = false, enabled = true, error, ground = Ditto.colors.surfaceLowest, leaves = false, onEnter = { true.also { onApply() } },
     )
 }
+
+/**
+ * What is typed for a size on a drawing that says more than a number, as one being drawn does: a [Field] as wide as its
+ * text, on a ground of its own as an [OnModelField] is, so that nothing of the drawing shows behind it. Each letter is
+ * kept at once with [live], and [error] is why what stands in it can't be used.
+ */
+@Composable
+public fun OnModelText(
+    value: String,
+    onSet: (String) -> Unit,
+    name: String,
+    modifier: Modifier = Modifier,
+    live: Boolean = false,
+    error: String? = null,
+    /** What of its text is chosen as it is entered; else all of it. */
+    selection: ((String) -> TextRange)? = null,
+    onDraft: (String?) -> Unit = {},
+    onEnter: () -> Boolean = { false },
+) {
+    val typing = rememberTyping()
+    val source = remember { MutableInteractionSource() }
+    val pointed by source.collectIsHoveredAsState()
+    WithReason(typing.wrong ?: error, room = false, modifier) {
+        FieldFrame(ringOf(typing.wrong != null || error != null, typing.focused, pointed), Modifier.onModel(Dp.Unspecified).asksMenuAround(typing), ground = Ditto.colors.surfaceLowest) {
+            TypedText(typing, value, name, onSet, Modifier.weight(1f), onDraft = onDraft, selection = selection, live = live, source = source, leaves = true, onEnter = onEnter)
+        }
+    }
+}
+
+/** [width], or as wide as the field's own text needs but never narrower than it is high, over a shadow. */
+@Composable
+private fun Modifier.onModel(width: Dp): Modifier =
+    (if (width == Dp.Unspecified) widthIn(min = Ditto.sizes.control).width(IntrinsicSize.Max) else width(width)).outerShadow(Elevation.Panel, RoundedCornerShape(Ditto.sizes.fieldRadius))

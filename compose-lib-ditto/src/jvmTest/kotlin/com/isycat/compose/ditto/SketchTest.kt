@@ -12,6 +12,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
@@ -155,5 +156,45 @@ class SketchTest {
         val field = onNodeWithTag("field").getUnclippedBoundsInRoot()
         assertEquals(150.dp to 178.dp, (field.left + field.right) / 2 to (field.top + field.bottom) / 2)
         onNodeWithText("12.5").assertDoesNotExist()
+    }
+
+    /** A size that is typed: its field is as wide as its text needs, and nothing of the size's line shows through it. */
+    private fun typedSize(field: @androidx.compose.runtime.Composable () -> Unit, check: ComposeUiTest.() -> Unit) = runComposeUiTest {
+        setContent {
+            DittoTheme {
+                Box(Modifier.requiredSize(300.dp).background(Color.Black).testTag("view")) {
+                    // Its text leaves a gap far narrower than the field: the line would run on under it.
+                    SketchSizes(listOf(SketchSize.Span(Offset(20f, 150f), Offset(280f, 150f), Offset(0f, 1f), "4")), typed = 0, field = field)
+                }
+            }
+        }
+        waitForIdle()
+        check()
+        val pixels = onNodeWithTag("view").captureToImage()
+        System.getenv("SKETCH_PICTURES")?.let { javax.imageio.ImageIO.write(pixels.toAwtImage(), "png", java.io.File(it, "typed-${System.nanoTime()}.png")) }
+        val at = onNodeWithTag("field").getUnclippedBoundsInRoot()
+        // Down the field just within its ends, above and below where text can be, all is one ground.
+        val map = pixels.toPixelMap()
+        val ground = map[at.left.value.toInt() + 5, at.top.value.toInt() + 6]
+        for (y in at.top.value.toInt() + 6..at.bottom.value.toInt() - 6) assertEquals(ground, map[at.left.value.toInt() + 5, y])
+        assertEquals(1f, ground.alpha)
+    }
+
+    @Test
+    fun aSizeBeingDrawnIsAsWideAsItsText() {
+        var short = 0.dp
+        typedSize({ OnModelText("40", {}, "Size", Modifier.testTag("field"), live = true) }) { short = onNodeWithTag("field").getUnclippedBoundsInRoot().let { it.right - it.left } }
+        assertTrue(short in 28.dp..60.dp, "$short")
+        typedSize({ OnModelText("40 + width / 2", {}, "Size", Modifier.testTag("field"), live = true) }) {
+            assertTrue(onNodeWithTag("field").getUnclippedBoundsInRoot().let { it.right - it.left } > short + 40.dp)
+        }
+    }
+
+    @Test
+    fun aSizeThatStandsIsAsWideAsItsNumber() {
+        for (focused in listOf(true, false)) typedSize({ OnModelField(40.0, {}, "Size", Modifier.testTag("field"), unit = Measure.Millimetres, width = androidx.compose.ui.unit.Dp.Unspecified, focused = focused) }) {
+            val wide = onNodeWithTag("field").getUnclippedBoundsInRoot().let { it.right - it.left }
+            assertTrue(wide in 40.dp..90.dp, "$focused $wide")
+        }
     }
 }

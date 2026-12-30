@@ -117,7 +117,7 @@ public class SketchSizeActions(
  * the panels that stand over the view at [covered], where that can be.
  *
  * With [actions] the texts that have a key are pressed to open them. Where the one with the key [open] stands, [field] is
- * shown in its place: an [OnModelField], 160 wide. It calls [unplaced] where that one has no place on the view. A size
+ * shown in its place: an [OnModelField] with no width of its own, or an [OnModelText], both as wide as their text. It calls [unplaced] where that one has no place on the view. A size
  * that a tool is drawing now has no key: while it is typed, [typed] is where it stands in [sizes], and [field] stays inside
  * the view.
  * While a constraint waits for its picks give no [actions]: every press goes through the sizes.
