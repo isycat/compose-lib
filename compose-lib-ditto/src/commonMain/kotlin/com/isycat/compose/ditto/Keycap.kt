@@ -115,6 +115,7 @@ internal fun written(keys: List<String>): String =
 internal fun capsOf(text: String): List<List<String>> {
     fun step(text: String): List<String> = when {
         text.isEmpty() -> emptyList()
+        text.length > 1 && text.all { it in '←'..'↓' } -> text.map { it.toString() }
         text.length > 1 && text.take(1) in MAC_MODIFIERS -> listOf(text.take(1)) + step(text.drop(1))
         text == "+" -> listOf(text)
         text.endsWith('+') -> text.dropLast(1).let { step(it.substringBeforeLast('+', "")) + (it.substringAfterLast('+') + "+") }
@@ -143,7 +144,7 @@ internal fun areKeys(steps: List<List<String>>): Boolean = steps.isNotEmpty() &&
 
 /** The keys of each step in [key], a name for one cap that may hold a whole shortcut, “Ctrl+D” or “R R”; a key's own name stays whole. */
 private fun apart(key: String): List<List<String>> =
-    if (key.length > 1 && (key.take(1) in MAC_MODIFIERS || key.indexOf('+', 1) in 1 until key.lastIndex || key.split(' ').let { it.size > 1 && it.all { word -> word.length == 1 } })) capsOf(key) else listOf(listOf(key))
+    if (key.length > 1 && (key.take(1) in MAC_MODIFIERS || key.all { it in '←'..'↓' } || key.indexOf('+', 1) in 1 until key.lastIndex || key.split(' ').let { it.size > 1 && it.all { word -> word.length == 1 } })) capsOf(key) else listOf(listOf(key))
 
 /**
  * A tooltip's [text] and the shortcut a program wrote after it, “Reload (Ctrl+R)”, which is drawn as keys; none for any other

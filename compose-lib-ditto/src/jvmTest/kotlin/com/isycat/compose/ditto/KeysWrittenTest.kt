@@ -58,6 +58,7 @@ class KeysWrittenTest {
         assertEquals(listOf(listOf("Ctrl", "K")), stepsOf(listOf("Ctrl", "K")))
         assertEquals(listOf(listOf("Ctrl", "Shift", "S")), stepsOf(listOf("Ctrl+Shift", "S")))
         assertEquals(listOf(listOf("G"), listOf("P")), stepsOf(listOf("G P")))
+        assertEquals(listOf(listOf("↑", "↓")), stepsOf(listOf("↑↓")))
         assertEquals(emptyList(), stepsOf(emptyList()).flatten())
     }
 

@@ -169,7 +169,7 @@ internal val ACTIONS: Map<String, Sample> = mapOf(
             KeyedText("One line that is cut before its Ctrl+Shift+S comes at the end of it all, as here", style = Ditto.type.small, lines = 1)
         }
     },
-    "KeysInParts" to Sample(420, 560) {
+    "KeysInParts" to Sample(420, 620) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             StatusLine(listOf(Fact("Saved Shift.moonshine", state = Tone.Good), Fact("Drag an arrow to move it; Ctrl turns snapping off", keys = listOf("Ctrl"))), listOf(Fact("60 fps")))
             StatusLine(listOf(Fact("Drag an arrow to move it; Ctrl turns snapping off", keys = listOf("Ctrl"))), emptyList(), onView = true)
@@ -177,6 +177,7 @@ internal val ACTIONS: Map<String, Sample> = mapOf(
             TooltipBody("Turns snap while Ctrl is held: click to snap always", emptyList())
             TooltipBody("Paints the first picked face's look onto the face (Alt)", emptyList())
             TooltipBody("Toggles the grid  (Q)", emptyList())
+            SuggestionList(listOf(Suggestion("onSurface", "Color"), Suggestion("onPrimary", "Color")), 0, {}, width = 380.dp, code = true, foot = "↑↓ to choose, Enter or Tab to complete, Esc to close", footKeys = listOf("↑↓", "Enter", "Tab", "Esc"))
             EmptyState("Nothing here yet. Press Ctrl+N to begin.")
         }
     },

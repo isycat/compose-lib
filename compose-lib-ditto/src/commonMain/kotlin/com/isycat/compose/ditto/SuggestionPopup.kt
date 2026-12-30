@@ -191,13 +191,23 @@ public fun SuggestionList(
     code: Boolean = false,
     /** A line under the list, as which of how many is lit. */
     foot: String = "",
+    /** The keys that [foot] names, “Enter” in “Enter to complete”, which are on keycaps there. */
+    footKeys: List<String> = emptyList(),
 ) {
     val rows = remember { OfferRows() }
     rows.show(offers, lit, typed, with(LocalDensity.current) { Ditto.sizes.menuRow.roundToPx() }, most, with(LocalDensity.current) { FADE.roundToPx() })
     rows.onTake = onTake
     rows.foot = foot
+    rows.footKeys = footKeys
     OfferBox(rows, modifier, width, code)
 }
+
+@Deprecated("Kept for programs built against 1.0.55", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun SuggestionList(
+    offers: List<Suggestion>, lit: Int, onTake: (Int) -> Unit, modifier: Modifier = Modifier, width: Dp = 280.dp, most: Int = 8,
+    typed: String = "", code: Boolean = false, foot: String = "",
+): Unit = SuggestionList(offers, lit, onTake, modifier, width, most, typed, code, foot, emptyList())
 
 @Composable
 private fun OfferBox(rows: OfferRows, modifier: Modifier, width: Dp, code: Boolean) = FloatingContent {
@@ -252,6 +262,10 @@ private fun SignFont?.on(text: String): AnnotatedString = AnnotatedString(text).
 private fun OfferFoot(rows: OfferRows) {
     val shown by remember(rows) { derivedStateOf { rows.foot.isNotEmpty() } }
     if (!shown) return
+    if (rows.footKeys.isNotEmpty()) {
+        KeyedText(rows.foot, Modifier.padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 4.dp), Ditto.type.caption, Ditto.colors.onSurfaceVariant, lines = 1, keys = rows.footKeys)
+        return
+    }
     val lines = LocalLines.current ?: rememberLines()
     val signs = LocalSigns.current
     val style = Ditto.type.caption
@@ -315,6 +329,7 @@ private class OfferRows private constructor(private val scroll: Scroll) : Scroll
 
     var onTake: (Int) -> Unit = {}
     var foot by mutableStateOf("")
+    var footKeys by mutableStateOf(emptyList<String>())
 
     /** As high as the list is where it has the room. */
     val natural: Int get() = minOf(count, most) * row
