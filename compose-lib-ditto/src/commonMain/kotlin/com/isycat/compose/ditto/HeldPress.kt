@@ -2,6 +2,7 @@ package com.isycat.compose.ditto
 
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
@@ -14,6 +15,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -186,11 +191,31 @@ public fun HeldList(held: HeldPress) {
     val things = held.things
     val window = LocalWindowInfo.current
     val names = remember(things) { numbered(things.map { it.name to it.detail }) }
-    MenuPopup(remember(held, at) { Under(held, at) }, { held.close() }, {
-        things.mapIndexed { index, thing ->
-            MenuItem(names[index], thing.icon, iconColor = thing.iconColor, detail = thing.detail, onLit = { held.light(thing) }) { thing.choose(window.keyboardModifiers.addsToChoice) }
+    // A window that isn't Java's says nothing of the keys it holds, so the list hears them with the press or key that chooses.
+    val heard = remember(things) { HeardKeys() }
+    val entries = things.mapIndexed { index, thing ->
+        MenuItem(names[index], thing.icon, iconColor = thing.iconColor, detail = thing.detail, onLit = { held.light(thing) }) { thing.choose(heard.adds || window.keyboardModifiers.addsToChoice) }
+    }
+    Layer(remember(held, at) { Under(held, at) }, { held.close() }, focusable = !held.pressed) {
+        Box(heard.hears) {
+            FocusedMenu(entries, { held.close() }, 200.dp, Int.MAX_VALUE, through = false, letters = null, tag = null, opened = emptyList(), ticksStay = false, takes = !held.pressed) { held.close() }
         }
-    }, 200.dp, Int.MAX_VALUE, keys = !held.pressed) { held.close() }
+    }
+}
+
+/** Whether the last press or key in a list came with a key that adds to what is chosen. */
+private class HeardKeys {
+    var adds = false
+        private set
+
+    val hears = Modifier.onPreviewKeyEvent { event ->
+        adds = event.isShiftPressed || event.isCtrlPressed || event.isMetaPressed
+        false
+    }.pointerInput(this) {
+        awaitPointerEventScope {
+            while (true) adds = awaitPointerEvent(PointerEventPass.Initial).keyboardModifiers.addsToChoice
+        }
+    }
 }
 
 /** The names of [things] with a number behind each that reads as another does: "Face 1", "Face 2". */
