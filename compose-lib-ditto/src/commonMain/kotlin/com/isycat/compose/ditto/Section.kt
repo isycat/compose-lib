@@ -26,8 +26,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.input.pointer.isAltPressed
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -179,7 +177,7 @@ private fun Foldable(
     }
     val open = kept ?: (name !in folds.folded)
     val source = remember { MutableInteractionSource() }
-    val window = LocalWindowInfo.current
+    val held = rememberHeardKeys()
     val said = if (open) Ditto.words.fold(name) else Ditto.words.unfold(name)
     val words = Ditto.words
     val renames = LocalRenameKey.current
@@ -203,8 +201,8 @@ private fun Foldable(
                 ).focusRequester(keys)
                 // While its name is typed, a press or a key there is the field's.
                 .then(
-                    if (typed) Modifier else Modifier.wordsPressable(RoundedCornerShape(6.dp), source = source) {
-                        if (kept != null) onFold(!open) else if (window.keyboardModifiers.isAltPressed) folds.foldAll(open) else folds.fold(name, open)
+                    if (typed) Modifier else held.hears.wordsPressable(RoundedCornerShape(6.dp), source = source) {
+                        if (kept != null) onFold(!open) else if (held.held().alt) folds.foldAll(open) else folds.fold(name, open)
                     }.semantics { stateDescription = said },
                 ),
             Arrangement.spacedBy(6.dp), Alignment.CenterVertically,

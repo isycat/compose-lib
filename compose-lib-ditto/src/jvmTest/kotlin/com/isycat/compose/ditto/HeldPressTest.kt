@@ -41,7 +41,6 @@ class HeldPressTest {
     private val said = mutableListOf<String>()
     private val held = HeldPress()
     private var chooses = false
-    private var shift = false
     private var names = listOf("Lid", "Face", "Face")
 
     private fun shown(touch: Boolean = true, test: ComposeUiTest.() -> Unit) = runComposeUiTest {
@@ -71,7 +70,7 @@ class HeldPressTest {
                             },
                         )
                         val real = LocalWindowInfo.current
-                        val window = remember { object : WindowInfo by real { override val keyboardModifiers get() = PointerKeyboardModifiers(isShiftPressed = shift) } }
+                        val window = remember { object : WindowInfo by real { override val keyboardModifiers get() = PointerKeyboardModifiers() } }
                         CompositionLocalProvider(LocalWindowInfo provides window) { HeldList(held) }
                     }
                 }
@@ -151,8 +150,7 @@ class HeldPressTest {
         mouse { release() }
         said.clear()
         onNode(isFocused()).performKeyInput { pressKey(Key.DirectionDown); pressKey(Key.DirectionDown) }
-        shift = true
-        onNode(isFocused()).performKeyInput { pressKey(Key.Enter) }
+        onNode(isFocused()).performKeyInput { keyDown(Key.ShiftLeft); pressKey(Key.Enter); keyUp(Key.ShiftLeft) }
         waitForIdle()
         assertEquals(listOf("0 on", "0 off", "1 on", "1 off", "1 chosen too"), said)
         hold()
@@ -165,6 +163,25 @@ class HeldPressTest {
     }
 
     /** The window says nothing of the keys in these two, as one that isn't Java's. */
+    @Test
+    fun aPressOnARowWithShiftAdds() = shown {
+        hold()
+        mouse { release() }
+        val row = onNodeWithText("Face 1", useUnmergedTree = true).fetchSemanticsNode().boundsInWindow.center
+        onNode(isFocused()).performKeyInput { keyDown(Key.ShiftLeft) }
+        mouse { moveTo(row - Offset(4f, 0f)); moveTo(row); press(); release() }
+        assertEquals("1 chosen too", said.last())
+    }
+
+    @Test
+    fun enterWithCtrlAdds() = shown {
+        hold()
+        mouse { release() }
+        onNode(isFocused()).performKeyInput { pressKey(Key.DirectionDown); keyDown(Key.CtrlLeft); keyDown(Key.Enter) }
+        waitForIdle()
+        assertEquals("0 chosen too", said.last())
+    }
+
     @Test
     fun aPressOnARowWithShiftAdds() = shown {
         hold()
