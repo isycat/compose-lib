@@ -18,6 +18,8 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.MouseButton
@@ -27,6 +29,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -94,6 +97,32 @@ class SettingsTest {
             onNodeWithText("Save as").assertIsDisplayed()
             fun top(name: String) = onNodeWithText(name).getUnclippedBoundsInRoot().top
             assertTrue(top("Save as") < top("Interface at its usual size"))
+        }
+    }
+
+    /** The last sections of a page can't come to its top: the one pressed is lit all the same, until the page is scrolled. */
+    @Test
+    fun aSectionPressedInTheListIsTheOneLitThoughThePageEndsBelowIt() {
+        val names = listOf("Look", "Files", "Reports", "Panels")
+        val page = SettingsPage("General", "General", DittoIcons.Tune, names.mapIndexed { at, name -> SettingsSection(name, List(if (at < 2) 20 else 2) { Setting("$name $it") {} }) })
+        shown({ Preferences(listOf(page), "General", {}) }) {
+            // Each name twice: in the list, then over its settings.
+            fun lit() = names.filter { name -> onAllNodesWithText(name).fetchSemanticsNodes().any { it.config.getOrNull(SemanticsProperties.Selected) == true } }
+            for (name in listOf("Reports", "Panels", "Reports", "Files", "Look")) {
+                onAllNodesWithText(name)[0].performClick()
+                waitForIdle()
+                assertEquals(listOf(name), lit())
+            }
+            onAllNodesWithText("Reports")[0].performClick()
+            waitForIdle()
+            val before = onNodeWithText("Reports 0").getUnclippedBoundsInRoot().top
+            onNodeWithTag("room").performMouseInput {
+                moveTo(center)
+                scroll(-5f)
+            }
+            waitForIdle()
+            assertTrue(onNodeWithText("Reports 0").getUnclippedBoundsInRoot().top > before, "scrolled")
+            assertEquals(listOf("Files"), lit(), "scrolled, the page says which is in view")
         }
     }
 
