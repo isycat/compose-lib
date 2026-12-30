@@ -197,4 +197,15 @@ class SketchTest {
             assertTrue(wide in 40.dp..90.dp, "$focused $wide")
         }
     }
+
+    @Test
+    fun aUnitOfASizeIsSmallerThanItsNumber() {
+        fun small(text: String) = sizeWords(text).let { drawn -> drawn.text to drawn.spanStyles.map { drawn.text.substring(it.start, it.end) } }
+        assertEquals("40\u202Fmm" to listOf("mm"), small("40 mm"))
+        assertEquals("R 2.5\u202Fcm" to listOf("cm"), small("R 2.5cm"))
+        assertEquals("10\u202Fmm + 5\u202Fmm / 2" to listOf("mm", "mm"), small("10 mm + 5 mm / 2"))
+        assertEquals("1\u00A0234\u00A0567.25\u202Fmm" to listOf("mm"), small("1234567.25 mm"))
+        assertEquals("90°" to emptyList(), small("90 deg"))
+        for (plain in listOf("40", "1482.6", "26.565°", "len_10mm", "width * 2", "4 mmm", "M8x1.25mm")) assertEquals(plain to emptyList(), small(plain))
+    }
 }

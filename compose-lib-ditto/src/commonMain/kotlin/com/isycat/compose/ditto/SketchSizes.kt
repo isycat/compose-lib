@@ -40,6 +40,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
@@ -242,13 +243,13 @@ private fun Written(size: SketchSize, style: Style, modifier: Modifier) {
             Icon(SketchIcons.Link, size.linked, size = LINK_MARK, tint = style.text.color)
             Spacer(Modifier.width(LINK_SPACE))
         }
-        OutlinedText(size.text, style.text)
+        OutlinedText(remember(size.text) { sizeWords(size.text) }, style.text)
     }
 }
 
 /** [text] with a black outline round each letter, under its shadow, then over that in its own colour, so it reads on any ground. */
 @Composable
-private fun OutlinedText(text: String, style: TextStyle) {
+private fun OutlinedText(text: AnnotatedString, style: TextStyle) {
     val width = with(LocalDensity.current) { OUTLINE.toPx() * 2 }
     Box {
         // The outline is no text of its own: the words are read once.
@@ -278,7 +279,7 @@ private class Style(val line: Color, val text: TextStyle, val measurer: TextMeas
         if (measured.isNotEmpty()) measured.keys.retainAll(labels)
     }
 
-    fun layout(label: String): TextLayoutResult = measured.getOrPut(label) { measurer.measure(label, text) }
+    fun layout(label: String): TextLayoutResult = measured.getOrPut(label) { measurer.measure(sizeWords(label), text) }
 
     fun size(label: String): IntSize = layout(label).size
 }
