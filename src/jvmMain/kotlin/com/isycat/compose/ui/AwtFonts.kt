@@ -12,6 +12,11 @@ object AwtFonts {
     /** Roboto, the title bar's font ([TitleBarDefaults.fontFamily]), at [size] points. */
     fun roboto(size: Float): Font = roboto.deriveFont(size)
 
+    /** Roboto's bold face, at [size] points. */
+    fun robotoBold(size: Float): Font = bold.deriveFont(size)
+
+    private val bold: Font by lazy { load("font/roboto_bold.ttf") }
+
     private val roboto: Font by lazy { load("font/roboto_regular.ttf") }
 
     private fun load(path: String): Font =

@@ -83,6 +83,24 @@ class StartupImagesTest {
     }
 
     @Test
+    fun aTitledCardHasTheIconOverItsNameAndTheIconAgainFaintInsideItsCorners() {
+        val words = { bold: Boolean -> listOf(SplashWord("ditto", Color.White), SplashWord("CAD", Color(0xFFC9B1F1), bold)) }
+        val card = SplashArt(words(true), colors, 12f, SplashLayout.Titled)
+        val icon = BufferedImage(8, 8, BufferedImage.TYPE_INT_ARGB).apply { (0 until 8).forEach { x -> (0 until 8).forEach { y -> setRGB(x, y, 0xFF00FF00.toInt()) } } }
+        val image = card.image(icon, "", 0f)
+        assertEquals(480 to 272, image.width to image.height)
+        val pixels = (0 until image.width).flatMap { x -> (0 until image.height).map { y -> x to y } }
+        val green = pixels.filter { (x, y) -> image.getRGB(x, y) == 0xFF00FF00.toInt() }
+        val white = pixels.filter { (x, y) -> image.getRGB(x, y) == 0xFFFFFFFF.toInt() }
+        assertTrue(green.maxOf { it.second } < white.minOf { it.second }, "the icon stands over the name")
+        assertTrue(kotlin.math.abs(green.minOf { it.first } - white.minOf { it.first }) <= 8, "both start at the left")
+        assertTrue(image.getRGB(400, 100) != card.image(null, "", 0f).getRGB(400, 100), "the icon is there again, large")
+        listOf(0 to 0, 479 to 0, 0 to 271, 479 to 271).forEach { (x, y) -> assertEquals(0, image.getRGB(x, y) ushr 24, "clear outside the corner at $x, $y") }
+        val accent = { art: SplashArt -> art.image(null, "", 0f).let { drawn -> pixels.count { (x, y) -> drawn.getRGB(x, y) == 0xFFC9B1F1.toInt() } } }
+        assertTrue(accent(card) > accent(SplashArt(words(false), colors, 12f, SplashLayout.Titled)) * 5 / 4, "a bold word is drawn heavier")
+    }
+
+    @Test
     fun theBarIsFilledOnlyAsFarAsItsProgressSays() {
         val accent = 0xC9B1F1
         val bar = { progress: Float -> art.image(null, "Opening", progress).let { image -> (32 until SplashArt.WIDTH - 32).count { x -> (image.getRGB(x, SplashArt(emptyList(), colors, 12f).height - 22) and 0xFFFFFF) == accent } } }

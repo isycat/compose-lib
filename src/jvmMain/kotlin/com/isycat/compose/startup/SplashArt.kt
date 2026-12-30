@@ -3,6 +3,8 @@ package com.isycat.compose.startup
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import com.isycat.compose.ui.AwtFonts
+import java.awt.AlphaComposite
+import java.awt.Font
 import java.awt.Graphics2D
 import java.awt.Image
 import java.awt.RenderingHints
@@ -11,8 +13,11 @@ import java.awt.image.BufferedImage
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
-/** One word of an app's name on its card, in its colour: cardSTUDIO is "card" in the text colour and "STUDIO" in the accent. */
-class SplashWord(val text: String, val color: Color)
+/**
+ * One word of an app's name on its card, in its colour, and [bold] where the name sets it so: dittoCAD is "ditto" in the
+ * text colour and "CAD" bold in the accent.
+ */
+class SplashWord @JvmOverloads constructor(val text: String, val color: Color, val bold: Boolean = false)
 
 /** A card's colours, from the app's theme: a step above its background, its outline, track, accent and quiet text. */
 class SplashColors(val background: Color, val border: Color, val track: Color, val accent: Color, val muted: Color)
@@ -34,6 +39,14 @@ sealed interface SplashLayout {
     class OverNameEnd(val across: Float, val up: Float) : SplashLayout {
         override val height = 175
     }
+
+    /**
+     * The ditto apps', as their About: the icon at the top left with the name under it, and the icon again, large, turned
+     * and faint, running off the card's top right corner.
+     */
+    data object Titled : SplashLayout {
+        override val height = 272
+    }
 }
 
 /**
@@ -50,7 +63,7 @@ class SplashArt(
     val width = WIDTH
     val height = layout.height
 
-    // The icon blended over the name, drawn once per icon and screen scale: the card redraws it on every tick.
+    // The card with its icon and name, drawn once per icon and screen scale: the card redraws it on every tick.
     private var blended: Triple<Image, Double, BufferedImage>? = null
 
     /** The whole face on [g], with [icon] where it is made yet, saying [status], its bar [progress] (0 to 1) of the way. */
@@ -67,6 +80,7 @@ class SplashArt(
             } else {
                 g.drawImage(blendedLayer(icon, g.transform.scaleX, layout), 0, 0, width, height, null)
             }
+            SplashLayout.Titled -> g.drawImage(titledLayer(icon, g.transform.scaleX), 0, 0, width, height, null)
         }
         paintStatus(g, status, progress)
     }
@@ -97,6 +111,42 @@ class SplashArt(
         val top = (height - STATUS_HEIGHT - ICON_SIZE) / 2
         icon?.let { g.drawImage(it, left, top, ICON_SIZE, ICON_SIZE, null) }
         drawName(g, left + ICON_SIZE + GAP, top + (ICON_SIZE + g.fontMetrics.ascent - g.fontMetrics.descent) / 2)
+    }
+
+    /** The card with [icon] and the name under it, over the large faint icon, at the screen's [scale]; without [icon], the name alone. */
+    private fun titledLayer(icon: Image?, scale: Double): BufferedImage {
+        blended?.takeIf { (drawn, at) -> drawn === icon && at == scale }?.let { return it.third }
+        val layer = BufferedImage(ceil(width * scale).toInt(), ceil(height * scale).toInt(), BufferedImage.TYPE_INT_ARGB)
+        val g = layer.createGraphics()
+        try {
+            g.scale(scale, scale)
+            smooth(g)
+            paintCard(g)
+            icon?.let {
+                paintFaint(g, it)
+                g.drawImage(it, MARGIN - TITLED_ICON_OUT, TITLED_ICON_TOP, TITLED_ICON_SIZE, TITLED_ICON_SIZE, null)
+            }
+            fitName(g, WIDTH - 2 * MARGIN)
+            drawName(g, MARGIN, TITLED_BASELINE)
+        } finally {
+            g.dispose()
+        }
+        if (icon != null) blended = Triple(icon, scale, layer)
+        return layer
+    }
+
+    /** [icon] as it stands behind the ditto apps' About, kept inside the card's outline. */
+    private fun paintFaint(g: Graphics2D, icon: Image) {
+        val faint = g.create() as Graphics2D
+        try {
+            // Drawn over the card's own pixels alone, so its round corners stay smooth.
+            faint.composite = AlphaComposite.getInstance(AlphaComposite.SRC_ATOP, FAINT_ALPHA)
+            val left = WIDTH + FAINT_OUT - FAINT_SIZE
+            faint.rotate(Math.toRadians(FAINT_TURN), left + FAINT_SIZE / 2.0, FAINT_TOP + FAINT_SIZE / 2.0)
+            faint.drawImage(icon, left, FAINT_TOP, FAINT_SIZE, FAINT_SIZE, null)
+        } finally {
+            faint.dispose()
+        }
     }
 
     /** Where the name starts and its baseline, and where the icon's box stands, for [layout]. */
@@ -156,15 +206,23 @@ class SplashArt(
         return layer
     }
 
+    /** The name's width at the size it is drawn in, which [g]'s font then has: smaller where it is wider than [room]. */
     private fun fitName(g: Graphics2D, room: Int): Int {
-        val full = AwtFonts.roboto(NAME_SIZE)
-        val wide = name.sumOf { g.getFontMetrics(full).stringWidth(it.text) }
-        g.font = if (wide <= room) full else full.deriveFont(NAME_SIZE * room / wide)
-        return name.sumOf { g.fontMetrics.stringWidth(it.text) }
+        g.font = AwtFonts.roboto(NAME_SIZE)
+        val wide = nameWidth(g)
+        if (wide <= room) return wide
+        g.font = g.font.deriveFont(NAME_SIZE * room / wide)
+        return nameWidth(g)
     }
 
+    private fun nameWidth(g: Graphics2D): Int = name.sumOf { g.getFontMetrics(fontOf(it, g.font.size2D)).stringWidth(it.text) }
+
+    private fun fontOf(word: SplashWord, size: Float): Font = if (word.bold) AwtFonts.robotoBold(size) else AwtFonts.roboto(size)
+
     private fun drawName(g: Graphics2D, left: Int, baseline: Int) {
+        val size = g.font.size2D
         name.fold(left) { at, word ->
+            g.font = fontOf(word, size)
             g.color = word.color.awt
             g.drawString(word.text, at, baseline)
             at + g.fontMetrics.stringWidth(word.text)
@@ -172,7 +230,7 @@ class SplashArt(
     }
 
     private fun paintStatus(g: Graphics2D, status: String, progress: Float) {
-        val strip = height - STATUS_HEIGHT
+        val strip = height - if (layout == SplashLayout.Titled) TITLED_STATUS_HEIGHT else STATUS_HEIGHT
         g.font = AwtFonts.roboto(STATUS_SIZE)
         g.color = colors.muted.awt
         g.drawString(status, MARGIN, strip + STATUS_BASELINE)
@@ -212,6 +270,22 @@ class SplashArt(
         private const val BAR_TOP = 40
         private const val BAR_HEIGHT = 4f
         private const val HALF_PIXEL = 0.5f
+
+        // [SplashLayout.Titled]: the icon stands out a little, so its shape rather than its box is in line with the name.
+        private const val TITLED_ICON_SIZE = 104
+        private const val TITLED_ICON_OUT = 4
+        private const val TITLED_ICON_TOP = 28
+        private const val TITLED_BASELINE = 182
+
+        // As far from the card's foot to the bar as from its sides.
+        private const val TITLED_STATUS_HEIGHT = 76
+
+        // The large icon behind them, as About has it.
+        private const val FAINT_SIZE = 340
+        private const val FAINT_OUT = 96
+        private const val FAINT_TOP = -30
+        private const val FAINT_TURN = -14.0
+        private const val FAINT_ALPHA = 0.07f
 
         /** [icon] (ARGB) over [under] (ARGB) as a screen blends, weighted by the icon's alpha; [under]'s alpha is kept. */
         fun screen(under: Int, icon: Int): Int {
