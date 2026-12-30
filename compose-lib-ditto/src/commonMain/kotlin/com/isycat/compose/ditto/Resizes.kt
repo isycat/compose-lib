@@ -33,6 +33,9 @@ import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import kotlin.math.PI
+import kotlin.math.atan2
+import kotlin.math.roundToInt
 
 /** Which way an edge or a corner sizes something, which says the arrows the pointer shows over it: never the hand. */
 @Stable
@@ -51,6 +54,20 @@ public enum class Resizes {
 
     /** The system's own arrows for it. */
     public val pointer: PointerIcon get() = resizePointer(this)
+
+    public companion object {
+        /** The arrows straight across an edge that runs [along] on the screen, as near as one of the four comes to it. */
+        public fun across(along: Offset): Resizes {
+            // Square to it, and down the screen is on: 45 degrees fall to the right.
+            val turned = atan2(along.x, -along.y) / (PI / 4)
+            return when (turned.roundToInt().mod(4)) {
+                0 -> Across
+                1 -> Falling
+                2 -> UpDown
+                else -> Rising
+            }
+        }
+    }
 }
 
 internal expect fun resizePointer(way: Resizes): PointerIcon
