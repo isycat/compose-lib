@@ -42,7 +42,6 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Placeable
-import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
@@ -283,33 +282,45 @@ public class Action(
 
 /**
  * A row of [actions] on one line and never two: where their names do not all fit, every one of them becomes its icon,
- * its name the tooltip. All start at the left; what deletes stands alone at the right end.
+ * its name the tooltip. All start at the left; what deletes stands alone at the right end. [icons] stand beside the names
+ * too; without them the names are alone while they fit, as those of the answers in an [AnswerRow],
+ * for two or more of one weight.
  */
 @Composable
-public fun ActionRow(actions: List<Action>, modifier: Modifier = Modifier) {
-    @Composable fun row(named: Boolean) = actions.forEach {
-        if (named) Button(it.name, it.onClick, it.modifier, kind = it.kind, icon = it.icon, enabled = it.enabled, tip = it.tip)
-        else IconAction(it.icon, it.name, it.onClick, it.modifier, it.kind, it.enabled, it.tip, it.keys)
-    }
-    SubcomposeLayout(modifier) { constraints ->
-        val gap = 6.dp.roundToPx()
-        fun measured(named: Boolean) = subcompose(named) { row(named) }.map { it.measure(Constraints(maxHeight = constraints.maxHeight)) }
-        val full = measured(named = true)
-        val fits = full.sumOf { it.width } + gap * (full.size - 1).coerceAtLeast(0) <= constraints.maxWidth
-        val placed = if (fits) full else measured(named = false)
+public fun ActionRow(actions: List<Action>, modifier: Modifier = Modifier, icons: Boolean = true) {
+    // Anew where the names are others, which may fit.
+    val row = remember(actions.map { it.name }, icons) { ButtonRow() }
+    Layout({
+        CompositionLocalProvider(LocalButtonRow provides null) {
+            // One or the other, never both: what isn't seen is no stop of Tab's and nothing a screen reader says.
+            actions.forEach {
+                if (row.icons) IconAction(it.icon, it.name, it.onClick, it.modifier, it.kind, it.enabled, it.tip, it.keys)
+                else Button(it.name, it.onClick, it.modifier, kind = it.kind, icon = it.icon.takeIf { icons }, enabled = it.enabled, tip = it.tip)
+            }
+        }
+    }, modifier) { parts, constraints ->
+        // Answers of one weight stand as far apart as those in an [AnswerRow].
+        val gap = (if (icons) 6.dp else 12.dp).roundToPx()
+        val placed = parts.map { it.measure(Constraints(maxHeight = constraints.maxHeight)) }
         val needed = placed.sumOf { it.width } + gap * (placed.size - 1).coerceAtLeast(0)
         val width = if (constraints.hasBoundedWidth) constraints.maxWidth else needed
+        val turns = row.fits(needed, width)
         val height = placed.maxOfOrNull { it.height } ?: 0
         layout(width, height) {
             var x = 0
             placed.forEachIndexed { at, part ->
                 val last = at == placed.lastIndex && at > 0 && actions[at].kind.deletes
-                part.place(if (last) width - part.width else x, (height - part.height) / 2)
+                // For the one frame until it has turned nothing shows cut.
+                part.placeWithLayer(if (last) width - part.width else x, (height - part.height) / 2) { alpha = if (turns) 0f else 1f }
                 x += part.width + gap
             }
         }
     }
 }
+
+@Deprecated("Kept for programs built against 1.0.62", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun ActionRow(actions: List<Action>, modifier: Modifier = Modifier): Unit = ActionRow(actions, modifier, icons = true)
 
 /** An action whose name has no room: its icon, the name its tooltip. */
 @Composable
