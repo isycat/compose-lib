@@ -20,6 +20,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -136,7 +137,7 @@ public class Answer(
  * What the program can simply do needs no question, and what cannot be undone needs a dialog.
  *
  * It takes the keyboard as it appears, wherever it comes from, so Enter and Escape answer it at once. Over one view stands one at a
- * time, the first asked first ([Questions]); the next comes as it goes.
+ * time, the first asked first ([Questions]); the next comes as it goes. None shows while they are held ([Questions.held]).
  */
 @Composable
 public fun Prompt(question: String, answers: List<Answer>, modifier: Modifier = Modifier, about: String = "", icon: ImageVector? = null): Unit =
@@ -155,10 +156,15 @@ public fun Prompt(question: String, answers: List<Answer>, modifier: Modifier = 
 @Composable
 public fun Prompt(question: String, answers: List<Answer>, about: AnnotatedString, modifier: Modifier = Modifier, icon: ImageVector? = null) {
     val questions = LocalQuestions.current ?: remember { Questions() }
-    if (!asksHere(questions)) return
+    val here = asksHere(questions) ?: return
     val keys = remember { FocusRequester() }
     // Another question in the place of the last is asked anew. What covers this one, a dialog or another document, is answered first.
     val seen = questions.inSight && !LocalDialogsOver.current.open
+    SideEffect {
+        here.text = question
+        here.answers = answers
+        here.seen = seen
+    }
     LaunchedEffect(question, seen) { if (seen) keys.requestFocus() }
     // Something else pressed has it, and once that lets go of it, this has it again.
     val free = LocalKeysPlace.current.let { it != null && (it.free || it.stoodIn) } && LocalWindowInfo.current.isWindowFocused
@@ -167,8 +173,8 @@ public fun Prompt(question: String, answers: List<Answer>, about: AnnotatedStrin
         modifier.floating(Floating.OneOff).onKeyEvent {
             if (it.type != KeyEventType.KeyDown) return@onKeyEvent false
             when (it.key) {
-                Key.Enter, Key.NumPadEnter -> answers.last().onClick()
-                Key.Escape -> (answers.firstOrNull { it.escapes } ?: answers.first()).onClick()
+                Key.Enter, Key.NumPadEnter -> here.accept()
+                Key.Escape -> here.dismiss()
                 else -> return@onKeyEvent false
             }
             true
