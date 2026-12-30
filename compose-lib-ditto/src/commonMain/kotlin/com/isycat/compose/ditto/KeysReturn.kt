@@ -19,6 +19,12 @@ internal class KeysPlace {
     /** Null too where something of a program's own has it. */
     var at: KeysNode? = null
 
+    /** Whether nothing in the theme has it, as once a field was left by Enter. */
+    var free: Boolean by mutableStateOf(false)
+
+    /** Whether what has it only does so while nothing else has ([standsInForKeys]). */
+    var stoodIn: Boolean by mutableStateOf(false)
+
     /** A dialog that had the keyboard has closed: to where it then goes, if nothing took it since. */
     var back: KeysNode? by mutableStateOf(null)
 }
@@ -55,5 +61,31 @@ internal class KeysNode(var asked: FocusRequester?) : Modifier.Node(), FocusEven
 
     fun take() {
         if (isAttached) requestFocus() else asked?.requestFocus()
+    }
+}
+
+/**
+ * Before what takes the keyboard only while nothing else in the window has it, as a window's root that hears its keys: a
+ * question ([Prompt]) that stands then takes it from there.
+ */
+public fun Modifier.standsInForKeys(): Modifier = this then StandsInElement
+
+private data object StandsInElement : ModifierNodeElement<StandsInNode>() {
+    override fun create() = StandsInNode()
+    override fun update(node: StandsInNode) = Unit
+}
+
+private class StandsInNode : Modifier.Node(), FocusEventModifierNode, CompositionLocalConsumerModifierNode {
+    private var place: KeysPlace? = null
+
+    override fun onFocusEvent(focusState: FocusState) {
+        if (focusState.isFocused) place = currentValueOf(LocalKeysPlace)?.also { it.stoodIn = true } else leave()
+    }
+
+    override fun onDetach() = leave()
+
+    private fun leave() {
+        place?.stoodIn = false
+        place = null
     }
 }

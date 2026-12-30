@@ -268,7 +268,7 @@ internal fun QuickSearchBox(
             true
         },
     ) {
-        FloatingContent {
+        DialogContent {
             Column {
                 Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 20.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                     Icon(DittoIcons.Search, null, size = 20.dp)

@@ -182,6 +182,9 @@ internal val LocalGround = compositionLocalOf { Ground.Window }
 internal val LocalLifted = compositionLocalOf { false }
 internal val LocalBlurDialogs = staticCompositionLocalOf { true }
 
+/** Whether this lies on a dialog that blurs what is behind it, whose ground is see-through though the panels' may be solid. */
+internal val LocalOnBlur = compositionLocalOf { false }
+
 /** The colour text and icons are drawn in where nothing says otherwise: a button, a chosen row and the like set it. */
 public val LocalInk: ProvidableCompositionLocal<Color> = compositionLocalOf { Color.Unspecified }
 
@@ -198,7 +201,7 @@ public object Ditto {
 
     /** A resting button or a piece of a list, for the ground it lies on. */
     public val raised: Color
-        @Composable @ReadOnlyComposable get() = if (LocalLifted.current) lifted else colors.raised.let { if (ground == Ground.Glass && it.alpha < 1f) it.copy(alpha = it.alpha * GLASS_SHARE) else it }
+        @Composable @ReadOnlyComposable get() = if (LocalLifted.current) lifted else colors.raised.let { if (ground == Ground.Glass && it.alpha < 1f && (colors.glass.alpha < 1f || LocalOnBlur.current)) it.copy(alpha = it.alpha * GLASS_SHARE) else it }
 
     /** A resting tile, chip, key or badge: never two tiers above what it lies on. */
     public val tile: Color
@@ -232,7 +235,7 @@ public object Ditto {
     /** The small icon before a value in a field, or the arrow after it. */
     internal val fieldIcon: Dp @Composable @ReadOnlyComposable get() = if (touch) 20.dp else if (sizes == DittoSizes.Standard) 18.dp else 14.dp
 
-    /** 7% on glass where it is 12% on the window. */
+    /** 7% on see-through glass where it is 12% on the window, or on glass that is solid. */
     private const val GLASS_SHARE = 7f / 12f
 }
 
@@ -240,7 +243,8 @@ public object Ditto {
  * The look every ditto part is drawn in. A window's content goes inside one.
  *
  * [colors] are the [scheme]'s, but in a program that still has some of its own. [blurDialogs] is Preferences' "Blur
- * dialog backgrounds": off, dialogs take the panels' ground.
+ * dialog backgrounds": off, dialogs take the panels' ground. [seeThroughPanels] is its "See-through panels": off, that
+ * ground is solid, as it always is in [Scheme.Contrast]; a dialog that blurs what is behind it stays as it is.
  *
  * [touch] gives every part its larger size, for a window under 600 wide, whatever points at it. A program asks once, as it
  * opens. At the smaller size a finger still has 48 to press: what is drawn does not grow for it.
@@ -254,8 +258,10 @@ public fun DittoTheme(
     blurDialogs: Boolean = true,
     words: DittoWords = OwnWords,
     colors: DittoColors = scheme.colors,
+    seeThroughPanels: Boolean = true,
     content: @Composable () -> Unit,
 ) {
+    val drawn = if (seeThroughPanels || colors.glass.alpha == 1f) colors else remember(colors) { colors.copy(glass = colors.glass.copy(alpha = 1f)) }
     val escapes = remember { Escapes() }
     // The outermost theme's: a press beside one of its own is a press elsewhere too.
     val around = LocalPresses.current
@@ -266,22 +272,24 @@ public fun DittoTheme(
     val past = LocalOverscrollFactory.current
     CompositionLocalProvider(
         LocalOverscrollFactory provides remember(past) { past as? MiddleScrollEverywhere ?: MiddleScrollEverywhere(past) },
-        LocalColors provides colors,
+        LocalColors provides drawn,
         LocalType provides remember(fonts, touch) { DittoType(fonts, touch) },
         LocalSizes provides if (touch) DittoSizes.Touch else DittoSizes.Desktop,
         LocalPage provides false,
         LocalMotion provides remember(reduceMotion) { DittoMotion(reduceMotion) },
         LocalWords provides words,
         LocalGround provides Ground.Window,
+        LocalOnBlur provides false,
         LocalInk provides Color.Unspecified,
         LocalLifted provides false,
         LocalBlurDialogs provides blurDialogs,
-        LocalIndication provides StateLayer(colors),
+        LocalIndication provides StateLayer(drawn),
         LocalTextSelectionColors provides TextSelectionColors(colors.primary, colors.primary.copy(alpha = 0.4f)),
         LocalEscapes provides escapes,
         LocalPresses provides presses,
         LocalCutTexts provides cuts,
         LocalKeysPlace provides place,
+        LocalQuestions provides (LocalQuestions.current ?: remember { Questions() }),
         LocalDialogsOver provides if (around == null) remember { DialogsOver() } else LocalDialogsOver.current,
         LocalOpeners provides if (around == null) remember { Openers() } else LocalOpeners.current,
         LocalCarries provides if (around == null) remember { Carries() } else LocalCarries.current,
@@ -300,7 +308,7 @@ public fun DittoTheme(
         }
         Box(
             telling.onPreviewKeyEvent { it.type == KeyEventType.KeyDown && it.key == Key.Escape && escapes.escape() }
-                .onFocusChanged { has[0] = it.hasFocus; has[1] = it.isFocused }.focusRequester(keys).focusProperties { canFocus = escapes.any || has[1] }.focusTarget(),
+                .onFocusChanged { has[0] = it.hasFocus; has[1] = it.isFocused; place.free = !it.hasFocus }.focusRequester(keys).focusProperties { canFocus = escapes.any || has[1] }.focusTarget(),
             propagateMinConstraints = true,
         ) {
             content()
@@ -313,3 +321,16 @@ public fun DittoTheme(
         }
     }
 }
+
+@Deprecated("Kept for programs built against 1.0.61", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun DittoTheme(
+    scheme: Scheme = Scheme.Dark,
+    touch: Boolean = false,
+    fonts: DittoFonts = carriedFonts() ?: DittoFonts.System,
+    reduceMotion: Boolean = false,
+    blurDialogs: Boolean = true,
+    words: DittoWords = OwnWords,
+    colors: DittoColors = scheme.colors,
+    content: @Composable () -> Unit,
+): Unit = DittoTheme(scheme, touch, fonts, reduceMotion, blurDialogs, words, colors, true, content)
