@@ -1,6 +1,7 @@
 package com.isycat.compose.ditto
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
@@ -31,6 +32,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.geometry.Offset
@@ -133,18 +135,27 @@ public class Answer(
  * A question over the view that does not stop the work: at its top, in the middle, all of it centred. [answers] stand
  * in one row, the likely one last. Enter gives the last and Escape the one that [Answer.escapes], else the first, and going on with other work gives [onLeft]'s.
  * What the program can simply do needs no question, and what cannot be undone needs a dialog.
+ *
+ * One that comes by itself, while other work goes on, does not [takesKeys]: an Enter meant for that work must not answer it.
+ * It has the keyboard once Tab or F6 brings it to its last answer, or it is pressed, and Enter and Escape answer from then on.
  */
 @Composable
-public fun Prompt(question: String, answers: List<Answer>, modifier: Modifier = Modifier, about: String = "", icon: ImageVector? = null): Unit = Prompt(question, answers, AnnotatedString(about), modifier, icon)
+public fun Prompt(question: String, answers: List<Answer>, modifier: Modifier = Modifier, about: String = "", icon: ImageVector? = null, takesKeys: Boolean = true): Unit =
+    Prompt(question, answers, AnnotatedString(about), modifier, icon, takesKeys)
+
+@Deprecated("Kept for programs built against 1.0.60", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun Prompt(question: String, answers: List<Answer>, modifier: Modifier = Modifier, about: String = "", icon: ImageVector? = null): Unit = Prompt(question, answers, AnnotatedString(about), modifier, icon, true)
 
 /**
  * A [Prompt] whose line [about] it has links, as to the things it speaks of: each a [LinkAnnotation], drawn as a parameter's name is. A press on
  * one answers nothing.
  */
 @Composable
-public fun Prompt(question: String, answers: List<Answer>, about: AnnotatedString, modifier: Modifier = Modifier, icon: ImageVector? = null) {
+public fun Prompt(question: String, answers: List<Answer>, about: AnnotatedString, modifier: Modifier = Modifier, icon: ImageVector? = null, takesKeys: Boolean = true) {
     val keys = remember { FocusRequester() }
-    LaunchedEffect(Unit) { keys.requestFocus() }
+    val last = remember { FocusRequester() }
+    if (takesKeys) LaunchedEffect(Unit) { keys.requestFocus() }
     Box(
         modifier.floating(Floating.OneOff).onKeyEvent {
             if (it.type != KeyEventType.KeyDown) return@onKeyEvent false
@@ -154,7 +165,7 @@ public fun Prompt(question: String, answers: List<Answer>, about: AnnotatedStrin
                 else -> return@onKeyEvent false
             }
             true
-        }.getsKeysBack().focusRequester(keys).focusTarget(),
+        }.then(if (takesKeys) Modifier.getsKeysBack().focusRequester(keys).focusTarget() else Modifier.entersAt(last)),
     ) {
         FloatingContent {
             Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally) {
@@ -163,12 +174,25 @@ public fun Prompt(question: String, answers: List<Answer>, about: AnnotatedStrin
                 Row(Modifier.padding(top = 12.dp), Arrangement.spacedBy(12.dp)) {
                     answers.forEachIndexed { at, answer ->
                         val main = at == answers.lastIndex && answers.size > 1
-                        if (main && answer.deletes) Button(answer.text, answer.onClick, kind = ButtonKind.MainDelete)
-                        else Button(answer.text, answer.onClick, kind = if (main || answers.size == 1) ButtonKind.Main else if (answer.deletes) ButtonKind.Delete else ButtonKind.Plain)
+                        val place = if (at == answers.lastIndex) Modifier.focusRequester(last) else Modifier
+                        if (main && answer.deletes) Button(answer.text, answer.onClick, place, kind = ButtonKind.MainDelete)
+                        else Button(answer.text, answer.onClick, place, kind = if (main || answers.size == 1) ButtonKind.Main else if (answer.deletes) ButtonKind.Delete else ButtonKind.Plain)
                     }
                 }
             }
         }
+    }
+}
+
+@Deprecated("Kept for programs built against 1.0.60", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun Prompt(question: String, answers: List<Answer>, about: AnnotatedString, modifier: Modifier = Modifier, icon: ImageVector? = null): Unit = Prompt(question, answers, about, modifier, icon, true)
+
+/** The keyboard comes in at [at], whichever way it comes, and a press anywhere on this brings it there. */
+private fun Modifier.entersAt(at: FocusRequester): Modifier = focusProperties { onEnter = { at.requestFocus() } }.focusGroup().pointerInput(at) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false)
+        at.requestFocus()
     }
 }
 
