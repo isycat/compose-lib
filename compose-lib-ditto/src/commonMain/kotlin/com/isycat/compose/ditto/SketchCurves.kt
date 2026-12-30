@@ -12,7 +12,10 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 
 /*
- * An open sketch as it is drawn over a view: curves, points and what a tool would draw next, all in the view's pixels.
+ * Drawn lines over any view, as dittoCAD's sketches look: curves, points and what a tool would draw next, all in the view's
+ * pixels. Nothing here knows of a sketch that is open: a canvas that is always there, as a board, draws them alike.
+ * Its [SketchMarks], [SketchSizes] and [SketchHandle] stand inside the element that hears the canvas's pointer, not beside it:
+ * the wheel and the buttons they have no use for then go on to the canvas.
  * Who draws it owns the canvas and keeps this order: the box to pick in, the axes, the regions, the curves, the texts, the
  * points, the ways to go, the preview with its snap mark, and the piece that would be trimmed.
  */

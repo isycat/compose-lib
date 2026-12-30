@@ -34,7 +34,7 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.PI
 import kotlin.math.atan2
 
-/** What moves the things chosen in a sketch, where it stands on the view, in pixels. A chosen point has its [sketchWay]s instead. */
+/** What moves the drawn things that are chosen, where it stands on the view, in pixels. A chosen point has its [sketchWay]s instead. */
 @Immutable
 public sealed interface SketchHandle {
     /** The middle of it. */
@@ -68,7 +68,7 @@ public interface SketchHandleActions {
 }
 
 /**
- * The [handle] of what is chosen, over the sketch and under its [SketchMarks] and [SketchSizes], so that those stay to be
+ * The [handle] of what is chosen, over what is drawn and under its [SketchMarks] and [SketchSizes], so that those stay to be
  * read and pressed: draw it before them. Show none while a tool draws, a constraint waits for its picks or a size is typed,
  * nor where nothing chosen can move. Only the main button is its own: every other press and the wheel go on to the view
  * it stands in.
