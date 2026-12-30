@@ -431,7 +431,7 @@ public fun MenuContent(
 ): Unit = FocusedMenu(entries, onClose, least, most, through, letters, tag, opened, ticksStay = false, takes = true, onDone)
 
 @Composable
-private fun FocusedMenu(
+internal fun FocusedMenu(
     entries: List<MenuEntry>, onClose: () -> Unit, least: Dp, most: Int, through: Boolean, letters: ((List<String>) -> List<Char?>)?, tag: String?, opened: List<String>, ticksStay: Boolean, takes: Boolean, onDone: () -> Unit,
 ) {
     val keys = remember { FocusRequester() }
