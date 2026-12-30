@@ -202,7 +202,7 @@ internal fun ListDialog(
     above: (@Composable ColumnScope.() -> Unit)?, answers: @Composable () -> Unit, apart: Dp, around: @Composable (@Composable () -> Unit) -> Unit, list: @Composable () -> Unit, content: @Composable () -> Unit,
 ) {
     val colors = Ditto.colors
-    val share = if (colors.dialog.alpha == 1f) 1f else REGION
+    val share = if (colors.dialog.alpha == 1f || !LocalBlurDialogs.current && colors.glass.alpha == 1f) 1f else REGION
     fun Modifier.ground(color: Color) = background(color.copy(alpha = share))
     val line = colors.outlineVariant.copy(alpha = 0.76f)
     DialogShell(onClose, modifier, bare = true, onEnter = onEnter) { head ->
@@ -376,7 +376,7 @@ private fun DialogShell(onClose: () -> Unit, modifier: Modifier, bare: Boolean =
                         by = Offset((by.x + moved.x).coerceIn(-far.x.coerceAtLeast(0f), far.x.coerceAtLeast(0f)), (by.y + moved.y).coerceIn(-far.y.coerceAtLeast(0f), far.y.coerceAtLeast(0f)))
                     }
                 }
-                FloatingContent { DittoSized(DittoSizes.Standard) { content(head) } }
+                DialogContent { DittoSized(DittoSizes.Standard) { content(head) } }
                 Spacer(Modifier.focusRequester(last).focusProperties { canFocus = round[0] }.focusTarget())
             }
         }

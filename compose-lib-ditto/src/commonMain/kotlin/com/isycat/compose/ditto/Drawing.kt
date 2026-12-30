@@ -325,9 +325,17 @@ private fun Modifier.keepsPointer() = pointerInput(Unit) { awaitPointerEventScop
 
 /** Tells what lies on a floating surface so, for the fills that depend on it. */
 @Composable
-public fun FloatingContent(content: @Composable () -> Unit) {
+public fun FloatingContent(content: @Composable () -> Unit): Unit = FloatingContent(blurred = false, content)
+
+/** As [FloatingContent], on a [Floating.Dialog]: its ground is see-through while it blurs what is behind it, whatever the panels' is. */
+@Composable
+internal fun DialogContent(content: @Composable () -> Unit) =
+    FloatingContent(blurred = LocalBackdrop.current != null && LocalBlurDialogs.current && Ditto.colors.dialog.alpha < 1f, content)
+
+@Composable
+private fun FloatingContent(blurred: Boolean, content: @Composable () -> Unit) {
     // What opens from a panel is no part of it: a colour in a dialog opens beside its own field.
-    CompositionLocalProvider(LocalGround provides Ground.Glass, LocalLifted provides false, LocalInk provides Color.Unspecified, LocalPanelAround provides null, LocalPanelSized provides false, LocalInHeading provides false, LocalUnfolded provides null, content = content)
+    CompositionLocalProvider(LocalGround provides Ground.Glass, LocalOnBlur provides blurred, LocalLifted provides false, LocalInk provides Color.Unspecified, LocalPanelAround provides null, LocalPanelSized provides false, LocalInHeading provides false, LocalUnfolded provides null, content = content)
 }
 
 /** A card's ground on the window: a step of tone, 16 corners, no line. What lies on it is told so. */
