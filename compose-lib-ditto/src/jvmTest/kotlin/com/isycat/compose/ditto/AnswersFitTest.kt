@@ -104,4 +104,23 @@ class AnswersFitTest {
         assertEquals(1, onAllNodes(hasContentDescription("Trace again")).fetchSemanticsNodes().size)
         onNodeWithTag("room").assertExists()
     }
+
+    /** Two of one weight, with no main one: their words alone, or their icons alone, and never one cut. */
+    @Test
+    fun plainAnswersAreWordsAloneOrIconsAlone() {
+        val two = listOf("Allow this one" to DittoIcons.Check, "Mark as not connected" to DittoIcons.LinkOff)
+        shown({ ActionRow(two.map { (name, icon) -> Action(name, icon) { said += name } }, icons = false) }) {
+            for (width in listOf(296, 264, 344)) {
+                wide = width.dp
+                waitForIdle()
+                assertEquals(if (width >= 296) 2 to 0 else 0 to 2, two.sumOf { pressable(hasText(it.first)) } to two.sumOf { pressable(hasContentDescription(it.first)) }, "in $width")
+                val places = two.map { (name) -> onNode((hasText(name) or hasContentDescription(name)) and hasClickAction()).getUnclippedBoundsInRoot() }
+                assertEquals(0.dp, places[0].left)
+                assertEquals(12f, (places[1].left - places[0].right).value, 0.5f)
+                assertTrue(places[1].right <= width.dp, "$places")
+                onNode((hasText(two[1].first) or hasContentDescription(two[1].first)) and hasClickAction()).performClick()
+            }
+            assertEquals(List(3) { two[1].first }, said)
+        }
+    }
 }
