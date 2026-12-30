@@ -136,4 +136,44 @@ class TooltipTest {
             assertEquals(1, tips("Redo"), "a new name")
         }
     }
+
+    @Test
+    fun ofOneInsideAnotherOnlyTheInnermostOpens() {
+        var name by mutableStateOf("Undo")
+        var there by mutableStateOf(true)
+        shown({
+            Tooltip("Canvas") {
+                Row {
+                    if (there) Tooltip(name) { Box(Modifier.size(30.dp).testTag("inner")) }
+                    Box(Modifier.size(30.dp).testTag("outer"))
+                }
+            }
+        }) {
+            fun both(why: String, canvas: Int, undo: Int) {
+                pass(400)
+                assertEquals(canvas to undo, tips("Canvas") to tips(), why)
+            }
+            over("inner")
+            both("on the inner", 0, 1)
+            over("outer")
+            both("beside it, on the outer", 1, 0)
+            over("inner")
+            both("back on the inner", 0, 1)
+            onNodeWithTag("inner").performMouseInput { press(); release() }
+            both("after a press", 0, 0)
+            over("beside")
+            over("inner")
+            both("come back", 0, 1)
+            name = ""
+            both("the inner says nothing", 1, 0)
+            name = "Undo"
+            both("the inner speaks again", 0, 1)
+            there = false
+            over("outer")
+            both("the inner gone", 1, 0)
+            there = true
+            over("inner")
+            both("the inner new", 0, 1)
+        }
+    }
 }
