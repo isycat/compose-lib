@@ -108,7 +108,7 @@ private fun Clear(bar: BarPlace?, modifier: Modifier, left: @Composable () -> Un
         for ((index, fact) in lefts.withIndex()) {
             val rest = leftRoom - start()
             full = fact.maxIntrinsicWidth(Constraints.Infinity) > rest
-            if (!full || rest >= LEAST.roundToPx() || index == 0 && rest > 0) add(fact.measure(Constraints(maxWidth = rest)))
+            if (!full || rest >= LEAST.roundToPx() || index == 0 && rest > 0) add(fact.measure(if (full) Constraints(maxWidth = rest) else Constraints()))
             if (full) break
         }
         var whole = true
