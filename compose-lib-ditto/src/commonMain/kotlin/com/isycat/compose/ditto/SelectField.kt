@@ -153,7 +153,7 @@ public fun <T> SelectField(
     warns: Boolean = false,
     /** What the list says while it holds nothing at all: what would be in it, and why there is none. */
     empty: String = Ditto.words.noOptions,
-    /** What is chosen though it is none of [options], as something that was deleted: its name stays, with a warning sign whose tooltip is its [Option.why]. */
+    /** What is chosen though it is none of [options], as something that was deleted: its name stays in an amber line, with a warning sign whose tooltip is its [Option.why]. */
     gone: Option<T>? = null,
 ) {
     val listed = options.firstOrNull { it.value == chosen }
@@ -164,6 +164,7 @@ public fun <T> SelectField(
         name, now?.name.orEmpty(), modifier, enabled, error, if (warns) DittoIcons.Warning else icon ?: now?.icon,
         iconInk = if (warns) Ditto.colors.onWarningContainer else if (now == null) Ditto.colors.onSurfaceVariant else if (icon == null && now.iconColor != Color.Unspecified) now.iconColor else Ditto.colors.onSurface,
         picture = now?.picture, font = now?.font, placeholder = placeholder, list = true,
+        warned = lost != null,
         trail = { if (lost != null) NotInList(lost.why.ifEmpty { Ditto.words.notInList(lost.name) }) },
         ground = if (warns) Ditto.colors.warningContainer else null, groundInk = Ditto.colors.onWarningContainer,
         onKey = { key, letter ->
@@ -351,6 +352,8 @@ internal fun PressedField(
     placeholder: String = "",
     /** Says that [value] stands for nothing chosen, as a colour's “None”: as quiet as the [placeholder]. */
     unset: Boolean = false,
+    /** Has a line in the colour of a warning round it, until it has the focus. */
+    warned: Boolean = false,
     arrow: Boolean = true,
     onKey: (Key, String?) -> Boolean = { _, _ -> false },
     trail: @Composable RowScope.() -> Unit = {},
@@ -378,7 +381,7 @@ internal fun PressedField(
     WithReason(error, room = false, modifier) {
         Box {
             FieldFrame(
-                ringOf(error != null, open || focused && byKeys, pointed),
+                ringOf(error != null, open || focused && byKeys, pointed, warned = warned),
                 Modifier.fillMaxWidth().onSizeChanged { width = it.width }.then(if (list) Modifier.tellsWhere(around) else Modifier).then(if (onPress == null) Modifier.opensMenu() else Modifier.leavesKeyboard(keeps = true)).semantics {
                     contentDescription = name
                     stateDescription = value

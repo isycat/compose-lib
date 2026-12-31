@@ -268,13 +268,17 @@ class ApprovedPartsTest {
     @Test
     fun whatIsGoneKeepsItsNameAndIsMarked() {
         var chosen by mutableStateOf("oak")
-        shown({ SelectField(listOf(Option("ash", "Ash"), Option("elm", "Elm")), chosen, { chosen = it }, "Material", Modifier.width(200.dp), gone = Option("oak", "Oak", why = "Oak was deleted")) }) {
+        shown({ SelectField(listOf(Option("ash", "Ash"), Option("elm", "Elm")), chosen, { chosen = it }, "Material", Modifier.width(200.dp).testTag("field"), gone = Option("oak", "Oak", why = "Oak was deleted")) }) {
+            fun line() = onNodeWithTag("field").captureToImage().toPixelMap().let { it[it.width / 2, 0] }
+            assertEquals(Scheme.Dark.colors.warning, line())
             onNodeWithContentDescription("Oak was deleted", useUnmergedTree = true).assertExists()
             onNodeWithText("Oak", useUnmergedTree = true).performClick()
             waitForIdle()
+            assertEquals(Scheme.Dark.colors.primary, line(), "the ring of the open field")
             assertEquals(1, onAllNodes(hasText("Oak"), useUnmergedTree = true).fetchSemanticsNodes().size)
             press("Elm")
             assertEquals("elm", chosen)
+            assertTrue(line() != Scheme.Dark.colors.warning, "still amber")
             onNodeWithContentDescription("Oak was deleted", useUnmergedTree = true).assertDoesNotExist()
             onNodeWithText("Oak", useUnmergedTree = true).assertDoesNotExist()
         }

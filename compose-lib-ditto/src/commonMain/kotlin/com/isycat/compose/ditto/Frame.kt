@@ -34,11 +34,12 @@ import androidx.compose.ui.unit.dp
 /** How a field stands: what its ring says of it. */
 internal enum class Ring { Rest, Pointed, Dragged, Focused, Warned, Wrong }
 
-/** The one of [Ring] that says most: wrong first, then dragged, focused and pointed at. */
-internal fun ringOf(wrong: Boolean, focused: Boolean, pointed: Boolean, dragged: Boolean = false): Ring = when {
+/** The one of [Ring] that says most: wrong first, then dragged, focused, [warned] of and pointed at. */
+internal fun ringOf(wrong: Boolean, focused: Boolean, pointed: Boolean, dragged: Boolean = false, warned: Boolean = false): Ring = when {
     wrong -> Ring.Wrong
     dragged -> Ring.Dragged
     focused -> Ring.Focused
+    warned -> Ring.Warned
     pointed -> Ring.Pointed
     else -> Ring.Rest
 }
