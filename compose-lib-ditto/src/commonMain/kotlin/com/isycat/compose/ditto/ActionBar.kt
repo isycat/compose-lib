@@ -36,6 +36,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.key
@@ -118,6 +119,18 @@ public class BarPlace(saved: String? = null) {
     public val saved: String get() = "$at|${free.x.value}|${free.y.value}"
 
     internal val upright get() = at.upright
+
+    internal val keys = BarKeys()
+
+    /**
+     * Lets the tools of its bar hear [event], pressed or let go, in the view the bar is over: call it before what else the
+     * view does with keys, never while a field is typed in. The key of a tool that has a [Tool.family] or a [Tool.menu]
+     * then works as its button does: held 280 ms it opens that, and let go before it does what it always did, which is
+     * [onTap] with the press as it came. All else is left alone. True where it was used, and then the view does nothing with it.
+     *
+     * [can] is asked as a key goes down and again as it opens the menu: false while the pointer draws or drags in the view.
+     */
+    public fun hears(event: KeyEvent, can: () -> Boolean = { true }, onTap: (KeyEvent) -> Unit): Boolean = keys.hears(event, can, onTap)
 }
 
 internal val BarPlace.At.upright get() = this == BarPlace.At.Left || this == BarPlace.At.Right
@@ -208,6 +221,7 @@ private fun StockedBar(groups: List<List<Tool>>, last: List<List<Tool>>, place: 
     val fits = BarFit(groups.filter { it.isNotEmpty() }, last.filter { it.isNotEmpty() }, whole = stock != null)
     if (fits.all.isEmpty()) return
     DisposableEffect(place) { onDispose { place.covers = null } }
+    place.keys.Runs()
     var by by remember { mutableStateOf<Offset?>(null) }
     var stood by remember { mutableStateOf(Offset.Zero) }
     var ending by remember { mutableStateOf(IntSize.Zero) }
@@ -227,7 +241,9 @@ private fun StockedBar(groups: List<List<Tool>>, last: List<List<Tool>>, place: 
         }
         val extent = constraints.maxWidth to constraints.maxHeight
         Layout({
-            Box(Modifier.onGloballyPositioned { place.covers = it.boundsInWindow() }) { Bar(out, underMore(under), upright, end?.let { { Box(Modifier.onSizeChanged { size -> ending = size }) { it() } } }, place, stock, carrying, { stood }, { extent }) { by = it } }
+            Box(Modifier.onGloballyPositioned { place.covers = it.boundsInWindow() }) {
+                CompositionLocalProvider(LocalBarKeys provides place.keys) { Bar(out, underMore(under), upright, end?.let { { Box(Modifier.onSizeChanged { size -> ending = size }) { it() } } }, place, stock, carrying, { stood }, { extent }) { by = it } }
+            }
             if (by != null) Box(Modifier.landing(RoundedCornerShape(12.dp)))
         }) { parts, constraints ->
             val width = constraints.maxWidth
@@ -351,7 +367,7 @@ private fun Grip(upright: Boolean, place: BarPlace, stood: () -> Offset, view: (
 
 /**
  * A tool's button. A press picks it; with a [Tool.family] it has the corner triangle, and holding it 280 ms, a right
- * press, its corner, or Alt with Down opens the family [side] of it. A hold may slide to one of them and let go there. A
+ * press, its corner, or Alt with Down opens the family [side] of it, and so does holding its key in the view of its bar ([BarPlace.hears]). A hold may slide to one of them and let go there. A
  * [Tool.menu] opens in the same ways and stays open.
  */
 @Composable
@@ -393,6 +409,12 @@ private fun HeldTool(tool: Tool, modifier: Modifier, side: Side, carried: Boolea
     var button by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var menu by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val now by rememberUpdatedState(tool)
+    val keys = LocalBarKeys.current
+    if (held && keys != null) DisposableEffect(keys) {
+        val keyed = KeyedTool({ now }) { open = true }
+        keys.tools += keyed
+        onDispose { keys.tools -= keyed }
+    }
     val row = with(LocalDensity.current) { Ditto.sizes.menuRow.toPx() }
     val edge = with(LocalDensity.current) { 4.dp.toPx() }
     // The row of the open family the pointer is over, found from where both lie in the window.
@@ -456,7 +478,9 @@ private fun HeldTool(tool: Tool, modifier: Modifier, side: Side, carried: Boolea
         else if (open) {
             val gap = with(LocalDensity.current) { 10.dp.roundToPx() }
             Layer(remember(side, gap) { Beside(side, Along.Start, gap) }, { open = false }, focusable = true) {
-                HoldMenu(tool, Modifier.onGloballyPositioned { menu = it }, under) { open = false }
+                val rows = remember { FocusRequester() }
+                LaunchedEffect(Unit) { rows.requestFocus() }
+                HoldMenu(tool, Modifier.onGloballyPositioned { menu = it }.focusRequester(rows), under) { open = false }
             }
         }
     }
