@@ -768,6 +768,49 @@ class FrameTest {
         }
     }
 
+    /** In a narrow view the state is cut before the bar and never goes, what runs keeps its place, and a number is never cut. */
+    @Test
+    fun aLongStateIsCutBeforeTheActionBar() {
+        val problem = "1 problem: the fillet is larger than the edge beside it allows"
+        val chosen = "Face of Extrude 1, 24 by 18 mm"
+        var width by mutableStateOf(1600.dp)
+        var state by mutableStateOf("Evaluated in 12 ms")
+        shown({
+            val place = remember { BarPlace() }
+            Box(Modifier.requiredWidth(width).height(400.dp)) {
+                StatusLine(
+                    listOf(Fact(state, state = Tone.Failed), Fact(chosen)), listOf(Fact("87%")), Modifier.align(Alignment.BottomStart).testTag("status"), onView = true, bar = place,
+                    jobs = { Box(Modifier.size(20.dp).testTag("runs")) },
+                )
+                ActionBar(listOf(List(8) { Tool("Tool $it", DittoIcons.Add) {} }), place)
+            }
+        }) {
+            fun placed(text: String) = onAllNodesWithText(text).fetchSemanticsNodes().any { it.layoutInfo.isPlaced }
+            fun right(text: String) = onNodeWithText(text).getUnclippedBoundsInRoot().right
+            fun bar() = onNodeWithContentDescription("Tool 0").getUnclippedBoundsInRoot().left
+            assertTrue(placed(state) && placed(chosen) && placed("87%"))
+            val whole = onNodeWithText(chosen).getUnclippedBoundsInRoot().let { it.right - it.left }
+            // What is chosen is cut first, and the zoom is left out whole.
+            width = 900.dp
+            waitForIdle()
+            assertTrue(placed(state) && placed(chosen) && !placed("87%"))
+            assertTrue(onNodeWithText(chosen).getUnclippedBoundsInRoot().let { it.right - it.left } < whole)
+            assertTrue(right(chosen) < bar())
+            // A long problem alone takes the room, and what runs still stands after it.
+            state = problem
+            waitForIdle()
+            assertTrue(placed(problem) && !placed(chosen) && !placed("87%"))
+            val runs = onNodeWithTag("runs").getUnclippedBoundsInRoot()
+            assertTrue(right(problem) < runs.left && runs.right < bar(), "${right(problem)} $runs ${bar()}")
+            // Narrower still, the state is there as long as there is any room.
+            for (at in listOf(700.dp, 600.dp, 520.dp)) {
+                width = at
+                waitForIdle()
+                assertTrue(placed(problem) && right(problem) < bar(), "at $at")
+            }
+        }
+    }
+
     /** In a narrow view the eye stands above the bar it would lie on, its menu above it, and beside a bar that is upright. */
     @Test
     fun theEyeGivesWayToTheActionBar() {
