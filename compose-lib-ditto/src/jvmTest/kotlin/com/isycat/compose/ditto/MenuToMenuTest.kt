@@ -19,6 +19,7 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -148,5 +149,19 @@ class MenuToMenuTest {
         assertEquals(listOf("Row one"), open())
         press(second)
         assertEquals(listOf("Row two"), open())
+    }
+
+    /** The bar measures its buttons with and without names, by copies that are never shown: a press must not go to those. */
+    @Test
+    fun oneClickGoesThroughTheMenusOfABar() {
+        val menus = listOf("Add" to "Row one", "Select" to "Row two", "Mesh" to "Under").map { (name, row) -> FloatingMenu(name, DittoIcons.Search) { listOf(MenuItem(row)) } }
+        for (room in listOf(600, 150)) shown({ at(20, 20) { Box(Modifier.width(room.dp).testTag("menus")) { FloatingMenus(menus) } } }) {
+            val places = onAllNodes(hasClickAction()).fetchSemanticsNodes().map { it.boundsInWindow.center }
+            assertEquals(3, places.size)
+            for ((at, row) in places.zip(listOf("Row one", "Row two", "Under")) + (places[0] to "Row one")) {
+                press(at)
+                assertEquals(listOf(row), open(), "in $room")
+            }
+        }
     }
 }

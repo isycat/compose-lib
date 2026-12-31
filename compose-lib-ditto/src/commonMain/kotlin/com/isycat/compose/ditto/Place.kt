@@ -112,12 +112,12 @@ internal val LocalListRoom = compositionLocalOf { Dp.Unspecified }
 
 /** The list a field that stands at [around] opens under it, or over it where only there is room: as tall as the roomier of the two has place for. */
 @Composable
-internal fun FieldList(around: PanelAround, onClose: () -> Unit, content: @Composable () -> Unit) {
+internal fun FieldList(around: PanelAround, onClose: () -> Unit, keys: Boolean = true, content: @Composable () -> Unit) {
     val density = LocalDensity.current
     val away = with(density) { 4.dp.roundToPx() }
     val window = LocalWindowInfo.current.containerSize.height
     val room = around.at?.takeIf { window > 0 }?.let { with(density) { (maxOf(window - it.bottom, it.top) - away).toDp() } }
-    Layer(remember(away) { Beside(Side.Below, Along.Start, away, turns = true) }, onClose, focusable = true) {
+    Layer(remember(away) { Beside(Side.Below, Along.Start, away, turns = true) }, onClose, focusable = keys) {
         CompositionLocalProvider(LocalListRoom provides (room?.coerceAtLeast(LEAST_ROOM) ?: Dp.Unspecified), content = content)
     }
 }

@@ -78,11 +78,12 @@ public enum class Edge { Left, Right, Bottom }
 /**
  * A titled place for one thing, floating over the view or filling a side of the window ([docked]). [title] names the
  * thing it shows, never the kind of panel. [actions] are at most two icon buttons, all of one size whatever size they
- * ask for, which are there while it is open; whatever else its heading can do is in its [menu], on a right press. With
+ * ask for, with a [PanelEye] after them where its list can be shown in more than one way. They are there while it is open; whatever
+ * else its heading can do is in its [menu], on a right press. With
  * [onFold] it folds to its heading, at once, by a press anywhere on it, which is one button; its arrow only shows whether it is
  * open. A title too long for one line goes on in the next.
  *
- * With nothing in it, it is only its heading, without the arrow, and shows by itself what comes first. An open one finds that
+ * With nothing in it, it is only its heading, without the arrow or a place kept for it, and shows by itself what comes first. An open one finds that
  * out; a folded one is told by [empty], which a program says wherever its list can be. A panel that says something in place
  * of its list, by an [EmptyState], is not empty.
  *
@@ -315,9 +316,9 @@ internal fun PanelFrame(
                         heading()
                         HeadingButtons {
                             if (!folded || bare) Row(Modifier, Arrangement.spacedBy(2.dp), Alignment.CenterVertically, actions)
-                            // Its place stays, so that the buttons before it stand in the same column as every panel's.
-                            if (onFold != null) Box(Modifier.size(IconSize.Normal.box()), Alignment.Center) {
-                                if (!bare) Icon(if (folded) DittoIcons.KeyboardArrowDown else DittoIcons.KeyboardArrowUp, null, size = IconSize.Normal.icon(), tint = Ditto.quietInk)
+                            // Without it the last button stands at the edge: a heading never keeps an empty place for it.
+                            if (onFold != null && !bare) Box(Modifier.size(IconSize.Normal.box()), Alignment.Center) {
+                                Icon(if (folded) DittoIcons.KeyboardArrowDown else DittoIcons.KeyboardArrowUp, null, size = IconSize.Normal.icon(), tint = Ditto.quietInk)
                             }
                         }
                     }

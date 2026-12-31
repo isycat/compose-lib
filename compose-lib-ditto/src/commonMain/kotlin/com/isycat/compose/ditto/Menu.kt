@@ -538,6 +538,14 @@ internal class SubmenuKeys {
     var enter: () -> Unit = {}
 }
 
+/** The keys of a list that stands under a field with the caret still in it: all others are the field's. */
+internal class FieldKeys {
+    var take: (KeyEvent) -> Boolean = { false }
+
+    /** Enter with no row [lit] is the field's too. */
+    fun uses(key: Key, lit: Boolean): Boolean = key == Key.DirectionDown || key == Key.DirectionUp || key == Key.Escape || lit && (key == Key.Enter || key == Key.NumPadEnter)
+}
+
 private val PADDING = 4.dp
 
 /** Between a row's text and the quieter words after it. */
@@ -572,6 +580,8 @@ internal fun MenuBody(
     foot: (@Composable ColumnScope.() -> Unit)? = null,
     /** Of a submenu: where the menu it opened from finds its keys. */
     handed: SubmenuKeys? = null,
+    /** Of a list under a field that keeps the keyboard: where the field finds its keys. */
+    field: FieldKeys? = null,
     /** What was searched for: another begins again at the [lit] row. */
     asked: Any? = null,
     /** Whether a tick set or taken leaves the menu open, in it and in its submenus, so that one after another can be tried. */
@@ -699,6 +709,7 @@ internal fun MenuBody(
         }
         LaunchedEffect(handed) { if (handed.within && at < 0) step(-1, 1) }
     }
+    if (field != null) SideEffect { field.take = { event -> field.uses(event.key, lit = seen() >= 0) && keyed(event) } }
     val long = most != Int.MAX_VALUE && entries.size > ALL_DRAWN
     val scroll = rememberScrollState()
     // Another list, as after a letter typed, begins at its own lit row.

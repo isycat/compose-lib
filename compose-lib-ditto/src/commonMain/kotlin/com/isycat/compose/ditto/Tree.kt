@@ -93,16 +93,23 @@ public class TreeMark(
  * reads draws only the rows again that read it; [keys] tell which rows there are, and in what order.
  */
 @Stable
-public class TreeRows<K : Any> internal constructor(public val keys: List<K>, internal val from: From<K>) {
-    /** [level] and [name] are what the items have. A program that knows them for less than a whole item gives them: dragging and typing a name's first letters ask them of many. */
-    public constructor(keys: List<K>, level: ((K) -> Int)? = null, name: ((K) -> String)? = null, item: (K) -> TreeItem<K>) : this(
-        keys,
+public class TreeRows<K : Any> internal constructor(public val keys: List<K>, internal val unfolds: Boolean, internal val from: From<K>) {
+    /**
+     * [level] and [name] are what the items have. A program that knows them for less than a whole item gives them: dragging and typing a name's first letters ask them of many.
+     * [unfolds] says whether any row of them all has rows in it, shown or not ([TreeItem.open]): where none has, no room is kept for arrows.
+     * The tree cannot tell by itself, as it asks only for the items that are seen.
+     */
+    public constructor(keys: List<K>, level: ((K) -> Int)? = null, name: ((K) -> String)? = null, unfolds: Boolean = true, item: (K) -> TreeItem<K>) : this(
+        keys, unfolds,
         object : From<K> {
             override fun at(index: Int) = item(keys[index])
             override fun level(index: Int) = if (level != null) level(keys[index]) else at(index).level
             override fun name(index: Int) = if (name != null) name(keys[index]) else at(index).name
         },
     )
+
+    @Deprecated("Kept for programs built against 1.0.64", level = DeprecationLevel.HIDDEN)
+    public constructor(keys: List<K>, level: ((K) -> Int)? = null, name: ((K) -> String)? = null, item: (K) -> TreeItem<K>) : this(keys, level, name, true, item)
 
     /** What there is to know of each row, by its place. */
     internal interface From<K> {
@@ -123,7 +130,7 @@ public class TreeItem<K>(
     public val color: Color = Color.Unspecified,
     /** What the icon does not say, in a word at the right: the first to go where there is no room. */
     public val detail: String = "",
-    /** Whether the rows in it show, or null where there are none. */
+    /** Whether the rows in it show, or null where there are none. While that is so of every row of the tree, none keeps room for an arrow. */
     public val open: Boolean? = null,
     /** Whether it is hidden in the view, or null where it cannot be. */
     public val hidden: Boolean? = null,
@@ -267,7 +274,7 @@ public fun <K : Any> Tree(
      */
     onOver: (List<K>, Drop<K>?) -> Unit = { _, _ -> },
 ) {
-    val rows = remember(items) { TreeRows(items.map { it.key }, object : TreeRows.From<K> { override fun at(index: Int) = items[index] }) }
+    val rows = remember(items) { TreeRows(items.map { it.key }, items.any { it.open != null }, object : TreeRows.From<K> { override fun at(index: Int) = items[index] }) }
     TreeOf(
         rows, chosen, onChoose, modifier, onOpen, onEnter, onRename, onPress, onPreview, onHide, onMove, refuses, intoRows, lit, onLight, menu, files, lazy, onNaming, naming, onMiddle, letters,
         takesEmpty, ordered, takes, gap, onOver,
@@ -466,10 +473,11 @@ private fun <K : Any> TreeOf(
             } } },
     ) {
         val step = Ditto.sizes.indent
+        val arrows = if (rows.unfolds) ARROW else 0.dp
         // One for all rows: one for each would be made for every row that scrolls or is found.
         ContextMenu({ offered() }, Modifier, { acts.under != null }, { keys.requestFocus() }) {
             OrderedRows(
-                order, onMove, Modifier.fillMaxWidth(), chosen, gap, indent = { key -> step * (place(key).takeIf { it >= 0 }?.let(rows.from::level) ?: 0) + 20.dp }, intoRows = intoRows,
+                order, onMove, Modifier.fillMaxWidth(), chosen, gap, indent = { key -> step * (place(key).takeIf { it >= 0 }?.let(rows.from::level) ?: 0) + arrows }, intoRows = intoRows,
                 refuses = { moved, drop ->
                     val inside = moved.any { key -> key == drop.at || generateSequence(parent(place(drop.at))) { parent(it) }.takeWhile { it >= 0 }.any { order[it] == key } }
                     if (inside) "" else refuses(moved, drop)
@@ -482,7 +490,7 @@ private fun <K : Any> TreeOf(
                     if (faces.size > MOST_FACES) faces.clear()
                     faces[key] = it
                 }
-                TreeRow(item, key in chosen, order.getOrNull(at - 1) in chosen, order.getOrNull(at + 1) in chosen, key == lit, files, renaming = key == renamed, carried = onMove != null, middle = onMiddle != null, takesEmpty, acts)
+                TreeRow(item, key in chosen, order.getOrNull(at - 1) in chosen, order.getOrNull(at + 1) in chosen, key == lit, files, renaming = key == renamed, carried = onMove != null, middle = onMiddle != null, takesEmpty, arrows, acts)
             }
         }
     }
@@ -559,6 +567,9 @@ private const val MOST_FACES = 2000
 
 private val SIGN = 12.dp
 
+/** The room of a row's arrow, with the gap after it: every row has it as soon as one of the tree unfolds, so that the icons stay in one line. */
+private val ARROW = 20.dp
+
 /** How wide the bar is at the start of a row that has one. */
 private val BAR = 3.dp
 
@@ -591,7 +602,7 @@ private class TreeActs<K> {
 }
 
 @Composable
-private fun <K> TreeRow(item: TreeItem<K>, chosen: Boolean, above: Boolean, below: Boolean, lit: Boolean, files: Boolean, renaming: Boolean, carried: Boolean, middle: Boolean, takesEmpty: Boolean, acts: TreeActs<K>) {
+private fun <K> TreeRow(item: TreeItem<K>, chosen: Boolean, above: Boolean, below: Boolean, lit: Boolean, files: Boolean, renaming: Boolean, carried: Boolean, middle: Boolean, takesEmpty: Boolean, arrows: Dp, acts: TreeActs<K>) {
     val colors = Ditto.colors
     var hovered by remember { mutableStateOf(false) }
     val round = Ditto.sizes.fieldRadius
@@ -662,7 +673,7 @@ private fun <K> TreeRow(item: TreeItem<K>, chosen: Boolean, above: Boolean, belo
         Row(Modifier.fillMaxWidth().height(Ditto.sizes.row).padding(start = 6.dp + Ditto.sizes.indent * item.level, end = 4.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
             if (item.open != null) Box(Modifier.size(14.dp).pressable(CircleShape) { acts.onOpen(item.key, !item.open) }, Alignment.Center) {
                 Icon(if (item.open) DittoIcons.KeyboardArrowDown else DittoIcons.KeyboardArrowRight, if (item.open) Ditto.words.fold(item.name) else Ditto.words.unfold(item.name), size = 14.dp)
-            } else Spacer(Modifier.size(14.dp))
+            } else if (arrows > 0.dp) Spacer(Modifier.size(14.dp))
             val size = if (Ditto.touch) 24.dp else 18.dp
             if (item.icon == null && item.color != Color.Unspecified) Spacer(Modifier.size(size).alpha(if (dim) 0.5f else 1f).background(item.color, SWATCH).insideLine(1.dp, SWATCH_EDGE, SWATCH))
             if (item.icon != null) Icon(item.icon, null, if (dim) Modifier.alpha(0.5f) else Modifier, size, if (item.color != Color.Unspecified) item.color else if (chosen) ink else colors.onSurfaceVariant)
@@ -700,7 +711,7 @@ private fun <K> TreeRow(item: TreeItem<K>, chosen: Boolean, above: Boolean, belo
         }
         val under = item.wrong.ifEmpty { item.note }
         if (under.isNotEmpty()) Text(
-            under, Modifier.padding(start = 50.dp + Ditto.sizes.indent * item.level, end = 8.dp, bottom = 6.dp), if (item.suppressed) Ditto.type.caption.copy(fontStyle = FontStyle.Italic) else Ditto.type.caption,
+            under, Modifier.padding(start = 30.dp + arrows + Ditto.sizes.indent * item.level, end = 8.dp, bottom = 6.dp), if (item.suppressed) Ditto.type.caption.copy(fontStyle = FontStyle.Italic) else Ditto.type.caption,
             if (item.wrong.isNotEmpty()) colors.error else if (chosen) ink else colors.onSurfaceVariant, lines = 3,
         )
     }

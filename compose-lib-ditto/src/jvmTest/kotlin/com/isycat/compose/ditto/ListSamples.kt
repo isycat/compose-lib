@@ -54,6 +54,21 @@ internal val LISTS: Map<String, Sample> = mapOf(
             )
         }
     },
+    "TreeFlat" to Sample(230) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            for (open in listOf(null, false)) Popover(Modifier.width(280.dp)) {
+                Tree(
+                    listOf(
+                        TreeItem("a", "Example one", icon = DittoIcons.ViewInAr, detail = "example", hidden = false),
+                        TreeItem("b", "Example two", icon = DittoIcons.CropSquare, detail = "example", hidden = false, open = open),
+                        TreeItem("c", "Example three", icon = DittoIcons.CropSquare, detail = "example", hidden = false, note = "A second line"),
+                        TreeItem("d", "Example four", color = Color(0xFFE5534B), hidden = false),
+                    ),
+                    setOf("b"), {},
+                )
+            }
+        }
+    },
     "TreeSigns" to Sample(230) {
         Popover(Modifier.width(300.dp)) {
             val list = rememberLazyListState()
