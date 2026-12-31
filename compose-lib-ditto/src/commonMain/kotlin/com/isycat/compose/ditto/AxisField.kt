@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -25,6 +24,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -49,8 +49,8 @@ public class Part(
 
 /**
  * A point, a turn, a size or a direction: [x], [y] and [z] in one row behind the [name], each known by the colour of its
- * left edge alone. They take their room as a [PairField]'s do, and go under the name only in a very narrow panel. A press on the name unfolds a
- * row for each, the first on the name's own row and the others under it, and another folds it again. [changed] and [onBack] are as a [PropertyRow]'s.
+ * left edge alone. They stand in the column of the other rows' values, as a [PairField]'s do, or go under the name. A press on the name unfolds a
+ * row for each in that column, the first on the name's own row and the others under it, and another folds it again. [changed] and [onBack] are as a [PropertyRow]'s.
  */
 @Composable
 public fun AxisField(
@@ -103,8 +103,8 @@ public fun AxisField(
 /**
  * Two numbers that belong together but have no axis: U and V, width and height. Small grey letters ([words]) mark them.
  * [linked], where they can keep their proportions, says whether they do. Both are
- * as wide as each other in the column of the other rows' values. Longer numbers reach into the room that the name leaves,
- * and only in a very narrow panel do both go on the line under the name, with the link at the end of the name's own line.
+ * as wide as each other and fill the column of the other rows' values, or each is as wide as its number asks. Only where
+ * that column is too narrow for both do they go on the line under the name, with the link at the end of the name's own line.
  */
 @Composable
 public fun PairField(
@@ -127,7 +127,9 @@ public fun PairField(
         link()
     } else DittoSized(DittoSizes.Compact) { WithRowValues { values ->
         val label: @Composable () -> Unit = { Box(Modifier.height(Ditto.sizes.control).padding(end = 6.dp), Alignment.CenterStart) { RowMenu(values, Modifier, null, "", {}, null) { RowName(name, modifier = it) } } }
-        Alike(label, LocalLabelColumn.current?.width ?: Ditto.sizes.label, 2, modifier, if (linked == null) null else ({ Box(Modifier.height(Ditto.sizes.control), Alignment.Center) { link() } })) { field(it, Modifier) }
+        // Its link too, 20 wide and 6 from it.
+        ColumnName(name, values = PAIRED * 2 + BETWEEN + if (linked == null) 0.dp else 26.dp)
+        Alike(label, 2, modifier, if (linked == null) null else ({ Box(Modifier.height(Ditto.sizes.control), Alignment.Center) { link() } })) { field(it, Modifier) }
     } }
 }
 
@@ -143,7 +145,8 @@ public fun TripleField(
     val label: @Composable () -> Unit = {
         Box(Modifier.height(Ditto.sizes.control).padding(end = 4.dp), Alignment.CenterStart) { RowMenu(values, Modifier, null, "", {}, null) { RowName(name, modifier = it) } }
     }
-    Alike(label, LocalLabelColumn.current?.width ?: Ditto.sizes.label, 3, modifier, null) { at ->
+    ColumnName(name, values = LETTERED * 3 + BETWEEN * 2)
+    Alike(label, 3, modifier, null) { at ->
         val part = listOf(first, second, third)[at]
         val word = words.toList()[at]
         NumberBox(
@@ -167,17 +170,22 @@ public fun RangeField(
 @Composable
 private fun Folding(name: String, axes: List<Axis>, modifier: Modifier, changed: String?, onBack: () -> Unit, heading: Modifier, tip: String, field: @Composable (Axis, Modifier) -> Unit) = DittoSized(DittoSizes.Compact) { WithRowValues { values ->
     var open by rememberSaveable(name) { mutableStateOf(false) }
-    val column = LocalLabelColumn.current?.width ?: Ditto.sizes.label
     val height = Ditto.sizes.control
+    var cut by remember { mutableStateOf(false) }
+    // The arrow and what is around it.
+    ColumnName(name, 13.dp, THREE * axes.size + BETWEEN * (axes.size - 1))
     // Tab goes from number to number, past the name: unfolding only lays them out in another way.
     val label: @Composable () -> Unit = {
         val says = if (open) Ditto.words.fold(name) else Ditto.words.unfold(name)
-        RowMenu(values, Modifier, changed, "", onBack, null, heading) { pressed -> Tooltip(tip) {
+        RowMenu(values, Modifier, changed, "", onBack, null, heading) { pressed -> Tooltip(if (!cut) tip else if (tip.isEmpty()) name else "$name: $tip") {
             Row(
-                (if (changed == null) Modifier else Modifier.changedLine()).then(pressed).then(if (open) Modifier.widthIn(min = column) else Modifier).height(height).focusProperties { canFocus = false }.wordsPressable(RoundedCornerShape(4.dp)) { open = !open }.semantics { contentDescription = says }.padding(end = 4.dp),
+                (if (changed == null) Modifier else Modifier.changedLine()).then(pressed).height(height).focusProperties { canFocus = false }.wordsPressable(RoundedCornerShape(4.dp)) { open = !open }.semantics { contentDescription = says }.padding(end = 4.dp),
                 Arrangement.spacedBy(1.dp), Alignment.CenterVertically,
             ) {
-                Text(name, style = if (changed != null) Ditto.type.body.changed() else Ditto.type.body, color = if (changed != null) Ditto.ink else Ditto.quietInk)
+                Text(
+                    name, Modifier.weight(1f, fill = false), if (changed != null) Ditto.type.body.changed() else Ditto.type.body, if (changed != null) Ditto.ink else Ditto.quietInk, lines = 1,
+                    onLayout = { it: TextLayoutResult -> cut = it.hasVisualOverflow },
+                )
                 Icon(if (open) DittoIcons.KeyboardArrowDown else DittoIcons.KeyboardArrowRight, null, size = 14.dp)
             }
         } }
@@ -193,34 +201,27 @@ private fun Folding(name: String, axes: List<Axis>, modifier: Modifier, changed:
         }
         axes.forEach { axis -> field(axis, Modifier.fillMaxWidth()) }
     } else if (open) Row(modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
-        OneUnderAnother(label, column, 6.dp, axes.size, Modifier.weight(1f)) { at -> field(axes[at], Modifier) }
+        OneUnderAnother(label, 6.dp, axes.size, Modifier.weight(1f)) { at -> field(axes[at], Modifier) }
         back()
-    } else Alike(label, column, axes.size, modifier, if (changed == null) null else back) { at -> field(axes[at], Modifier) }
+    } else Alike(label, axes.size, modifier, if (changed == null) null else back) { at -> field(axes[at], Modifier) }
 } }
 
-/**
- * [count] fields [apart] in a column beside the [label], the first on its row and nothing under it. Only beside a label that
- * leaves too little room for them does the first go under it too, and then all start at the label's [column].
- */
+/** [count] fields [apart] in the value column, one under another, the first on the [label]'s own row. */
 @Composable
-private fun OneUnderAnother(label: @Composable () -> Unit, column: Dp, apart: Dp, count: Int, modifier: Modifier, field: @Composable (Int) -> Unit) {
-    val kept = remember { Kept() }
+private fun OneUnderAnother(label: @Composable () -> Unit, apart: Dp, count: Int, modifier: Modifier, field: @Composable (Int) -> Unit) {
+    val begin = valuesBegin()
     Layout({
         label()
         repeat(count) { field(it) }
-    }, modifier.fillMaxWidth().onFocusChanged { kept.typing = it.hasFocus }) { measurables, constraints ->
+    }, modifier.fillMaxWidth()) { measurables, constraints ->
         val gap = apart.roundToPx()
         val room = constraints.maxWidth
-        val named = measurables.first().measure(Constraints(maxWidth = room))
-        val boxes = measurables.drop(1)
-        val needs = kept.needs?.takeIf { kept.typing && it.size == boxes.size } ?: boxes.map { it.maxIntrinsicWidth(Constraints.Infinity) }.also { kept.needs = it }
-        val beside = named.width + needs.max() <= room
-        val from = if (beside) named.width else minOf(column.roundToPx(), (room - needs.max()).coerceAtLeast(0))
-        val placed = boxes.map { it.measure(Constraints.fixedWidth(room - from)) }
-        val top = if (beside) 0 else named.height + gap
-        layout(room, maxOf(named.height, top + placed.sumOf { it.height } + gap * (placed.size - 1))) {
+        val from = begin().roundToPx().coerceAtMost(room)
+        val named = measurables.first().measure(Constraints(maxWidth = from))
+        val placed = measurables.drop(1).map { it.measure(Constraints.fixedWidth(room - from)) }
+        layout(room, maxOf(named.height, placed.sumOf { it.height } + gap * (placed.size - 1))) {
             named.place(0, 0)
-            var y = top
+            var y = 0
             placed.forEach {
                 it.place(from, y)
                 y += it.height + gap
@@ -230,12 +231,15 @@ private fun OneUnderAnother(label: @Composable () -> Unit, column: Dp, apart: Dp
 }
 
 /**
- * [count] fields beside the [label] with [after] behind them: as wide as each other in the value column, else still alike
- * but reaching into the room that the label leaves, else each as wide as its number. Only where a panel is too narrow for that too do
- * they stand on the line under the label, in the same order of trying and from edge to edge with [after] at the end of the label's own line, else a line for each.
+ * [count] fields that fill the value column beside the [label], with [after] behind them: as wide as each other, or where a
+ * long number asks for more, each as wide as its own and alike in what is left over. They never reach out of the column, so that all of a
+ * panel's values begin and end at one place. Where it is too narrow for them, and by touch as every row's value, they stand
+ * on the line under the label, in the same order of trying and from edge to edge with [after] at the end of the label's own line, else a line for each.
  */
 @Composable
-private fun Alike(label: @Composable () -> Unit, column: Dp, count: Int, modifier: Modifier, after: (@Composable () -> Unit)?, field: @Composable (Int) -> Unit) {
+private fun Alike(label: @Composable () -> Unit, count: Int, modifier: Modifier, after: (@Composable () -> Unit)?, field: @Composable (Int) -> Unit) {
+    val begin = valuesBegin()
+    val above = Ditto.touch
     // While one is typed in or dragged they stay as they stand: a field must not leave from under its caret or the pointer.
     var typing by remember { mutableStateOf(false) }
     var held by remember { mutableStateOf(false) }
@@ -248,45 +252,48 @@ private fun Alike(label: @Composable () -> Unit, column: Dp, count: Int, modifie
         awaitPointerEventScope { while (true) held = awaitPointerEvent(PointerEventPass.Initial).changes.any { it.pressed } }
     }) { measurables, constraints ->
         val room = constraints.maxWidth
-        val gap = 4.dp.roundToPx()
-        val gaps = gap * (count - 1)
+        val gap = BETWEEN.roundToPx()
         val boxes = measurables.subList(1, count + 1)
         val needs = kept.needs?.takeIf { typing || held } ?: boxes.map { it.maxIntrinsicWidth(Constraints.Infinity) }.also { kept.needs = it }
         val end = measurables.getOrNull(count + 1)?.measure(Constraints())
         val behind = if (end == null) 0 else end.width + 6.dp.roundToPx()
-        val called = measurables.first().maxIntrinsicWidth(Constraints.Infinity)
-        val from = maxOf(column.roundToPx(), called)
-        val free = room - behind - gaps
-        val widest = needs.max()
-        val under = (room - gaps) / count
-        val spare = room - gaps - needs.sum()
-        val stacked = widest > under && spare < 0
-        val beside = when {
-            (free - from) / count >= widest -> List(count) { (free - from) / count }
-            free - called >= widest * count -> List(count) { widest }
-            free - called >= needs.sum() -> needs.map { it + (free - from - needs.sum()).coerceAtLeast(0) / count }
-            else -> null
-        }
-        val named = measurables.first().measure(Constraints(maxWidth = (room - behind).coerceAtLeast(0)))
-        val wide = beside ?: if (stacked) List(count) { room } else if (widest <= under) List(count) { under } else needs.map { it + spare / count }
-        val placed = boxes.mapIndexed { at, it -> it.measure(Constraints.fixedWidth(wide[at].coerceAtLeast(0))) }
+        val from = begin().roundToPx()
+        val beside = if (above) null else shared(room - behind - from - gap * (count - 1), needs)
+        val under = if (beside != null) null else shared(room - gap * (count - 1), needs)
+        val stacked = beside == null && under == null
+        val wide = beside ?: under ?: List(count) { room }
+        val named = measurables.first().measure(Constraints(maxWidth = (if (beside != null) from else room - behind).coerceAtLeast(0)))
+        val placed = boxes.mapIndexed { at, it -> it.measure(Constraints.fixedWidth(wide[at])) }
         val top = if (beside != null) 0 else named.height + gap
-        val inColumn = beside == null && stacked
-        layout(room, maxOf(named.height, top + if (inColumn) placed.sumOf { it.height } + gaps else placed.maxOf { it.height })) {
+        layout(room, maxOf(named.height, top + if (stacked) placed.sumOf { it.height } + gap * (count - 1) else placed.maxOf { it.height })) {
             named.place(0, 0)
             end?.place(room - end.width, 0)
-            var x = if (beside == null) 0 else free - beside.sum()
+            var x = if (beside == null) 0 else from
             var y = top
             placed.forEach {
                 it.place(x, y)
-                if (inColumn) y += it.height + gap else x += it.width + gap
+                if (stacked) y += it.height + gap else x += it.width + gap
             }
         }
     }
 }
 
+/** All of [room] shared out: alike where that is enough for each of [needs], else what each needs and alike in the rest; null where it is too little. */
+private fun shared(room: Int, needs: List<Int>): List<Int>? {
+    val alike = room >= needs.max() * needs.size
+    val spare = if (alike) room else room - needs.sum()
+    if (spare < 0) return null
+    // What doesn't divide goes a pixel each to the first, so that the last still ends at the edge.
+    return needs.mapIndexed { at, need -> (if (alike) 0 else need) + spare / needs.size + if (at < spare % needs.size) 1 else 0 }
+}
+
+/** What stands between fields that share a line, and what each asks for in a narrow panel: one of three, one of three with a letter, one of two with a letter. */
+private val BETWEEN = 4.dp
+private val THREE = 72.dp
+private val LETTERED = 80.dp
+private val PAIRED = 104.dp
+
 private class Kept {
-    var typing = false
     var needs: List<Int>? = null
 }
 

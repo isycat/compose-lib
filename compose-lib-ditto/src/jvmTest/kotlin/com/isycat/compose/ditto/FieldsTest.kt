@@ -179,7 +179,7 @@ class FieldsTest {
         var width by mutableStateOf(200.0)
         val mm = Measure.Millimetres
         // A panel 308 wide, with 12 at its sides.
-        shown({ Box(Modifier.width(284.dp)) { TripleField("Inside", Triple("W", "H", "D"), Part(width, { width = it }), Part(52.0, {}), Part(148.0, {}), unit = mm) } }) {
+        shown({ PropertyRows(Modifier.width(284.dp)) { TripleField("Inside", Triple("W", "H", "D"), Part(width, { width = it }), Part(52.0, {}), Part(148.0, {}), unit = mm) } }) {
             fun top(word: String) = onNodeWithContentDescription("Inside $word").getBoundsInRoot()
             val wide = listOf("W", "H", "D").map { top(it) }
             assertEquals(1, wide.map { it.top }.toSet().size)
@@ -215,10 +215,10 @@ class FieldsTest {
             if (case.value < 1000 || case.lines == 2 || case.room == 284.dp && linked == null) assertEquals((w.right - w.left).value, (h.right - h.left).value, 1f, says)
             assertEquals(case.lines, setOf(w.top, h.top).size, says)
             val beside = case.beside
-            // Where the values' column is too narrow the fields reach into the room that the name leaves.
-            val reaches = case.room == 284.dp && (linked != null || case.value > 1000)
             assertEquals(beside, w.top < name.bottom, says)
-            if (reaches) assertTrue(w.left < other.left && w.left > name.right, says) else assertEquals(if (beside) other.left.value else 0f, w.left.value, 1f, says)
+            // In a narrow panel the values of all rows begin further left, and never apart from each other.
+            assertEquals(if (beside) other.left.value else 0f, w.left.value, 1f, says)
+            assertTrue(name.right < other.left, says)
             assertEquals(if (beside && linked != null) other.right.value - 26f else other.right.value, h.right.value, 1f, says)
         }
     }
@@ -226,7 +226,7 @@ class FieldsTest {
     @Test
     fun aDraggedPairStaysWhereItIsUntilItIsLetGo() {
         var width by mutableStateOf(99.0)
-        shown({ Box(Modifier.width(180.dp)) { PairField("Size", "W" to "H", Part(width, { width = it }, { width = it }), Part(20.0, {}), unit = Measure.Millimetres) } }) {
+        shown({ PropertyRows(Modifier.width(176.dp)) { PairField("Size", "W" to "H", Part(width, { width = it }, { width = it }), Part(20.0, {}), unit = Measure.Millimetres) } }) {
             fun top() = onNodeWithContentDescription("Size W").getBoundsInRoot().top
             val before = top()
             onNodeWithContentDescription("Size W").performMouseInput {

@@ -43,30 +43,86 @@ class AxisFieldTest {
         check()
     }
 
-    /** Folded, they are as wide as each other and begin and end where the other rows' values do, or go from edge to edge under the name. */
+    /** Folded, three numbers fill the value column from edge to edge whatever they are, or go from edge to edge under the name: never anything between. */
     @Test
-    fun foldedOnesAreAlikeAndLineUp() {
-        for ((wide, long, changed) in listOf(Triple(308.dp, false, null), Triple(308.dp, true, null), Triple(308.dp, true, "0"), Triple(220.dp, true, "0"))) runComposeUiTest {
+    fun foldedOnesFillTheValueColumnOrGoUnderTheName() {
+        val short = listOf(1.0, 2.0, 3.0)
+        val uneven = listOf(120.0, 45.5, 1.0)
+        val long = listOf(-1200.55, 148.25, -1120.75)
+        for ((wide, numbers, changed) in listOf(
+            Triple(320.dp, listOf(-120.25, 148.25, -120.75), null), Triple(308.dp, short, null), Triple(309.dp, short, null), Triple(308.dp, uneven, null), Triple(308.dp, long, null), Triple(420.dp, long, null), Triple(420.dp, long, "0"), Triple(220.dp, long, "0"),
+        )) for (name in listOf("Location", "Where the second handle stands")) runComposeUiTest {
             setContent {
                 DittoTheme(Scheme.Dark, touch = false, reduceMotion = true) {
                     Panel("Transform", Modifier.width(wide)) {
-                        AxisField("Location", Part(if (long) -1200.5 else 1.0, {}), Part(2.0, {}), Part(3.0, {}), unit = Measure.Degrees, changed = changed)
-                        PropertyRow("Width") { NumberField(1.0, {}, "Width", unit = Measure.Centimetres) }
+                        AxisField(name, Part(numbers[0], {}), Part(numbers[1], {}), Part(numbers[2], {}), unit = Measure.Degrees, changed = changed)
+                        PropertyRow("Width", changed = changed) { NumberField(1.0, {}, "Width", Modifier.weight(1f), unit = Measure.Centimetres) }
                     }
                 }
             }
-            val says = "$wide, $long, $changed"
-            val name = onNodeWithText("Location").getUnclippedBoundsInRoot()
-            val (x, y, z) = axes.map { onNodeWithContentDescription("Location $it").getUnclippedBoundsInRoot() }
+            val says = "$wide, $numbers, $changed, $name"
+            val named = onNodeWithText(name).getUnclippedBoundsInRoot()
+            val (x, y, z) = axes.map { onNodeWithContentDescription("$name $it").getUnclippedBoundsInRoot() }
             val other = onNodeWithContentDescription("Width").getUnclippedBoundsInRoot()
-            val beside = wide == 308.dp
-            if (!long) assertEquals(listOf(x.width.value, x.width.value), listOf(y.width.value, z.width.value), says)
-            assertEquals(listOf(x.top, x.top), listOf(y.top, z.top), says)
-            assertEquals(beside, x.top < name.bottom, says)
-            if (beside && long) assertTrue(x.left >= name.right - 1.dp && y.left > x.right && x.left <= other.left + 2.dp, "$says: $x between $name and $other") else assertEquals(if (beside) other.left.value else name.left.value, x.left.value, 1f, says)
-            assertEquals(other.right.value - if (beside && changed != null) 26f else 0f, z.right.value, 2f, says)
-            if (changed != null && !beside) assertTrue(onNodeWithContentDescription("0", substring = true).getUnclippedBoundsInRoot().bottom <= x.top, "$says: the way back on the name's line")
+            // The names give way only as far as the longest of them, so a long one leaves too little here.
+            val beside = if (wide == 320.dp) name == "Location" else numbers !== long || wide == 420.dp
+            assertEquals(beside, x.top < named.bottom, says)
+            assertEquals(if (beside) other.left else named.left, x.left, says)
+            if (beside) assertTrue(named.right <= x.left, "$says: $named ends before $x")
+            if (beside || changed == null) assertEquals(other.right, z.right, says)
+            if (wide != 220.dp) assertEquals(listOf(x.right + 4.dp, y.right + 4.dp), listOf(y.left, z.left), says)
+            if (numbers === short) assertEquals(x.width.value, z.width.value, 1f, says)
         }
+    }
+
+    /** In a narrow panel every row's values move left together, for the panel's width alone: not as a number grows, and never over a name. */
+    @Test
+    fun theColumnGivesWayForAllRowsAlike() {
+        fun left(wide: Dp, x: Double, vararg names: String): Dp {
+            var left = 0.dp
+            runComposeUiTest {
+                setContent {
+                    DittoTheme(Scheme.Dark, touch = false, reduceMotion = true) {
+                        Panel("Move", Modifier.width(wide)) {
+                            names.forEach { PropertyRow(it) { NumberField(1.0, {}, "$it value") } }
+                            AxisField("Location", Part(x, {}), Part(2.0, {}), Part(3.0, {}))
+                        }
+                    }
+                }
+                val lefts = names.map { onNodeWithContentDescription("$it value").getUnclippedBoundsInRoot().left }
+                left = lefts.first()
+                assertEquals(1, lefts.toSet().size, "$wide: $lefts")
+                names.forEach { assertTrue(onNodeWithText(it).getUnclippedBoundsInRoot().right <= left, "$it at $wide") }
+                val place = onNodeWithContentDescription("Location X").getUnclippedBoundsInRoot()
+                if (place.top < onNodeWithText("Location").getUnclippedBoundsInRoot().bottom) assertEquals(left, place.left, "$wide, $x")
+            }
+            return left
+        }
+        assertEquals(108.dp, left(400.dp, 1.0, "Moving"))
+        assertEquals(left(320.dp, 1.0, "Moving"), left(320.dp, -120.55, "Moving"))
+        val narrow = left(300.dp, 1.0, "Moving", "Name")
+        assertTrue(narrow < 108.dp, "$narrow")
+        assertEquals(narrow, left(300.dp, -1200.55, "Moving", "Name"))
+        assertEquals(108.dp, left(300.dp, 1.0, "Moving", "A name longer than its column"))
+    }
+
+    /** Two and three without an axis keep to the same column, a link at its end too. */
+    @Test
+    fun pairsAndTriplesFillTheValueColumn() = runComposeUiTest {
+        setContent {
+            DittoTheme(Scheme.Dark, touch = false, reduceMotion = true) {
+                Panel("Size", Modifier.width(320.dp)) {
+                    PairField("Size", "W" to "H", Part(1200.5, {}), Part(4.0, {}), unit = Measure.Millimetres, linked = true)
+                    TripleField("Box", Triple("W", "H", "D"), Part(12.0, {}), Part(4.0, {}), Part(3.0, {}))
+                    PropertyRow("Width") { NumberField(1.0, {}, "Width") }
+                }
+            }
+        }
+        fun at(name: String) = onNodeWithContentDescription(name).getUnclippedBoundsInRoot()
+        val other = at("Width")
+        // Theirs are the places of the numbers, behind the letters.
+        assertTrue(listOf("Size W", "Box W").all { at(it).left - other.left in 8.dp..32.dp })
+        assertEquals(listOf(other.right, other.right), listOf(at(DittoWords().proportionsKept).right, at("Box D").right + 6.dp))
     }
 
     @Test
@@ -88,11 +144,12 @@ class AxisFieldTest {
     }
 
     @Test
-    fun aNameWithNoRoomBesideItKeepsItsOwnRow() = unfolded("The place of the second handle", 240.dp) {
+    fun aLongNameIsCutAtItsColumnAndTheValuesStay() = unfolded("The place of the second handle", 240.dp) {
         val name = onNodeWithText("The place of the second handle").getUnclippedBoundsInRoot()
+        val other = onNodeWithContentDescription("Width").getUnclippedBoundsInRoot()
         val places = axes.map { onNodeWithContentDescription("The place of the second handle $it").getUnclippedBoundsInRoot() }
-        assertTrue(places[0].top >= name.bottom, "$name above ${places[0]}")
-        assertEquals(1, places.map { it.left to it.width }.distinct().size)
+        assertEquals(List(3) { other.left to other.right }, places.map { it.left to it.right })
+        assertTrue(name.right <= places[0].left && name.bottom <= places[0].bottom, "$name beside ${places[0]}")
     }
 
     @Test

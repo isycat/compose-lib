@@ -22,6 +22,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -74,15 +75,53 @@ public class LabelColumn(
         onWidth(width)
     }
 
-    internal val names = mutableMapOf<Any, String>()
+    /** Each row's name and what it asks for. */
+    internal val names = mutableStateMapOf<Any, NamedRow>()
+
+    /** How wide the rows are, names and values, and the longest of their names. */
+    private var rows by mutableStateOf(Dp.Infinity)
+    private var longest by mutableStateOf(0.dp)
+
+    /** Tells it, as they are laid out, how wide its rows are. */
+    internal fun laidOut(rows: Dp, wide: (String) -> Dp) {
+        this.rows = rows
+        // Measured only where it is asked for.
+        longest = if (names.values.none { it.values > 0.dp }) 0.dp else names.values.maxOf { wide(it.name) + it.more + NAME_GAP }
+    }
+
+    /**
+     * Where the values begin, the same for every row. Beside a row of several numbers the names give way in a narrow panel,
+     * all of them together and never so far that one is cut, so that those numbers have room in the column too. That goes by
+     * the panel's width and its names, never by the numbers, or all would move as one changes. Dragged by hand, it stays as it was put.
+     */
+    internal val values: Dp
+        get() {
+            val asked = names.values.maxOfOrNull { it.values } ?: 0.dp
+            return if (asked == 0.dp || width != standard) width else (rows - asked).coerceAtLeast(longest).coerceAtMost(width)
+        }
 }
+
+/** A row's [name], how much [more] room than other names it needs, and how much its [values] ask for: nothing where they take what there is. */
+internal data class NamedRow(val name: String, val more: Dp, val values: Dp)
+
+/** What stands free between a name and its value, at the least. */
+private val NAME_GAP = 6.dp
 
 public val LocalLabelColumn: ProvidableCompositionLocal<LabelColumn?> = staticCompositionLocalOf { null }
 
 /** Rows one under another, 8 apart and 12 by touch, with their names in one column. They are compact in a dialog too. */
 @Composable
 public fun PropertyRows(modifier: Modifier = Modifier, column: LabelColumn = Ditto.sizes.label.let { remember(it) { LabelColumn(it) } }, content: @Composable ColumnScope.() -> Unit) {
-    DittoSized(DittoSizes.Compact) { CompositionLocalProvider(LocalLabelColumn provides column) { Column(modifier, Arrangement.spacedBy(Ditto.sizes.gap), content = content) } }
+    val measurer = rememberTextMeasurer()
+    // As wide as a name gets once its value is changed.
+    val style = Ditto.type.body.changed()
+    val measured = remember(measurer, style, LocalDensity.current) { HashMap<String, Dp>() }
+    val told = Modifier.layout { rows, room ->
+        column.laidOut(if (room.hasBoundedWidth) room.maxWidth.toDp() else Dp.Infinity) { measured.getOrPut(it) { measurer.measure(it, style, maxLines = 1).size.width.toDp() } }
+        val placed = rows.measure(room)
+        layout(placed.width, placed.height) { placed.place(0, 0) }
+    }
+    DittoSized(DittoSizes.Compact) { CompositionLocalProvider(LocalLabelColumn provides column) { Column(modifier.then(told), Arrangement.spacedBy(Ditto.sizes.gap), content = content) } }
 }
 
 /**
@@ -306,6 +345,25 @@ internal fun Modifier.changedLine(edge: Dp = Ditto.sizes.padding, firstLine: Boo
     }
 }
 
+/** Where the values of a panel's rows begin. Every row that lays itself out goes by it, and reads it only as it does. */
+@Composable
+internal fun valuesBegin(): () -> Dp {
+    val column = LocalLabelColumn.current
+    val alone = Ditto.sizes.label
+    return remember(column, alone) { { column?.values ?: alone } }
+}
+
+/** Has the column know a row by its [name], which needs [more] room than others do, and by the width that several [values] in it ask for. */
+@Composable
+internal fun ColumnName(name: String, more: Dp = 0.dp, values: Dp = 0.dp) {
+    val column = LocalLabelColumn.current ?: return
+    val key = remember { Any() }
+    DisposableEffect(column, name, more, values) {
+        column.names[key] = NamedRow(name, more, values)
+        onDispose { column.names -= key }
+    }
+}
+
 /** The column a row's [name] stands in. The line at its end is dragged to make it wider; a double press there fits the longest name. */
 @Composable
 internal fun NameCell(name: String, content: @Composable () -> Unit) {
@@ -318,21 +376,21 @@ internal fun NameCell(name: String, content: @Composable () -> Unit) {
     val measurer = rememberTextMeasurer()
     // As wide as it gets once its value is changed.
     val style = Ditto.type.body.changed()
-    val key = remember { Any() }
-    DisposableEffect(name) {
-        column.names[key] = name
-        onDispose { column.names -= key }
-    }
-    Box(Modifier.width(column.width), Alignment.CenterStart) {
-        Box(Modifier.padding(end = 6.dp)) { content() }
+    ColumnName(name)
+    Box(Modifier.layout { cell, room ->
+        val wide = room.constrainWidth(column.values.roundToPx())
+        val placed = cell.measure(room.copy(minWidth = wide, maxWidth = wide))
+        layout(wide, placed.height) { placed.place(0, 0) }
+    }, Alignment.CenterStart) {
+        Box(Modifier.padding(end = NAME_GAP)) { content() }
         if (column.range.start < column.range.endInclusive) Box(Modifier.matchParentSize(), Alignment.CenterEnd) {
             var from by remember { mutableStateOf(0.dp) }
             Spacer(
                 Modifier.width(6.dp).fillMaxHeight().resizes(Resizes.Across, onReset = {
-                    val widest = column.names.values.maxOfOrNull { measurer.measure(it, style, maxLines = 1).size.width } ?: 0
+                    val widest = column.names.values.maxOfOrNull { measurer.measure(it.name, style, maxLines = 1).size.width + with(density) { it.more.roundToPx() } } ?: 0
                     column.drag(with(density) { widest.toDp() } + 12.dp)
                 }) { first, by ->
-                    if (first) from = column.width
+                    if (first) from = column.values
                     column.drag(from + by.x)
                 },
             )
