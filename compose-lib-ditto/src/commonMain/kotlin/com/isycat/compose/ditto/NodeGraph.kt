@@ -209,6 +209,7 @@ public fun NodeGraph(
         if (node != null) canvas.actions.onOpen(node.key) else canvas.actions.onAdd(look.onCanvas(at), canvas.wires.wireAt(canvas, at), bend)
     }
     val input = Modifier.pointerInput(canvas) {
+        takePinches()
         var last: PointerInputChange? = null
         awaitEachGesture {
             // A socket goes before what lies on the node, and everything on the node before the canvas.
@@ -224,7 +225,8 @@ public fun NodeGraph(
             val event = awaitPointerEvent()
             if (event.changes.any { it.isConsumed }) return@awaitEachGesture
             if (event.type == PointerEventType.Scroll) {
-                look.zoomAt(change.position, 1.1f.pow(-change.scrollDelta.y / wheelNotch))
+                val pinched = event.touchpadZoom()
+                look.zoomAt(change.position, if (pinched != 1f) pinched else 1.1f.pow(-change.scrollDelta.y / wheelNotch))
                 change.consume()
             }
             if (event.type != PointerEventType.Press) return@awaitEachGesture
