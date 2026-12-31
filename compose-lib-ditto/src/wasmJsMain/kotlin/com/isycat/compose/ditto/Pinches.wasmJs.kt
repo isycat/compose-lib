@@ -11,12 +11,13 @@ import kotlin.math.exp
 // on a touch screen they come beside the fingers' own events, and are left alone.
 public actual fun takePinches(): Unit = js(
     """{
+        // Compose's canvas leaves two fingers' pinch to the browser (touch-action: pan-y pinch-zoom), which zooms the page.
+        // What the canvas stands in takes it, and its drags, for the program. The rest of a larger page keeps its own.
+        const isProgram = (node) => node.shadowRoot && node.shadowRoot.querySelector('canvas');
+        for (const node of document.querySelectorAll('*')) if (isProgram(node)) node.style.touchAction = 'none';
         if (globalThis.dittoPinch !== undefined) return;
         globalThis.dittoPinch = 0;
-        // The browser's own zoom by two fingers, over a program that is the whole page: they reach the program alone.
-        if (document.body.shadowRoot) document.body.style.touchAction = 'none';
-        // A program that is one element of a larger page leaves the rest of that page its own zoom.
-        const overProgram = (e) => !!document.body.shadowRoot || e.composedPath().some((node) => node instanceof HTMLCanvasElement);
+        const overProgram = (e) => e.composedPath().some(isProgram);
         let held = false;
         const keys = (e) => { held = e.ctrlKey; };
         for (const type of ['keydown', 'keyup', 'pointermove', 'pointerdown']) window.addEventListener(type, keys, { capture: true, passive: true });

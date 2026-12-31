@@ -65,9 +65,9 @@ public fun Modifier.pinches(onStart: () -> Unit = {}, onEnd: () -> Unit = {}, on
 }
 
 /**
- * Takes pinches from a browser, which zooms the page by them otherwise: two fingers' where the program is the whole page,
- * and a touchpad's, for [touchpadZoom] to read. A program calls it as it is first composed, so that none zooms the page
- * before a view with [pinches] shows; elsewhere it does nothing.
+ * Takes pinches from a browser, which zooms the page by them otherwise: two fingers' over the program, and
+ * a touchpad's, for [touchpadZoom] to read. A program calls it as it is first composed, so that none zooms the page before
+ * a view with [pinches] shows; elsewhere than in a browser it does nothing.
  */
 public expect fun takePinches()
 
