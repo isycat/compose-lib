@@ -53,10 +53,10 @@ private fun Buttons(menus: List<FloatingMenu>, count: Int, words: Boolean, modif
         menus.take(count).forEach { menu ->
             key(menu.name) {
                 val tip = if (words) menu.why.takeIf { !menu.enabled }.orEmpty() else namedTip(menu.name, menu.enabled, menu.why)
-                MenuButton(menu.name, menu.icon, Modifier, on = false, menu.enabled, tip, words, arrow = true, menu.entries)
+                MenuButton(menu.name, menu.icon, Modifier, on = false, menu.enabled, tip, words, arrow = true, floats = true, menu.entries)
             }
         }
-        if (count < menus.size) MenuButton(Ditto.words.more, DittoIcons.MoreHoriz, Modifier, on = false, enabled = true, Ditto.words.more, words = false, arrow = false) {
+        if (count < menus.size) MenuButton(Ditto.words.more, DittoIcons.MoreHoriz, Modifier, on = false, enabled = true, Ditto.words.more, words = false, arrow = false, floats = true) {
             menus.drop(count).map { MenuItem(it.name, it.icon, enabled = it.enabled, why = it.why, submenu = it.entries) }
         }
     }
