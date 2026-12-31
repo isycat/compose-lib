@@ -78,7 +78,8 @@ public enum class Edge { Left, Right, Bottom }
 /**
  * A titled place for one thing, floating over the view or filling a side of the window ([docked]). [title] names the
  * thing it shows, never the kind of panel. [actions] are at most two icon buttons, all of one size whatever size they
- * ask for, which are there while it is open; whatever else its heading can do is in its [menu], on a right press. With
+ * ask for, with a [PanelEye] after them where its list can be shown in more than one way. They are there while it is open; whatever
+ * else its heading can do is in its [menu], on a right press. With
  * [onFold] it folds to its heading, at once, by a press anywhere on it, which is one button; its arrow only shows whether it is
  * open. A title too long for one line goes on in the next.
  *

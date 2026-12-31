@@ -356,6 +356,26 @@ public fun ViewEye(modifier: Modifier = Modifier, small: Boolean = false, bar: B
 @Composable
 public fun ViewEye(modifier: Modifier = Modifier, small: Boolean = false, entries: () -> List<MenuEntry>): Unit = ViewEye(modifier, small, null, entries)
 
+/**
+ * The eye in a panel's heading, for a panel whose list can be shown in more than one way: the last of its `actions`, so that it stands
+ * between the plus and the fold arrow. Its menu holds that panel's view settings and nothing else: how the list is grouped or sorted, and
+ * which types of row it shows. One that is on or off is a [MenuItem] with a tick, a set of choices is a submenu. A tick and a choice leave the
+ * menu open, and the eye is lit while it is. What the view itself shows is in the [ViewEye]'s menu.
+ *
+ * The program keeps what is chosen, for each panel.
+ */
+@Composable
+public fun PanelEye(modifier: Modifier = Modifier, entries: () -> List<MenuEntry>) {
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        IconButton(DittoIcons.Visibility, Ditto.words.view, { open = !open }, on = open, opensMenu = true)
+        if (open) {
+            val away = with(LocalDensity.current) { 4.dp.roundToPx() }
+            MenuPopup(remember(away) { KeepsTop(Beside(Side.Below, Along.End, away)) }, { open = false }, entries, 200.dp, Int.MAX_VALUE, ticksStay = true) { open = false }
+        }
+    }
+}
+
 /** Room under or right of what it is on, as much as keeps that clear of the [bar]. The bottom right corner stays where it is. */
 @Composable
 private fun Modifier.clearOf(bar: BarPlace): Modifier {
