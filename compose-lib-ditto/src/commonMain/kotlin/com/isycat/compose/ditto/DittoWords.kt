@@ -212,6 +212,8 @@ public open class DittoWords {
     public open fun inApp(app: String): String = "in $app"
     public open fun unlink(what: String): String = "Unlink from $what"
     public open fun remove(what: String): String = "Remove $what"
+    /** Unfolds the least and the most of a number. */
+    public open fun rangeOf(what: String): String = "Range of $what"
     public open fun fold(what: String): String = "Fold $what"
     public open fun unfold(what: String): String = "Unfold $what"
     public open fun show(what: String): String = "Show $what"
