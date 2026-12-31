@@ -219,6 +219,8 @@ public fun <K : Any> ItemList(
      * it is, as over a place that [refuses] it or beside the list. Null once more as it ends, after [onMove].
      */
     onOver: (K, Drop<K>?) -> Unit = { _, _ -> },
+    /** Hears which one the pointer is on, and null as it leaves or as that one goes, as to light in the view what it stands for. */
+    onLight: (K?) -> Unit = {},
 ): Unit = Pieces(
     items, setOfNotNull(picked), { key -> onPick(if (key == picked) null else key) }, { key -> if (key != picked) onPick(key) }, modifier, onSwitch, onHide, onRemove, onMove?.let { move -> { moved, to -> move(moved.first(), to) } },
     { moved, to -> refuses(moved.first(), to) },
@@ -226,7 +228,7 @@ public fun <K : Any> ItemList(
         // The menu speaks of what is picked, so a right press on another picks it first.
         if (key != picked) onPick(key)
         menu(key)
-    }, onOpen, intoRows, takes, naming, onName, oneColumn, check, adding, { moved, to -> onOver(moved.first(), to) },
+    }, onOpen, intoRows, takes, naming, onName, oneColumn, check, adding, { moved, to -> onOver(moved.first(), to) }, onLight,
 )
 
 @Deprecated("Kept for programs built against 1.0.18", level = DeprecationLevel.HIDDEN)
@@ -300,6 +302,8 @@ public fun <K : Any> ItemList(
      * they are, as over a place that [refuses] them or beside the list. Null once more as it ends, after [onMove].
      */
     onOver: (List<K>, Drop<K>?) -> Unit = { _, _ -> },
+    /** Hears which one the pointer is on, and null as it leaves or as that one goes, as to light in the view what it stands for. */
+    onLight: (K?) -> Unit = {},
 ) {
     val held = rememberHeardKeys()
     var from by remember { mutableStateOf<K?>(null) }
@@ -328,9 +332,27 @@ public fun <K : Any> ItemList(
             // The menu speaks of what is chosen, so a right press outside it chooses first.
             if (key !in chosen) onChoose(setOf(key))
             menu(key)
-        }, onOpen, intoRows, takes, naming, onName, oneColumn, check, adding, onOver,
+        }, onOpen, intoRows, takes, naming, onName, oneColumn, check, adding, onOver, onLight,
     )
 }
+
+@Deprecated("Kept for programs built against 1.0.65", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun <K : Any> ItemList(
+    items: List<ListItem<K>>, picked: K?, onPick: (K?) -> Unit, modifier: Modifier = Modifier, onSwitch: (K, Boolean) -> Unit = { _, _ -> }, onHide: (K, hidden: Boolean) -> Unit = { _, _ -> },
+    onRemove: ((K) -> Unit)? = null, onMove: ((K, Drop<K>) -> Unit)? = null, refuses: (K, Drop<K>) -> String? = { _, _ -> null }, menu: (K) -> List<MenuEntry> = { emptyList() },
+    onOpen: ((K, Boolean) -> Unit)? = null, intoRows: Boolean = false, takes: Takes<K>? = null, naming: K? = null, onName: (K, String?) -> Unit = { _, _ -> }, oneColumn: Boolean = false,
+    check: (K, String) -> Refusal? = { _, _ -> null }, adding: (@Composable RowScope.() -> Unit)? = null, onOver: (K, Drop<K>?) -> Unit = { _, _ -> },
+): Unit = ItemList(items, picked, onPick, modifier, onSwitch, onHide, onRemove, onMove, refuses, menu, onOpen, intoRows, takes, naming, onName, oneColumn, check, adding, onOver, {})
+
+@Deprecated("Kept for programs built against 1.0.65", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun <K : Any> ItemList(
+    items: List<ListItem<K>>, chosen: Set<K>, onChoose: (Set<K>) -> Unit, modifier: Modifier = Modifier, onSwitch: (K, Boolean) -> Unit = { _, _ -> }, onHide: (K, hidden: Boolean) -> Unit = { _, _ -> },
+    onRemove: ((K) -> Unit)? = null, onMove: ((List<K>, Drop<K>) -> Unit)? = null, refuses: (List<K>, Drop<K>) -> String? = { _, _ -> null }, menu: (K) -> List<MenuEntry> = { emptyList() },
+    onOpen: ((K, Boolean) -> Unit)? = null, intoRows: Boolean = false, takes: Takes<K>? = null, naming: K? = null, onName: (K, String?) -> Unit = { _, _ -> }, oneColumn: Boolean = false,
+    check: (K, String) -> Refusal? = { _, _ -> null }, adding: (@Composable RowScope.() -> Unit)? = null, onOver: (List<K>, Drop<K>?) -> Unit = { _, _ -> },
+): Unit = ItemList(items, chosen, onChoose, modifier, onSwitch, onHide, onRemove, onMove, refuses, menu, onOpen, intoRows, takes, naming, onName, oneColumn, check, adding, onOver, {})
 
 @Deprecated("Kept for programs built against 1.0.10", level = DeprecationLevel.HIDDEN)
 @Composable
@@ -355,13 +377,13 @@ private fun <K : Any> Pieces(
     onStep: (K) -> Unit, modifier: Modifier, onSwitch: (K, Boolean) -> Unit, onHide: (K, Boolean) -> Unit, onRemove: ((K) -> Unit)?,
     onMove: ((List<K>, Drop<K>) -> Unit)?, refuses: (List<K>, Drop<K>) -> String?, menu: (K) -> List<MenuEntry>, onOpen: ((K, Boolean) -> Unit)?, intoRows: Boolean, takes: Takes<K>?,
     naming: K?, onName: (K, String?) -> Unit, oneColumn: Boolean, check: (K, String) -> Refusal?, adding: (@Composable RowScope.() -> Unit)?,
-    onOver: (List<K>, Drop<K>?) -> Unit,
+    onOver: (List<K>, Drop<K>?) -> Unit, onLight: (K?) -> Unit,
     /** Whether another piece follows the last. */
     goesOn: Boolean = false,
 ) {
     if (adding != null) {
         Column(modifier, Arrangement.spacedBy(BETWEEN)) {
-            if (items.isNotEmpty()) Pieces(items, chosen, onPress, onStep, Modifier, onSwitch, onHide, onRemove, onMove, refuses, menu, onOpen, intoRows, takes, naming, onName, true, check, null, onOver, goesOn = true)
+            if (items.isNotEmpty()) Pieces(items, chosen, onPress, onStep, Modifier, onSwitch, onHide, onRemove, onMove, refuses, menu, onOpen, intoRows, takes, naming, onName, true, check, null, onOver, onLight, goesOn = true)
             Row(
                 Modifier.fillMaxWidth().background(Ditto.raised, pieceShape(items.isEmpty(), last = true, lit = false)).heightIn(min = Ditto.sizes.item).padding(horizontal = 12.dp),
                 Arrangement.spacedBy(6.dp), Alignment.CenterVertically, adding,
@@ -371,6 +393,8 @@ private fun <K : Any> Pieces(
     }
     val byKey = remember(items) { items.associateBy { it.key } }
     val steps = remember { PieceSteps() }
+    val under = remember { UnderPointer<K>() }
+    under.tell = onLight
     val stepped: (Int) -> Unit = { at -> items.getOrNull(at)?.let { if (chosen.isNotEmpty()) onStep(it.key) } }
     val picked = items.indexOfFirst { it.key in chosen }
     steps.stop = if (picked >= 0 && items[picked].pickable) picked else items.indexOfFirst { it.pickable }
@@ -396,7 +420,7 @@ private fun <K : Any> Pieces(
             val key = item.key
             key(key) {
                 val lit = key in chosen
-                Piece(item, pieceShape(first, last, lit), lit, chosen.isNotEmpty(), { onPress(key) }, { onSwitch(key, it) }, { onHide(key, it) }, onRemove?.let { remove -> { remove(key) } }, null, if (key == naming) { { onName(key, it) } } else null, { check(key, it) }, steps, at, stepped) { menu(key) }
+                Piece(item, under, pieceShape(first, last, lit), lit, chosen.isNotEmpty(), { onPress(key) }, { onSwitch(key, it) }, { onHide(key, it) }, onRemove?.let { remove -> { remove(key) } }, null, if (key == naming) { { onName(key, it) } } else null, { check(key, it) }, steps, at, stepped) { menu(key) }
             }
         }
     }
@@ -409,7 +433,7 @@ private fun <K : Any> Pieces(
         val lit = key in chosen
         val last = at == items.lastIndex && !goesOn
         Beside(item.beside, if (last) 0.dp else BETWEEN) { Piece(
-            item, pieceShape(first = at == 0, last, lit), lit, chosen.isNotEmpty(), { onPress(key) }, { onSwitch(key, it) }, { onHide(key, it) }, onRemove?.let { remove -> { remove(key) } },
+            item, under, pieceShape(first = at == 0, last, lit), lit, chosen.isNotEmpty(), { onPress(key) }, { onSwitch(key, it) }, { onHide(key, it) }, onRemove?.let { remove -> { remove(key) } },
             onOpen?.takeIf { item.open != null }?.let { open -> { open(key, item.open != true) } }, if (key == naming) { { onName(key, it) } } else null, { check(key, it) }, steps, at, stepped,
         ) { menu(key) } }
     }
@@ -518,9 +542,33 @@ internal class PieceSteps {
     }
 }
 
+/** Which piece of a list the pointer is on: the next one is told of before the last is left, or after. */
+private class UnderPointer<K> {
+    var tell: (K?) -> Unit = {}
+    private var on: K? = null
+
+    fun left(key: K) {
+        if (on != key) return
+        on = null
+        tell(null)
+    }
+
+    fun hears(key: K): Modifier = Modifier.pointerInput(this, key) {
+        awaitPointerEventScope {
+            while (true) when (awaitPointerEvent(PointerEventPass.Initial).type) {
+                PointerEventType.Enter -> {
+                    on = key
+                    tell(key)
+                }
+                PointerEventType.Exit -> left(key)
+            }
+        }
+    }
+}
+
 @Composable
 private fun <K> Piece(
-    item: ListItem<K>, shape: Shape, lit: Boolean,
+    item: ListItem<K>, under: UnderPointer<K>, shape: Shape, lit: Boolean,
     /** Whether one of the list is picked, which another then takes the place of. */
     turns: Boolean, onPick: () -> Unit, onSwitch: (Boolean) -> Unit, onHide: (Boolean) -> Unit, onRemove: (() -> Unit)?, onOpen: (() -> Unit)?,
     /** Given while its name is being typed. */
@@ -531,6 +579,7 @@ private fun <K> Piece(
         if (item.pickable) steps.pieces[at] = keys
         onDispose { if (steps.pieces[at] === keys) steps.pieces.remove(at) }
     }
+    DisposableEffect(under, item.key) { onDispose { under.left(item.key) } }
     // Whether the piece itself has the keyboard, and not something on it.
     val here = remember { booleanArrayOf(false) }
     var returns by remember { mutableStateOf(false) }
@@ -553,7 +602,7 @@ private fun <K> Piece(
     val renameKey = LocalRenameKey.current
     val twice = remember { PressedTwice() }
     ContextMenu(menu, Modifier.padding(start = Ditto.sizes.indent * item.level)) {
-        Column(item.modifier.fillMaxWidth().then(if (lit) Modifier.lookedAt() else Modifier).background(if (lit) colors.secondaryContainer else Ditto.raised, shape)) {
+        Column(item.modifier.fillMaxWidth().then(under.hears(item.key)).then(if (lit) Modifier.lookedAt() else Modifier).background(if (lit) colors.secondaryContainer else Ditto.raised, shape)) {
             Tooltip(item.tip) {
                 Row(
                     Modifier.fillMaxWidth().onKeyEvent {
