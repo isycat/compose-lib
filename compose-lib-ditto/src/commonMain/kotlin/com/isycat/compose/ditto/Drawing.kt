@@ -335,7 +335,7 @@ internal fun DialogContent(content: @Composable () -> Unit) =
 @Composable
 private fun FloatingContent(blurred: Boolean, content: @Composable () -> Unit) {
     // What opens from a panel is no part of it: a colour in a dialog opens beside its own field.
-    CompositionLocalProvider(LocalGround provides Ground.Glass, LocalOnBlur provides blurred, LocalLifted provides false, LocalInk provides Color.Unspecified, LocalPanelAround provides null, LocalPanelSized provides false, LocalPanelFoot provides 0.dp, LocalInHeading provides false, LocalUnfolded provides null, content = content)
+    CompositionLocalProvider(LocalGround provides Ground.Glass, LocalOnBlur provides blurred, LocalLifted provides false, LocalInk provides Color.Unspecified, LocalPanelAround provides null, LocalPanelSized provides false, LocalPanelInside provides null, LocalInHeading provides false, LocalUnfolded provides null, content = content)
 }
 
 /** A card's ground on the window: a step of tone, 16 corners, no line. What lies on it is told so. */

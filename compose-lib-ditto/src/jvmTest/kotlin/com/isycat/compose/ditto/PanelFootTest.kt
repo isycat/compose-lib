@@ -24,7 +24,8 @@ import kotlinx.coroutines.runBlocking
 /** The room under the last row of a list that scrolls itself in a panel: the last row's light stays off the panel's round corners, and rows that scroll are cut only at its edge. */
 @OptIn(ExperimentalTestApi::class)
 class PanelFootTest {
-    private val foot = 12f
+    /** What the list is given at its sides. */
+    private val foot = 6f
 
     private fun shown(height: Int = 700, content: @Composable () -> Unit, test: ComposeUiTest.() -> Unit) = runComposeUiTest {
         setContent { DittoTheme(Scheme.Dark, touch = false, reduceMotion = true) { Box(Modifier.size(600.dp, height.dp).testTag("room")) { content() } } }
@@ -109,14 +110,20 @@ class PanelFootTest {
     }) { assertEquals(bottom("box"), bottom("a 39"), 0.5f) }
 
     @Test
-    fun aTabularListHasItToo() = shown(content = {
-        Panel("a", Modifier.width(288.dp).testTag("panel"), scrolls = false) {
-            TabularList(listOf(1, 2), listOf(TableColumn<Int>("name", "Name", text = { "Row $it" })), { it }, setOf(2), {}, Modifier.testTag("list"))
+    fun theRoomIsThatAtTheSidesInListsOfAnyKind() {
+        val lists = mapOf<String, @Composable (Modifier) -> Unit>(
+            "tree" to { Tree(TreeRows(listOf(1, 2)) { TreeItem(it, "Row $it") }, emptySet(), {}, LazyListState(), it) },
+            "tabular" to { TabularList(listOf(1, 2), listOf(TableColumn<Int>("name", "Name", text = { "Row $it" })), { it }, emptySet(), {}, it) },
+            "table" to { Table(listOf(1, 2), listOf(TableColumn<Int>("name", "Name", text = { "Row $it" })), { it }, it) },
+        )
+        for ((name, list) in lists) {
+            fun high(side: Int): Float {
+                var high = 0f
+                shown(content = { Panel("a", Modifier.width(288.dp).testTag("panel"), scrolls = false) { list(Modifier.padding(horizontal = side.dp)) } }) { high = bottom("panel") }
+                return high
+            }
+            val flush = high(0)
+            for (side in listOf(6, 8)) assertEquals(flush + side, high(side), 0.5f, "$name, $side at its sides")
         }
-    }) {
-        val row = onNodeWithTag("panel").captureToImage().toPixelMap()
-        assertEquals(bottom("list"), bottom("panel"), 0.5f)
-        val lit = row[20, row.height - 20]
-        assertTrue(row[20, row.height - 6] != lit, "the last row's light ends above the foot")
     }
 }

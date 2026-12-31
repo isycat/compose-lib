@@ -307,15 +307,16 @@ internal fun <K : Any> OrderedRows(
         }
         Box(stands.fillMaxWidth().then(if (key in away) Modifier.alpha(0.38f) else Modifier)) { row(at, key) }
     }
+    val foot = rememberListFoot(rows.size)
     Box(
-        modifier.onGloballyPositioned { list = it }.then(lifts).drawWithContent {
+        modifier.then(foot.measured).onGloballyPositioned { list = it }.then(lifts).drawWithContent {
             drawContent()
             val drop = coming ?: lifted?.let { at -> at.drop?.takeIf { at.refused == null } } ?: return@drawWithContent
             if (drop.where != Drop.Where.Into) lineOf(drop)?.let { drawRoundRect(line, it.topLeft, it.size, CornerRadius(1.dp.toPx())) }
             else rectOf(drop.at)?.let { lights(it, line) }
         },
     ) {
-        if (lazy != null) LazyColumn(Modifier.fillMaxWidth(), lazy, panelFoot(rows.size), verticalArrangement = Arrangement.spacedBy(gap)) { itemsIndexed(rows, { _, key -> key.toString() }) { at, key -> face(at, key) } }
+        if (lazy != null) LazyColumn(Modifier.fillMaxWidth(), lazy, foot, verticalArrangement = Arrangement.spacedBy(gap)) { itemsIndexed(rows, { _, key -> key.toString() }) { at, key -> face(at, key) } }
         else Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(gap)) { rows.forEachIndexed { at, it -> key(it) { face(at, it) } } }
         // Above everything, so no panel cuts it.
         lifted?.let { up ->

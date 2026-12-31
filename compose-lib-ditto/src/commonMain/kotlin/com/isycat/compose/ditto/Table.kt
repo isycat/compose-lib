@@ -251,7 +251,8 @@ public fun <T, K : Any> Table(
     val clipboard = LocalClipboardManager.current
     val source = remember { MutableInteractionSource() }
     val hovered by source.collectIsHoveredAsState()
-    BoxWithConstraints(modifier) {
+    val foot = rememberListFoot(rows.size)
+    BoxWithConstraints(modifier.then(foot.measured)) {
         val laid = state.laid(columns, maxWidth - 12.dp - before)
         val across = laid.map { it.first.key }
         val whole = before + laid.fold(0.dp) { sum, (_, width) -> sum + width }
@@ -412,7 +413,7 @@ public fun <T, K : Any> Table(
                         }
                     },
                     list,
-                    panelFoot(sorted.size),
+                    foot,
                 ) {
                     itemsIndexed(sorted, { _, item -> key(item).toString() }) { at, item ->
                         val own = key(item)
