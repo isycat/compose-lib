@@ -18,6 +18,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
@@ -62,6 +63,23 @@ public fun NoticeBar(
     icon: ImageVector? = null,
     /** Stands before the [actions]: a box to tick. */
     aside: @Composable () -> Unit = {},
+): Unit = NoticeBar(AnnotatedString(text), modifier, tone, about, count, actions, onClose, onText, progress, inPanel, icon, aside)
+
+/** [NoticeBar] whose [text] has parts in styles of their own, as one word that carries the weight; no shortcut in such a text is on keycaps. */
+@Composable
+public fun NoticeBar(
+    text: AnnotatedString,
+    modifier: Modifier = Modifier,
+    tone: Tone = Tone.Quiet,
+    about: String = "",
+    count: Int = 1,
+    actions: List<NoticeAction> = emptyList(),
+    onClose: (() -> Unit)? = null,
+    onText: (() -> Unit)? = null,
+    progress: Progress? = null,
+    inPanel: Boolean = false,
+    icon: ImageVector? = null,
+    aside: @Composable () -> Unit = {},
 ) {
     if (!inPanel && LocalQuestions.current?.stands == true) return
     val spoken = Modifier.semantics { liveRegion = if (tone == Tone.Failed) LiveRegionMode.Assertive else LiveRegionMode.Polite }
@@ -77,7 +95,8 @@ public fun NoticeBar(
                 }, null, size = 16.dp, tint = if (tone == Tone.Quiet) Ditto.colors.primary else tone.ink(),
             )
             Column(Modifier.weight(1f, fill = progress != null).then(if (onText != null) Modifier.wordsPressable(RoundedCornerShape(4.dp), onClick = onText) else Modifier), Arrangement.spacedBy(1.dp)) {
-                NamingText(text, color = Ditto.colors.onSurface, lines = if (inPanel) Int.MAX_VALUE else 3)
+                if (text.spanStyles.isEmpty()) NamingText(text.text, color = Ditto.colors.onSurface, lines = if (inPanel) Int.MAX_VALUE else 3)
+                else Text(text, color = Ditto.colors.onSurface, lines = if (inPanel) Int.MAX_VALUE else 3)
                 if (about.isNotEmpty()) NamingText(about, style = Ditto.type.caption, color = Ditto.colors.onSurfaceVariant, lines = if (inPanel) Int.MAX_VALUE else 3)
                 if (progress != null) ProgressBar(progress.share, Modifier.padding(top = 5.dp, bottom = 2.dp))
             }
