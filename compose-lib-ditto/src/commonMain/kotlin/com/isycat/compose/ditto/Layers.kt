@@ -33,7 +33,9 @@ public val LocalLayers: ProvidableCompositionLocal<Layers> = staticCompositionLo
 @Composable
 internal fun Layer(place: PopupPositionProvider, onClose: (() -> Unit)? = null, focusable: Boolean = false, content: @Composable () -> Unit) {
     val layers = LocalLayers.current
-    val keys = if (focusable) layers.keysThere() else null
+    val there = if (focusable) layers.keysThere() else null
+    val bar = LocalBarKeys.current
+    val keys: ((KeyEvent) -> Boolean)? = if (there == null || bar == null) there else ({ bar.swallows(it) || there(it) })
     val openers = LocalOpeners.current
     // Only where there is another menu to go to, and never for a submenu, which its own menu holds.
     val window = remember(focusable) { WholeWindow().takeIf { focusable && onClose != null && place !is BesideRow && openers != null && openers.all.size > if (place is AtPlace) 0 else 1 } }

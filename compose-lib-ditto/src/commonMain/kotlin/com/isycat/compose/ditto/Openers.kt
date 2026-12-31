@@ -23,11 +23,14 @@ import androidx.compose.ui.input.pointer.isTertiaryPressed
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
+import androidx.compose.ui.node.LayoutAwareModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.TraversableNode
 import androidx.compose.ui.node.TraversableNode.Companion.TraverseDescendantsAction
+import androidx.compose.ui.node.UnplacedAwareModifierNode
 import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.node.requireLayoutCoordinates
 import androidx.compose.ui.node.traverseAncestors
@@ -66,9 +69,31 @@ internal val LocalOpeners = staticCompositionLocalOf<Openers?> { null }
 private const val COVER = "com.isycat.compose.ditto.Cover"
 private const val PRESS = "com.isycat.compose.ditto.Press"
 
-private fun Modifier.Node.windowBounds(): Rect? = if (isAttached) requireLayoutCoordinates().takeIf { it.isAttached }?.boundsInWindow() else null
+/**
+ * Knows where it stands. What is only measured, as a bar does with copies of its buttons to see which fit, is attached as well and
+ * would say that it stands at its parent's corner, over those that show: it stands nowhere.
+ */
+internal abstract class StandingNode : Modifier.Node(), LayoutAwareModifierNode, UnplacedAwareModifierNode {
+    private var placed = false
 
-internal class OpenerNode : Modifier.Node(), CompositionLocalConsumerModifierNode {
+    override fun onPlaced(coordinates: LayoutCoordinates) {
+        placed = true
+    }
+
+    override fun onUnplaced() {
+        placed = false
+    }
+
+    override fun onReset() {
+        placed = false
+    }
+
+    protected fun windowBounds(): Rect? = if (isAttached && placed) requireLayoutCoordinates().takeIf { it.isAttached }?.boundsInWindow() else null
+
+    fun stands(at: Offset): Boolean = windowBounds()?.contains(at) == true
+}
+
+internal class OpenerNode : StandingNode(), CompositionLocalConsumerModifierNode {
     private var home: Openers? = null
 
     override fun onAttach() {
@@ -79,8 +104,6 @@ internal class OpenerNode : Modifier.Node(), CompositionLocalConsumerModifierNod
         home?.all?.remove(this)
         home = null
     }
-
-    fun stands(at: Offset): Boolean = windowBounds()?.contains(at) == true
 
     fun within(anchor: Rect?): Boolean {
         val own = windowBounds() ?: return true
@@ -125,7 +148,7 @@ internal data class PressElement(val source: MutableInteractionSource, val enabl
 }
 
 /** Something that floats over the rest of its layer. */
-internal class CoverNode : Modifier.Node(), TraversableNode, CompositionLocalConsumerModifierNode {
+internal class CoverNode : StandingNode(), TraversableNode, CompositionLocalConsumerModifierNode {
     private var home: Openers? = null
     override val traverseKey: Any get() = COVER
 
@@ -137,8 +160,6 @@ internal class CoverNode : Modifier.Node(), TraversableNode, CompositionLocalCon
         home?.covers?.remove(this)
         home = null
     }
-
-    fun stands(at: Offset): Boolean = windowBounds()?.contains(at) == true
 }
 
 internal data object CoverElement : ModifierNodeElement<CoverNode>() {
