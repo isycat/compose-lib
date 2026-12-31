@@ -412,6 +412,7 @@ public fun <T, K : Any> Table(
                         }
                     },
                     list,
+                    panelFoot(sorted.size),
                 ) {
                     itemsIndexed(sorted, { _, item -> key(item).toString() }) { at, item ->
                         val own = key(item)

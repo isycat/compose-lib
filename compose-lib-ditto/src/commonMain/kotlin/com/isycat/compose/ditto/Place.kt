@@ -1,5 +1,6 @@
 package com.isycat.compose.ditto
 
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
@@ -71,6 +72,16 @@ internal class PanelAround {
 
 /** Whether the panel round this was dragged to a height of its own, and so may have room under what it holds. */
 internal val LocalPanelSized = compositionLocalOf { false }
+
+/**
+ * The room that a list which scrolls itself keeps under its last row, as it lies at the foot of a floating panel: what every other panel
+ * has under what it holds. It scrolls with the rows, so that they are cut nowhere but at the panel's own edge. None anywhere else.
+ */
+internal val LocalPanelFoot = compositionLocalOf { 0.dp }
+
+/** [LocalPanelFoot] for a list of [count] rows. One without any has none, or an empty strip would hang under the panel's heading. */
+@Composable
+internal fun panelFoot(count: Int): PaddingValues = PaddingValues(bottom = if (count == 0) 0.dp else LocalPanelFoot.current)
 
 internal val LocalPanelAround = staticCompositionLocalOf<PanelAround?> { null }
 

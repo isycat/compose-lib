@@ -201,6 +201,7 @@ private fun <T, K : Any> Tabular(
                         },
                     ) { touched -> onPick(before + touched.mapNotNull { lines.getOrNull(it)?.row }.filter(pickable).map(key)) },
                     list,
+                    panelFoot(lines.size),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     itemsIndexed(lines, { _, line -> if (line.row == null) "\u0000${line.group.name}" else key(line.row).toString() }) { _, line ->

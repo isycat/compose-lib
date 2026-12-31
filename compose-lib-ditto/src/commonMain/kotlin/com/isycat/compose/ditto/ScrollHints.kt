@@ -208,7 +208,7 @@ private fun rememberClearOfFade(): BringIntoViewSpec {
 @Composable
 public fun ScrollColumn(modifier: Modifier = Modifier, state: ScrollState = rememberScrollState(), kind: ScrollKind? = null, content: @Composable ColumnScope.() -> Unit) {
     val rings = remember { RingHost() }
-    CompositionLocalProvider(LocalScroll provides state, LocalRings provides rings, LocalBringIntoViewSpec provides rememberClearOfFade()) {
+    CompositionLocalProvider(LocalScroll provides state, LocalPanelFoot provides 0.dp, LocalRings provides rings, LocalBringIntoViewSpec provides rememberClearOfFade()) {
         ScrollHints(state, modifier.then(remember(state) { rings.drawn(state::value) }), kind) { Column(Modifier.verticalScroll(state), content = content) }
     }
 }
