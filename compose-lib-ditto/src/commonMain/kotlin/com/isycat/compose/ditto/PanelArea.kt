@@ -96,36 +96,50 @@ public class PanelSpec(
     public val iconColor: Color = Color.Unspecified,
     /** There is nothing in it, as [Panel] has it. */
     public val empty: Boolean = false,
+    /** Its heading folds it. Not so for a panel that a cross among its [actions] closes, as find and replace: it has no arrow and is never folded. */
+    public val folds: Boolean = true,
     public val content: @Composable ColumnScope.() -> Unit,
 ) {
     public constructor(
         key: String, title: String, icon: ImageVector? = null, actions: @Composable RowScope.() -> Unit = {}, menu: () -> List<MenuEntry> = { emptyList() }, named: Boolean = false,
+        scrolls: Boolean = true, iconColor: Color = Color.Unspecified, empty: Boolean = false, folds: Boolean = true, content: @Composable ColumnScope.() -> Unit,
+    ) : this(key, title, null, icon, actions, menu, named, scrolls, iconColor, empty, folds, content)
+
+    @Deprecated("Kept for programs built against 1.0.64", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        key: String, title: String, icon: ImageVector? = null, actions: @Composable RowScope.() -> Unit = {}, menu: () -> List<MenuEntry> = { emptyList() }, named: Boolean = false,
         scrolls: Boolean = true, iconColor: Color = Color.Unspecified, empty: Boolean = false, content: @Composable ColumnScope.() -> Unit,
-    ) : this(key, title, null, icon, actions, menu, named, scrolls, iconColor, empty, content)
+    ) : this(key, title, null, icon, actions, menu, named, scrolls, iconColor, empty, true, content)
+
+    @Deprecated("Kept for programs built against 1.0.64", level = DeprecationLevel.HIDDEN)
+    public constructor(
+        key: String, title: String, onRename: ((String) -> Unit)?, icon: ImageVector? = null, actions: @Composable RowScope.() -> Unit = {}, menu: () -> List<MenuEntry> = { emptyList() },
+        named: Boolean = false, scrolls: Boolean = true, iconColor: Color = Color.Unspecified, empty: Boolean = false, content: @Composable ColumnScope.() -> Unit,
+    ) : this(key, title, onRename, icon, actions, menu, named, scrolls, iconColor, empty, true, content)
 
     @Deprecated("Kept for programs built against 1.0.14", level = DeprecationLevel.HIDDEN)
     public constructor(
         key: String, title: String, icon: ImageVector? = null, actions: @Composable RowScope.() -> Unit = {}, menu: () -> List<MenuEntry> = { emptyList() }, named: Boolean = false,
         scrolls: Boolean = true, iconColor: Color = Color.Unspecified, content: @Composable ColumnScope.() -> Unit,
-    ) : this(key, title, null, icon, actions, menu, named, scrolls, iconColor, false, content)
+    ) : this(key, title, null, icon, actions, menu, named, scrolls, iconColor, false, true, content)
 
     @Deprecated("Kept for programs built against 1.0.14", level = DeprecationLevel.HIDDEN)
     public constructor(
         key: String, title: String, onRename: ((String) -> Unit)?, icon: ImageVector? = null, actions: @Composable RowScope.() -> Unit = {}, menu: () -> List<MenuEntry> = { emptyList() },
         named: Boolean = false, scrolls: Boolean = true, iconColor: Color = Color.Unspecified, content: @Composable ColumnScope.() -> Unit,
-    ) : this(key, title, onRename, icon, actions, menu, named, scrolls, iconColor, false, content)
+    ) : this(key, title, onRename, icon, actions, menu, named, scrolls, iconColor, false, true, content)
 
     @Deprecated("Kept for programs built against 1.0.10", level = DeprecationLevel.HIDDEN)
     public constructor(
         key: String, title: String, icon: ImageVector? = null, actions: @Composable RowScope.() -> Unit = {}, menu: () -> List<MenuEntry> = { emptyList() }, named: Boolean = false,
         scrolls: Boolean = true, content: @Composable ColumnScope.() -> Unit,
-    ) : this(key, title, null, icon, actions, menu, named, scrolls, Color.Unspecified, false, content)
+    ) : this(key, title, null, icon, actions, menu, named, scrolls, Color.Unspecified, false, true, content)
 
     @Deprecated("Kept for programs built against 1.0.10", level = DeprecationLevel.HIDDEN)
     public constructor(
         key: String, title: String, onRename: ((String) -> Unit)?, icon: ImageVector? = null, actions: @Composable RowScope.() -> Unit = {}, menu: () -> List<MenuEntry> = { emptyList() },
         named: Boolean = false, scrolls: Boolean = true, content: @Composable ColumnScope.() -> Unit,
-    ) : this(key, title, onRename, icon, actions, menu, named, scrolls, Color.Unspecified, false, content)
+    ) : this(key, title, onRename, icon, actions, menu, named, scrolls, Color.Unspecified, false, true, content)
 }
 
 /**
@@ -536,7 +550,7 @@ public fun PanelArea(places: PanelPlaces, panels: List<PanelSpec>, margins: (Edg
     val leastHeight = if (Ditto.touch) LEAST_HEIGHT_TOUCH else LEAST_HEIGHT
     var carried by remember { mutableStateOf<Carried?>(null) }
     val byKey = panels.associateBy { it.key }
-    val shown = if (places.hidden) emptyList() else places.slots.mapNotNull { slot -> slot.keys.filter { it in byKey }.takeIf { it.isNotEmpty() }?.let { slot.copy(keys = it, front = if (slot.front in it) slot.front else it.first()) } }
+    val shown = if (places.hidden) emptyList() else places.slots.mapNotNull { slot -> slot.keys.filter { it in byKey }.takeIf { it.isNotEmpty() }?.let { slot.copy(keys = it, front = if (slot.front in it) slot.front else it.first()) }?.let { if (byKey.getValue(it.front).folds) it else it.copy(folded = false) } }
     val gap = carried?.landing as? Landing.Beside
     val around = LocalViewPanels.current
     val known = remember(places) { ViewPanelArea(places) }
@@ -825,10 +839,10 @@ private fun BoxScope.PlacedPanel(slot: Slot, specs: List<PanelSpec>, places: Pan
             if (!renames) Modifier else Modifier.onKeyEvent { event ->
                 (!naming.on && renameKey.pressed(event)).also { if (it) naming.on = true }
             },
-        ), docked = null, slot.folded, { fold -> places.change(front.key) { it.copy(folded = fold) } }, handles(slot.keys, true) { Offset.Zero }, front.actions,
+        ), docked = null, slot.folded, if (front.folds) { fold -> places.change(front.key) { it.copy(folded = fold) } } else null, handles(slot.keys, true) { Offset.Zero }, front.actions,
         menu = {
             val every = listOfNotNull(
-                MenuItem(if (now.folded) words.open else words.fold) { places.change(front.key) { it.copy(folded = !it.folded) } }.takeIf { !bare },
+                MenuItem(if (now.folded) words.open else words.fold) { places.change(front.key) { it.copy(folded = !it.folded) } }.takeIf { !bare && front.folds },
                 MenuItem(words.dockLeft) { places.land(listOf(front.key), Landing.Beside(Edge.Left, null, now.low)) }.takeIf { now.at != null || now.side != Edge.Left },
                 MenuItem(words.dockRight) { places.land(listOf(front.key), Landing.Beside(Edge.Right, null, now.low)) }.takeIf { now.at != null || now.side != Edge.Right },
                 MenuItem(words.float) {
@@ -845,7 +859,7 @@ private fun BoxScope.PlacedPanel(slot: Slot, specs: List<PanelSpec>, places: Pan
         empty = front.empty,
         heading = {
             if (lone && front.icon != null) Icon(front.icon, null, Modifier.padding(end = 6.dp), Ditto.sizes.smallIcon, front.iconColor.takeOrElse { Ditto.quietInk })
-            if (lone) PanelName(front.title, front.onRename, Modifier.weight(1f), naming, slow = bare, lines = if (slot.folded) 1 else TITLE_LINES) else Row(Modifier.weight(1f), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            if (lone) PanelName(front.title, front.onRename, Modifier.weight(1f), naming, slow = bare || !front.folds, lines = if (slot.folded) 1 else TITLE_LINES) else Row(Modifier.weight(1f), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 specs.forEach { spec ->
                     key(spec.key) {
                         var x by remember { mutableFloatStateOf(0f) }
@@ -853,7 +867,7 @@ private fun BoxScope.PlacedPanel(slot: Slot, specs: List<PanelSpec>, places: Pan
                             spec.title,
                             Modifier.weight(1f, fill = false).onPlaced { x = it.positionInParent().x }.then(handles(listOf(spec.key), false) { Offset(x, 0f) })
                                 // The tab in front folds the panel, as its heading does; another comes to the front, open.
-                                .wordsPressable(RoundedCornerShape(4.dp)) { places.change(spec.key) { it.copy(front = spec.key, folded = it.front == spec.key && !it.folded && !bare) } },
+                                .wordsPressable(RoundedCornerShape(4.dp)) { places.change(spec.key) { it.copy(front = spec.key, folded = it.front == spec.key && !it.folded && !bare && front.folds) } },
                             quiet = spec !== front,
                         )
                     }
