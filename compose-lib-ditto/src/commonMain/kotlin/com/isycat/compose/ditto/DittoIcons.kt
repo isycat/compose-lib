@@ -91,8 +91,6 @@ public object DittoIcons {
     public val Undo: ImageVector by lazy { symbol("M289-200q-13 0-21.5-8.5T259-230q0-13 8.5-21.5T289-260h280q70 0 120.5-46.5T740-422q0-69-50.5-115.5T569-584H274l93 93q9 9 9 21t-9 21q-9 9-21 9t-21-9L181-593q-5-5-7-10t-2-11q0-6 2-11t7-10l144-144q9-9 21-9t21 9q9 9 9 21t-9 21l-93 93h294q95 0 163.5 64T800-422q0 94-68.5 158T568-200H289Z") }
     /** Back to what the value is where it comes from, as the project's or the parent's; back to a default is [Undo]. */
     /** The lock of a tree's rows, small and plain, with no keyhole. */
-    /** The least and the most a number may be, as brackets around it. */
-    public val Range: ImageVector by lazy { drawn("M8 4H4v16h4", "M16 4h4v16h-4") }
     public val RowLock: ImageVector by lazy { drawn("M6 11h12v9.5H6z", "M8.5 11V7.5a3.5 3.5 0 0 1 7 0V11") }
     public val BackToSource: ImageVector by lazy { drawn("M4 12a8 8 0 1 0 2.3-5.6", "M4 4.5v5h5") }
     public val UploadFile: ImageVector by lazy { symbol("M452-403v171q0 12.75 8.68 21.37 8.67 8.63 21.5 8.63 12.82 0 21.32-8.63 8.5-8.62 8.5-21.37v-171l61 61q3 3 15-2t22.5-9q10.5-4 14.5-3.5T615-342q9-9 8.5-21t-9.5-21L501-494q-5-5-10.13-7-5.14-2-11-2-5.87 0-10.87 2-5 2-10 7L347-382q-9 9-9 21t9 21.39q9 8.61 21 8.61t21-9l63-63ZM220-80q-24 0-42-18t-18-42v-680q0-24 18-42t42-18h336q12.44 0 23.72 5T599-862l183 183q8 8 13 19.28 5 11.28 5 23.72v496q0 24-18 42t-42 18H220Zm331-584v-156H220v680h520v-494H581q-12.75 0-21.37-8.63Q551-651.25 551-664ZM220-820v186-186 680-680Z") }

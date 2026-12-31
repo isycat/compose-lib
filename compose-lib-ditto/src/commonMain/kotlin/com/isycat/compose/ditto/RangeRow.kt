@@ -69,7 +69,7 @@ public fun RangeRow(
     onName: (String?) -> Unit = {},
     check: (String) -> Refusal? = { null },
     /** What opens the range. */
-    icon: ImageVector = DittoIcons.Range,
+    icon: ImageVector = DittoIcons.Tune,
     trail: (@Composable RowScope.() -> Unit)? = null,
     value: @Composable RowScope.() -> Unit,
 ): Unit = DittoSized(DittoSizes.Compact) {
