@@ -67,6 +67,31 @@ class PanelFootTest {
     }
 
     @Test
+    fun theHintsShowAtBothEndsAndTheBarCountsTheRoom() {
+        val list = LazyListState()
+        lateinit var bar: Scrolled
+        shown(300, {
+            bar = scrolled(list)
+            PanelArea(PanelPlaces(listOf("a"), emptyList()), listOf(panel("a", 14, list)))
+        }) {
+            // How bright the arrow in the middle of the panel is drawn, near its top and its foot.
+            val end = ends(200f).toInt()
+            fun arrow(rows: IntRange) = onNodeWithTag("room").captureToImage().toPixelMap().let { seen -> rows.maxOf { y -> (130..180).maxOf { x -> seen[x, y].red } } } > 0.4f
+            fun above() = arrow(48..72)
+            fun below() = arrow(end - 26..end - 4)
+            assertEquals(false to true, above() to below(), "at its start")
+            runOnIdle { runBlocking { list.scrollToItem(4) } }
+            waitForIdle()
+            assertEquals(true to true, above() to below(), "in its middle")
+            runOnIdle { runBlocking { list.scrollToItem(13) } }
+            waitForIdle()
+            assertTrue(above(), "at its end")
+            assertEquals(false, list.canScrollForward)
+            assertEquals(bar.content - bar.viewport, bar.offset, 2f)
+        }
+    }
+
+    @Test
     fun panelsUnderOneAnotherEachHaveIt() = shown(content = { PanelArea(PanelPlaces(listOf("a", "b"), emptyList()), listOf(panel("a", 3, LazyListState()), panel("b", 2, LazyListState()))) }) {
         for (last in listOf("a 2", "b 1")) assertEquals(foot, ends(bottom(last)) - bottom(last), 1.5f, last)
     }
