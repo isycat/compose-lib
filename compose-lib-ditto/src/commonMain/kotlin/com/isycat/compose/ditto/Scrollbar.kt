@@ -73,7 +73,7 @@ public fun scrolled(state: LazyListState): Scrolled = remember(state) {
         private val each get() = state.layoutInfo.run { if (visibleItemsInfo.isEmpty()) 1f else visibleItemsInfo.sumOf { it.size }.toFloat() / visibleItemsInfo.size + mainAxisItemSpacing }
         override val offset get() = state.firstVisibleItemIndex * each + state.firstVisibleItemScrollOffset
         override val viewport get() = state.layoutInfo.run { viewportEndOffset - viewportStartOffset }.toFloat()
-        override val content get() = state.layoutInfo.totalItemsCount * each
+        override val content get() = state.layoutInfo.run { totalItemsCount * each + beforeContentPadding + afterContentPadding }
         override suspend fun to(offset: Float) {
             val size = each
             val index = (offset / size).toInt().coerceAtLeast(0)

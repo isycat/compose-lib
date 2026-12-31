@@ -88,8 +88,9 @@ public enum class Edge { Left, Right, Bottom }
  * of its list, by an [EmptyState], is not empty.
  *
  * What it holds scrolls under a fade where it is too tall; a list or table that scrolls
- * by itself takes [scrolls] false, and then has the panel's whole width, so that its bar runs along the edge. Give the
- * panel its width: 288, from 220 to 560. In a [PanelArea] it is moved, docked and sized by hand.
+ * by itself takes [scrolls] false, and then has the panel's whole width, so that its bar runs along the edge. A shared one
+ * keeps the room under its last row itself, where the panel floats, as much as it is given at its sides: give it none there. Give the panel its width: 288, from
+ * 220 to 560. In a [PanelArea] it is moved, docked and sized by hand.
  */
 @Composable
 public fun Panel(
@@ -300,6 +301,7 @@ internal fun PanelFrame(
     if (empty && folded && onFold != null) LaunchedEffect(Unit) { onFold(false) }
     val line = Ditto.colors.outlineVariant
     val around = remember { PanelAround() }
+    val own = remember { PanelInside() }
     val placed = modifier.tellsWhere(around)
     Box(if (docked == null) placed.floating(Floating.Panel) else placed.background(Ditto.colors.glass)) {
         PanelContent(around, sized) {
@@ -325,7 +327,12 @@ internal fun PanelFrame(
                 }
                 Unfolding(!folded && !empty) {
                     val inside = Modifier.fillMaxWidth()
-                    if (scrolls) ScrollColumn(inside) { PanelBody({ nothing = it }, content) } else Column(inside.onSizeChanged { nothing = it.height == 0 }.clip(if (docked == null) RoundedCornerShape(bottomStart = Floating.Panel.radius, bottomEnd = Floating.Panel.radius) else RectangleShape), content = content)
+                    if (scrolls) ScrollColumn(inside) { PanelBody({ nothing = it }, content) } else CompositionLocalProvider(LocalPanelInside provides own.takeIf { docked == null }) {
+                        Column(inside.layout { rows, room ->
+                            own.width = room.maxWidth
+                            rows.measure(room).run { layout(width, height) { place(0, 0) } }
+                        }.onSizeChanged { nothing = it.height == 0 }.clip(if (docked == null) RoundedCornerShape(bottomStart = Floating.Panel.radius, bottomEnd = Floating.Panel.radius) else RectangleShape), content = content)
+                    }
                 }
             }
             // The one line a docked panel has, on the edge that faces the work.

@@ -181,7 +181,8 @@ private fun <T, K : Any> Tabular(
         val line = lines.indexOfFirst { it.row != null && key(it.row) == cursor }
         if (line >= 0) list.keepSeen(line)
     }
-    BoxWithConstraints(modifier) {
+    val foot = rememberListFoot(lines.size)
+    BoxWithConstraints(modifier.then(foot.measured)) {
         // Given its height, it has room under its rows to begin a drag in.
         val fills = minHeight == maxHeight
         val laid = remember(columns) { TableState() }.laid(columns, maxWidth - ROW_SIDE * 2 + ROW_GAP)
@@ -201,6 +202,7 @@ private fun <T, K : Any> Tabular(
                         },
                     ) { touched -> onPick(before + touched.mapNotNull { lines.getOrNull(it)?.row }.filter(pickable).map(key)) },
                     list,
+                    foot,
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     itemsIndexed(lines, { _, line -> if (line.row == null) "\u0000${line.group.name}" else key(line.row).toString() }) { _, line ->

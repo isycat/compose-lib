@@ -1,11 +1,18 @@
 package com.isycat.compose.ditto
 
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
@@ -71,6 +78,42 @@ internal class PanelAround {
 
 /** Whether the panel round this was dragged to a height of its own, and so may have room under what it holds. */
 internal val LocalPanelSized = compositionLocalOf { false }
+
+/** How wide the inside of a floating panel is whose list scrolls itself, in pixels. */
+internal class PanelInside {
+    var width: Int by mutableIntStateOf(0)
+}
+
+/** The panel at whose foot a list that scrolls itself lies; null for any other list. */
+internal val LocalPanelInside = compositionLocalOf<PanelInside?> { null }
+
+/**
+ * The room under the last row of a list that scrolls itself in a floating panel: as much as it has at its sides, so that the light on
+ * that row stands as far from the panel's foot as from its edges. It scrolls with the rows, which are cut nowhere but at the panel's own edge.
+ */
+@Stable
+internal class ListFoot(private val inside: PanelInside?) : PaddingValues {
+    private var room by mutableStateOf(0.dp)
+
+    /** Goes on the list inside of all padding it is given: what it is narrower than the panel stands at its two sides. */
+    val measured: Modifier = if (inside == null) Modifier else Modifier.layout { list, given ->
+        // Known before the rows are measured, which is what reads it.
+        room = if (given.hasBoundedWidth) ((inside.width - given.maxWidth) / 2).coerceAtLeast(0).toDp() else 0.dp
+        list.measure(given).run { layout(width, height) { place(0, 0) } }
+    }
+
+    override fun calculateLeftPadding(layoutDirection: LayoutDirection): Dp = 0.dp
+    override fun calculateTopPadding(): Dp = 0.dp
+    override fun calculateRightPadding(layoutDirection: LayoutDirection): Dp = 0.dp
+    override fun calculateBottomPadding(): Dp = room
+}
+
+/** The [ListFoot] of a list of [count] rows. One without any has none, or an empty strip would hang under the panel's heading. */
+@Composable
+internal fun rememberListFoot(count: Int): ListFoot {
+    val inside = LocalPanelInside.current.takeIf { count > 0 }
+    return remember(inside) { ListFoot(inside) }
+}
 
 internal val LocalPanelAround = staticCompositionLocalOf<PanelAround?> { null }
 
