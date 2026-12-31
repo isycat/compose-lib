@@ -1,6 +1,8 @@
 package com.isycat.compose.ditto
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,17 +47,20 @@ import androidx.compose.ui.unit.sp
  */
 @Composable
 public fun MenuButton(text: String, icon: ImageVector, modifier: Modifier = Modifier, on: Boolean = false, enabled: Boolean = true, tip: String = "", entries: () -> List<MenuEntry>) {
-    MenuButton(text, icon, modifier, on, enabled, tip, words = true, arrow = true, entries)
+    MenuButton(text, icon, modifier, on, enabled, tip, words = true, arrow = true, floats = false, entries)
 }
 
 /**
  * Without [words] its icon stands alone, with its [arrow] close behind it, and its [text] is what it is called. For a
- * pointer it is then no wider than the two need, as that is for a bar that has run out of room.
+ * pointer it is then no wider than the two need, as that is for a bar that has run out of room. One that [floats] over a
+ * view rests in the grey of a [ModeSelector]'s modes that are off, beside which it stands, until it is pointed at or open.
  */
 @Composable
-internal fun MenuButton(text: String, icon: ImageVector, modifier: Modifier, on: Boolean, enabled: Boolean, tip: String, words: Boolean, arrow: Boolean, entries: () -> List<MenuEntry>) {
-    val ink = if (on) Ditto.colors.accentText else Ditto.colors.onSurface
+internal fun MenuButton(text: String, icon: ImageVector, modifier: Modifier, on: Boolean, enabled: Boolean, tip: String, words: Boolean, arrow: Boolean, floats: Boolean, entries: () -> List<MenuEntry>) {
     var opened by remember { mutableStateOf(false) }
+    val source = remember { MutableInteractionSource() }
+    val pointed by source.collectIsHoveredAsState()
+    val ink = if (on) Ditto.colors.accentText else if (floats && !opened && !(pointed && enabled)) Ditto.colors.onSurfaceVariant else Ditto.colors.onSurface
     val ground = if (on) Ditto.colors.primaryContainer else if (opened) Ditto.colors.statePressed else Color.Transparent
     val sides = when {
         words || Ditto.touch -> PaddingValues(start = 8.dp, end = if (arrow) 6.dp else 8.dp)
@@ -64,7 +69,7 @@ internal fun MenuButton(text: String, icon: ImageVector, modifier: Modifier, on:
     }
     MenuDoor(tip, modifier, 200.dp, entries, { opened = it }) { open ->
         Row(
-            Modifier.height(if (Ditto.touch) 48.dp else 26.dp).pressable(RoundedCornerShape(5.dp), enabled, ground = ground, onClick = open)
+            Modifier.height(if (Ditto.touch) 48.dp else 26.dp).pressable(RoundedCornerShape(5.dp), enabled, source = source, ground = ground, onClick = open)
                 .then(if (words) Modifier else Modifier.semantics { contentDescription = text }).padding(sides),
             Arrangement.spacedBy(if (words || Ditto.touch) 6.dp else 0.dp), Alignment.CenterVertically,
         ) {

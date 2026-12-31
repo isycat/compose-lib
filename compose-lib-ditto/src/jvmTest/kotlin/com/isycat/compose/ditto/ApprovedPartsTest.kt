@@ -2,7 +2,6 @@ package com.isycat.compose.ditto
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.offset
-import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -10,26 +9,31 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runComposeUiTest
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.test.Test
@@ -201,6 +205,94 @@ class ApprovedPartsTest {
         waitForIdle()
         onNodeWithText("bone12").assertExists()
         onNodeWithText("All of it").assertDoesNotExist()
+    }
+
+    private val channels = FieldNames(listOf("Roughness", "Metallic", "Height").map { Option(it, it) }, fresh = true)
+
+    private fun ComposeUiTest.channel() = onNode(hasSetTextAction())
+
+    /** A short list has no search: the caret stays in the field, and any name can be typed over the open list. */
+    @Test
+    fun theCaretStaysInTheFieldWhileAShortListIsOpen() = shown({ Field(bone, { bone = it }, "Bone", Modifier.width(200.dp), names = channels) }) {
+        arrow().performClick()
+        waitForIdle()
+        onNodeWithText("Metallic").assertExists()
+        channel().assertIsFocused()
+        channel().performTextReplacement("Wetness")
+        waitForIdle()
+        onNodeWithText("Metallic").assertDoesNotExist()
+        channel().performKeyInput { pressKey(Key.Enter) }
+        waitForIdle()
+        assertEquals("Wetness", bone)
+    }
+
+    @Test
+    fun theKeysMoveInAShortListAndChooseFromIt() = shown({ Field(bone, { bone = it }, "Bone", Modifier.width(200.dp), names = channels) }) {
+        channel().performClick()
+        fun key(key: Key) {
+            channel().performKeyInput { pressKey(key) }
+            waitForIdle()
+        }
+        key(Key.DirectionDown)
+        key(Key.DirectionDown)
+        key(Key.DirectionDown)
+        key(Key.Enter)
+        assertEquals("Metallic", bone)
+        onNodeWithText("Height").assertDoesNotExist()
+        channel().assertIsFocused()
+        key(Key.DirectionDown)
+        onNodeWithText("Height").assertExists()
+        key(Key.Escape)
+        onNodeWithText("Height").assertDoesNotExist()
+        channel().assertIsFocused()
+        assertEquals("Metallic", bone)
+    }
+
+    @Test
+    fun aShortListIsChosenFromByThePointerAndClosedByItsArrow() = shown({ Field(bone, { bone = it }, "Bone", Modifier.width(200.dp), names = channels) }) {
+        arrow().performClick()
+        waitForIdle()
+        press("Height")
+        assertEquals("Height", bone)
+        onNodeWithText("Metallic").assertDoesNotExist()
+        channel().assertIsFocused()
+        arrow().performClick()
+        waitForIdle()
+        onNodeWithText("Metallic").assertExists()
+        arrow().performClick()
+        waitForIdle()
+        onNodeWithText("Metallic").assertDoesNotExist()
+    }
+
+    /** What is gone is no choice of the list's, and its name stays until another is chosen. */
+    @Test
+    fun whatIsGoneKeepsItsNameAndIsMarked() {
+        var chosen by mutableStateOf("oak")
+        shown({ SelectField(listOf(Option("ash", "Ash"), Option("elm", "Elm")), chosen, { chosen = it }, "Material", Modifier.width(200.dp), gone = Option("oak", "Oak", why = "Oak was deleted")) }) {
+            onNodeWithContentDescription("Oak was deleted", useUnmergedTree = true).assertExists()
+            onNodeWithText("Oak", useUnmergedTree = true).performClick()
+            waitForIdle()
+            assertEquals(1, onAllNodes(hasText("Oak"), useUnmergedTree = true).fetchSemanticsNodes().size)
+            press("Elm")
+            assertEquals("elm", chosen)
+            onNodeWithContentDescription("Oak was deleted", useUnmergedTree = true).assertDoesNotExist()
+            onNodeWithText("Oak", useUnmergedTree = true).assertDoesNotExist()
+        }
+    }
+
+    /** The name and the arrow in the grey of the modes that are off, but under the pointer. */
+    @Test
+    fun menusOverAViewRestInTheGreyOfTheModes() = shown({ FloatingMenus(listOf(FloatingMenu("Add", DittoIcons.Add) { listOf(MenuItem("Cube")) }), Modifier.testTag("bar")) }) {
+        fun brightest() = onNodeWithTag("bar").captureToImage().toPixelMap().let { map -> (0 until map.width).maxOf { x -> (0 until map.height).maxOf { y -> map[x, y].luminance() } } }
+        val grey = Scheme.Dark.colors.onSurfaceVariant.luminance()
+        val bright = Scheme.Dark.colors.onSurface.luminance()
+        assertTrue(brightest() < (grey + bright) / 2, "at rest ${brightest()}, grey is $grey")
+        onNodeWithText("Add").performMouseInput { moveTo(center) }
+        waitForIdle()
+        assertTrue(brightest() > (grey + bright) / 2, "pointed at ${brightest()}, bright is $bright")
+        onNodeWithText("Add").performMouseInput { exit() }
+        waitForIdle()
+        assertTrue(brightest() < (grey + bright) / 2, "left ${brightest()}")
     }
 
     /** The list a field opens stands under it or over it and never on it, and one wider than the field ends where that ends if it must. */

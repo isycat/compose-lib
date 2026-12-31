@@ -21,8 +21,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -36,6 +38,9 @@ import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -51,6 +56,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 
 /**
  * One line of text. [name] is what it is called, for who cannot see its label. [value] is null where several chosen
@@ -114,9 +120,18 @@ public fun Field(
     var choosing by remember { mutableStateOf(false) }
     var across by remember { mutableIntStateOf(0) }
     val around = remember { PanelAround() }
+    // A list without a search leaves the caret where it is, so that a name of one's own can be typed under it.
+    val beside = names != null && names.options.size <= MOST_UNSEARCHED
+    val listed = remember { FieldKeys() }
+    val presses = remember { intArrayOf(0) }
+    val open = {
+        offered.close()
+        choosing = true
+        if (beside) typing.goOn()
+    }
     WithReason(typing.wrong ?: error, room, modifier) {
         FieldFrame(
-            ringOf(typing.wrong != null || error != null, typing.focused && caret?.popup?.searching != true || choosing, pointed), Modifier.fillMaxWidth().onSizeChanged { across = it.width }.then(if (names == null) Modifier else Modifier.tellsWhere(around)).asksMenuAround(typing).offersPicks(caret, enabled), enabled,
+            ringOf(typing.wrong != null || error != null, typing.focused && caret?.popup?.searching != true || choosing, pointed), Modifier.fillMaxWidth().onSizeChanged { across = it.width }.then(if (names == null) Modifier else Modifier.tellsWhere(around).countsPresses(presses)).asksMenuAround(typing).offersPicks(caret, enabled), enabled,
             lead = {
                 if (icon != null) Icon(icon, null, size = Ditto.controlIcon, tint = Ditto.colors.onSurfaceVariant)
                 lead()
@@ -124,7 +139,7 @@ public fun Field(
             trail = {
                 trail()
                 PicksButton(caret, enabled)
-                if (names != null) NamesEnd(names, value, typing, name, enabled) { choosing = true }
+                if (names != null) NamesEnd(names, value, typing, name, enabled) { if (choosing) choosing = false else open() }
             },
         ) {
             var width by remember { mutableIntStateOf(0) }
@@ -136,7 +151,7 @@ public fun Field(
                     if (value == null) Ditto.words.mixed else placeholder, enabled, style, selection = selection, chosenByPress = chosenByPress, live = live, onSpace = onSpace, onEscape = onEscape, suggestAt = suggestAt, symbols = symbols, caret = caret,
                     draw = if (secret) PasswordVisualTransformation() else draw, keyboard = if (secret) KeyboardOptions(keyboardType = KeyboardType.Password) else KeyboardOptions.Default,
                     source = source, leaves = true, onEnter = onEnter, onLayout = { wide = it.size.width },
-                    onKey = { event -> offered.keyed(event) || caret?.popup?.keyed(event, opens = enabled) == true || (names != null && enabled && event.key == Key.DirectionDown).also { if (it) choosing = true } },
+                    onKey = { event -> choosing && beside && listed.take(event) || offered.keyed(event) || caret?.popup?.keyed(event, opens = enabled) == true || (names != null && enabled && event.key == Key.DirectionDown).also { if (it) open() } },
                 )
                 if (cut && symbols != null) SymbolText(typing.field.text, symbols, draw, style)
                 else if (cut) Text(remember(typing.field.text, draw) { draw.filter(AnnotatedString(typing.field.text)).text }, style = style)
@@ -146,14 +161,45 @@ public fun Field(
         PicksAtField(caret, typing)
         if (choosing && names != null) {
             val close = { choosing = false }
-            FieldList(around, close) {
+            val text = typing.field.text
+            val opened = remember { text }
+            if (beside) LaunchedEffect(typing.focused, text) { if (!typing.focused || text != opened) close() }
+            val scope = rememberCoroutineScope()
+            // The press is heard here before the field hears it, whose own only moves the caret, or closes the list by its arrow.
+            val aside: () -> Unit = {
+                val before = presses[0]
+                scope.launch {
+                    withFrameNanos { }
+                    if (presses[0] == before) close()
+                }
+            }
+            FieldList(around, if (beside) aside else close, keys = !beside) {
                 Choices(
-                    names.options, value, { if (it != value) onSet(it) }, close, with(LocalDensity.current) { across.toDp() }, names.options.size > MOST_UNSEARCHED, null, names.search ?: Ditto.words.search, emptyList(), null,
-                    { true }, names.empty ?: Ditto.words.noOptions,
+                    names.options, value, { if (!beside) { if (it != value) onSet(it) } else if (live) typing.put(TextFieldValue(it, TextRange(it.length))) else typing.has(it, value, onSet) }, close, with(LocalDensity.current) { across.toDp() }, !beside, null, names.search ?: Ditto.words.search, emptyList(), null,
+                    { true }, names.empty ?: Ditto.words.noOptions, field = listed.takeIf { beside },
                 )
             }
         }
     }
+}
+
+/** Has [chosen] in place of what is there, kept at once, with the caret behind it. */
+private fun Typing.has(chosen: String, value: String?, onSet: (String) -> Unit) {
+    replace(chosen)
+    typed = false
+    given = chosen
+    if (chosen != value) onSet(chosen)
+}
+
+/** Counts in [presses] those on it, before anything in it hears them. */
+private fun Modifier.countsPresses(presses: IntArray): Modifier = pointerInput(presses) {
+    awaitPointerEventScope { while (true) if (awaitPointerEvent(PointerEventPass.Initial).type == PointerEventType.Press) presses[0]++ }
+}
+
+/** The sign before a field's arrow for what it holds and its list does not, with why in its tooltip. It is no error. */
+@Composable
+internal fun NotInList(says: String) {
+    Tooltip(says) { Icon(DittoIcons.Warning, says, size = if (Ditto.touch) 20.dp else 14.dp, tint = Ditto.colors.warning) }
 }
 
 /**
@@ -181,8 +227,7 @@ public class FieldNames(
 @Composable
 private fun NamesEnd(names: FieldNames, value: String?, typing: Typing, name: String, enabled: Boolean, onOpen: () -> Unit) {
     if (value != null && names.lacks(value) && !(typing.focused && (typing.typed || typing.touched))) {
-        val says = names.unknown?.invoke(value) ?: Ditto.words.notInList(value)
-        Tooltip(says) { Icon(DittoIcons.Warning, says, size = if (Ditto.touch) 20.dp else 14.dp, tint = Ditto.colors.warning) }
+        NotInList(names.unknown?.invoke(value) ?: Ditto.words.notInList(value))
     }
     Box(Modifier.opensMenu()) { FieldButton(DittoIcons.KeyboardArrowDown, Ditto.words.chooseFor(name), enabled = enabled, onClick = onOpen) }
 }

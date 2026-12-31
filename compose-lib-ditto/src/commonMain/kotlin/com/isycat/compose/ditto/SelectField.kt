@@ -153,16 +153,21 @@ public fun <T> SelectField(
     warns: Boolean = false,
     /** What the list says while it holds nothing at all: what would be in it, and why there is none. */
     empty: String = Ditto.words.noOptions,
+    /** What is chosen though it is none of [options], as something that was deleted: its name stays, with a warning sign whose tooltip is its [Option.why]. */
+    gone: Option<T>? = null,
 ) {
-    val now = options.firstOrNull { it.value == chosen }
-    RowChoice(options.filter { it.enabled }.map { it.name to it.value }, now?.name, enabled, onChoose)
+    val listed = options.firstOrNull { it.value == chosen }
+    val lost = gone.takeIf { listed == null }
+    val now = listed ?: lost
+    RowChoice(options.filter { it.enabled }.map { it.name to it.value }, listed?.name, enabled, onChoose)
     PressedField(
         name, now?.name.orEmpty(), modifier, enabled, error, if (warns) DittoIcons.Warning else icon ?: now?.icon,
         iconInk = if (warns) Ditto.colors.onWarningContainer else if (now == null) Ditto.colors.onSurfaceVariant else if (icon == null && now.iconColor != Color.Unspecified) now.iconColor else Ditto.colors.onSurface,
         picture = now?.picture, font = now?.font, placeholder = placeholder, list = true,
+        trail = { if (lost != null) NotInList(lost.why.ifEmpty { Ditto.words.notInList(lost.name) }) },
         ground = if (warns) Ditto.colors.warningContainer else null, groundInk = Ditto.colors.onWarningContainer,
         onKey = { key, letter ->
-            val at = options.indexOf(now)
+            val at = options.indexOf(listed)
             val order = when {
                 key == Key.DirectionDown -> (at + 1..options.lastIndex).toList()
                 key == Key.DirectionUp -> (at - 1 downTo 0).toList()
@@ -222,6 +227,8 @@ private fun Modifier.leavesKeysTo(search: FocusRequester) = pointerInput(search)
 internal fun <T> Choices(
     options: List<Option<T>>, chosen: T?, onChoose: (T) -> Unit, close: () -> Unit, width: Dp, searched: Boolean, onPreview: ((T?) -> Unit)?, search: String, actions: List<MenuItem>,
     filters: (@Composable ColumnScope.() -> Unit)?, passes: (T) -> Boolean, empty: String, foot: (@Composable ColumnScope.() -> Unit)? = null,
+    /** The keys of the field that keeps the keyboard, where there is no search. */
+    field: FieldKeys? = null,
 ) {
     var query by remember { mutableStateOf("") }
     fun matching(): List<Option<T>> {
@@ -263,9 +270,9 @@ internal fun <T> Choices(
     // As wide as all of them ask for, whatever is found among them.
     val all = remember { entries }
     val least = maxOf(width, if (all.size > ALL_DRAWN) widestOf(all) else 0.dp, if (filters != null) FILTERED else 0.dp)
-    if (!searched) LaunchedEffect(Unit) { keys.requestFocus() }
+    if (!searched && field == null) LaunchedEffect(Unit) { keys.requestFocus() }
     MenuBody(
-        entries, close, Modifier.heightIn(max = LocalListRoom.current).focusRequester(keys), least = least, most = 12, lit = if (query.isBlank()) at else 0, asked = query, foot = foot?.let { drawn -> { Column(Modifier.fillMaxWidth().leavesKeysTo(finder), content = drawn) } },
+        entries, close, Modifier.heightIn(max = LocalListRoom.current).focusRequester(keys), least = least, most = 12, lit = if (query.isBlank()) at else 0, field = field, asked = query, foot = foot?.let { drawn -> { Column(Modifier.fillMaxWidth().leavesKeysTo(finder), content = drawn) } },
         onLeave = {
             onPreview?.invoke(null)
             close()
@@ -291,13 +298,21 @@ internal fun <T> Choices(
     )
 }
 
+@Deprecated("Kept for programs built against 1.0.64", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun <T> SelectField(
+    options: List<Option<T>>, chosen: T?, onChoose: (T) -> Unit, name: String, modifier: Modifier = Modifier, placeholder: String = "", enabled: Boolean = true, error: String? = null,
+    onPreview: ((T?) -> Unit)? = null, search: String = Ditto.words.search, actions: List<MenuItem> = emptyList(), icon: ImageVector? = null, filters: (@Composable ColumnScope.() -> Unit)? = null,
+    passes: (T) -> Boolean = { true }, warns: Boolean = false, empty: String = Ditto.words.noOptions,
+): Unit = SelectField(options, chosen, onChoose, name, modifier, placeholder, enabled, error, onPreview, search, actions, icon, filters, passes, warns, empty, null)
+
 @Deprecated("Kept for programs built against 1.0.41", level = DeprecationLevel.HIDDEN)
 @Composable
 public fun <T> SelectField(
     options: List<Option<T>>, chosen: T?, onChoose: (T) -> Unit, name: String, modifier: Modifier = Modifier, placeholder: String = "", enabled: Boolean = true, error: String? = null,
     onPreview: ((T?) -> Unit)? = null, search: String = Ditto.words.search, actions: List<MenuItem> = emptyList(), icon: ImageVector? = null, filters: (@Composable ColumnScope.() -> Unit)? = null,
     passes: (T) -> Boolean = { true }, warns: Boolean = false,
-): Unit = SelectField(options, chosen, onChoose, name, modifier, placeholder, enabled, error, onPreview, search, actions, icon, filters, passes, warns, Ditto.words.noOptions)
+): Unit = SelectField(options, chosen, onChoose, name, modifier, placeholder, enabled, error, onPreview, search, actions, icon, filters, passes, warns, Ditto.words.noOptions, null)
 
 /** As it was in 1.0.8, for programs compiled against that. */
 @Deprecated("Has filters and passes", level = DeprecationLevel.HIDDEN)
