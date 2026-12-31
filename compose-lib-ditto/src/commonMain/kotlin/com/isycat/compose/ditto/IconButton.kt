@@ -40,7 +40,7 @@ public enum class IconSize {
 /** Whether this is among the buttons of a panel's heading, which all have one size. */
 internal val LocalInHeading = staticCompositionLocalOf { false }
 
-/** The buttons of a panel's heading: compact on a page too, and [IconSize.Normal] whatever they ask for, so that they stand in the same columns in every panel. */
+/** The buttons of a panel's heading: compact on a page too, and [IconSize.Normal] whatever they ask for, one after another up to the edge or the arrow. */
 @Composable
 internal fun HeadingButtons(content: @Composable () -> Unit) =
     DittoSized(DittoSizes.Compact) { CompositionLocalProvider(LocalInHeading provides true, content = content) }

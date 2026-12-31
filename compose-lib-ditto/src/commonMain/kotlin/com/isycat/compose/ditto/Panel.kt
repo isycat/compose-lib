@@ -83,7 +83,7 @@ public enum class Edge { Left, Right, Bottom }
  * [onFold] it folds to its heading, at once, by a press anywhere on it, which is one button; its arrow only shows whether it is
  * open. A title too long for one line goes on in the next.
  *
- * With nothing in it, it is only its heading, without the arrow, and shows by itself what comes first. An open one finds that
+ * With nothing in it, it is only its heading, without the arrow or a place kept for it, and shows by itself what comes first. An open one finds that
  * out; a folded one is told by [empty], which a program says wherever its list can be. A panel that says something in place
  * of its list, by an [EmptyState], is not empty.
  *
@@ -316,9 +316,9 @@ internal fun PanelFrame(
                         heading()
                         HeadingButtons {
                             if (!folded || bare) Row(Modifier, Arrangement.spacedBy(2.dp), Alignment.CenterVertically, actions)
-                            // Its place stays, so that the buttons before it stand in the same column as every panel's.
-                            if (onFold != null) Box(Modifier.size(IconSize.Normal.box()), Alignment.Center) {
-                                if (!bare) Icon(if (folded) DittoIcons.KeyboardArrowDown else DittoIcons.KeyboardArrowUp, null, size = IconSize.Normal.icon(), tint = Ditto.quietInk)
+                            // Without it the last button stands at the edge: a heading never keeps an empty place for it.
+                            if (onFold != null && !bare) Box(Modifier.size(IconSize.Normal.box()), Alignment.Center) {
+                                Icon(if (folded) DittoIcons.KeyboardArrowDown else DittoIcons.KeyboardArrowUp, null, size = IconSize.Normal.icon(), tint = Ditto.quietInk)
                             }
                         }
                     }

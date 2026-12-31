@@ -89,7 +89,24 @@ class PanelHeadingTest {
         }
     }
 
-    /** Folded or not, and it opens with what comes first; its plus stays in the column it has in every panel. */
+    /** The last button of a heading without an arrow stands where the arrow would, the eye too. */
+    @Test
+    fun aHeadingWithoutAnArrowKeepsNoPlaceForIt() = shown({
+        Column {
+            Panel("Empty", Modifier.width(288.dp), onFold = {}, actions = { Plus("empty", IconSize.Small) }) {}
+            Panel("Said", Modifier.width(288.dp), folded = true, onFold = {}, actions = { Plus("said", IconSize.Small) }, empty = true) {}
+            Panel("Eye", Modifier.width(288.dp), onFold = {}, actions = { Plus("plus", IconSize.Small); PanelEye(Modifier.testTag("eye")) { emptyList() } }) {}
+            Panel("Never folds", Modifier.width(288.dp), actions = { Plus("fixed", IconSize.Small) }) { Text("In it") }
+            Panel("Full", Modifier.width(288.dp), onFold = {}, actions = { Plus("full", IconSize.Small) }) { Text("In it") }
+        }
+    }) {
+        for (tag in listOf("empty", "said", "eye", "fixed")) assertEquals(284.dp, at(tag).right, tag)
+        assertEquals(2.dp, at("eye").left - at("plus").right)
+        // Before an arrow that is there: its box and the gap.
+        assertEquals(284.dp - 34.dp, at("full").right)
+    }
+
+    /** Folded or not, and it opens with what comes first; its plus stands where the arrow comes with that. */
     @Test
     fun anEmptyPanelHasNoArrowAndOpensWithItsFirstItem() {
         val places = PanelPlaces(listOf("a", "b"), emptyList(), setOf("a", "b"))
@@ -106,12 +123,13 @@ class PanelHeadingTest {
             onNodeWithTag("full").assertDoesNotExist()
             places.fold("b", false)
             waitForIdle()
-            assertEquals(at("full").left, at("empty").left)
+            assertEquals(at("full").left + 34.dp, at("empty").left)
             onNodeWithText("First").performClick()
             items = listOf(ListItem(1, "Bevel"))
             waitForIdle()
             onNodeWithText("Bevel").assertIsDisplayed()
             onAllNodes(hasStateDescription(DittoWords().fold)).assertCountEquals(2)
+            assertEquals(at("full").left, at("empty").left)
         }
     }
 
