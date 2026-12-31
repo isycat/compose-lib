@@ -238,4 +238,38 @@ class TreeRowsTest {
             assertEquals(listOf("hide false"), said)
         }
     }
+
+    /** Where the text of a row begins. */
+    private fun ComposeUiTest.start(name: String) = onNodeWithText(name, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.left
+
+    @Test
+    fun roomForArrowsIsKeptOnlyWhileARowUnfolds() {
+        var open by mutableStateOf<Boolean?>(null)
+        shown({ Tree(listOf(TreeItem("a", "Alpha", icon = DittoIcons.Folder, open = open), TreeItem("b", "Beta", icon = DittoIcons.Folder)), emptySet(), {}) }) {
+            val bare = start("Beta")
+            assertEquals(30f, bare, "the icon stands at the row's own edge")
+            assertEquals(bare, start("Alpha"))
+            for (to in listOf(false, true)) {
+                open = to
+                waitForIdle()
+                assertEquals(bare + 20, start("Beta"), "a row that does not unfold stays in line, open = $to")
+                assertEquals(bare + 20, start("Alpha"))
+            }
+            open = null
+            waitForIdle()
+            assertEquals(bare, start("Beta"))
+        }
+    }
+
+    @Test
+    fun aLongTreeIsToldWhetherARowOutOfSightUnfolds() {
+        var unfolds by mutableStateOf(false)
+        shown({ Tree(TreeRows((0 until 5_000).toList(), unfolds = unfolds) { TreeItem(it, "Row $it").also { row -> asked += row.key } }, emptySet(), {}, list, Modifier.size(300.dp, 330.dp)) }) {
+            val bare = start("Row 1")
+            unfolds = true
+            waitForIdle()
+            assertEquals(bare + 20, start("Row 1"))
+            assertTrue(asked.max() < 40, "asked as far as ${asked.max()}")
+        }
+    }
 }
