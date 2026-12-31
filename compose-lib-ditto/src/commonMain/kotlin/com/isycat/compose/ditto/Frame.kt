@@ -62,7 +62,7 @@ internal fun FieldFrame(
     ground: Color = Ditto.colors.well,
     side: Dp = Ditto.sizes.fieldPadding,
     end: Dp = side,
-    /** Whether the value lies past where [fill] ends, which is allowed: its line is yellow then. */
+    /** Whether the value lies outside of its limits, which is allowed: a yellow line stands under all of it then. */
     past: Boolean = false,
     /** Marked along its foot, each 0 to 1, where a drag holds. */
     detents: List<Float> = emptyList(),
@@ -85,10 +85,11 @@ internal fun FieldFrame(
         modifier.alpha(if (enabled) 1f else OFF).then(if (lines) Modifier.heightIn(min = height) else Modifier.height(height)).keepsPress().background(ground, shape).clip(shape),
         propagateMinConstraints = true,
     ) {
-        if (fill != null || measured) Box(Modifier.matchParentSize().padding(2.dp).clip(RoundedCornerShape(Ditto.sizes.fieldRadius - 2.dp))) {
+        if (fill != null || measured || past) Box(Modifier.matchParentSize().padding(2.dp).clip(RoundedCornerShape(Ditto.sizes.fieldRadius - 2.dp))) {
             if (fill != null && fill > 0f) Box(Modifier.fillMaxHeight().fillMaxWidth(fill.coerceIn(0f, 1f)).background(colors.fieldFill.copy(alpha = if (ring == Ring.Dragged) FIELD_FILL_DRAGGED else FIELD_FILL))) {
-                if (ring != Ring.Focused && ring != Ring.Wrong) Box(Modifier.align(Alignment.BottomStart).padding(start = 4.dp).fillMaxWidth().height(2.dp).background(if (past) colors.warning else if (ring == Ring.Pointed || ring == Ring.Dragged) colors.fieldLineLit else colors.fieldLine))
+                if (ring != Ring.Focused && ring != Ring.Wrong && !past) Box(Modifier.align(Alignment.BottomStart).padding(start = 4.dp).fillMaxWidth().height(2.dp).background(if (ring == Ring.Pointed || ring == Ring.Dragged) colors.fieldLineLit else colors.fieldLine))
             }
+            if (past && ring != Ring.Focused && ring != Ring.Wrong) Box(Modifier.align(Alignment.BottomStart).padding(start = 4.dp).fillMaxWidth().height(2.dp).background(colors.warning))
             if (detents.isNotEmpty()) Box(Modifier.matchParentSize().drawBehind { drawDetents(detents, colors, 0f) })
             if (measured) Box(Modifier.fillMaxHeight().width(3.dp).background(axis))
         }

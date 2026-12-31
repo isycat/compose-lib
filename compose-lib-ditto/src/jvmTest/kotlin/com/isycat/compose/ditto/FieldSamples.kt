@@ -293,6 +293,11 @@ internal val FIELDS: Map<String, Sample> = mapOf(
             CarriedLabel("Before Example", icon = DittoIcons.Tune)
         }
     },
+    "RangeRow" to Sample(1060, 760) {
+        CompositionLocalProvider(LocalMaths provides Sums(names = { name, _ -> 100.0.takeIf { name == "seat_diameter" } }), LocalParameters provides Parameters(setOf("seat_diameter")) {}) {
+            Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) { for (wide in listOf(400.dp, 288.dp)) Ground(wide) { RangeRows() } }
+        }
+    },
     "PropertyRow" to Sample(364) {
         val mm = Measure.Millimetres
         Ground(300.dp) {
@@ -307,3 +312,26 @@ internal val FIELDS: Map<String, Sample> = mapOf(
         }
     },
 )
+
+@Composable
+private fun RangeRows() {
+    @Composable
+    fun one(name: String, value: Double, min: Double? = null, max: Double? = null, open: Boolean = false, sum: String? = null) {
+        val limits = Limits.of(min, max)
+        RangeRow(
+            name, open, {},
+            { NumberField(min, {}, "min", Modifier.weight(1f), unit = Measure.Millimetres, placeholder = "min") },
+            { NumberField(max, {}, "max", Modifier.weight(1f), unit = Measure.Millimetres, placeholder = "max") },
+            range = RangeLook.of(limits, value), onRemove = {}, trail = { IconButton(DittoIcons.Lock, "Unlock $name", {}, size = IconSize.Small, tint = Ditto.ink) },
+        ) { NumberField(value, {}, name, Modifier.weight(1f), unit = Measure.Millimetres, limits = limits, sum = sum, onSum = {}) }
+    }
+    one("thickness", 8.0, 2.0, 20.0, open = true)
+    one("wall", 20.0, sum = "seat_diameter / 5")
+    one("seat_diameter", 100.0, 60.0, 140.0)
+    one("threadPitch", 1.5)
+    one("cardWidth", 63.0, max = 70.0, open = true)
+    one("above", 24.0, 2.0, 20.0)
+    one("below", 1.0, 2.0)
+    one("cover_plate_inner_wall_thickness", 8.0, 2.0, 20.0)
+    PropertyRow("Another row") { NumberField(8.0, {}, "Another row", Modifier.weight(1f), unit = Measure.Millimetres) }
+}

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ProvidableCompositionLocal
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -82,7 +83,7 @@ import kotlin.math.round
 import kotlin.math.roundToInt
 import kotlin.math.sign
 
-/** Where a number stands between a least and a most: the field then fills from the left like a slider. Past a [soft] most, its line is yellow. */
+/** Where a number stands between a least and a most: the field then fills from the left like a slider. Outside of [soft] ones, its line is yellow. */
 @Stable
 public class Limits(
     public val min: Double,
@@ -145,8 +146,8 @@ public class Limits(
         return round(next / fine) * fine
     }
 
-    /** Whether [value] is past where the fill ends, as a [soft] one may be. */
-    internal fun past(value: Double?): Boolean = fills && soft && value != null && value > max
+    /** Whether [value] is outside of them, as only [soft] ones let it be. */
+    internal fun past(value: Double?): Boolean = soft && value != null && (value > max || value < min)
 
     /** Whether its fill's end is dragged, and so stays under the pointer. */
     internal val slides: Boolean get() = fills && !stepped && max > min
@@ -166,6 +167,21 @@ public class Limits(
     }
 
     internal fun hold(value: Double) = if (soft) value else value.coerceIn(min, max)
+
+    /** [value] as a drag that began at [from] may have it: it stops at them, also at [soft] ones, but never leaps from where it began outside. */
+    internal fun stop(value: Double, from: Double) = value.coerceIn(minOf(min, from), maxOf(max, from))
+
+    public companion object {
+        /**
+         * What a person set of a range, either end null for none: a drag stops at the end there is, typing goes past it, and the
+         * field fills only between two. Null where neither is set, or the [max] isn't above the [min].
+         */
+        public fun of(min: Double?, max: Double?, marked: Boolean = false): Limits? = when {
+            min == null && max == null -> null
+            min != null && max != null && max <= min -> null
+            else -> Limits(min ?: Double.NEGATIVE_INFINITY, max ?: Double.POSITIVE_INFINITY, soft = true, fills = min != null && max != null, logarithmic = false, stepped = false, marked = marked)
+        }
+    }
 }
 
 /**
@@ -324,13 +340,14 @@ internal fun NumberBox(
     /**
      * The sum [of] with [by] added to its last number, and what it then comes to: in `2 × 3` a step on the 3 is two. Where that leaves the
      * limits it goes from [had], which was within them, as far as they let it, in steps of [fine]. Null where it can't change so.
+     * A drag names what it began [from]: it stops at soft limits too.
      */
-    fun summed(of: String, by: Double, had: Double, fine: Double): Summed? {
+    fun summed(of: String, by: Double, had: Double, fine: Double, from: Double? = null): Summed? {
         fun at(by: Double): Summed? {
             val text = lastNumberChanged(of, by)
             val worked = (maths.work(text, unit) as? Worked.Value)?.value ?: return null
             val number = writtenNumber(if (decimals == 0) round(worked) else worked, 9).toDouble()
-            return Summed(number, text, by).takeIf { limits == null || limits.hold(number) == number }
+            return Summed(number, text, by).takeIf { limits == null || (if (from == null) limits.hold(number) else limits.stop(number, from)) == number }
         }
         at(by)?.let { return it }
         if (limits == null || fine <= 0) return null
@@ -367,10 +384,11 @@ internal fun NumberBox(
     val drags = enabled && value != null && (sum == null || LAST_NUMBER.containsMatchIn(sum))
     // A program that fills it in a way of its own, as a frequency's, says no number for a place: that one goes by the way it is dragged.
     val range by rememberUpdatedState(limits?.takeIf { fill == null || abs(fill - it.filled(value)) < EVEN })
+    val stops by rememberUpdatedState { to: Double, from: Double -> limits?.stop(to, from) ?: to }
     val oneStep by rememberUpdatedState(step)
     val canType by rememberUpdatedState(types)
     val sumNow by rememberUpdatedState(sum)
-    val sums by rememberUpdatedState { of: String, by: Double, had: Double, fine: Double -> summed(of, by, had, fine) }
+    val sums by rememberUpdatedState { of: String, by: Double, had: Double, fine: Double, from: Double -> summed(of, by, had, fine, from) }
     val dragging = if (!drags) Modifier else Modifier.pointerInput(typing) {
         val edge = FILL_EDGE.toPx()
         fun room() = (size.width - 2 * edge).coerceAtLeast(1f)
@@ -460,12 +478,12 @@ internal fun NumberBox(
                         val fine = if (event.keyboardModifiers.isShiftPressed) step / 10 else step
                         val next = if (of != null && last != null) {
                             val by = curve(from, gone)?.let { it - from } ?: (round((last + gone * rate) / fine) * fine - last)
-                            sums(of, by, added, fine)?.let {
+                            sums(of, by, added, fine, from)?.let {
                                 kept = it.text
                                 added = it.by
                                 it.value
                             } ?: now
-                        } else held(under(pointer.position.x + apart, slowly) ?: curve(from, gone) ?: (round((from + gone * rate) / fine) * fine)).let { writtenNumber(it, 9).toDouble() }
+                        } else held(under(pointer.position.x + apart, slowly) ?: curve(from, gone) ?: (round((from + gone * rate) / fine) * fine)).let { stops(it, from) }.let { writtenNumber(it, 9).toDouble() }
                         if (next != now) {
                             now = next
                             dragged = next
@@ -520,6 +538,14 @@ internal fun NumberBox(
     val measurer = rememberTextMeasurer()
     val short = result != null && !typing.focused && remember(text, result, room, style) {
         measurer.measure(text, style).size.width + measurer.measure("= $result", style).size.width > room
+    }
+    // Typed in where it doesn't fit, it asks for more; and keeps that until the keyboard leaves, or it would come and go.
+    val more = LocalFieldRoom.current
+    if (more != null) {
+        val tight = typing.focused && (more.wanted || remember(draft, text, result, room, style) {
+            measurer.measure(draft ?: text, style).size.width + (if (result == null) 0 else measurer.measure("= $result", style).size.width) > room
+        })
+        SideEffect { more.wanted = tight }
     }
     // Said by the number at rest, and kept while it is typed in.
     var cut by remember { mutableStateOf(false) }
@@ -603,6 +629,14 @@ internal fun NumberBox(
     }
 }
 
+/** How a number field asks the row it stands in for more room, while what is typed in it is wider than it is. */
+@Stable
+internal class FieldRoom {
+    var wanted by mutableStateOf(false)
+}
+
+internal val LocalFieldRoom: ProvidableCompositionLocal<FieldRoom?> = staticCompositionLocalOf { null }
+
 private fun ranged(limits: Limits?, shown: Double?): Modifier =
     if (limits?.fills == true && shown != null) Modifier.semantics { progressBarRangeInfo = ProgressBarRangeInfo(shown.toFloat(), limits.min.toFloat()..limits.max.toFloat()) } else Modifier
 
@@ -647,7 +681,7 @@ private fun Modifier.fieldDrawn(look: Resting, colors: DittoColors, radius: Dp):
     val measured = look.axis != Color.Unspecified
     val dragged = look.dragged()
     val pointed = look.pointed()
-    if (look.fill != null && look.fill > 0f || measured) {
+    if (look.fill != null && look.fill > 0f || measured || look.past) {
         val in2 = 2.dp.toPx()
         val inside = Path().apply { addRoundRect(RoundRect(in2, in2, size.width - in2, size.height - in2, CornerRadius((radius - 2.dp).toPx()))) }
         clipPath(inside) {
@@ -655,8 +689,10 @@ private fun Modifier.fieldDrawn(look: Resting, colors: DittoColors, radius: Dp):
                 val across = (size.width - 2 * in2) * look.fill.coerceIn(0f, 1f)
                 drawRect(colors.fieldFill.copy(alpha = if (dragged) FIELD_FILL_DRAGGED else FIELD_FILL), Offset(in2, in2), Size(across, size.height - 2 * in2))
                 val start = 4.dp.toPx()
-                if (across > start) drawRect(if (look.past) colors.warning else if (pointed || dragged) colors.fieldLineLit else colors.fieldLine, Offset(in2 + start, size.height - 2 * in2), Size(across - start, in2))
+                if (across > start && !look.past) drawRect(if (pointed || dragged) colors.fieldLineLit else colors.fieldLine, Offset(in2 + start, size.height - 2 * in2), Size(across - start, in2))
             }
+            // Under all of it: below a least there is no fill to stand under.
+            if (look.past) drawRect(colors.warning, Offset(in2 + 4.dp.toPx(), size.height - 2 * in2), Size(size.width - 2 * in2 - 4.dp.toPx(), in2))
             if (measured) drawRect(look.axis, Offset(in2, in2), Size(3.dp.toPx(), size.height - 2 * in2))
         }
     }
