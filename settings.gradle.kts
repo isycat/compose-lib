@@ -25,8 +25,6 @@ dependencyResolutionManagement {
         }
         google()
         mavenCentral()
-        // maven("https://maven.datlag.dev")
-        maven("https://jogamp.org/deployment/maven/")
         maven("https://jitpack.io")
     }
 }
