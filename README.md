@@ -5,8 +5,6 @@ Reusable Compose Desktop components and utilities for building rich desktop appl
 ## Features
 
 - Material 3 components for Compose Desktop
-- WebView integration for embedded browsers
-- Text-to-Speech (TTS) utilities
 - Native system integration helpers
 - Coroutine utilities for Compose
 - Custom UI components and extensions
@@ -71,7 +69,6 @@ fun main() = application {
 ## Components
 
 This library includes various reusable components for Compose Desktop:
-- WebView integration
 - Native system dialogs
 - Clipboard utilities
 - Window management helpers
@@ -158,7 +155,6 @@ Window(onCloseRequest = ::exitApplication, state = windowState, title = "My app"
 - Jetbrains Compose Desktop, without its native library: a desktop program names that itself (`compose.desktop.currentOs`)
 - Compose Material 3
 - Compose Material Icons Extended
-- Compose WebView Multiplatform
 - Kotlinx Coroutines (Core & Swing)
 - Kotlinx Serialization
 - JNA (Java Native Access)

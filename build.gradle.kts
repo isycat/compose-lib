@@ -10,7 +10,7 @@ group = "com.isycat.compose"
 version = findProperty("version")?.toString()?.takeIf { it.isNotBlank() && it != "unspecified" } ?: "1.0.2-SNAPSHOT"
 
 // The components (commonMain) run wherever Compose does: the desktop (jvm) and the browser (wasmJs). What only a
-// desktop has (the embedded browser, speech, the native file dialogs and the Windows integrations) is in jvmMain.
+// desktop has (the native file dialogs and the Windows integrations) is in jvmMain.
 kotlin {
     jvmToolchain(21)
     compilerOptions {
@@ -45,13 +45,9 @@ kotlin {
             // For every system alike: a program names the library of the systems it runs on (compose.desktop.currentOs).
             implementation(compose.desktop.common)
 
-            // Embedded browser
-            implementation("io.github.kevinnzou:compose-webview-multiplatform:2.0.3")
-
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.10.2")
 
-
-            // For TTS and native integration
+            // For the native integration
             implementation("net.java.dev.jna:jna:5.14.0")
             implementation("net.java.dev.jna:jna-platform:5.14.0")
         }
