@@ -140,14 +140,17 @@ internal object TabHeld {
     private var down = false
     private var repeated = false
 
-    /** The one heard last, by itself: two repeats may well equal each other. */
+    /**
+     * The press of Tab heard last, by itself: two repeats may well equal each other. No other key is kept, as hearing one twice
+     * changes nothing: on the web an event holds the element it was typed into, and that one's whole document.
+     */
     private var last: Any? = null
 
     /** Hears any key; true where it is a repeat of Tab's press. The same event may come by a view and then a field in it. */
     fun hears(event: KeyEvent): Boolean {
-        if (event.nativeKeyEvent === last) return repeated
-        last = event.nativeKeyEvent
+        if (last != null && event.nativeKeyEvent === last) return repeated
         val tab = event.key == Key.Tab
+        last = event.nativeKeyEvent.takeIf { tab && event.type == KeyEventType.KeyDown }
         repeated = tab && down && event.type == KeyEventType.KeyDown
         if (event.type == KeyEventType.KeyDown) down = tab
         else if (tab && event.type == KeyEventType.KeyUp) down = false
@@ -156,6 +159,7 @@ internal object TabHeld {
 
     fun letGo() {
         down = false
+        last = null
     }
 }
 
