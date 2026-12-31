@@ -78,16 +78,11 @@ public class LabelColumn(
     /** Each row's name and what it asks for. */
     internal val names = mutableStateMapOf<Any, NamedRow>()
 
-    /** How wide the rows are, names and values, and the longest of their names. */
-    private var rows by mutableStateOf(Dp.Infinity)
-    private var longest by mutableStateOf(0.dp)
+    /** How wide each [PropertyRows] with this column is, names and values, as it was last laid out: a list has one for each of its items. */
+    internal val rows = mutableStateMapOf<Any, Dp>()
 
-    /** Tells it, as they are laid out, how wide its rows are. */
-    internal fun laidOut(rows: Dp, wide: (String) -> Dp) {
-        this.rows = rows
-        // Measured only where it is asked for.
-        longest = if (names.values.none { it.values > 0.dp }) 0.dp else names.values.maxOf { wide(it.name) + it.more + NAME_GAP }
-    }
+    /** How wide a name is. */
+    internal var wide: (String) -> Dp by mutableStateOf({ 0.dp })
 
     /**
      * Where the values begin, the same for every row. Beside a row of several numbers the names give way in a narrow panel,
@@ -97,7 +92,9 @@ public class LabelColumn(
     internal val values: Dp
         get() {
             val asked = names.values.maxOfOrNull { it.values } ?: 0.dp
-            return if (asked == 0.dp || width != standard) width else (rows - asked).coerceAtLeast(longest).coerceAtMost(width)
+            if (asked == 0.dp || width != standard) return width
+            val longest = names.values.maxOf { wide(it.name) + it.more + NAME_GAP }
+            return ((rows.values.minOrNull() ?: Dp.Infinity) - asked).coerceAtLeast(longest).coerceAtMost(width)
         }
 }
 
@@ -115,9 +112,19 @@ public fun PropertyRows(modifier: Modifier = Modifier, column: LabelColumn = Dit
     val measurer = rememberTextMeasurer()
     // As wide as a name gets once its value is changed.
     val style = Ditto.type.body.changed()
-    val measured = remember(measurer, style, LocalDensity.current) { HashMap<String, Dp>() }
+    val density = LocalDensity.current
+    val wide = remember(measurer, style, density) {
+        val measured = HashMap<String, Dp>()
+        return@remember { name: String -> measured.getOrPut(name) { with(density) { measurer.measure(name, style, maxLines = 1).size.width.toDp() } } }
+    }
+    val key = remember { Any() }
+    DisposableEffect(column, wide) {
+        column.wide = wide
+        onDispose { }
+    }
+    DisposableEffect(column) { onDispose { column.rows -= key } }
     val told = Modifier.layout { rows, room ->
-        column.laidOut(if (room.hasBoundedWidth) room.maxWidth.toDp() else Dp.Infinity) { measured.getOrPut(it) { measurer.measure(it, style, maxLines = 1).size.width.toDp() } }
+        column.rows[key] = if (room.hasBoundedWidth) room.maxWidth.toDp() else Dp.Infinity
         val placed = rows.measure(room)
         layout(placed.width, placed.height) { placed.place(0, 0) }
     }

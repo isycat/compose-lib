@@ -1,6 +1,9 @@
 package com.isycat.compose.ditto
 
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -104,6 +107,40 @@ class AxisFieldTest {
         assertTrue(narrow < 108.dp, "$narrow")
         assertEquals(narrow, left(300.dp, -1200.55, "Moving", "Name"))
         assertEquals(108.dp, left(300.dp, 1.0, "Moving", "A name longer than its column"))
+    }
+
+    /** The values of all items of a list begin at one place, whichever of them holds several numbers, and as one of them is folded. */
+    @Test
+    fun theItemsOfAListShareOneColumn() = runComposeUiTest {
+        var opened by mutableStateOf(setOf("a", "b"))
+        setContent {
+            DittoTheme(Scheme.Dark, touch = false, reduceMotion = true) {
+                Panel("Face adjustments", Modifier.width(300.dp)) {
+                    ItemList(
+                        listOf(
+                            ListItem("a", "Top", open = "a" in opened, settings = {
+                                PropertyRow("Axis") { NumberField(1.0, {}, "Axis", Modifier.weight(1f)) }
+                                PropertyRow("Angle") { NumberField(1.0, {}, "Angle", Modifier.weight(1f)) }
+                            }),
+                            ListItem("b", "Side", open = "b" in opened, settings = { AxisField("Location", Part(-12.5, {}), Part(2.0, {}), Part(3.0, {})) }),
+                        ), null, {},
+                    )
+                }
+            }
+        }
+        fun at(name: String) = onNodeWithContentDescription(name).getUnclippedBoundsInRoot()
+        assertEquals(listOf(at("Location X").left, at("Location X").left), listOf(at("Axis").left, at("Angle").left))
+        assertEquals(at("Angle").right, at("Location Z").right)
+        assertTrue(at("Location X").top < onNodeWithText("Location").getUnclippedBoundsInRoot().bottom, "beside its name")
+        val shared = at("Location X").left
+        assertTrue(shared < 120.dp, "$shared")
+        opened = setOf("b")
+        waitForIdle()
+        assertTrue(at("Location X").left <= shared)
+        // Without the numbers the names have their whole column again.
+        opened = setOf("a")
+        waitForIdle()
+        assertEquals(120.dp, at("Axis").left)
     }
 
     /** Two and three without an axis keep to the same column, a link at its end too. */

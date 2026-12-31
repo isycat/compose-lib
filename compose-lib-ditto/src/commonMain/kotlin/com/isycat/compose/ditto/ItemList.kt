@@ -393,6 +393,8 @@ private fun <K : Any> Pieces(
     }
     val byKey = remember(items) { items.associateBy { it.key } }
     val steps = remember { PieceSteps() }
+    val label = Ditto.sizes.label
+    val names = remember(label) { LabelColumn(label) }
     val under = remember { UnderPointer<K>() }
     under.tell = onLight
     val stepped: (Int) -> Unit = { at -> items.getOrNull(at)?.let { if (chosen.isNotEmpty()) onStep(it.key) } }
@@ -420,7 +422,7 @@ private fun <K : Any> Pieces(
             val key = item.key
             key(key) {
                 val lit = key in chosen
-                Piece(item, under, pieceShape(first, last, lit), lit, chosen.isNotEmpty(), { onPress(key) }, { onSwitch(key, it) }, { onHide(key, it) }, onRemove?.let { remove -> { remove(key) } }, null, if (key == naming) { { onName(key, it) } } else null, { check(key, it) }, steps, at, stepped) { menu(key) }
+                Piece(item, under, pieceShape(first, last, lit), lit, chosen.isNotEmpty(), { onPress(key) }, { onSwitch(key, it) }, { onHide(key, it) }, onRemove?.let { remove -> { remove(key) } }, null, if (key == naming) { { onName(key, it) } } else null, { check(key, it) }, steps, at, stepped, names) { menu(key) }
             }
         }
     }
@@ -434,7 +436,7 @@ private fun <K : Any> Pieces(
         val last = at == items.lastIndex && !goesOn
         Beside(item.beside, if (last) 0.dp else BETWEEN) { Piece(
             item, under, pieceShape(first = at == 0, last, lit), lit, chosen.isNotEmpty(), { onPress(key) }, { onSwitch(key, it) }, { onHide(key, it) }, onRemove?.let { remove -> { remove(key) } },
-            onOpen?.takeIf { item.open != null }?.let { open -> { open(key, item.open != true) } }, if (key == naming) { { onName(key, it) } } else null, { check(key, it) }, steps, at, stepped,
+            onOpen?.takeIf { item.open != null }?.let { open -> { open(key, item.open != true) } }, if (key == naming) { { onName(key, it) } } else null, { check(key, it) }, steps, at, stepped, names,
         ) { menu(key) } }
     }
 }
@@ -572,7 +574,9 @@ private fun <K> Piece(
     /** Whether one of the list is picked, which another then takes the place of. */
     turns: Boolean, onPick: () -> Unit, onSwitch: (Boolean) -> Unit, onHide: (Boolean) -> Unit, onRemove: (() -> Unit)?, onOpen: (() -> Unit)?,
     /** Given while its name is being typed. */
-    onName: ((String?) -> Unit)?, check: (String) -> Refusal?, steps: PieceSteps, at: Int, onStep: (Int) -> Unit, menu: () -> List<MenuEntry>,
+    onName: ((String?) -> Unit)?, check: (String) -> Refusal?, steps: PieceSteps, at: Int, onStep: (Int) -> Unit,
+    /** The names' column of the settings of all pieces, so that their values line up from one to the next. */
+    names: LabelColumn, menu: () -> List<MenuEntry>,
 ) {
     val keys = remember { FocusRequester() }
     DisposableEffect(steps, at, item.pickable) {
@@ -657,7 +661,7 @@ private fun <K> Piece(
                 }
             }
             if (item.settings != null) Unfolding(open) {
-                OnPiece(lit) { PropertyRows(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 12.dp), content = item.settings) }
+                OnPiece(lit) { PropertyRows(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 12.dp), names, item.settings) }
             }
         }
     }
