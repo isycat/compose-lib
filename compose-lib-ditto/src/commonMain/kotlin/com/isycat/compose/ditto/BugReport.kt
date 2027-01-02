@@ -36,6 +36,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -103,6 +104,7 @@ public fun BugReport(
     val words = Ditto.words
     val kinds = remember { FocusRequester() }
     val quiet = Ditto.colors.onSurfaceVariant
+    val missing = feedback.asked > 0 && feedback.kind == null
     // Asked again, the keys go there again.
     LaunchedEffect(feedback.asked) { if (feedback.asked > 0) kinds.requestFocus() }
     DialogFrame(
@@ -111,8 +113,9 @@ public fun BugReport(
         heading = { Text(where, Modifier.padding(end = 8.dp), color = quiet) },
         foot = {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                // In a narrow window the keys give way, never the buttons.
-                Row(Modifier.weight(1f).clipToBounds(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically, keys)
+                // In a narrow window the keys give way, never the buttons. What is missing is said beside the button that was pressed.
+                if (missing) Text(words.chooseKind, Modifier.weight(1f), color = Ditto.colors.warning, align = TextAlign.End, lines = 2)
+                else Row(Modifier.weight(1f).clipToBounds(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically, keys)
                 val written = feedback.words.isNotBlank()
                 Button(words.cancel, onCancel)
                 Button(words.saveFeedback, { feedback.send(onSave) }, kind = if (onSubmit == null) ButtonKind.Main else ButtonKind.Plain, enabled = written, tip = if (written) "" else words.writeFirst)
@@ -125,8 +128,7 @@ public fun BugReport(
             // On one line, or on two where the window is narrow.
             FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.heightIn(min = Ditto.sizes.control).padding(end = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                    val missing = feedback.asked > 0 && feedback.kind == null
-                    Text(if (missing) words.chooseKind else words.feedbackKind, color = if (missing) Ditto.colors.warning else quiet)
+                    Text(words.feedbackKind, color = if (missing) Ditto.colors.warning else quiet)
                     ButtonGroup(words.feedbackKinds.mapIndexed { at, name -> Choice(at, name) }, feedback.kind ?: -1, { feedback.kind = it }, Modifier.focusRequester(kinds).focusGroup())
                 }
                 Row(Modifier.heightIn(min = Ditto.sizes.control), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {

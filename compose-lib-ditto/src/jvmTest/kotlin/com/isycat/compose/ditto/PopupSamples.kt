@@ -173,4 +173,24 @@ internal val POPUPS: Map<String, Sample> = mapOf(
             )
         }
     },
+    // Sent with no type chosen.
+    "BugReportAsking" to Sample(460, 1000) {
+        Box(Modifier.fillMaxSize()) {
+            BugReport(
+                remember {
+                    Feedback().apply {
+                        words = "Example example example"
+                        send {}
+                    }
+                },
+                "dittoCAD", null, {}, {}, files = listOf(Attached("state.txt", "43 B") {}), onAttach = {},
+                keys = {
+                    Keycaps(listOf("Enter"))
+                    Text("submits it", style = Ditto.type.caption)
+                    Keycaps(listOf("Esc"))
+                    Text("cancels", style = Ditto.type.caption)
+                },
+            )
+        }
+    },
 )
