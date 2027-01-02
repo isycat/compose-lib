@@ -58,22 +58,27 @@ public class Feedback {
 
     public val ready: Boolean get() = kind != null && words.isNotBlank()
 
-    /** How often it was to be sent with no [kind] chosen. */
+    /** How often it was to be sent with something missing. */
     internal var asked: Int by mutableIntStateOf(0)
         private set
 
-    /** Has [then] send it, once it is [ready]; with only its kind missing, that is asked for. */
+    /** Whether its [kind] was asked for, as it was to be sent without, and is still missing. */
+    public val lacksKind: Boolean get() = asked > 0 && kind == null
+
+    /** The same of its [words]. */
+    public val lacksWords: Boolean get() = asked > 0 && words.isBlank()
+
+    /** Has [then] send it, once it is [ready]; what is missing is asked for. */
     public fun send(then: () -> Unit) {
-        if (words.isBlank()) return
-        if (kind == null) asked++ else then()
+        if (ready) then() else asked++
     }
 }
 
 /**
  * The one dialog for a bug, a wish, a question or anything else. The editor host gives it the [picture] of the window
  * with its marking tools, taken before this opened, and the [files], its own log among them, and stores or sends what comes of it. How
- * large a file may be, and how often one may be sent, is the server's to enforce. Sent with no kind chosen, it asks for that
- * first.
+ * large a file may be, and how often one may be sent, is the server's to enforce. Sent with no kind chosen or nothing written, it marks
+ * what is missing and says so beside the button.
  */
 @Composable
 public fun BugReport(
@@ -104,9 +109,9 @@ public fun BugReport(
     val words = Ditto.words
     val kinds = remember { FocusRequester() }
     val quiet = Ditto.colors.onSurfaceVariant
-    val missing = feedback.asked > 0 && feedback.kind == null
+    val missing = if (feedback.lacksKind) words.chooseKind else if (feedback.lacksWords) words.writeFirst else ""
     // Asked again, the keys go there again.
-    LaunchedEffect(feedback.asked) { if (feedback.asked > 0) kinds.requestFocus() }
+    LaunchedEffect(feedback.asked) { if (feedback.lacksKind) kinds.requestFocus() }
     DialogFrame(
         words.feedback, onCancel, modifier.width(960.dp), closes = true, onEnter = { if (!busy) feedback.send(onSubmit ?: onSave) },
         mark = { Icon(DittoIcons.Feedback, null, size = 22.dp, tint = Ditto.colors.primary) },
@@ -114,12 +119,11 @@ public fun BugReport(
         foot = {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 // In a narrow window the keys give way, never the buttons. What is missing is said beside the button that was pressed.
-                if (missing) Text(words.chooseKind, Modifier.weight(1f), color = Ditto.colors.warning, align = TextAlign.End, lines = 2)
+                if (missing.isNotEmpty()) Text(missing, Modifier.weight(1f), color = Ditto.colors.error, align = TextAlign.End, lines = 2)
                 else Row(Modifier.weight(1f).clipToBounds(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically, keys)
-                val written = feedback.words.isNotBlank()
                 Button(words.cancel, onCancel)
-                Button(words.saveFeedback, { feedback.send(onSave) }, kind = if (onSubmit == null) ButtonKind.Main else ButtonKind.Plain, enabled = written, tip = if (written) "" else words.writeFirst)
-                if (onSubmit != null) Button(words.submitFeedback, { feedback.send(onSubmit) }, kind = ButtonKind.Main, enabled = written, busy = busy, tip = if (written) "" else words.writeFirst)
+                Button(words.saveFeedback, { feedback.send(onSave) }, kind = if (onSubmit == null) ButtonKind.Main else ButtonKind.Plain)
+                if (onSubmit != null) Button(words.submitFeedback, { feedback.send(onSubmit) }, kind = ButtonKind.Main, busy = busy)
             }
         },
     ) {
@@ -128,8 +132,11 @@ public fun BugReport(
             // On one line, or on two where the window is narrow.
             FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.heightIn(min = Ditto.sizes.control).padding(end = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                    Text(words.feedbackKind, color = if (missing) Ditto.colors.warning else quiet)
-                    ButtonGroup(words.feedbackKinds.mapIndexed { at, name -> Choice(at, name) }, feedback.kind ?: -1, { feedback.kind = it }, Modifier.focusRequester(kinds).focusGroup())
+                    Text(words.feedbackKind, color = quiet)
+                    ButtonGroup(
+                        words.feedbackKinds.mapIndexed { at, name -> Choice(at, name, KIND_ICONS.getOrNull(at), color = kindColor(at)) }, feedback.kind ?: -1, { feedback.kind = it }, Modifier.focusRequester(kinds).focusGroup(),
+                        unchosen = words.chooseKind, wrong = feedback.lacksKind,
+                    )
                 }
                 Row(Modifier.heightIn(min = Ditto.sizes.control), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                     Text(words.vibe, color = quiet)
@@ -137,7 +144,7 @@ public fun BugReport(
                 }
             }
             if (field != null) field()
-            else TextArea(feedback.words, { feedback.words = it }, words.feedback, Modifier.fillMaxWidth(), words.feedbackAsks[feedback.kind ?: words.feedbackAsks.lastIndex], onDraft = { if (it != null) feedback.words = it })
+            else TextArea(feedback.words, { feedback.words = it }, words.feedback, Modifier.fillMaxWidth(), words.feedbackAsks[feedback.kind ?: words.feedbackAsks.lastIndex], error = if (feedback.lacksWords) "" else null, onDraft = { if (it != null) feedback.words = it })
             if (files.isNotEmpty() || onAttach != null) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 Text(words.files, color = quiet)
                 Text(aboutFiles, Modifier.weight(1f), Ditto.type.caption, quiet, lines = 2)
@@ -149,6 +156,16 @@ public fun BugReport(
             if (offersDocument) CheckRow(words.attachDocument, feedback.document, { feedback.document = it })
         }
     }
+}
+
+/** A bug and a feature as dittoSPACE shows the items they become, in the order of [DittoWords.feedbackKinds]. */
+private val KIND_ICONS = listOf(DittoIcons.BugReport, DittoIcons.Star)
+
+@Composable
+private fun kindColor(at: Int): Color = when (at) {
+    0 -> Ditto.colors.error
+    1 -> Ditto.colors.primary
+    else -> Color.Unspecified
 }
 
 @Composable

@@ -13,7 +13,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** Feedback sent with no type chosen: nothing goes, and why is said beside the button that was pressed. */
+/** Feedback sent with something missing: nothing goes, and why is said beside the button that was pressed. */
 @OptIn(ExperimentalTestApi::class)
 class FeedbackAskedTest {
     @Test
@@ -44,5 +44,43 @@ class FeedbackAskedTest {
         onNodeWithText(words.saveFeedback).performClick()
         waitForIdle()
         assertEquals(1, sent)
+    }
+
+    @Test
+    fun missingWordsAreAskedForToo() = runComposeUiTest {
+        val feedback = Feedback()
+        var sent = 0
+        setContent {
+            DittoTheme(Scheme.Dark, touch = false, reduceMotion = true) {
+                Box(Modifier.size(1000.dp, 500.dp)) { BugReport(feedback, "Example", { sent++ }, {}, {}) }
+            }
+        }
+        waitForIdle()
+        val words = DittoWords()
+        onNodeWithText(words.submitFeedback).performClick()
+        waitForIdle()
+        assertTrue(feedback.lacksKind && feedback.lacksWords)
+        onNodeWithText(words.chooseKind).assertExists()
+        feedback.kind = 0
+        waitForIdle()
+        onNodeWithText(words.writeFirst).assertExists()
+        feedback.words = "Example"
+        waitForIdle()
+        onNodeWithText(words.writeFirst).assertDoesNotExist()
+        onNodeWithText(words.submitFeedback).performClick()
+        waitForIdle()
+        assertEquals(1, sent)
+    }
+
+    @Test
+    fun aNarrowListSaysThatNoTypeIsChosen() = runComposeUiTest {
+        setContent {
+            DittoTheme(Scheme.Dark, touch = false, reduceMotion = true) {
+                Box(Modifier.size(360.dp, 600.dp)) { BugReport(Feedback(), "Example", null, {}, {}) }
+            }
+        }
+        waitForIdle()
+        onNodeWithText(DittoWords().mixed).assertDoesNotExist()
+        onNodeWithText(DittoWords().chooseKind).assertExists()
     }
 }

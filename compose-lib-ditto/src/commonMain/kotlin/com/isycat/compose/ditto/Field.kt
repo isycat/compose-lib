@@ -266,7 +266,7 @@ public fun ReadValue(value: String, modifier: Modifier = Modifier, unit: String 
 }
 
 /**
- * [content], a field, with [reason] under it while it is wrong: in a line of its own with [room], else over what is there. That
+ * [content], a field, with [reason] under it while it is wrong, nothing where that is empty and is said elsewhere: in a line of its own with [room], else over what is there. That
  * gives way while another field is typed in, which may be the one it lies on; the red ring stays, and pointing at the field says why again.
  */
 @Composable
@@ -277,7 +277,7 @@ internal fun WithReason(reason: String?, room: Boolean, modifier: Modifier = Mod
     Column(modifier.onFocusChanged { here = it.hasFocus }.then(if (reason != null && !room) Modifier.hoverable(source) else Modifier)) {
         content()
         if (room) Box(Modifier.height(18.dp).padding(top = 4.dp)) { if (reason != null) Text(reason, style = Ditto.type.caption, color = Ditto.colors.error) }
-        else if (reason != null && (here || pointed || !anyTypedIn)) Box {
+        else if (!reason.isNullOrEmpty() && (here || pointed || !anyTypedIn)) Box {
             val gap = with(LocalDensity.current) { 4.dp.roundToPx() }
             Layer(remember(gap) { Beside(Side.Below, Along.Start, gap) }) {
                 FloatingContent { Text(reason, Modifier.floating(Floating.Tooltip).padding(horizontal = 8.dp, vertical = 5.dp), Ditto.type.small, Ditto.colors.error, lines = 3) }
@@ -378,11 +378,15 @@ public fun TextArea(
     enabled: Boolean = true, code: Boolean = false, onDraft: (String?) -> Unit = {},
 ): Unit = TextArea(value, onSet, name, modifier, placeholder, enter, least, most, error, enabled, code, onDraft, null)
 
-/** The ground and ring of a [TextArea] [least] lines tall, round text an app edits in its own way, as one that checks spelling. */
+@Deprecated("Kept for programs built against 1.0.71", level = DeprecationLevel.HIDDEN)
 @Composable
-public fun AreaFrame(focused: Boolean, modifier: Modifier = Modifier, least: Int = 3, content: @Composable () -> Unit) {
+public fun AreaFrame(focused: Boolean, modifier: Modifier = Modifier, least: Int = 3, content: @Composable () -> Unit): Unit = AreaFrame(focused, modifier, least, false, content)
+
+/** The ground and ring of a [TextArea] [least] lines tall, round text an app edits in its own way, as one that checks spelling; red while it is [wrong]. */
+@Composable
+public fun AreaFrame(focused: Boolean, modifier: Modifier = Modifier, least: Int = 3, wrong: Boolean = false, content: @Composable () -> Unit) {
     val line: Dp = with(LocalDensity.current) { Ditto.fieldText.lineHeight.toDp() }
-    FieldFrame(ringOf(false, focused, false), modifier, height = line * least + 12.dp, lines = true) { Box(Modifier.weight(1f).padding(vertical = 6.dp)) { content() } }
+    FieldFrame(ringOf(wrong, focused, false), modifier, height = line * least + 12.dp, lines = true) { Box(Modifier.weight(1f).padding(vertical = 6.dp)) { content() } }
 }
 
 /**

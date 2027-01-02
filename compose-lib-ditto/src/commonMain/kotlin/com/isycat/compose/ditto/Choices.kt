@@ -249,14 +249,20 @@ private fun <T> ChoiceFace(choice: Choice<T>, on: Boolean, placed: Modifier, pre
  * pages and dialogs, and wherever such buttons stand already. Compact views take a [SegmentedChoice]. Names that don't fit side by side make it a [SelectField].
  */
 @Composable
-public fun <T> ButtonGroup(choices: List<Choice<T>>, chosen: T, onChoose: (T) -> Unit, modifier: Modifier = Modifier, fill: Boolean = false) {
+public fun <T> ButtonGroup(choices: List<Choice<T>>, chosen: T, onChoose: (T) -> Unit, modifier: Modifier = Modifier, fill: Boolean = false): Unit =
+    ButtonGroup(choices, chosen, onChoose, modifier, fill, unchosen = "", wrong = false)
+
+/** The same for a choice that must be made: [unchosen] is what it says as a list while none is, and [wrong] rings it as a field that is wrong. */
+@Composable
+internal fun <T> ButtonGroup(choices: List<Choice<T>>, chosen: T, onChoose: (T) -> Unit, modifier: Modifier = Modifier, fill: Boolean = false, unchosen: String, wrong: Boolean) {
     val fits = rememberFits(choices)
-    if (!fits.now) return ChoiceField(choices, chosen, onChoose, modifier.then(fits.measured))
+    if (!fits.now) return ChoiceField(choices, chosen, onChoose, modifier.then(fits.measured), unchosen, wrong)
     RowChoice(choices.filter { it.enabled }.map { it.name to it.value }, choices.firstOrNull { it.value == chosen }?.name, true, onChoose)
     val height = Ditto.sizes.control
     val round = 16.dp.coerceAtMost(height / 2)
     val stops = rememberStops(choices.size)
-    Shared(modifier.then(fits.measured).selectableGroup().arrowsMove(choices, chosen, onChoose, stops), fill, 2, fits) {
+    val ring = if (wrong) Modifier.insideLine(2.dp, Ditto.colors.error, RoundedCornerShape(round)) else Modifier
+    Shared(modifier.then(ring).then(fits.measured).selectableGroup().arrowsMove(choices, chosen, onChoose, stops), fill, 2, fits) {
         choices.forEachIndexed { at, choice ->
             val on = choice.value == chosen
             val start = if (on || at == 0) round else 4.dp
@@ -369,9 +375,9 @@ private fun rememberFits(choices: List<Choice<*>>): Fits = remember(choices.map 
 
 /** [choices] as a list, where they don't fit side by side. */
 @Composable
-private fun <T> ChoiceField(choices: List<Choice<T>>, chosen: T, onChoose: (T) -> Unit, modifier: Modifier) = SelectField(
+private fun <T> ChoiceField(choices: List<Choice<T>>, chosen: T, onChoose: (T) -> Unit, modifier: Modifier, unchosen: String = "", wrong: Boolean = false) = SelectField(
     choices.map { choice -> Option(choice.value, choice.name, choice.icon, enabled = choice.enabled, iconColor = choice.color).also { it.tip = choice.tip } },
-    chosen, onChoose, "", modifier.fillMaxWidth(),
+    chosen, onChoose, "", modifier.fillMaxWidth(), unchosen, error = if (wrong) "" else null,
 )
 
 /** Lays parts out in a row [gap] dp apart: each as wide as it asks, or, where they [fill] a width, sharing what is left alike. */
