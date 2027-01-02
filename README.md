@@ -77,30 +77,11 @@ This library includes various reusable components for Compose Desktop:
 
 ### The ditto parts
 
-`compose-lib-ditto` holds the parts of the ditto design standard: one of each, for every ditto app. It needs Compose
-foundation alone, not Material, so native programs (Linux, Windows, macOS) take it as well as the desktop and the
-browser. `compose-lib` brings it along; a native program depends on `com.isycat.compose:compose-lib-ditto` itself.
+The parts of the ditto design standard have a repository of their own,
+[ditto-compose-components](https://github.com/isycat/ditto-compose-components). `compose-lib` uses them and brings them along. The
+module `compose-lib-ditto`, where they were, is empty and only brings the new one: name `com.isycat:ditto-compose-components` instead.
 
-```kotlin
-import com.isycat.compose.ditto.Button
-import com.isycat.compose.ditto.ButtonKind
-import com.isycat.compose.ditto.DittoTheme
-
-DittoTheme {
-    Button("Apply", onClick = ::apply, kind = ButtonKind.Main)
-}
-```
-
-`DittoTheme` sets the colours, type, sizes (`touch = true` for a phone) and movement; `Ditto` reads them. The parts
-are all in the one package `com.isycat.compose.ditto`, apart from the library's older ones, some of which share a name.
-Each takes values and hands changes back; none holds an app's state. `./gradlew :compose-lib-ditto:jvmTest
--Pditto.pictures=<dir>` draws every one of them to a picture.
-
-The desktop finds the fonts by itself. A native program and a web page have to bring them: ship
-`compose-lib-ditto/src/commonMain/resources/ditto-fonts`, read its files before the window opens, and give
-`DittoTheme(fonts = DittoFonts.of { file -> bytesOf(file) })`. Without them the parts are in the system's fonts.
-
-What an app still has of Material goes in `DittoMaterial { }` inside it, which gives Material's own components the same
+What an app still has of Material goes in `DittoMaterial { }` inside `DittoTheme { }`, which gives Material's own components the same
 colours, type and corners.
 
 ### Tabbed title bar
@@ -168,9 +149,7 @@ Window(onCloseRequest = ::exitApplication, state = windowState, title = "My app"
 ## License
 
 MIT License - see LICENSE file for details. The bundled Roboto font (`src/commonMain/composeResources/font`) is
-Google's, under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0). `compose-lib-ditto` carries
-Roboto Flex, JetBrains Mono and Source Code Pro (Latin alone) under the SIL Open Font License, each with its licence
-beside it in `src/commonMain/resources/ditto-fonts`, and icons from Google's Material Symbols, under the Apache License 2.0.
+Google's, under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0).
 
 ## Contributing
 

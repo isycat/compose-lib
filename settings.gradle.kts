@@ -31,7 +31,7 @@ dependencyResolutionManagement {
 
 rootProject.name = "compose-lib"
 
-// The ditto design standard's parts, on Compose foundation alone, for the desktop, the browser and native programs.
+// Empty: it brings the ditto design standard's parts from where they are now, for programs that still name it.
 include(":compose-lib-ditto")
 
 // When another build includes this one, its outputs go to build/included-by/<including build's folder>-<path hash>/

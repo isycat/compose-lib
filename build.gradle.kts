@@ -29,7 +29,7 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             // The ditto design standard's parts, which an app takes with this library.
-            api(project(":compose-lib-ditto"))
+            api("com.isycat:ditto-compose-components:0.73.0")
             implementation(compose.runtime)
             implementation(compose.foundation)
             implementation(compose.ui)
@@ -97,7 +97,7 @@ allprojects {
             publications.withType<MavenPublication>().configureEach {
                 pom {
                     name.set(if (project == rootProject) "Compose Lib" else "Compose Lib ditto")
-                    description.set(if (project == rootProject) "Reusable Compose components and utilities, for the desktop and the browser" else "The ditto design standard's parts for Compose, on foundation alone")
+                    description.set(if (project == rootProject) "Reusable Compose components and utilities, for the desktop and the browser" else "Brings com.isycat:ditto-compose-components, where the ditto design standard's parts went")
                     url.set("https://github.com/isycat/compose-lib")
 
                     licenses {
