@@ -158,13 +158,14 @@ public fun BugReport(
     }
 }
 
-/** A bug and a feature as dittoSPACE shows the items they become, in the order of [DittoWords.feedbackKinds]. */
-private val KIND_ICONS = listOf(DittoIcons.BugReport, DittoIcons.Star)
+/** As dittoSPACE shows the items they become, a task for what is neither a bug nor a feature, in the order of [DittoWords.feedbackKinds]. */
+private val KIND_ICONS = listOf(DittoIcons.BugReport, DittoIcons.Star, DittoIcons.Assignment)
 
 @Composable
 private fun kindColor(at: Int): Color = when (at) {
     0 -> Ditto.colors.error
     1 -> Ditto.colors.primary
+    2 -> Ditto.colors.tertiary
     else -> Color.Unspecified
 }
 

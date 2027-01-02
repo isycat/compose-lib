@@ -105,10 +105,10 @@ public open class DittoWords {
     public open val feedbackKind: String get() = "Type"
     public open val chooseKind: String get() = "Choose a type first"
     /** A bug, a feature request, a question, anything else. */
-    public open val feedbackKinds: List<String> get() = listOf("Bug", "Feature request", "Question", "General")
+    public open val feedbackKinds: List<String> get() = listOf("Bug", "Feature request", "General")
     /** What the words' field asks for, for each of [feedbackKinds]. */
     public open val feedbackAsks: List<String>
-        get() = listOf("What went wrong, and what did you expect?", "What would you like to do?", "What would you like to know?", "What would you like to say?")
+        get() = listOf("What went wrong, and what did you expect?", "What would you like to do?", "What would you like to say?")
     public open val vibe: String get() = "Vibe"
     /** The faces from very unhappy to very happy, then confused. */
     public open val vibes: List<String> get() = listOf("Very unhappy", "Unhappy", "Neutral", "Happy", "Very happy", "Confused")
